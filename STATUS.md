@@ -1,5 +1,7 @@
 # Status
 
+Product name. Orbit. Repo is the private SachinD6/orbit repository on GitHub. Local working folder still carries the placeholder name until the running core unit finishes. Rename happens in review, not mid unit.
+
 ## Current phase. Phase 0 spike and decisions
 
 ## Done so far

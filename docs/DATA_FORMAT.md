@@ -1,4 +1,4 @@
-# Vault data format v1 draft
+# Orbit data format v1 draft
 
 Status. Draft for Phase 0. Versioned. Changes after Phase 1 ship need a version bump and a migration note.
 
@@ -10,7 +10,7 @@ Status. Draft for Phase 0. Versioned. Changes after Phase 1 ship need a version 
 
 ## Identifiers
 
-- Vault ID. Random 128-bit value created at provisioning.
+- Orbit ID. Random 128-bit value created at provisioning.
 - Node ID. Random 128-bit value per file or folder.
 - Version ID. Random 128-bit value per file content version.
 - Upload ID. Random 128-bit value per upload attempt series. It makes resume idempotent.
@@ -33,7 +33,7 @@ Status. Draft for Phase 0. Versioned. Changes after Phase 1 ship need a version 
 
 Each part message carries an encrypted header in its caption.
 
-- Envelope fields. Vault ID, upload ID, file ID, part number, part count, block size, format version.
+- Envelope fields. Orbit ID, upload ID, file ID, part number, part count, block size, format version.
 - The header is encrypted with the metadata key and encoded to fit the current Telegram caption limit. The limit itself is read at runtime and never hardcoded in the format.
 - A channel scan that decrypts these headers rebuilds the file to parts mapping even with no local database.
 

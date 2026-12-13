@@ -6,7 +6,7 @@ Findings from the official API terms.
 - No explicit ban was found on storing your own encrypted files in your own channels.
 - Clause 1.3 requires basic Telegram features to work in expected ways and forbids forcing other client users to install your app to view content.
 - Clause 3.3 requires sponsored messages support in apps that access content from Telegram channels.
-- Clause 2.x requires your own api_id, disclosure of Telegram API use, and no official branding. The app name Vault with no Telegram branding follows this.
+- Clause 2.x requires your own api_id, disclosure of Telegram API use, and no official branding. The app name Orbit with no Telegram branding follows this.
 - Unofficial API clients face automatic account observation. Flooding can ban an account forever.
 
 Design mitigations already in the plan.
