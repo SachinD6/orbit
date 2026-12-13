@@ -11,12 +11,14 @@
 
 ## In progress
 
-- Flutter SDK install on the dev machine.
+- Core implementation unit under way. Block crypto, bundling, fake gateway transfer with resume, op log replay, and in-memory index, each with tests.
+- Flutter SDK install on the dev machine. Dart 3.5.4 from the SDK runs. The flutter tool version check hung on a git fetch and was stopped. Scaffold path gets reported by the core unit.
 - Telegram and TDLib verification landed in docs/TELEGRAM_CONSTRAINTS.md with pinned sources. Key facts are range download support, runtime caption limit reads, part based upload ceilings near 2 GB plain, and remote file id persistence rules. Terms risks around clauses 1.3 and 3.3 stay flagged as unverified legal interpretation.
 
 ## Blockers
 
 - Telegram API id and hash are required for any live sign-in test. None provided yet.
+- Terms risk. No explicit ban found for encrypted storage in your own channels. Clauses 1.3 and 3.3 readings stay unverified. See ADR-005. Treat account observation and ban risk as real until a definitive reading exists.
 - No Android device attached to the dev machine yet. Emulator remains an option.
 
 ## Phase 0 acceptance still owed
