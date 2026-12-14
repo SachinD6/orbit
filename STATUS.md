@@ -1,5 +1,7 @@
 # Status
 
+Public release. The repo is public at https://github.com/SachinD6/orbit. Orbit 0.1.0 is downloadable without an account at https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk. The APK is 17.5 MB, arm64-v8a and x86_64 only, signed with the Orbit release key, SHA-256 `3a18936a27ea6a3a4cea3bec9641bea26868e5c320ca57f8ca0f00d00c9a5f0c`. Install steps are in docs/INSTALL.md. The release build was installed on an emulator, created a vault, and imported a file with native crypto.
+
 Product name. Orbit. Repo is the private SachinD6/orbit repository on GitHub. Local working folder still carries the placeholder name until the running core unit finishes. Rename happens in review, not mid unit.
 
 ## Current phase. Phase 1 complete on Android with a local demo backend. Live Telegram blocked on credentials.
