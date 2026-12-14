@@ -1,0 +1,63 @@
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/vault/recovery_phrase.dart';
+import 'package:orbit/vault/secret_store.dart';
+
+void main() {
+  test('in-memory store round trips, copies, and deletes', () async {
+    final store = InMemorySecretStore();
+    expect(await store.exists(), isFalse);
+    expect(await store.readMasterKey(), isNull);
+
+    final key = generateMasterKey(random: Random(3));
+    await store.writeMasterKey(key);
+    expect(await store.exists(), isTrue);
+    final read = await store.readMasterKey();
+    expect(read, key);
+
+    read![0] ^= 0xff;
+    expect(await store.readMasterKey(), key);
+
+    await store.deleteMasterKey();
+    expect(await store.exists(), isFalse);
+    expect(await store.readMasterKey(), isNull);
+  });
+
+  test('derived keys differ per label and are 32 bytes', () {
+    final session = VaultSession.fromMasterKey(Uint8List(32));
+    final keys = [
+      session.metadataKey,
+      session.snapshotKey,
+      session.filewrapKey,
+      session.dedupKey,
+    ];
+    for (final key in keys) {
+      expect(key, hasLength(32));
+    }
+    expect(keys.map((k) => k.join(',')).toSet(), hasLength(4));
+    expect(session.masterKey, Uint8List(32));
+  });
+
+  test('lock closes access to every key', () {
+    final session = VaultSession.fromMasterKey(Uint8List(32));
+    expect(session.isLocked, isFalse);
+    expect(session.metadataKey, isNotEmpty);
+
+    session.lock();
+    expect(session.isLocked, isTrue);
+    expect(() => session.masterKey, throwsA(isA<VaultLockedError>()));
+    expect(() => session.metadataKey, throwsA(isA<VaultLockedError>()));
+    expect(() => session.snapshotKey, throwsA(isA<VaultLockedError>()));
+    expect(() => session.filewrapKey, throwsA(isA<VaultLockedError>()));
+    expect(() => session.dedupKey, throwsA(isA<VaultLockedError>()));
+  });
+
+  test('rejects a master key of the wrong length', () {
+    expect(
+      () => VaultSession.fromMasterKey([1, 2, 3]),
+      throwsArgumentError,
+    );
+  });
+}

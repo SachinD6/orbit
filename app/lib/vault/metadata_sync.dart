@@ -1,0 +1,427 @@
+import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:cryptography/cryptography.dart';
+import 'package:cryptography/dart.dart';
+
+import '../core_models/models.dart';
+import '../core_sync/op_log.dart';
+import '../db/database.dart';
+
+const int metadataFormatVersion = 1;
+const int metadataNonceLength = 24;
+const int metadataMacLength = 16;
+
+const _cipher = DartXchacha20.poly1305Aead();
+
+class MetadataFormatError implements Exception {
+  const MetadataFormatError(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'MetadataFormatError: $message';
+}
+
+/// Metadata transport. A live implementation would post to the vault channel;
+/// [InMemoryMetadataGateway] stands in for it in tests.
+abstract class MetadataGateway {
+  Future<void> postMessage(List<int> bytes);
+
+  Future<List<Uint8List>> loadMessages();
+}
+
+class InMemoryMetadataGateway implements MetadataGateway {
+  final List<Uint8List> _messages = [];
+
+  int get messageCount => _messages.length;
+
+  @override
+  Future<void> postMessage(List<int> bytes) async {
+    _messages.add(Uint8List.fromList(bytes));
+  }
+
+  @override
+  Future<List<Uint8List>> loadMessages() async =>
+      [for (final message in _messages) Uint8List.fromList(message)];
+}
+
+class VaultSnapshot {
+  const VaultSnapshot({
+    required this.nodes,
+    required this.versions,
+    required this.opCount,
+  });
+
+  final List<OrbitNode> nodes;
+  final List<VersionWithParts> versions;
+  final int opCount;
+}
+
+class RestoreResult {
+  const RestoreResult({
+    required this.nodes,
+    required this.versions,
+    required this.ops,
+  });
+
+  final int nodes;
+  final int versions;
+  final int ops;
+}
+
+/// Append-only encrypted metadata log plus compacted snapshots.
+///
+/// Ops use the metadata key, snapshots use the snapshot key, and both bind the
+/// vault id and format version as AAD. One message per op, one per snapshot.
+/// Snapshot chunking is deliberately out of scope for Phase 1.
+class MetadataSync {
+  MetadataSync({
+    required MetadataGateway gateway,
+    required List<int> metadataKey,
+    required List<int> snapshotKey,
+    required String vaultId,
+    Random? random,
+  })  : _gateway = gateway,
+        _metadataKey = Uint8List.fromList(metadataKey),
+        _snapshotKey = Uint8List.fromList(snapshotKey),
+        _vaultId = vaultId,
+        _random = random ?? Random.secure() {
+    if (metadataKey.length != 32 || snapshotKey.length != 32) {
+      throw ArgumentError('metadata and snapshot keys must be 32 bytes');
+    }
+  }
+
+  final MetadataGateway _gateway;
+  final Uint8List _metadataKey;
+  final Uint8List _snapshotKey;
+  final String _vaultId;
+  final Random _random;
+
+  late final Uint8List _aad = Uint8List.fromList([
+    ...utf8.encode(_vaultId),
+    metadataFormatVersion,
+  ]);
+
+  Future<void> appendOp(OrbitOp op) async {
+    final message = _encrypt(_opToJson(op), _metadataKey);
+    await _gateway.postMessage(message);
+  }
+
+  Future<List<OrbitOp>> loadOps() async => (await _loadAll()).ops;
+
+  Future<void> saveSnapshot(VaultSnapshot snapshot) async {
+    final message = _encrypt(_snapshotToJson(snapshot), _snapshotKey);
+    await _gateway.postMessage(message);
+  }
+
+  Future<VaultSnapshot?> loadLatestSnapshot() async =>
+      (await _loadAll()).latestSnapshot;
+
+  /// Writes the latest snapshot and then replays the whole op log through
+  /// [OpReducer]. The full log is still on the channel in Phase 1, so replaying
+  /// from the start keeps field clocks correct without compacting history.
+  Future<RestoreResult> restoreInto(OrbitDatabase db) async {
+    final loaded = await _loadAll();
+    final snapshot = loaded.latestSnapshot;
+    if (snapshot != null) {
+      await db.saveSnapshotState(
+        snapshotNodes: snapshot.nodes,
+        versions: snapshot.versions,
+      );
+    }
+    final reducer = OpReducer();
+    if (snapshot != null) reducer.seed(snapshot.nodes);
+    final ordered = [...loaded.ops]..sort((a, b) => a.clock.compareTo(b.clock));
+    for (final op in ordered) {
+      reducer.apply(op);
+    }
+    await db.saveNodes(reducer.nodes.values);
+    return RestoreResult(
+      nodes: reducer.nodes.length,
+      versions: snapshot?.versions.length ?? 0,
+      ops: loaded.ops.length,
+    );
+  }
+
+  Future<_LoadedMetadata> _loadAll() async {
+    final messages = await _gateway.loadMessages();
+    final ops = <OrbitOp>[];
+    final snapshots = <VaultSnapshot>[];
+    for (final message in messages) {
+      final metadata = _tryDecrypt(message, _metadataKey);
+      if (metadata != null) {
+        if (metadata['t'] != 'op') {
+          throw const MetadataFormatError('metadata key carried a non-op');
+        }
+        ops.add(_opFromJson(metadata));
+        continue;
+      }
+      final snapshot = _tryDecrypt(message, _snapshotKey);
+      if (snapshot == null) {
+        throw const MetadataFormatError('message failed authentication');
+      }
+      if (snapshot['t'] != 'snapshot') {
+        throw const MetadataFormatError('snapshot key carried a non-snapshot');
+      }
+      snapshots.add(_snapshotFromJson(snapshot));
+    }
+    VaultSnapshot? latest;
+    for (final snapshot in snapshots) {
+      if (latest == null || snapshot.opCount >= latest.opCount) {
+        latest = snapshot;
+      }
+    }
+    return _LoadedMetadata(ops: ops, latestSnapshot: latest);
+  }
+
+  Uint8List _encrypt(Map<String, Object?> payload, Uint8List key) {
+    final nonce = Uint8List(metadataNonceLength);
+    for (var i = 0; i < metadataNonceLength; i++) {
+      nonce[i] = _random.nextInt(256);
+    }
+    final box = _cipher.encryptSync(
+      utf8.encode(jsonEncode(payload)),
+      secretKey: SecretKeyData(key),
+      nonce: nonce,
+      aad: _aad,
+    );
+    return box.concatenation();
+  }
+
+  Map<String, Object?>? _tryDecrypt(Uint8List message, Uint8List key) {
+    final Uint8List plain;
+    try {
+      final box = SecretBox.fromConcatenation(
+        message,
+        nonceLength: metadataNonceLength,
+        macLength: metadataMacLength,
+      );
+      plain = Uint8List.fromList(
+        _cipher.decryptSync(
+          box,
+          secretKey: SecretKeyData(key),
+          aad: _aad,
+        ),
+      );
+    } on SecretBoxAuthenticationError {
+      return null;
+    } on ArgumentError {
+      return null;
+    }
+    try {
+      final decoded = jsonDecode(utf8.decode(plain));
+      if (decoded is Map<String, dynamic>) return decoded;
+      throw const MetadataFormatError('payload is not a JSON object');
+    } on FormatException {
+      throw const MetadataFormatError('payload is not valid JSON');
+    }
+  }
+}
+
+class _LoadedMetadata {
+  const _LoadedMetadata({required this.ops, this.latestSnapshot});
+
+  final List<OrbitOp> ops;
+  final VaultSnapshot? latestSnapshot;
+}
+
+Map<String, Object?> _opToJson(OrbitOp op) => {
+      't': 'op',
+      'id': op.id,
+      'k': op.kind.index,
+      'node': op.nodeId,
+      'device': op.deviceId,
+      'clock': _clockToJson(op.clock),
+      if (op.name != null) 'name': op.name,
+      if (op.parentId != null) 'parent': op.parentId,
+      if (op.versionId != null) 'version': op.versionId,
+    };
+
+OrbitOp _opFromJson(Map<String, Object?> json) {
+  final kindIndex = _int(json, 'k');
+  if (kindIndex < 0 || kindIndex >= OpKind.values.length) {
+    throw const MetadataFormatError('unknown op kind');
+  }
+  return OrbitOp(
+    id: _string(json, 'id'),
+    clock: _clockFromJson(json['clock']),
+    deviceId: _string(json, 'device'),
+    kind: OpKind.values[kindIndex],
+    nodeId: _string(json, 'node'),
+    name: _optionalString(json, 'name'),
+    parentId: _optionalString(json, 'parent'),
+    versionId: _optionalString(json, 'version'),
+  );
+}
+
+Map<String, Object?> _snapshotToJson(VaultSnapshot snapshot) => {
+      't': 'snapshot',
+      'opCount': snapshot.opCount,
+      'nodes': [for (final node in snapshot.nodes) _nodeToJson(node)],
+      'versions': [
+        for (final entry in snapshot.versions) _versionToJson(entry),
+      ],
+    };
+
+VaultSnapshot _snapshotFromJson(Map<String, Object?> json) => VaultSnapshot(
+      opCount: _int(json, 'opCount'),
+      nodes: [
+        for (final raw in _list(json, 'nodes'))
+          _nodeFromJson(_object(raw, 'node')),
+      ],
+      versions: [
+        for (final raw in _list(json, 'versions'))
+          _versionFromJson(_object(raw, 'version')),
+      ],
+    );
+
+Map<String, Object?> _nodeToJson(OrbitNode node) => {
+      'id': node.id,
+      'parent': node.parentId,
+      'name': node.name,
+      'kind': node.kind.index,
+      'created': _clockToJson(node.createdClock),
+      'updated': _clockToJson(node.updatedClock),
+      if (node.deletedClock != null)
+        'deleted': _clockToJson(node.deletedClock!),
+    };
+
+OrbitNode _nodeFromJson(Map<String, Object?> json) {
+  final kindIndex = _int(json, 'kind');
+  if (kindIndex < 0 || kindIndex >= NodeKind.values.length) {
+    throw const MetadataFormatError('unknown node kind');
+  }
+  final deleted = json['deleted'];
+  return OrbitNode(
+    id: _string(json, 'id'),
+    parentId: _optionalString(json, 'parent'),
+    name: _string(json, 'name'),
+    kind: NodeKind.values[kindIndex],
+    createdClock: _clockFromJson(json['created']),
+    updatedClock: _clockFromJson(json['updated']),
+    deletedClock: deleted == null ? null : _clockFromJson(deleted),
+  );
+}
+
+Map<String, Object?> _versionToJson(VersionWithParts entry) {
+  final version = entry.version;
+  return {
+    'id': version.id,
+    'node': version.nodeId,
+    'size': version.size,
+    'block': version.blockSize,
+    'partBlock': version.partBlockCount,
+    'total': version.totalBlocks,
+    'key': base64Encode(version.wrappedFileKey),
+    'dedup': version.dedupHash,
+    'clock': _clockToJson(version.createdClock),
+    'parts': [
+      for (final part in entry.parts)
+        {
+          'n': part.partNumber,
+          'chat': part.chatId,
+          'msg': part.messageId,
+          'rfile': part.remoteFileId,
+          'runique': part.remoteUniqueId,
+          'off': part.offset,
+          'size': part.size,
+          'blocks': part.blockCount,
+        },
+    ],
+  };
+}
+
+VersionWithParts _versionFromJson(Map<String, Object?> json) {
+  final version = FileVersion(
+    id: _string(json, 'id'),
+    nodeId: _string(json, 'node'),
+    size: _int(json, 'size'),
+    blockSize: _int(json, 'block'),
+    partBlockCount: _int(json, 'partBlock'),
+    totalBlocks: _int(json, 'total'),
+    wrappedFileKey: _base64(json, 'key'),
+    dedupHash: _string(json, 'dedup'),
+    createdClock: _clockFromJson(json['clock']),
+  );
+  return VersionWithParts(
+    version: version,
+    parts: [
+      for (final raw in _list(json, 'parts'))
+        _partFromJson(version.id, _object(raw, 'part')),
+    ],
+  );
+}
+
+PartRef _partFromJson(String versionId, Map<String, Object?> json) => PartRef(
+      versionId: versionId,
+      partNumber: _int(json, 'n'),
+      chatId: _string(json, 'chat'),
+      messageId: _int(json, 'msg'),
+      remoteFileId: _string(json, 'rfile'),
+      remoteUniqueId: _string(json, 'runique'),
+      offset: _int(json, 'off'),
+      size: _int(json, 'size'),
+      blockCount: _int(json, 'blocks'),
+    );
+
+List<Object> _clockToJson(HybridClock clock) => [
+      clock.physicalMillis,
+      clock.counter,
+      clock.deviceId,
+    ];
+
+HybridClock _clockFromJson(Object? raw) {
+  if (raw is! List || raw.length != 3) {
+    throw const MetadataFormatError('clock must be three items');
+  }
+  final physical = raw[0];
+  final counter = raw[1];
+  final device = raw[2];
+  if (physical is! int || counter is! int || device is! String) {
+    throw const MetadataFormatError('clock items are not typed');
+  }
+  return HybridClock(
+    physicalMillis: physical,
+    counter: counter,
+    deviceId: device,
+  );
+}
+
+String _string(Map<String, Object?> json, String key) {
+  final value = json[key];
+  if (value is String) return value;
+  throw MetadataFormatError('missing string "$key"');
+}
+
+String? _optionalString(Map<String, Object?> json, String key) {
+  final value = json[key];
+  if (value == null || value is String) return value as String?;
+  throw MetadataFormatError('"$key" is not a string');
+}
+
+int _int(Map<String, Object?> json, String key) {
+  final value = json[key];
+  if (value is int) return value;
+  throw MetadataFormatError('missing int "$key"');
+}
+
+List<Object?> _list(Map<String, Object?> json, String key) {
+  final value = json[key];
+  if (value is List<Object?>) return value;
+  throw MetadataFormatError('missing list "$key"');
+}
+
+Map<String, Object?> _object(Object? raw, String label) {
+  if (raw is Map<String, dynamic>) return raw;
+  throw MetadataFormatError('$label is not an object');
+}
+
+Uint8List _base64(Map<String, Object?> json, String key) {
+  try {
+    return Uint8List.fromList(base64Decode(_string(json, key)));
+  } on FormatException {
+    throw MetadataFormatError('"$key" is not valid base64');
+  }
+}

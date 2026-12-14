@@ -1,0 +1,5554 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'database.dart';
+
+// ignore_for_file: type=lint
+class $NodesTable extends Nodes with TableInfo<$NodesTable, NodeRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $NodesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _parentIdMeta =
+      const VerificationMeta('parentId');
+  @override
+  late final GeneratedColumn<String> parentId = GeneratedColumn<String>(
+      'parent_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+      'name', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<int> kind = GeneratedColumn<int>(
+      'kind', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _createdPhysicalMeta =
+      const VerificationMeta('createdPhysical');
+  @override
+  late final GeneratedColumn<int> createdPhysical = GeneratedColumn<int>(
+      'created_physical', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _createdCounterMeta =
+      const VerificationMeta('createdCounter');
+  @override
+  late final GeneratedColumn<int> createdCounter = GeneratedColumn<int>(
+      'created_counter', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _createdDeviceMeta =
+      const VerificationMeta('createdDevice');
+  @override
+  late final GeneratedColumn<String> createdDevice = GeneratedColumn<String>(
+      'created_device', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _updatedPhysicalMeta =
+      const VerificationMeta('updatedPhysical');
+  @override
+  late final GeneratedColumn<int> updatedPhysical = GeneratedColumn<int>(
+      'updated_physical', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _updatedCounterMeta =
+      const VerificationMeta('updatedCounter');
+  @override
+  late final GeneratedColumn<int> updatedCounter = GeneratedColumn<int>(
+      'updated_counter', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _updatedDeviceMeta =
+      const VerificationMeta('updatedDevice');
+  @override
+  late final GeneratedColumn<String> updatedDevice = GeneratedColumn<String>(
+      'updated_device', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _deletedPhysicalMeta =
+      const VerificationMeta('deletedPhysical');
+  @override
+  late final GeneratedColumn<int> deletedPhysical = GeneratedColumn<int>(
+      'deleted_physical', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  static const VerificationMeta _deletedCounterMeta =
+      const VerificationMeta('deletedCounter');
+  @override
+  late final GeneratedColumn<int> deletedCounter = GeneratedColumn<int>(
+      'deleted_counter', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  static const VerificationMeta _deletedDeviceMeta =
+      const VerificationMeta('deletedDevice');
+  @override
+  late final GeneratedColumn<String> deletedDevice = GeneratedColumn<String>(
+      'deleted_device', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        parentId,
+        name,
+        kind,
+        createdPhysical,
+        createdCounter,
+        createdDevice,
+        updatedPhysical,
+        updatedCounter,
+        updatedDevice,
+        deletedPhysical,
+        deletedCounter,
+        deletedDevice
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'nodes';
+  @override
+  VerificationContext validateIntegrity(Insertable<NodeRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('parent_id')) {
+      context.handle(_parentIdMeta,
+          parentId.isAcceptableOrUnknown(data['parent_id']!, _parentIdMeta));
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+          _nameMeta, name.isAcceptableOrUnknown(data['name']!, _nameMeta));
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+          _kindMeta, kind.isAcceptableOrUnknown(data['kind']!, _kindMeta));
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('created_physical')) {
+      context.handle(
+          _createdPhysicalMeta,
+          createdPhysical.isAcceptableOrUnknown(
+              data['created_physical']!, _createdPhysicalMeta));
+    } else if (isInserting) {
+      context.missing(_createdPhysicalMeta);
+    }
+    if (data.containsKey('created_counter')) {
+      context.handle(
+          _createdCounterMeta,
+          createdCounter.isAcceptableOrUnknown(
+              data['created_counter']!, _createdCounterMeta));
+    } else if (isInserting) {
+      context.missing(_createdCounterMeta);
+    }
+    if (data.containsKey('created_device')) {
+      context.handle(
+          _createdDeviceMeta,
+          createdDevice.isAcceptableOrUnknown(
+              data['created_device']!, _createdDeviceMeta));
+    } else if (isInserting) {
+      context.missing(_createdDeviceMeta);
+    }
+    if (data.containsKey('updated_physical')) {
+      context.handle(
+          _updatedPhysicalMeta,
+          updatedPhysical.isAcceptableOrUnknown(
+              data['updated_physical']!, _updatedPhysicalMeta));
+    } else if (isInserting) {
+      context.missing(_updatedPhysicalMeta);
+    }
+    if (data.containsKey('updated_counter')) {
+      context.handle(
+          _updatedCounterMeta,
+          updatedCounter.isAcceptableOrUnknown(
+              data['updated_counter']!, _updatedCounterMeta));
+    } else if (isInserting) {
+      context.missing(_updatedCounterMeta);
+    }
+    if (data.containsKey('updated_device')) {
+      context.handle(
+          _updatedDeviceMeta,
+          updatedDevice.isAcceptableOrUnknown(
+              data['updated_device']!, _updatedDeviceMeta));
+    } else if (isInserting) {
+      context.missing(_updatedDeviceMeta);
+    }
+    if (data.containsKey('deleted_physical')) {
+      context.handle(
+          _deletedPhysicalMeta,
+          deletedPhysical.isAcceptableOrUnknown(
+              data['deleted_physical']!, _deletedPhysicalMeta));
+    }
+    if (data.containsKey('deleted_counter')) {
+      context.handle(
+          _deletedCounterMeta,
+          deletedCounter.isAcceptableOrUnknown(
+              data['deleted_counter']!, _deletedCounterMeta));
+    }
+    if (data.containsKey('deleted_device')) {
+      context.handle(
+          _deletedDeviceMeta,
+          deletedDevice.isAcceptableOrUnknown(
+              data['deleted_device']!, _deletedDeviceMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  NodeRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return NodeRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      parentId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}parent_id']),
+      name: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}name'])!,
+      kind: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}kind'])!,
+      createdPhysical: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}created_physical'])!,
+      createdCounter: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}created_counter'])!,
+      createdDevice: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}created_device'])!,
+      updatedPhysical: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}updated_physical'])!,
+      updatedCounter: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}updated_counter'])!,
+      updatedDevice: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}updated_device'])!,
+      deletedPhysical: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}deleted_physical']),
+      deletedCounter: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}deleted_counter']),
+      deletedDevice: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}deleted_device']),
+    );
+  }
+
+  @override
+  $NodesTable createAlias(String alias) {
+    return $NodesTable(attachedDatabase, alias);
+  }
+}
+
+class NodeRow extends DataClass implements Insertable<NodeRow> {
+  final String id;
+  final String? parentId;
+  final String name;
+  final int kind;
+  final int createdPhysical;
+  final int createdCounter;
+  final String createdDevice;
+  final int updatedPhysical;
+  final int updatedCounter;
+  final String updatedDevice;
+  final int? deletedPhysical;
+  final int? deletedCounter;
+  final String? deletedDevice;
+  const NodeRow(
+      {required this.id,
+      this.parentId,
+      required this.name,
+      required this.kind,
+      required this.createdPhysical,
+      required this.createdCounter,
+      required this.createdDevice,
+      required this.updatedPhysical,
+      required this.updatedCounter,
+      required this.updatedDevice,
+      this.deletedPhysical,
+      this.deletedCounter,
+      this.deletedDevice});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    if (!nullToAbsent || parentId != null) {
+      map['parent_id'] = Variable<String>(parentId);
+    }
+    map['name'] = Variable<String>(name);
+    map['kind'] = Variable<int>(kind);
+    map['created_physical'] = Variable<int>(createdPhysical);
+    map['created_counter'] = Variable<int>(createdCounter);
+    map['created_device'] = Variable<String>(createdDevice);
+    map['updated_physical'] = Variable<int>(updatedPhysical);
+    map['updated_counter'] = Variable<int>(updatedCounter);
+    map['updated_device'] = Variable<String>(updatedDevice);
+    if (!nullToAbsent || deletedPhysical != null) {
+      map['deleted_physical'] = Variable<int>(deletedPhysical);
+    }
+    if (!nullToAbsent || deletedCounter != null) {
+      map['deleted_counter'] = Variable<int>(deletedCounter);
+    }
+    if (!nullToAbsent || deletedDevice != null) {
+      map['deleted_device'] = Variable<String>(deletedDevice);
+    }
+    return map;
+  }
+
+  NodesCompanion toCompanion(bool nullToAbsent) {
+    return NodesCompanion(
+      id: Value(id),
+      parentId: parentId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(parentId),
+      name: Value(name),
+      kind: Value(kind),
+      createdPhysical: Value(createdPhysical),
+      createdCounter: Value(createdCounter),
+      createdDevice: Value(createdDevice),
+      updatedPhysical: Value(updatedPhysical),
+      updatedCounter: Value(updatedCounter),
+      updatedDevice: Value(updatedDevice),
+      deletedPhysical: deletedPhysical == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedPhysical),
+      deletedCounter: deletedCounter == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedCounter),
+      deletedDevice: deletedDevice == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedDevice),
+    );
+  }
+
+  factory NodeRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return NodeRow(
+      id: serializer.fromJson<String>(json['id']),
+      parentId: serializer.fromJson<String?>(json['parentId']),
+      name: serializer.fromJson<String>(json['name']),
+      kind: serializer.fromJson<int>(json['kind']),
+      createdPhysical: serializer.fromJson<int>(json['createdPhysical']),
+      createdCounter: serializer.fromJson<int>(json['createdCounter']),
+      createdDevice: serializer.fromJson<String>(json['createdDevice']),
+      updatedPhysical: serializer.fromJson<int>(json['updatedPhysical']),
+      updatedCounter: serializer.fromJson<int>(json['updatedCounter']),
+      updatedDevice: serializer.fromJson<String>(json['updatedDevice']),
+      deletedPhysical: serializer.fromJson<int?>(json['deletedPhysical']),
+      deletedCounter: serializer.fromJson<int?>(json['deletedCounter']),
+      deletedDevice: serializer.fromJson<String?>(json['deletedDevice']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'parentId': serializer.toJson<String?>(parentId),
+      'name': serializer.toJson<String>(name),
+      'kind': serializer.toJson<int>(kind),
+      'createdPhysical': serializer.toJson<int>(createdPhysical),
+      'createdCounter': serializer.toJson<int>(createdCounter),
+      'createdDevice': serializer.toJson<String>(createdDevice),
+      'updatedPhysical': serializer.toJson<int>(updatedPhysical),
+      'updatedCounter': serializer.toJson<int>(updatedCounter),
+      'updatedDevice': serializer.toJson<String>(updatedDevice),
+      'deletedPhysical': serializer.toJson<int?>(deletedPhysical),
+      'deletedCounter': serializer.toJson<int?>(deletedCounter),
+      'deletedDevice': serializer.toJson<String?>(deletedDevice),
+    };
+  }
+
+  NodeRow copyWith(
+          {String? id,
+          Value<String?> parentId = const Value.absent(),
+          String? name,
+          int? kind,
+          int? createdPhysical,
+          int? createdCounter,
+          String? createdDevice,
+          int? updatedPhysical,
+          int? updatedCounter,
+          String? updatedDevice,
+          Value<int?> deletedPhysical = const Value.absent(),
+          Value<int?> deletedCounter = const Value.absent(),
+          Value<String?> deletedDevice = const Value.absent()}) =>
+      NodeRow(
+        id: id ?? this.id,
+        parentId: parentId.present ? parentId.value : this.parentId,
+        name: name ?? this.name,
+        kind: kind ?? this.kind,
+        createdPhysical: createdPhysical ?? this.createdPhysical,
+        createdCounter: createdCounter ?? this.createdCounter,
+        createdDevice: createdDevice ?? this.createdDevice,
+        updatedPhysical: updatedPhysical ?? this.updatedPhysical,
+        updatedCounter: updatedCounter ?? this.updatedCounter,
+        updatedDevice: updatedDevice ?? this.updatedDevice,
+        deletedPhysical: deletedPhysical.present
+            ? deletedPhysical.value
+            : this.deletedPhysical,
+        deletedCounter:
+            deletedCounter.present ? deletedCounter.value : this.deletedCounter,
+        deletedDevice:
+            deletedDevice.present ? deletedDevice.value : this.deletedDevice,
+      );
+  NodeRow copyWithCompanion(NodesCompanion data) {
+    return NodeRow(
+      id: data.id.present ? data.id.value : this.id,
+      parentId: data.parentId.present ? data.parentId.value : this.parentId,
+      name: data.name.present ? data.name.value : this.name,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      createdPhysical: data.createdPhysical.present
+          ? data.createdPhysical.value
+          : this.createdPhysical,
+      createdCounter: data.createdCounter.present
+          ? data.createdCounter.value
+          : this.createdCounter,
+      createdDevice: data.createdDevice.present
+          ? data.createdDevice.value
+          : this.createdDevice,
+      updatedPhysical: data.updatedPhysical.present
+          ? data.updatedPhysical.value
+          : this.updatedPhysical,
+      updatedCounter: data.updatedCounter.present
+          ? data.updatedCounter.value
+          : this.updatedCounter,
+      updatedDevice: data.updatedDevice.present
+          ? data.updatedDevice.value
+          : this.updatedDevice,
+      deletedPhysical: data.deletedPhysical.present
+          ? data.deletedPhysical.value
+          : this.deletedPhysical,
+      deletedCounter: data.deletedCounter.present
+          ? data.deletedCounter.value
+          : this.deletedCounter,
+      deletedDevice: data.deletedDevice.present
+          ? data.deletedDevice.value
+          : this.deletedDevice,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NodeRow(')
+          ..write('id: $id, ')
+          ..write('parentId: $parentId, ')
+          ..write('name: $name, ')
+          ..write('kind: $kind, ')
+          ..write('createdPhysical: $createdPhysical, ')
+          ..write('createdCounter: $createdCounter, ')
+          ..write('createdDevice: $createdDevice, ')
+          ..write('updatedPhysical: $updatedPhysical, ')
+          ..write('updatedCounter: $updatedCounter, ')
+          ..write('updatedDevice: $updatedDevice, ')
+          ..write('deletedPhysical: $deletedPhysical, ')
+          ..write('deletedCounter: $deletedCounter, ')
+          ..write('deletedDevice: $deletedDevice')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      id,
+      parentId,
+      name,
+      kind,
+      createdPhysical,
+      createdCounter,
+      createdDevice,
+      updatedPhysical,
+      updatedCounter,
+      updatedDevice,
+      deletedPhysical,
+      deletedCounter,
+      deletedDevice);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is NodeRow &&
+          other.id == this.id &&
+          other.parentId == this.parentId &&
+          other.name == this.name &&
+          other.kind == this.kind &&
+          other.createdPhysical == this.createdPhysical &&
+          other.createdCounter == this.createdCounter &&
+          other.createdDevice == this.createdDevice &&
+          other.updatedPhysical == this.updatedPhysical &&
+          other.updatedCounter == this.updatedCounter &&
+          other.updatedDevice == this.updatedDevice &&
+          other.deletedPhysical == this.deletedPhysical &&
+          other.deletedCounter == this.deletedCounter &&
+          other.deletedDevice == this.deletedDevice);
+}
+
+class NodesCompanion extends UpdateCompanion<NodeRow> {
+  final Value<String> id;
+  final Value<String?> parentId;
+  final Value<String> name;
+  final Value<int> kind;
+  final Value<int> createdPhysical;
+  final Value<int> createdCounter;
+  final Value<String> createdDevice;
+  final Value<int> updatedPhysical;
+  final Value<int> updatedCounter;
+  final Value<String> updatedDevice;
+  final Value<int?> deletedPhysical;
+  final Value<int?> deletedCounter;
+  final Value<String?> deletedDevice;
+  final Value<int> rowid;
+  const NodesCompanion({
+    this.id = const Value.absent(),
+    this.parentId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.createdPhysical = const Value.absent(),
+    this.createdCounter = const Value.absent(),
+    this.createdDevice = const Value.absent(),
+    this.updatedPhysical = const Value.absent(),
+    this.updatedCounter = const Value.absent(),
+    this.updatedDevice = const Value.absent(),
+    this.deletedPhysical = const Value.absent(),
+    this.deletedCounter = const Value.absent(),
+    this.deletedDevice = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  NodesCompanion.insert({
+    required String id,
+    this.parentId = const Value.absent(),
+    required String name,
+    required int kind,
+    required int createdPhysical,
+    required int createdCounter,
+    required String createdDevice,
+    required int updatedPhysical,
+    required int updatedCounter,
+    required String updatedDevice,
+    this.deletedPhysical = const Value.absent(),
+    this.deletedCounter = const Value.absent(),
+    this.deletedDevice = const Value.absent(),
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        name = Value(name),
+        kind = Value(kind),
+        createdPhysical = Value(createdPhysical),
+        createdCounter = Value(createdCounter),
+        createdDevice = Value(createdDevice),
+        updatedPhysical = Value(updatedPhysical),
+        updatedCounter = Value(updatedCounter),
+        updatedDevice = Value(updatedDevice);
+  static Insertable<NodeRow> custom({
+    Expression<String>? id,
+    Expression<String>? parentId,
+    Expression<String>? name,
+    Expression<int>? kind,
+    Expression<int>? createdPhysical,
+    Expression<int>? createdCounter,
+    Expression<String>? createdDevice,
+    Expression<int>? updatedPhysical,
+    Expression<int>? updatedCounter,
+    Expression<String>? updatedDevice,
+    Expression<int>? deletedPhysical,
+    Expression<int>? deletedCounter,
+    Expression<String>? deletedDevice,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (parentId != null) 'parent_id': parentId,
+      if (name != null) 'name': name,
+      if (kind != null) 'kind': kind,
+      if (createdPhysical != null) 'created_physical': createdPhysical,
+      if (createdCounter != null) 'created_counter': createdCounter,
+      if (createdDevice != null) 'created_device': createdDevice,
+      if (updatedPhysical != null) 'updated_physical': updatedPhysical,
+      if (updatedCounter != null) 'updated_counter': updatedCounter,
+      if (updatedDevice != null) 'updated_device': updatedDevice,
+      if (deletedPhysical != null) 'deleted_physical': deletedPhysical,
+      if (deletedCounter != null) 'deleted_counter': deletedCounter,
+      if (deletedDevice != null) 'deleted_device': deletedDevice,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  NodesCompanion copyWith(
+      {Value<String>? id,
+      Value<String?>? parentId,
+      Value<String>? name,
+      Value<int>? kind,
+      Value<int>? createdPhysical,
+      Value<int>? createdCounter,
+      Value<String>? createdDevice,
+      Value<int>? updatedPhysical,
+      Value<int>? updatedCounter,
+      Value<String>? updatedDevice,
+      Value<int?>? deletedPhysical,
+      Value<int?>? deletedCounter,
+      Value<String?>? deletedDevice,
+      Value<int>? rowid}) {
+    return NodesCompanion(
+      id: id ?? this.id,
+      parentId: parentId ?? this.parentId,
+      name: name ?? this.name,
+      kind: kind ?? this.kind,
+      createdPhysical: createdPhysical ?? this.createdPhysical,
+      createdCounter: createdCounter ?? this.createdCounter,
+      createdDevice: createdDevice ?? this.createdDevice,
+      updatedPhysical: updatedPhysical ?? this.updatedPhysical,
+      updatedCounter: updatedCounter ?? this.updatedCounter,
+      updatedDevice: updatedDevice ?? this.updatedDevice,
+      deletedPhysical: deletedPhysical ?? this.deletedPhysical,
+      deletedCounter: deletedCounter ?? this.deletedCounter,
+      deletedDevice: deletedDevice ?? this.deletedDevice,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (parentId.present) {
+      map['parent_id'] = Variable<String>(parentId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<int>(kind.value);
+    }
+    if (createdPhysical.present) {
+      map['created_physical'] = Variable<int>(createdPhysical.value);
+    }
+    if (createdCounter.present) {
+      map['created_counter'] = Variable<int>(createdCounter.value);
+    }
+    if (createdDevice.present) {
+      map['created_device'] = Variable<String>(createdDevice.value);
+    }
+    if (updatedPhysical.present) {
+      map['updated_physical'] = Variable<int>(updatedPhysical.value);
+    }
+    if (updatedCounter.present) {
+      map['updated_counter'] = Variable<int>(updatedCounter.value);
+    }
+    if (updatedDevice.present) {
+      map['updated_device'] = Variable<String>(updatedDevice.value);
+    }
+    if (deletedPhysical.present) {
+      map['deleted_physical'] = Variable<int>(deletedPhysical.value);
+    }
+    if (deletedCounter.present) {
+      map['deleted_counter'] = Variable<int>(deletedCounter.value);
+    }
+    if (deletedDevice.present) {
+      map['deleted_device'] = Variable<String>(deletedDevice.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NodesCompanion(')
+          ..write('id: $id, ')
+          ..write('parentId: $parentId, ')
+          ..write('name: $name, ')
+          ..write('kind: $kind, ')
+          ..write('createdPhysical: $createdPhysical, ')
+          ..write('createdCounter: $createdCounter, ')
+          ..write('createdDevice: $createdDevice, ')
+          ..write('updatedPhysical: $updatedPhysical, ')
+          ..write('updatedCounter: $updatedCounter, ')
+          ..write('updatedDevice: $updatedDevice, ')
+          ..write('deletedPhysical: $deletedPhysical, ')
+          ..write('deletedCounter: $deletedCounter, ')
+          ..write('deletedDevice: $deletedDevice, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $FileVersionsTable extends FileVersions
+    with TableInfo<$FileVersionsTable, FileVersionRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $FileVersionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _nodeIdMeta = const VerificationMeta('nodeId');
+  @override
+  late final GeneratedColumn<String> nodeId = GeneratedColumn<String>(
+      'node_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _sizeMeta = const VerificationMeta('size');
+  @override
+  late final GeneratedColumn<int> size = GeneratedColumn<int>(
+      'size', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _blockSizeMeta =
+      const VerificationMeta('blockSize');
+  @override
+  late final GeneratedColumn<int> blockSize = GeneratedColumn<int>(
+      'block_size', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _partBlockCountMeta =
+      const VerificationMeta('partBlockCount');
+  @override
+  late final GeneratedColumn<int> partBlockCount = GeneratedColumn<int>(
+      'part_block_count', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _totalBlocksMeta =
+      const VerificationMeta('totalBlocks');
+  @override
+  late final GeneratedColumn<int> totalBlocks = GeneratedColumn<int>(
+      'total_blocks', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _wrappedFileKeyMeta =
+      const VerificationMeta('wrappedFileKey');
+  @override
+  late final GeneratedColumn<Uint8List> wrappedFileKey =
+      GeneratedColumn<Uint8List>('wrapped_file_key', aliasedName, false,
+          type: DriftSqlType.blob, requiredDuringInsert: true);
+  static const VerificationMeta _dedupHashMeta =
+      const VerificationMeta('dedupHash');
+  @override
+  late final GeneratedColumn<String> dedupHash = GeneratedColumn<String>(
+      'dedup_hash', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _createdPhysicalMeta =
+      const VerificationMeta('createdPhysical');
+  @override
+  late final GeneratedColumn<int> createdPhysical = GeneratedColumn<int>(
+      'created_physical', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _createdCounterMeta =
+      const VerificationMeta('createdCounter');
+  @override
+  late final GeneratedColumn<int> createdCounter = GeneratedColumn<int>(
+      'created_counter', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _createdDeviceMeta =
+      const VerificationMeta('createdDevice');
+  @override
+  late final GeneratedColumn<String> createdDevice = GeneratedColumn<String>(
+      'created_device', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        nodeId,
+        size,
+        blockSize,
+        partBlockCount,
+        totalBlocks,
+        wrappedFileKey,
+        dedupHash,
+        createdPhysical,
+        createdCounter,
+        createdDevice
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'file_versions';
+  @override
+  VerificationContext validateIntegrity(Insertable<FileVersionRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('node_id')) {
+      context.handle(_nodeIdMeta,
+          nodeId.isAcceptableOrUnknown(data['node_id']!, _nodeIdMeta));
+    } else if (isInserting) {
+      context.missing(_nodeIdMeta);
+    }
+    if (data.containsKey('size')) {
+      context.handle(
+          _sizeMeta, size.isAcceptableOrUnknown(data['size']!, _sizeMeta));
+    } else if (isInserting) {
+      context.missing(_sizeMeta);
+    }
+    if (data.containsKey('block_size')) {
+      context.handle(_blockSizeMeta,
+          blockSize.isAcceptableOrUnknown(data['block_size']!, _blockSizeMeta));
+    } else if (isInserting) {
+      context.missing(_blockSizeMeta);
+    }
+    if (data.containsKey('part_block_count')) {
+      context.handle(
+          _partBlockCountMeta,
+          partBlockCount.isAcceptableOrUnknown(
+              data['part_block_count']!, _partBlockCountMeta));
+    } else if (isInserting) {
+      context.missing(_partBlockCountMeta);
+    }
+    if (data.containsKey('total_blocks')) {
+      context.handle(
+          _totalBlocksMeta,
+          totalBlocks.isAcceptableOrUnknown(
+              data['total_blocks']!, _totalBlocksMeta));
+    } else if (isInserting) {
+      context.missing(_totalBlocksMeta);
+    }
+    if (data.containsKey('wrapped_file_key')) {
+      context.handle(
+          _wrappedFileKeyMeta,
+          wrappedFileKey.isAcceptableOrUnknown(
+              data['wrapped_file_key']!, _wrappedFileKeyMeta));
+    } else if (isInserting) {
+      context.missing(_wrappedFileKeyMeta);
+    }
+    if (data.containsKey('dedup_hash')) {
+      context.handle(_dedupHashMeta,
+          dedupHash.isAcceptableOrUnknown(data['dedup_hash']!, _dedupHashMeta));
+    } else if (isInserting) {
+      context.missing(_dedupHashMeta);
+    }
+    if (data.containsKey('created_physical')) {
+      context.handle(
+          _createdPhysicalMeta,
+          createdPhysical.isAcceptableOrUnknown(
+              data['created_physical']!, _createdPhysicalMeta));
+    } else if (isInserting) {
+      context.missing(_createdPhysicalMeta);
+    }
+    if (data.containsKey('created_counter')) {
+      context.handle(
+          _createdCounterMeta,
+          createdCounter.isAcceptableOrUnknown(
+              data['created_counter']!, _createdCounterMeta));
+    } else if (isInserting) {
+      context.missing(_createdCounterMeta);
+    }
+    if (data.containsKey('created_device')) {
+      context.handle(
+          _createdDeviceMeta,
+          createdDevice.isAcceptableOrUnknown(
+              data['created_device']!, _createdDeviceMeta));
+    } else if (isInserting) {
+      context.missing(_createdDeviceMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  FileVersionRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return FileVersionRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      nodeId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}node_id'])!,
+      size: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}size'])!,
+      blockSize: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}block_size'])!,
+      partBlockCount: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}part_block_count'])!,
+      totalBlocks: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}total_blocks'])!,
+      wrappedFileKey: attachedDatabase.typeMapping
+          .read(DriftSqlType.blob, data['${effectivePrefix}wrapped_file_key'])!,
+      dedupHash: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}dedup_hash'])!,
+      createdPhysical: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}created_physical'])!,
+      createdCounter: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}created_counter'])!,
+      createdDevice: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}created_device'])!,
+    );
+  }
+
+  @override
+  $FileVersionsTable createAlias(String alias) {
+    return $FileVersionsTable(attachedDatabase, alias);
+  }
+}
+
+class FileVersionRow extends DataClass implements Insertable<FileVersionRow> {
+  final String id;
+  final String nodeId;
+  final int size;
+  final int blockSize;
+  final int partBlockCount;
+  final int totalBlocks;
+  final Uint8List wrappedFileKey;
+  final String dedupHash;
+  final int createdPhysical;
+  final int createdCounter;
+  final String createdDevice;
+  const FileVersionRow(
+      {required this.id,
+      required this.nodeId,
+      required this.size,
+      required this.blockSize,
+      required this.partBlockCount,
+      required this.totalBlocks,
+      required this.wrappedFileKey,
+      required this.dedupHash,
+      required this.createdPhysical,
+      required this.createdCounter,
+      required this.createdDevice});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['node_id'] = Variable<String>(nodeId);
+    map['size'] = Variable<int>(size);
+    map['block_size'] = Variable<int>(blockSize);
+    map['part_block_count'] = Variable<int>(partBlockCount);
+    map['total_blocks'] = Variable<int>(totalBlocks);
+    map['wrapped_file_key'] = Variable<Uint8List>(wrappedFileKey);
+    map['dedup_hash'] = Variable<String>(dedupHash);
+    map['created_physical'] = Variable<int>(createdPhysical);
+    map['created_counter'] = Variable<int>(createdCounter);
+    map['created_device'] = Variable<String>(createdDevice);
+    return map;
+  }
+
+  FileVersionsCompanion toCompanion(bool nullToAbsent) {
+    return FileVersionsCompanion(
+      id: Value(id),
+      nodeId: Value(nodeId),
+      size: Value(size),
+      blockSize: Value(blockSize),
+      partBlockCount: Value(partBlockCount),
+      totalBlocks: Value(totalBlocks),
+      wrappedFileKey: Value(wrappedFileKey),
+      dedupHash: Value(dedupHash),
+      createdPhysical: Value(createdPhysical),
+      createdCounter: Value(createdCounter),
+      createdDevice: Value(createdDevice),
+    );
+  }
+
+  factory FileVersionRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return FileVersionRow(
+      id: serializer.fromJson<String>(json['id']),
+      nodeId: serializer.fromJson<String>(json['nodeId']),
+      size: serializer.fromJson<int>(json['size']),
+      blockSize: serializer.fromJson<int>(json['blockSize']),
+      partBlockCount: serializer.fromJson<int>(json['partBlockCount']),
+      totalBlocks: serializer.fromJson<int>(json['totalBlocks']),
+      wrappedFileKey: serializer.fromJson<Uint8List>(json['wrappedFileKey']),
+      dedupHash: serializer.fromJson<String>(json['dedupHash']),
+      createdPhysical: serializer.fromJson<int>(json['createdPhysical']),
+      createdCounter: serializer.fromJson<int>(json['createdCounter']),
+      createdDevice: serializer.fromJson<String>(json['createdDevice']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'nodeId': serializer.toJson<String>(nodeId),
+      'size': serializer.toJson<int>(size),
+      'blockSize': serializer.toJson<int>(blockSize),
+      'partBlockCount': serializer.toJson<int>(partBlockCount),
+      'totalBlocks': serializer.toJson<int>(totalBlocks),
+      'wrappedFileKey': serializer.toJson<Uint8List>(wrappedFileKey),
+      'dedupHash': serializer.toJson<String>(dedupHash),
+      'createdPhysical': serializer.toJson<int>(createdPhysical),
+      'createdCounter': serializer.toJson<int>(createdCounter),
+      'createdDevice': serializer.toJson<String>(createdDevice),
+    };
+  }
+
+  FileVersionRow copyWith(
+          {String? id,
+          String? nodeId,
+          int? size,
+          int? blockSize,
+          int? partBlockCount,
+          int? totalBlocks,
+          Uint8List? wrappedFileKey,
+          String? dedupHash,
+          int? createdPhysical,
+          int? createdCounter,
+          String? createdDevice}) =>
+      FileVersionRow(
+        id: id ?? this.id,
+        nodeId: nodeId ?? this.nodeId,
+        size: size ?? this.size,
+        blockSize: blockSize ?? this.blockSize,
+        partBlockCount: partBlockCount ?? this.partBlockCount,
+        totalBlocks: totalBlocks ?? this.totalBlocks,
+        wrappedFileKey: wrappedFileKey ?? this.wrappedFileKey,
+        dedupHash: dedupHash ?? this.dedupHash,
+        createdPhysical: createdPhysical ?? this.createdPhysical,
+        createdCounter: createdCounter ?? this.createdCounter,
+        createdDevice: createdDevice ?? this.createdDevice,
+      );
+  FileVersionRow copyWithCompanion(FileVersionsCompanion data) {
+    return FileVersionRow(
+      id: data.id.present ? data.id.value : this.id,
+      nodeId: data.nodeId.present ? data.nodeId.value : this.nodeId,
+      size: data.size.present ? data.size.value : this.size,
+      blockSize: data.blockSize.present ? data.blockSize.value : this.blockSize,
+      partBlockCount: data.partBlockCount.present
+          ? data.partBlockCount.value
+          : this.partBlockCount,
+      totalBlocks:
+          data.totalBlocks.present ? data.totalBlocks.value : this.totalBlocks,
+      wrappedFileKey: data.wrappedFileKey.present
+          ? data.wrappedFileKey.value
+          : this.wrappedFileKey,
+      dedupHash: data.dedupHash.present ? data.dedupHash.value : this.dedupHash,
+      createdPhysical: data.createdPhysical.present
+          ? data.createdPhysical.value
+          : this.createdPhysical,
+      createdCounter: data.createdCounter.present
+          ? data.createdCounter.value
+          : this.createdCounter,
+      createdDevice: data.createdDevice.present
+          ? data.createdDevice.value
+          : this.createdDevice,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FileVersionRow(')
+          ..write('id: $id, ')
+          ..write('nodeId: $nodeId, ')
+          ..write('size: $size, ')
+          ..write('blockSize: $blockSize, ')
+          ..write('partBlockCount: $partBlockCount, ')
+          ..write('totalBlocks: $totalBlocks, ')
+          ..write('wrappedFileKey: $wrappedFileKey, ')
+          ..write('dedupHash: $dedupHash, ')
+          ..write('createdPhysical: $createdPhysical, ')
+          ..write('createdCounter: $createdCounter, ')
+          ..write('createdDevice: $createdDevice')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      id,
+      nodeId,
+      size,
+      blockSize,
+      partBlockCount,
+      totalBlocks,
+      $driftBlobEquality.hash(wrappedFileKey),
+      dedupHash,
+      createdPhysical,
+      createdCounter,
+      createdDevice);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is FileVersionRow &&
+          other.id == this.id &&
+          other.nodeId == this.nodeId &&
+          other.size == this.size &&
+          other.blockSize == this.blockSize &&
+          other.partBlockCount == this.partBlockCount &&
+          other.totalBlocks == this.totalBlocks &&
+          $driftBlobEquality.equals(
+              other.wrappedFileKey, this.wrappedFileKey) &&
+          other.dedupHash == this.dedupHash &&
+          other.createdPhysical == this.createdPhysical &&
+          other.createdCounter == this.createdCounter &&
+          other.createdDevice == this.createdDevice);
+}
+
+class FileVersionsCompanion extends UpdateCompanion<FileVersionRow> {
+  final Value<String> id;
+  final Value<String> nodeId;
+  final Value<int> size;
+  final Value<int> blockSize;
+  final Value<int> partBlockCount;
+  final Value<int> totalBlocks;
+  final Value<Uint8List> wrappedFileKey;
+  final Value<String> dedupHash;
+  final Value<int> createdPhysical;
+  final Value<int> createdCounter;
+  final Value<String> createdDevice;
+  final Value<int> rowid;
+  const FileVersionsCompanion({
+    this.id = const Value.absent(),
+    this.nodeId = const Value.absent(),
+    this.size = const Value.absent(),
+    this.blockSize = const Value.absent(),
+    this.partBlockCount = const Value.absent(),
+    this.totalBlocks = const Value.absent(),
+    this.wrappedFileKey = const Value.absent(),
+    this.dedupHash = const Value.absent(),
+    this.createdPhysical = const Value.absent(),
+    this.createdCounter = const Value.absent(),
+    this.createdDevice = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  FileVersionsCompanion.insert({
+    required String id,
+    required String nodeId,
+    required int size,
+    required int blockSize,
+    required int partBlockCount,
+    required int totalBlocks,
+    required Uint8List wrappedFileKey,
+    required String dedupHash,
+    required int createdPhysical,
+    required int createdCounter,
+    required String createdDevice,
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        nodeId = Value(nodeId),
+        size = Value(size),
+        blockSize = Value(blockSize),
+        partBlockCount = Value(partBlockCount),
+        totalBlocks = Value(totalBlocks),
+        wrappedFileKey = Value(wrappedFileKey),
+        dedupHash = Value(dedupHash),
+        createdPhysical = Value(createdPhysical),
+        createdCounter = Value(createdCounter),
+        createdDevice = Value(createdDevice);
+  static Insertable<FileVersionRow> custom({
+    Expression<String>? id,
+    Expression<String>? nodeId,
+    Expression<int>? size,
+    Expression<int>? blockSize,
+    Expression<int>? partBlockCount,
+    Expression<int>? totalBlocks,
+    Expression<Uint8List>? wrappedFileKey,
+    Expression<String>? dedupHash,
+    Expression<int>? createdPhysical,
+    Expression<int>? createdCounter,
+    Expression<String>? createdDevice,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (nodeId != null) 'node_id': nodeId,
+      if (size != null) 'size': size,
+      if (blockSize != null) 'block_size': blockSize,
+      if (partBlockCount != null) 'part_block_count': partBlockCount,
+      if (totalBlocks != null) 'total_blocks': totalBlocks,
+      if (wrappedFileKey != null) 'wrapped_file_key': wrappedFileKey,
+      if (dedupHash != null) 'dedup_hash': dedupHash,
+      if (createdPhysical != null) 'created_physical': createdPhysical,
+      if (createdCounter != null) 'created_counter': createdCounter,
+      if (createdDevice != null) 'created_device': createdDevice,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  FileVersionsCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? nodeId,
+      Value<int>? size,
+      Value<int>? blockSize,
+      Value<int>? partBlockCount,
+      Value<int>? totalBlocks,
+      Value<Uint8List>? wrappedFileKey,
+      Value<String>? dedupHash,
+      Value<int>? createdPhysical,
+      Value<int>? createdCounter,
+      Value<String>? createdDevice,
+      Value<int>? rowid}) {
+    return FileVersionsCompanion(
+      id: id ?? this.id,
+      nodeId: nodeId ?? this.nodeId,
+      size: size ?? this.size,
+      blockSize: blockSize ?? this.blockSize,
+      partBlockCount: partBlockCount ?? this.partBlockCount,
+      totalBlocks: totalBlocks ?? this.totalBlocks,
+      wrappedFileKey: wrappedFileKey ?? this.wrappedFileKey,
+      dedupHash: dedupHash ?? this.dedupHash,
+      createdPhysical: createdPhysical ?? this.createdPhysical,
+      createdCounter: createdCounter ?? this.createdCounter,
+      createdDevice: createdDevice ?? this.createdDevice,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (nodeId.present) {
+      map['node_id'] = Variable<String>(nodeId.value);
+    }
+    if (size.present) {
+      map['size'] = Variable<int>(size.value);
+    }
+    if (blockSize.present) {
+      map['block_size'] = Variable<int>(blockSize.value);
+    }
+    if (partBlockCount.present) {
+      map['part_block_count'] = Variable<int>(partBlockCount.value);
+    }
+    if (totalBlocks.present) {
+      map['total_blocks'] = Variable<int>(totalBlocks.value);
+    }
+    if (wrappedFileKey.present) {
+      map['wrapped_file_key'] = Variable<Uint8List>(wrappedFileKey.value);
+    }
+    if (dedupHash.present) {
+      map['dedup_hash'] = Variable<String>(dedupHash.value);
+    }
+    if (createdPhysical.present) {
+      map['created_physical'] = Variable<int>(createdPhysical.value);
+    }
+    if (createdCounter.present) {
+      map['created_counter'] = Variable<int>(createdCounter.value);
+    }
+    if (createdDevice.present) {
+      map['created_device'] = Variable<String>(createdDevice.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FileVersionsCompanion(')
+          ..write('id: $id, ')
+          ..write('nodeId: $nodeId, ')
+          ..write('size: $size, ')
+          ..write('blockSize: $blockSize, ')
+          ..write('partBlockCount: $partBlockCount, ')
+          ..write('totalBlocks: $totalBlocks, ')
+          ..write('wrappedFileKey: $wrappedFileKey, ')
+          ..write('dedupHash: $dedupHash, ')
+          ..write('createdPhysical: $createdPhysical, ')
+          ..write('createdCounter: $createdCounter, ')
+          ..write('createdDevice: $createdDevice, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PartsTable extends Parts with TableInfo<$PartsTable, PartRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PartsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _versionIdMeta =
+      const VerificationMeta('versionId');
+  @override
+  late final GeneratedColumn<String> versionId = GeneratedColumn<String>(
+      'version_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _partNumberMeta =
+      const VerificationMeta('partNumber');
+  @override
+  late final GeneratedColumn<int> partNumber = GeneratedColumn<int>(
+      'part_number', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _chatIdMeta = const VerificationMeta('chatId');
+  @override
+  late final GeneratedColumn<String> chatId = GeneratedColumn<String>(
+      'chat_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _messageIdMeta =
+      const VerificationMeta('messageId');
+  @override
+  late final GeneratedColumn<int> messageId = GeneratedColumn<int>(
+      'message_id', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _remoteFileIdMeta =
+      const VerificationMeta('remoteFileId');
+  @override
+  late final GeneratedColumn<String> remoteFileId = GeneratedColumn<String>(
+      'remote_file_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _remoteUniqueIdMeta =
+      const VerificationMeta('remoteUniqueId');
+  @override
+  late final GeneratedColumn<String> remoteUniqueId = GeneratedColumn<String>(
+      'remote_unique_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _offsetMeta = const VerificationMeta('offset');
+  @override
+  late final GeneratedColumn<int> offset = GeneratedColumn<int>(
+      'offset', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _sizeMeta = const VerificationMeta('size');
+  @override
+  late final GeneratedColumn<int> size = GeneratedColumn<int>(
+      'size', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _blockCountMeta =
+      const VerificationMeta('blockCount');
+  @override
+  late final GeneratedColumn<int> blockCount = GeneratedColumn<int>(
+      'block_count', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _bundleIdMeta =
+      const VerificationMeta('bundleId');
+  @override
+  late final GeneratedColumn<String> bundleId = GeneratedColumn<String>(
+      'bundle_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        versionId,
+        partNumber,
+        chatId,
+        messageId,
+        remoteFileId,
+        remoteUniqueId,
+        offset,
+        size,
+        blockCount,
+        bundleId
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'parts';
+  @override
+  VerificationContext validateIntegrity(Insertable<PartRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('version_id')) {
+      context.handle(_versionIdMeta,
+          versionId.isAcceptableOrUnknown(data['version_id']!, _versionIdMeta));
+    } else if (isInserting) {
+      context.missing(_versionIdMeta);
+    }
+    if (data.containsKey('part_number')) {
+      context.handle(
+          _partNumberMeta,
+          partNumber.isAcceptableOrUnknown(
+              data['part_number']!, _partNumberMeta));
+    } else if (isInserting) {
+      context.missing(_partNumberMeta);
+    }
+    if (data.containsKey('chat_id')) {
+      context.handle(_chatIdMeta,
+          chatId.isAcceptableOrUnknown(data['chat_id']!, _chatIdMeta));
+    } else if (isInserting) {
+      context.missing(_chatIdMeta);
+    }
+    if (data.containsKey('message_id')) {
+      context.handle(_messageIdMeta,
+          messageId.isAcceptableOrUnknown(data['message_id']!, _messageIdMeta));
+    } else if (isInserting) {
+      context.missing(_messageIdMeta);
+    }
+    if (data.containsKey('remote_file_id')) {
+      context.handle(
+          _remoteFileIdMeta,
+          remoteFileId.isAcceptableOrUnknown(
+              data['remote_file_id']!, _remoteFileIdMeta));
+    } else if (isInserting) {
+      context.missing(_remoteFileIdMeta);
+    }
+    if (data.containsKey('remote_unique_id')) {
+      context.handle(
+          _remoteUniqueIdMeta,
+          remoteUniqueId.isAcceptableOrUnknown(
+              data['remote_unique_id']!, _remoteUniqueIdMeta));
+    } else if (isInserting) {
+      context.missing(_remoteUniqueIdMeta);
+    }
+    if (data.containsKey('offset')) {
+      context.handle(_offsetMeta,
+          offset.isAcceptableOrUnknown(data['offset']!, _offsetMeta));
+    } else if (isInserting) {
+      context.missing(_offsetMeta);
+    }
+    if (data.containsKey('size')) {
+      context.handle(
+          _sizeMeta, size.isAcceptableOrUnknown(data['size']!, _sizeMeta));
+    } else if (isInserting) {
+      context.missing(_sizeMeta);
+    }
+    if (data.containsKey('block_count')) {
+      context.handle(
+          _blockCountMeta,
+          blockCount.isAcceptableOrUnknown(
+              data['block_count']!, _blockCountMeta));
+    } else if (isInserting) {
+      context.missing(_blockCountMeta);
+    }
+    if (data.containsKey('bundle_id')) {
+      context.handle(_bundleIdMeta,
+          bundleId.isAcceptableOrUnknown(data['bundle_id']!, _bundleIdMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PartRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PartRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      versionId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}version_id'])!,
+      partNumber: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}part_number'])!,
+      chatId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}chat_id'])!,
+      messageId: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}message_id'])!,
+      remoteFileId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}remote_file_id'])!,
+      remoteUniqueId: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}remote_unique_id'])!,
+      offset: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}offset'])!,
+      size: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}size'])!,
+      blockCount: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}block_count'])!,
+      bundleId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}bundle_id']),
+    );
+  }
+
+  @override
+  $PartsTable createAlias(String alias) {
+    return $PartsTable(attachedDatabase, alias);
+  }
+}
+
+class PartRow extends DataClass implements Insertable<PartRow> {
+  final String id;
+  final String versionId;
+  final int partNumber;
+  final String chatId;
+  final int messageId;
+  final String remoteFileId;
+  final String remoteUniqueId;
+  final int offset;
+  final int size;
+  final int blockCount;
+  final String? bundleId;
+  const PartRow(
+      {required this.id,
+      required this.versionId,
+      required this.partNumber,
+      required this.chatId,
+      required this.messageId,
+      required this.remoteFileId,
+      required this.remoteUniqueId,
+      required this.offset,
+      required this.size,
+      required this.blockCount,
+      this.bundleId});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['version_id'] = Variable<String>(versionId);
+    map['part_number'] = Variable<int>(partNumber);
+    map['chat_id'] = Variable<String>(chatId);
+    map['message_id'] = Variable<int>(messageId);
+    map['remote_file_id'] = Variable<String>(remoteFileId);
+    map['remote_unique_id'] = Variable<String>(remoteUniqueId);
+    map['offset'] = Variable<int>(offset);
+    map['size'] = Variable<int>(size);
+    map['block_count'] = Variable<int>(blockCount);
+    if (!nullToAbsent || bundleId != null) {
+      map['bundle_id'] = Variable<String>(bundleId);
+    }
+    return map;
+  }
+
+  PartsCompanion toCompanion(bool nullToAbsent) {
+    return PartsCompanion(
+      id: Value(id),
+      versionId: Value(versionId),
+      partNumber: Value(partNumber),
+      chatId: Value(chatId),
+      messageId: Value(messageId),
+      remoteFileId: Value(remoteFileId),
+      remoteUniqueId: Value(remoteUniqueId),
+      offset: Value(offset),
+      size: Value(size),
+      blockCount: Value(blockCount),
+      bundleId: bundleId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bundleId),
+    );
+  }
+
+  factory PartRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PartRow(
+      id: serializer.fromJson<String>(json['id']),
+      versionId: serializer.fromJson<String>(json['versionId']),
+      partNumber: serializer.fromJson<int>(json['partNumber']),
+      chatId: serializer.fromJson<String>(json['chatId']),
+      messageId: serializer.fromJson<int>(json['messageId']),
+      remoteFileId: serializer.fromJson<String>(json['remoteFileId']),
+      remoteUniqueId: serializer.fromJson<String>(json['remoteUniqueId']),
+      offset: serializer.fromJson<int>(json['offset']),
+      size: serializer.fromJson<int>(json['size']),
+      blockCount: serializer.fromJson<int>(json['blockCount']),
+      bundleId: serializer.fromJson<String?>(json['bundleId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'versionId': serializer.toJson<String>(versionId),
+      'partNumber': serializer.toJson<int>(partNumber),
+      'chatId': serializer.toJson<String>(chatId),
+      'messageId': serializer.toJson<int>(messageId),
+      'remoteFileId': serializer.toJson<String>(remoteFileId),
+      'remoteUniqueId': serializer.toJson<String>(remoteUniqueId),
+      'offset': serializer.toJson<int>(offset),
+      'size': serializer.toJson<int>(size),
+      'blockCount': serializer.toJson<int>(blockCount),
+      'bundleId': serializer.toJson<String?>(bundleId),
+    };
+  }
+
+  PartRow copyWith(
+          {String? id,
+          String? versionId,
+          int? partNumber,
+          String? chatId,
+          int? messageId,
+          String? remoteFileId,
+          String? remoteUniqueId,
+          int? offset,
+          int? size,
+          int? blockCount,
+          Value<String?> bundleId = const Value.absent()}) =>
+      PartRow(
+        id: id ?? this.id,
+        versionId: versionId ?? this.versionId,
+        partNumber: partNumber ?? this.partNumber,
+        chatId: chatId ?? this.chatId,
+        messageId: messageId ?? this.messageId,
+        remoteFileId: remoteFileId ?? this.remoteFileId,
+        remoteUniqueId: remoteUniqueId ?? this.remoteUniqueId,
+        offset: offset ?? this.offset,
+        size: size ?? this.size,
+        blockCount: blockCount ?? this.blockCount,
+        bundleId: bundleId.present ? bundleId.value : this.bundleId,
+      );
+  PartRow copyWithCompanion(PartsCompanion data) {
+    return PartRow(
+      id: data.id.present ? data.id.value : this.id,
+      versionId: data.versionId.present ? data.versionId.value : this.versionId,
+      partNumber:
+          data.partNumber.present ? data.partNumber.value : this.partNumber,
+      chatId: data.chatId.present ? data.chatId.value : this.chatId,
+      messageId: data.messageId.present ? data.messageId.value : this.messageId,
+      remoteFileId: data.remoteFileId.present
+          ? data.remoteFileId.value
+          : this.remoteFileId,
+      remoteUniqueId: data.remoteUniqueId.present
+          ? data.remoteUniqueId.value
+          : this.remoteUniqueId,
+      offset: data.offset.present ? data.offset.value : this.offset,
+      size: data.size.present ? data.size.value : this.size,
+      blockCount:
+          data.blockCount.present ? data.blockCount.value : this.blockCount,
+      bundleId: data.bundleId.present ? data.bundleId.value : this.bundleId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PartRow(')
+          ..write('id: $id, ')
+          ..write('versionId: $versionId, ')
+          ..write('partNumber: $partNumber, ')
+          ..write('chatId: $chatId, ')
+          ..write('messageId: $messageId, ')
+          ..write('remoteFileId: $remoteFileId, ')
+          ..write('remoteUniqueId: $remoteUniqueId, ')
+          ..write('offset: $offset, ')
+          ..write('size: $size, ')
+          ..write('blockCount: $blockCount, ')
+          ..write('bundleId: $bundleId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, versionId, partNumber, chatId, messageId,
+      remoteFileId, remoteUniqueId, offset, size, blockCount, bundleId);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PartRow &&
+          other.id == this.id &&
+          other.versionId == this.versionId &&
+          other.partNumber == this.partNumber &&
+          other.chatId == this.chatId &&
+          other.messageId == this.messageId &&
+          other.remoteFileId == this.remoteFileId &&
+          other.remoteUniqueId == this.remoteUniqueId &&
+          other.offset == this.offset &&
+          other.size == this.size &&
+          other.blockCount == this.blockCount &&
+          other.bundleId == this.bundleId);
+}
+
+class PartsCompanion extends UpdateCompanion<PartRow> {
+  final Value<String> id;
+  final Value<String> versionId;
+  final Value<int> partNumber;
+  final Value<String> chatId;
+  final Value<int> messageId;
+  final Value<String> remoteFileId;
+  final Value<String> remoteUniqueId;
+  final Value<int> offset;
+  final Value<int> size;
+  final Value<int> blockCount;
+  final Value<String?> bundleId;
+  final Value<int> rowid;
+  const PartsCompanion({
+    this.id = const Value.absent(),
+    this.versionId = const Value.absent(),
+    this.partNumber = const Value.absent(),
+    this.chatId = const Value.absent(),
+    this.messageId = const Value.absent(),
+    this.remoteFileId = const Value.absent(),
+    this.remoteUniqueId = const Value.absent(),
+    this.offset = const Value.absent(),
+    this.size = const Value.absent(),
+    this.blockCount = const Value.absent(),
+    this.bundleId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PartsCompanion.insert({
+    required String id,
+    required String versionId,
+    required int partNumber,
+    required String chatId,
+    required int messageId,
+    required String remoteFileId,
+    required String remoteUniqueId,
+    required int offset,
+    required int size,
+    required int blockCount,
+    this.bundleId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        versionId = Value(versionId),
+        partNumber = Value(partNumber),
+        chatId = Value(chatId),
+        messageId = Value(messageId),
+        remoteFileId = Value(remoteFileId),
+        remoteUniqueId = Value(remoteUniqueId),
+        offset = Value(offset),
+        size = Value(size),
+        blockCount = Value(blockCount);
+  static Insertable<PartRow> custom({
+    Expression<String>? id,
+    Expression<String>? versionId,
+    Expression<int>? partNumber,
+    Expression<String>? chatId,
+    Expression<int>? messageId,
+    Expression<String>? remoteFileId,
+    Expression<String>? remoteUniqueId,
+    Expression<int>? offset,
+    Expression<int>? size,
+    Expression<int>? blockCount,
+    Expression<String>? bundleId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (versionId != null) 'version_id': versionId,
+      if (partNumber != null) 'part_number': partNumber,
+      if (chatId != null) 'chat_id': chatId,
+      if (messageId != null) 'message_id': messageId,
+      if (remoteFileId != null) 'remote_file_id': remoteFileId,
+      if (remoteUniqueId != null) 'remote_unique_id': remoteUniqueId,
+      if (offset != null) 'offset': offset,
+      if (size != null) 'size': size,
+      if (blockCount != null) 'block_count': blockCount,
+      if (bundleId != null) 'bundle_id': bundleId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PartsCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? versionId,
+      Value<int>? partNumber,
+      Value<String>? chatId,
+      Value<int>? messageId,
+      Value<String>? remoteFileId,
+      Value<String>? remoteUniqueId,
+      Value<int>? offset,
+      Value<int>? size,
+      Value<int>? blockCount,
+      Value<String?>? bundleId,
+      Value<int>? rowid}) {
+    return PartsCompanion(
+      id: id ?? this.id,
+      versionId: versionId ?? this.versionId,
+      partNumber: partNumber ?? this.partNumber,
+      chatId: chatId ?? this.chatId,
+      messageId: messageId ?? this.messageId,
+      remoteFileId: remoteFileId ?? this.remoteFileId,
+      remoteUniqueId: remoteUniqueId ?? this.remoteUniqueId,
+      offset: offset ?? this.offset,
+      size: size ?? this.size,
+      blockCount: blockCount ?? this.blockCount,
+      bundleId: bundleId ?? this.bundleId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (versionId.present) {
+      map['version_id'] = Variable<String>(versionId.value);
+    }
+    if (partNumber.present) {
+      map['part_number'] = Variable<int>(partNumber.value);
+    }
+    if (chatId.present) {
+      map['chat_id'] = Variable<String>(chatId.value);
+    }
+    if (messageId.present) {
+      map['message_id'] = Variable<int>(messageId.value);
+    }
+    if (remoteFileId.present) {
+      map['remote_file_id'] = Variable<String>(remoteFileId.value);
+    }
+    if (remoteUniqueId.present) {
+      map['remote_unique_id'] = Variable<String>(remoteUniqueId.value);
+    }
+    if (offset.present) {
+      map['offset'] = Variable<int>(offset.value);
+    }
+    if (size.present) {
+      map['size'] = Variable<int>(size.value);
+    }
+    if (blockCount.present) {
+      map['block_count'] = Variable<int>(blockCount.value);
+    }
+    if (bundleId.present) {
+      map['bundle_id'] = Variable<String>(bundleId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PartsCompanion(')
+          ..write('id: $id, ')
+          ..write('versionId: $versionId, ')
+          ..write('partNumber: $partNumber, ')
+          ..write('chatId: $chatId, ')
+          ..write('messageId: $messageId, ')
+          ..write('remoteFileId: $remoteFileId, ')
+          ..write('remoteUniqueId: $remoteUniqueId, ')
+          ..write('offset: $offset, ')
+          ..write('size: $size, ')
+          ..write('blockCount: $blockCount, ')
+          ..write('bundleId: $bundleId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BundlesTable extends Bundles with TableInfo<$BundlesTable, BundleRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BundlesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _sizeMeta = const VerificationMeta('size');
+  @override
+  late final GeneratedColumn<int> size = GeneratedColumn<int>(
+      'size', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _blockSizeMeta =
+      const VerificationMeta('blockSize');
+  @override
+  late final GeneratedColumn<int> blockSize = GeneratedColumn<int>(
+      'block_size', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _totalBlocksMeta =
+      const VerificationMeta('totalBlocks');
+  @override
+  late final GeneratedColumn<int> totalBlocks = GeneratedColumn<int>(
+      'total_blocks', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [id, size, blockSize, totalBlocks];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'bundles';
+  @override
+  VerificationContext validateIntegrity(Insertable<BundleRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('size')) {
+      context.handle(
+          _sizeMeta, size.isAcceptableOrUnknown(data['size']!, _sizeMeta));
+    } else if (isInserting) {
+      context.missing(_sizeMeta);
+    }
+    if (data.containsKey('block_size')) {
+      context.handle(_blockSizeMeta,
+          blockSize.isAcceptableOrUnknown(data['block_size']!, _blockSizeMeta));
+    } else if (isInserting) {
+      context.missing(_blockSizeMeta);
+    }
+    if (data.containsKey('total_blocks')) {
+      context.handle(
+          _totalBlocksMeta,
+          totalBlocks.isAcceptableOrUnknown(
+              data['total_blocks']!, _totalBlocksMeta));
+    } else if (isInserting) {
+      context.missing(_totalBlocksMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  BundleRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BundleRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      size: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}size'])!,
+      blockSize: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}block_size'])!,
+      totalBlocks: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}total_blocks'])!,
+    );
+  }
+
+  @override
+  $BundlesTable createAlias(String alias) {
+    return $BundlesTable(attachedDatabase, alias);
+  }
+}
+
+class BundleRow extends DataClass implements Insertable<BundleRow> {
+  final String id;
+  final int size;
+  final int blockSize;
+  final int totalBlocks;
+  const BundleRow(
+      {required this.id,
+      required this.size,
+      required this.blockSize,
+      required this.totalBlocks});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['size'] = Variable<int>(size);
+    map['block_size'] = Variable<int>(blockSize);
+    map['total_blocks'] = Variable<int>(totalBlocks);
+    return map;
+  }
+
+  BundlesCompanion toCompanion(bool nullToAbsent) {
+    return BundlesCompanion(
+      id: Value(id),
+      size: Value(size),
+      blockSize: Value(blockSize),
+      totalBlocks: Value(totalBlocks),
+    );
+  }
+
+  factory BundleRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BundleRow(
+      id: serializer.fromJson<String>(json['id']),
+      size: serializer.fromJson<int>(json['size']),
+      blockSize: serializer.fromJson<int>(json['blockSize']),
+      totalBlocks: serializer.fromJson<int>(json['totalBlocks']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'size': serializer.toJson<int>(size),
+      'blockSize': serializer.toJson<int>(blockSize),
+      'totalBlocks': serializer.toJson<int>(totalBlocks),
+    };
+  }
+
+  BundleRow copyWith(
+          {String? id, int? size, int? blockSize, int? totalBlocks}) =>
+      BundleRow(
+        id: id ?? this.id,
+        size: size ?? this.size,
+        blockSize: blockSize ?? this.blockSize,
+        totalBlocks: totalBlocks ?? this.totalBlocks,
+      );
+  BundleRow copyWithCompanion(BundlesCompanion data) {
+    return BundleRow(
+      id: data.id.present ? data.id.value : this.id,
+      size: data.size.present ? data.size.value : this.size,
+      blockSize: data.blockSize.present ? data.blockSize.value : this.blockSize,
+      totalBlocks:
+          data.totalBlocks.present ? data.totalBlocks.value : this.totalBlocks,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BundleRow(')
+          ..write('id: $id, ')
+          ..write('size: $size, ')
+          ..write('blockSize: $blockSize, ')
+          ..write('totalBlocks: $totalBlocks')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, size, blockSize, totalBlocks);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BundleRow &&
+          other.id == this.id &&
+          other.size == this.size &&
+          other.blockSize == this.blockSize &&
+          other.totalBlocks == this.totalBlocks);
+}
+
+class BundlesCompanion extends UpdateCompanion<BundleRow> {
+  final Value<String> id;
+  final Value<int> size;
+  final Value<int> blockSize;
+  final Value<int> totalBlocks;
+  final Value<int> rowid;
+  const BundlesCompanion({
+    this.id = const Value.absent(),
+    this.size = const Value.absent(),
+    this.blockSize = const Value.absent(),
+    this.totalBlocks = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BundlesCompanion.insert({
+    required String id,
+    required int size,
+    required int blockSize,
+    required int totalBlocks,
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        size = Value(size),
+        blockSize = Value(blockSize),
+        totalBlocks = Value(totalBlocks);
+  static Insertable<BundleRow> custom({
+    Expression<String>? id,
+    Expression<int>? size,
+    Expression<int>? blockSize,
+    Expression<int>? totalBlocks,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (size != null) 'size': size,
+      if (blockSize != null) 'block_size': blockSize,
+      if (totalBlocks != null) 'total_blocks': totalBlocks,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BundlesCompanion copyWith(
+      {Value<String>? id,
+      Value<int>? size,
+      Value<int>? blockSize,
+      Value<int>? totalBlocks,
+      Value<int>? rowid}) {
+    return BundlesCompanion(
+      id: id ?? this.id,
+      size: size ?? this.size,
+      blockSize: blockSize ?? this.blockSize,
+      totalBlocks: totalBlocks ?? this.totalBlocks,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (size.present) {
+      map['size'] = Variable<int>(size.value);
+    }
+    if (blockSize.present) {
+      map['block_size'] = Variable<int>(blockSize.value);
+    }
+    if (totalBlocks.present) {
+      map['total_blocks'] = Variable<int>(totalBlocks.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BundlesCompanion(')
+          ..write('id: $id, ')
+          ..write('size: $size, ')
+          ..write('blockSize: $blockSize, ')
+          ..write('totalBlocks: $totalBlocks, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BundleEntriesTable extends BundleEntries
+    with TableInfo<$BundleEntriesTable, BundleEntryRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BundleEntriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _versionIdMeta =
+      const VerificationMeta('versionId');
+  @override
+  late final GeneratedColumn<String> versionId = GeneratedColumn<String>(
+      'version_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _bundleIdMeta =
+      const VerificationMeta('bundleId');
+  @override
+  late final GeneratedColumn<String> bundleId = GeneratedColumn<String>(
+      'bundle_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _bundleOffsetMeta =
+      const VerificationMeta('bundleOffset');
+  @override
+  late final GeneratedColumn<int> bundleOffset = GeneratedColumn<int>(
+      'bundle_offset', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _lengthMeta = const VerificationMeta('length');
+  @override
+  late final GeneratedColumn<int> length = GeneratedColumn<int>(
+      'length', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns =>
+      [versionId, bundleId, bundleOffset, length];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'bundle_entries';
+  @override
+  VerificationContext validateIntegrity(Insertable<BundleEntryRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('version_id')) {
+      context.handle(_versionIdMeta,
+          versionId.isAcceptableOrUnknown(data['version_id']!, _versionIdMeta));
+    } else if (isInserting) {
+      context.missing(_versionIdMeta);
+    }
+    if (data.containsKey('bundle_id')) {
+      context.handle(_bundleIdMeta,
+          bundleId.isAcceptableOrUnknown(data['bundle_id']!, _bundleIdMeta));
+    } else if (isInserting) {
+      context.missing(_bundleIdMeta);
+    }
+    if (data.containsKey('bundle_offset')) {
+      context.handle(
+          _bundleOffsetMeta,
+          bundleOffset.isAcceptableOrUnknown(
+              data['bundle_offset']!, _bundleOffsetMeta));
+    } else if (isInserting) {
+      context.missing(_bundleOffsetMeta);
+    }
+    if (data.containsKey('length')) {
+      context.handle(_lengthMeta,
+          length.isAcceptableOrUnknown(data['length']!, _lengthMeta));
+    } else if (isInserting) {
+      context.missing(_lengthMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {versionId, bundleId};
+  @override
+  BundleEntryRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BundleEntryRow(
+      versionId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}version_id'])!,
+      bundleId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}bundle_id'])!,
+      bundleOffset: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}bundle_offset'])!,
+      length: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}length'])!,
+    );
+  }
+
+  @override
+  $BundleEntriesTable createAlias(String alias) {
+    return $BundleEntriesTable(attachedDatabase, alias);
+  }
+}
+
+class BundleEntryRow extends DataClass implements Insertable<BundleEntryRow> {
+  final String versionId;
+  final String bundleId;
+  final int bundleOffset;
+  final int length;
+  const BundleEntryRow(
+      {required this.versionId,
+      required this.bundleId,
+      required this.bundleOffset,
+      required this.length});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['version_id'] = Variable<String>(versionId);
+    map['bundle_id'] = Variable<String>(bundleId);
+    map['bundle_offset'] = Variable<int>(bundleOffset);
+    map['length'] = Variable<int>(length);
+    return map;
+  }
+
+  BundleEntriesCompanion toCompanion(bool nullToAbsent) {
+    return BundleEntriesCompanion(
+      versionId: Value(versionId),
+      bundleId: Value(bundleId),
+      bundleOffset: Value(bundleOffset),
+      length: Value(length),
+    );
+  }
+
+  factory BundleEntryRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BundleEntryRow(
+      versionId: serializer.fromJson<String>(json['versionId']),
+      bundleId: serializer.fromJson<String>(json['bundleId']),
+      bundleOffset: serializer.fromJson<int>(json['bundleOffset']),
+      length: serializer.fromJson<int>(json['length']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'versionId': serializer.toJson<String>(versionId),
+      'bundleId': serializer.toJson<String>(bundleId),
+      'bundleOffset': serializer.toJson<int>(bundleOffset),
+      'length': serializer.toJson<int>(length),
+    };
+  }
+
+  BundleEntryRow copyWith(
+          {String? versionId,
+          String? bundleId,
+          int? bundleOffset,
+          int? length}) =>
+      BundleEntryRow(
+        versionId: versionId ?? this.versionId,
+        bundleId: bundleId ?? this.bundleId,
+        bundleOffset: bundleOffset ?? this.bundleOffset,
+        length: length ?? this.length,
+      );
+  BundleEntryRow copyWithCompanion(BundleEntriesCompanion data) {
+    return BundleEntryRow(
+      versionId: data.versionId.present ? data.versionId.value : this.versionId,
+      bundleId: data.bundleId.present ? data.bundleId.value : this.bundleId,
+      bundleOffset: data.bundleOffset.present
+          ? data.bundleOffset.value
+          : this.bundleOffset,
+      length: data.length.present ? data.length.value : this.length,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BundleEntryRow(')
+          ..write('versionId: $versionId, ')
+          ..write('bundleId: $bundleId, ')
+          ..write('bundleOffset: $bundleOffset, ')
+          ..write('length: $length')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(versionId, bundleId, bundleOffset, length);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BundleEntryRow &&
+          other.versionId == this.versionId &&
+          other.bundleId == this.bundleId &&
+          other.bundleOffset == this.bundleOffset &&
+          other.length == this.length);
+}
+
+class BundleEntriesCompanion extends UpdateCompanion<BundleEntryRow> {
+  final Value<String> versionId;
+  final Value<String> bundleId;
+  final Value<int> bundleOffset;
+  final Value<int> length;
+  final Value<int> rowid;
+  const BundleEntriesCompanion({
+    this.versionId = const Value.absent(),
+    this.bundleId = const Value.absent(),
+    this.bundleOffset = const Value.absent(),
+    this.length = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BundleEntriesCompanion.insert({
+    required String versionId,
+    required String bundleId,
+    required int bundleOffset,
+    required int length,
+    this.rowid = const Value.absent(),
+  })  : versionId = Value(versionId),
+        bundleId = Value(bundleId),
+        bundleOffset = Value(bundleOffset),
+        length = Value(length);
+  static Insertable<BundleEntryRow> custom({
+    Expression<String>? versionId,
+    Expression<String>? bundleId,
+    Expression<int>? bundleOffset,
+    Expression<int>? length,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (versionId != null) 'version_id': versionId,
+      if (bundleId != null) 'bundle_id': bundleId,
+      if (bundleOffset != null) 'bundle_offset': bundleOffset,
+      if (length != null) 'length': length,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BundleEntriesCompanion copyWith(
+      {Value<String>? versionId,
+      Value<String>? bundleId,
+      Value<int>? bundleOffset,
+      Value<int>? length,
+      Value<int>? rowid}) {
+    return BundleEntriesCompanion(
+      versionId: versionId ?? this.versionId,
+      bundleId: bundleId ?? this.bundleId,
+      bundleOffset: bundleOffset ?? this.bundleOffset,
+      length: length ?? this.length,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (versionId.present) {
+      map['version_id'] = Variable<String>(versionId.value);
+    }
+    if (bundleId.present) {
+      map['bundle_id'] = Variable<String>(bundleId.value);
+    }
+    if (bundleOffset.present) {
+      map['bundle_offset'] = Variable<int>(bundleOffset.value);
+    }
+    if (length.present) {
+      map['length'] = Variable<int>(length.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BundleEntriesCompanion(')
+          ..write('versionId: $versionId, ')
+          ..write('bundleId: $bundleId, ')
+          ..write('bundleOffset: $bundleOffset, ')
+          ..write('length: $length, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $OpsTable extends Ops with TableInfo<$OpsTable, OpRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $OpsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _physicalMeta =
+      const VerificationMeta('physical');
+  @override
+  late final GeneratedColumn<int> physical = GeneratedColumn<int>(
+      'physical', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _counterMeta =
+      const VerificationMeta('counter');
+  @override
+  late final GeneratedColumn<int> counter = GeneratedColumn<int>(
+      'counter', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _deviceIdMeta =
+      const VerificationMeta('deviceId');
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+      'device_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<int> kind = GeneratedColumn<int>(
+      'kind', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _payloadMeta =
+      const VerificationMeta('payload');
+  @override
+  late final GeneratedColumn<Uint8List> payload = GeneratedColumn<Uint8List>(
+      'payload', aliasedName, false,
+      type: DriftSqlType.blob, requiredDuringInsert: true);
+  static const VerificationMeta _appliedAtMeta =
+      const VerificationMeta('appliedAt');
+  @override
+  late final GeneratedColumn<int> appliedAt = GeneratedColumn<int>(
+      'applied_at', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns =>
+      [id, physical, counter, deviceId, kind, payload, appliedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'ops';
+  @override
+  VerificationContext validateIntegrity(Insertable<OpRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('physical')) {
+      context.handle(_physicalMeta,
+          physical.isAcceptableOrUnknown(data['physical']!, _physicalMeta));
+    } else if (isInserting) {
+      context.missing(_physicalMeta);
+    }
+    if (data.containsKey('counter')) {
+      context.handle(_counterMeta,
+          counter.isAcceptableOrUnknown(data['counter']!, _counterMeta));
+    } else if (isInserting) {
+      context.missing(_counterMeta);
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(_deviceIdMeta,
+          deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta));
+    } else if (isInserting) {
+      context.missing(_deviceIdMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+          _kindMeta, kind.isAcceptableOrUnknown(data['kind']!, _kindMeta));
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('payload')) {
+      context.handle(_payloadMeta,
+          payload.isAcceptableOrUnknown(data['payload']!, _payloadMeta));
+    } else if (isInserting) {
+      context.missing(_payloadMeta);
+    }
+    if (data.containsKey('applied_at')) {
+      context.handle(_appliedAtMeta,
+          appliedAt.isAcceptableOrUnknown(data['applied_at']!, _appliedAtMeta));
+    } else if (isInserting) {
+      context.missing(_appliedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  OpRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return OpRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      physical: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}physical'])!,
+      counter: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}counter'])!,
+      deviceId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}device_id'])!,
+      kind: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}kind'])!,
+      payload: attachedDatabase.typeMapping
+          .read(DriftSqlType.blob, data['${effectivePrefix}payload'])!,
+      appliedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}applied_at'])!,
+    );
+  }
+
+  @override
+  $OpsTable createAlias(String alias) {
+    return $OpsTable(attachedDatabase, alias);
+  }
+}
+
+class OpRow extends DataClass implements Insertable<OpRow> {
+  final String id;
+  final int physical;
+  final int counter;
+  final String deviceId;
+  final int kind;
+  final Uint8List payload;
+  final int appliedAt;
+  const OpRow(
+      {required this.id,
+      required this.physical,
+      required this.counter,
+      required this.deviceId,
+      required this.kind,
+      required this.payload,
+      required this.appliedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['physical'] = Variable<int>(physical);
+    map['counter'] = Variable<int>(counter);
+    map['device_id'] = Variable<String>(deviceId);
+    map['kind'] = Variable<int>(kind);
+    map['payload'] = Variable<Uint8List>(payload);
+    map['applied_at'] = Variable<int>(appliedAt);
+    return map;
+  }
+
+  OpsCompanion toCompanion(bool nullToAbsent) {
+    return OpsCompanion(
+      id: Value(id),
+      physical: Value(physical),
+      counter: Value(counter),
+      deviceId: Value(deviceId),
+      kind: Value(kind),
+      payload: Value(payload),
+      appliedAt: Value(appliedAt),
+    );
+  }
+
+  factory OpRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return OpRow(
+      id: serializer.fromJson<String>(json['id']),
+      physical: serializer.fromJson<int>(json['physical']),
+      counter: serializer.fromJson<int>(json['counter']),
+      deviceId: serializer.fromJson<String>(json['deviceId']),
+      kind: serializer.fromJson<int>(json['kind']),
+      payload: serializer.fromJson<Uint8List>(json['payload']),
+      appliedAt: serializer.fromJson<int>(json['appliedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'physical': serializer.toJson<int>(physical),
+      'counter': serializer.toJson<int>(counter),
+      'deviceId': serializer.toJson<String>(deviceId),
+      'kind': serializer.toJson<int>(kind),
+      'payload': serializer.toJson<Uint8List>(payload),
+      'appliedAt': serializer.toJson<int>(appliedAt),
+    };
+  }
+
+  OpRow copyWith(
+          {String? id,
+          int? physical,
+          int? counter,
+          String? deviceId,
+          int? kind,
+          Uint8List? payload,
+          int? appliedAt}) =>
+      OpRow(
+        id: id ?? this.id,
+        physical: physical ?? this.physical,
+        counter: counter ?? this.counter,
+        deviceId: deviceId ?? this.deviceId,
+        kind: kind ?? this.kind,
+        payload: payload ?? this.payload,
+        appliedAt: appliedAt ?? this.appliedAt,
+      );
+  OpRow copyWithCompanion(OpsCompanion data) {
+    return OpRow(
+      id: data.id.present ? data.id.value : this.id,
+      physical: data.physical.present ? data.physical.value : this.physical,
+      counter: data.counter.present ? data.counter.value : this.counter,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      payload: data.payload.present ? data.payload.value : this.payload,
+      appliedAt: data.appliedAt.present ? data.appliedAt.value : this.appliedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OpRow(')
+          ..write('id: $id, ')
+          ..write('physical: $physical, ')
+          ..write('counter: $counter, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('kind: $kind, ')
+          ..write('payload: $payload, ')
+          ..write('appliedAt: $appliedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, physical, counter, deviceId, kind,
+      $driftBlobEquality.hash(payload), appliedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is OpRow &&
+          other.id == this.id &&
+          other.physical == this.physical &&
+          other.counter == this.counter &&
+          other.deviceId == this.deviceId &&
+          other.kind == this.kind &&
+          $driftBlobEquality.equals(other.payload, this.payload) &&
+          other.appliedAt == this.appliedAt);
+}
+
+class OpsCompanion extends UpdateCompanion<OpRow> {
+  final Value<String> id;
+  final Value<int> physical;
+  final Value<int> counter;
+  final Value<String> deviceId;
+  final Value<int> kind;
+  final Value<Uint8List> payload;
+  final Value<int> appliedAt;
+  final Value<int> rowid;
+  const OpsCompanion({
+    this.id = const Value.absent(),
+    this.physical = const Value.absent(),
+    this.counter = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.payload = const Value.absent(),
+    this.appliedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  OpsCompanion.insert({
+    required String id,
+    required int physical,
+    required int counter,
+    required String deviceId,
+    required int kind,
+    required Uint8List payload,
+    required int appliedAt,
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        physical = Value(physical),
+        counter = Value(counter),
+        deviceId = Value(deviceId),
+        kind = Value(kind),
+        payload = Value(payload),
+        appliedAt = Value(appliedAt);
+  static Insertable<OpRow> custom({
+    Expression<String>? id,
+    Expression<int>? physical,
+    Expression<int>? counter,
+    Expression<String>? deviceId,
+    Expression<int>? kind,
+    Expression<Uint8List>? payload,
+    Expression<int>? appliedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (physical != null) 'physical': physical,
+      if (counter != null) 'counter': counter,
+      if (deviceId != null) 'device_id': deviceId,
+      if (kind != null) 'kind': kind,
+      if (payload != null) 'payload': payload,
+      if (appliedAt != null) 'applied_at': appliedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  OpsCompanion copyWith(
+      {Value<String>? id,
+      Value<int>? physical,
+      Value<int>? counter,
+      Value<String>? deviceId,
+      Value<int>? kind,
+      Value<Uint8List>? payload,
+      Value<int>? appliedAt,
+      Value<int>? rowid}) {
+    return OpsCompanion(
+      id: id ?? this.id,
+      physical: physical ?? this.physical,
+      counter: counter ?? this.counter,
+      deviceId: deviceId ?? this.deviceId,
+      kind: kind ?? this.kind,
+      payload: payload ?? this.payload,
+      appliedAt: appliedAt ?? this.appliedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (physical.present) {
+      map['physical'] = Variable<int>(physical.value);
+    }
+    if (counter.present) {
+      map['counter'] = Variable<int>(counter.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<int>(kind.value);
+    }
+    if (payload.present) {
+      map['payload'] = Variable<Uint8List>(payload.value);
+    }
+    if (appliedAt.present) {
+      map['applied_at'] = Variable<int>(appliedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OpsCompanion(')
+          ..write('id: $id, ')
+          ..write('physical: $physical, ')
+          ..write('counter: $counter, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('kind: $kind, ')
+          ..write('payload: $payload, ')
+          ..write('appliedAt: $appliedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $JobsTable extends Jobs with TableInfo<$JobsTable, JobRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $JobsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+      'kind', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _stateMeta = const VerificationMeta('state');
+  @override
+  late final GeneratedColumn<int> state = GeneratedColumn<int>(
+      'state', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _payloadMeta =
+      const VerificationMeta('payload');
+  @override
+  late final GeneratedColumn<String> payload = GeneratedColumn<String>(
+      'payload', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _attemptsMeta =
+      const VerificationMeta('attempts');
+  @override
+  late final GeneratedColumn<int> attempts = GeneratedColumn<int>(
+      'attempts', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _nextRunAtMeta =
+      const VerificationMeta('nextRunAt');
+  @override
+  late final GeneratedColumn<int> nextRunAt = GeneratedColumn<int>(
+      'next_run_at', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _createdAtMeta =
+      const VerificationMeta('createdAt');
+  @override
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+      'created_at', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _updatedAtMeta =
+      const VerificationMeta('updatedAt');
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+      'updated_at', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns =>
+      [id, kind, state, payload, attempts, nextRunAt, createdAt, updatedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'jobs';
+  @override
+  VerificationContext validateIntegrity(Insertable<JobRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+          _kindMeta, kind.isAcceptableOrUnknown(data['kind']!, _kindMeta));
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('state')) {
+      context.handle(
+          _stateMeta, state.isAcceptableOrUnknown(data['state']!, _stateMeta));
+    } else if (isInserting) {
+      context.missing(_stateMeta);
+    }
+    if (data.containsKey('payload')) {
+      context.handle(_payloadMeta,
+          payload.isAcceptableOrUnknown(data['payload']!, _payloadMeta));
+    } else if (isInserting) {
+      context.missing(_payloadMeta);
+    }
+    if (data.containsKey('attempts')) {
+      context.handle(_attemptsMeta,
+          attempts.isAcceptableOrUnknown(data['attempts']!, _attemptsMeta));
+    } else if (isInserting) {
+      context.missing(_attemptsMeta);
+    }
+    if (data.containsKey('next_run_at')) {
+      context.handle(
+          _nextRunAtMeta,
+          nextRunAt.isAcceptableOrUnknown(
+              data['next_run_at']!, _nextRunAtMeta));
+    } else if (isInserting) {
+      context.missing(_nextRunAtMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(_createdAtMeta,
+          createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(_updatedAtMeta,
+          updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  JobRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return JobRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      kind: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}kind'])!,
+      state: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}state'])!,
+      payload: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}payload'])!,
+      attempts: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}attempts'])!,
+      nextRunAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}next_run_at'])!,
+      createdAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!,
+      updatedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}updated_at'])!,
+    );
+  }
+
+  @override
+  $JobsTable createAlias(String alias) {
+    return $JobsTable(attachedDatabase, alias);
+  }
+}
+
+class JobRow extends DataClass implements Insertable<JobRow> {
+  final String id;
+  final String kind;
+  final int state;
+  final String payload;
+  final int attempts;
+  final int nextRunAt;
+  final int createdAt;
+  final int updatedAt;
+  const JobRow(
+      {required this.id,
+      required this.kind,
+      required this.state,
+      required this.payload,
+      required this.attempts,
+      required this.nextRunAt,
+      required this.createdAt,
+      required this.updatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['kind'] = Variable<String>(kind);
+    map['state'] = Variable<int>(state);
+    map['payload'] = Variable<String>(payload);
+    map['attempts'] = Variable<int>(attempts);
+    map['next_run_at'] = Variable<int>(nextRunAt);
+    map['created_at'] = Variable<int>(createdAt);
+    map['updated_at'] = Variable<int>(updatedAt);
+    return map;
+  }
+
+  JobsCompanion toCompanion(bool nullToAbsent) {
+    return JobsCompanion(
+      id: Value(id),
+      kind: Value(kind),
+      state: Value(state),
+      payload: Value(payload),
+      attempts: Value(attempts),
+      nextRunAt: Value(nextRunAt),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory JobRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return JobRow(
+      id: serializer.fromJson<String>(json['id']),
+      kind: serializer.fromJson<String>(json['kind']),
+      state: serializer.fromJson<int>(json['state']),
+      payload: serializer.fromJson<String>(json['payload']),
+      attempts: serializer.fromJson<int>(json['attempts']),
+      nextRunAt: serializer.fromJson<int>(json['nextRunAt']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'kind': serializer.toJson<String>(kind),
+      'state': serializer.toJson<int>(state),
+      'payload': serializer.toJson<String>(payload),
+      'attempts': serializer.toJson<int>(attempts),
+      'nextRunAt': serializer.toJson<int>(nextRunAt),
+      'createdAt': serializer.toJson<int>(createdAt),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+    };
+  }
+
+  JobRow copyWith(
+          {String? id,
+          String? kind,
+          int? state,
+          String? payload,
+          int? attempts,
+          int? nextRunAt,
+          int? createdAt,
+          int? updatedAt}) =>
+      JobRow(
+        id: id ?? this.id,
+        kind: kind ?? this.kind,
+        state: state ?? this.state,
+        payload: payload ?? this.payload,
+        attempts: attempts ?? this.attempts,
+        nextRunAt: nextRunAt ?? this.nextRunAt,
+        createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  JobRow copyWithCompanion(JobsCompanion data) {
+    return JobRow(
+      id: data.id.present ? data.id.value : this.id,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      state: data.state.present ? data.state.value : this.state,
+      payload: data.payload.present ? data.payload.value : this.payload,
+      attempts: data.attempts.present ? data.attempts.value : this.attempts,
+      nextRunAt: data.nextRunAt.present ? data.nextRunAt.value : this.nextRunAt,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('JobRow(')
+          ..write('id: $id, ')
+          ..write('kind: $kind, ')
+          ..write('state: $state, ')
+          ..write('payload: $payload, ')
+          ..write('attempts: $attempts, ')
+          ..write('nextRunAt: $nextRunAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      id, kind, state, payload, attempts, nextRunAt, createdAt, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is JobRow &&
+          other.id == this.id &&
+          other.kind == this.kind &&
+          other.state == this.state &&
+          other.payload == this.payload &&
+          other.attempts == this.attempts &&
+          other.nextRunAt == this.nextRunAt &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class JobsCompanion extends UpdateCompanion<JobRow> {
+  final Value<String> id;
+  final Value<String> kind;
+  final Value<int> state;
+  final Value<String> payload;
+  final Value<int> attempts;
+  final Value<int> nextRunAt;
+  final Value<int> createdAt;
+  final Value<int> updatedAt;
+  final Value<int> rowid;
+  const JobsCompanion({
+    this.id = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.state = const Value.absent(),
+    this.payload = const Value.absent(),
+    this.attempts = const Value.absent(),
+    this.nextRunAt = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  JobsCompanion.insert({
+    required String id,
+    required String kind,
+    required int state,
+    required String payload,
+    required int attempts,
+    required int nextRunAt,
+    required int createdAt,
+    required int updatedAt,
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        kind = Value(kind),
+        state = Value(state),
+        payload = Value(payload),
+        attempts = Value(attempts),
+        nextRunAt = Value(nextRunAt),
+        createdAt = Value(createdAt),
+        updatedAt = Value(updatedAt);
+  static Insertable<JobRow> custom({
+    Expression<String>? id,
+    Expression<String>? kind,
+    Expression<int>? state,
+    Expression<String>? payload,
+    Expression<int>? attempts,
+    Expression<int>? nextRunAt,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (kind != null) 'kind': kind,
+      if (state != null) 'state': state,
+      if (payload != null) 'payload': payload,
+      if (attempts != null) 'attempts': attempts,
+      if (nextRunAt != null) 'next_run_at': nextRunAt,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  JobsCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? kind,
+      Value<int>? state,
+      Value<String>? payload,
+      Value<int>? attempts,
+      Value<int>? nextRunAt,
+      Value<int>? createdAt,
+      Value<int>? updatedAt,
+      Value<int>? rowid}) {
+    return JobsCompanion(
+      id: id ?? this.id,
+      kind: kind ?? this.kind,
+      state: state ?? this.state,
+      payload: payload ?? this.payload,
+      attempts: attempts ?? this.attempts,
+      nextRunAt: nextRunAt ?? this.nextRunAt,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (state.present) {
+      map['state'] = Variable<int>(state.value);
+    }
+    if (payload.present) {
+      map['payload'] = Variable<String>(payload.value);
+    }
+    if (attempts.present) {
+      map['attempts'] = Variable<int>(attempts.value);
+    }
+    if (nextRunAt.present) {
+      map['next_run_at'] = Variable<int>(nextRunAt.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('JobsCompanion(')
+          ..write('id: $id, ')
+          ..write('kind: $kind, ')
+          ..write('state: $state, ')
+          ..write('payload: $payload, ')
+          ..write('attempts: $attempts, ')
+          ..write('nextRunAt: $nextRunAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CacheBlocksTable extends CacheBlocks
+    with TableInfo<$CacheBlocksTable, CacheBlockRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CacheBlocksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _partIdMeta = const VerificationMeta('partId');
+  @override
+  late final GeneratedColumn<String> partId = GeneratedColumn<String>(
+      'part_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _blockIndexMeta =
+      const VerificationMeta('blockIndex');
+  @override
+  late final GeneratedColumn<int> blockIndex = GeneratedColumn<int>(
+      'block_index', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _filePathMeta =
+      const VerificationMeta('filePath');
+  @override
+  late final GeneratedColumn<String> filePath = GeneratedColumn<String>(
+      'file_path', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _sizeMeta = const VerificationMeta('size');
+  @override
+  late final GeneratedColumn<int> size = GeneratedColumn<int>(
+      'size', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _lastAccessedAtMeta =
+      const VerificationMeta('lastAccessedAt');
+  @override
+  late final GeneratedColumn<int> lastAccessedAt = GeneratedColumn<int>(
+      'last_accessed_at', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns =>
+      [partId, blockIndex, filePath, size, lastAccessedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'cache_blocks';
+  @override
+  VerificationContext validateIntegrity(Insertable<CacheBlockRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('part_id')) {
+      context.handle(_partIdMeta,
+          partId.isAcceptableOrUnknown(data['part_id']!, _partIdMeta));
+    } else if (isInserting) {
+      context.missing(_partIdMeta);
+    }
+    if (data.containsKey('block_index')) {
+      context.handle(
+          _blockIndexMeta,
+          blockIndex.isAcceptableOrUnknown(
+              data['block_index']!, _blockIndexMeta));
+    } else if (isInserting) {
+      context.missing(_blockIndexMeta);
+    }
+    if (data.containsKey('file_path')) {
+      context.handle(_filePathMeta,
+          filePath.isAcceptableOrUnknown(data['file_path']!, _filePathMeta));
+    } else if (isInserting) {
+      context.missing(_filePathMeta);
+    }
+    if (data.containsKey('size')) {
+      context.handle(
+          _sizeMeta, size.isAcceptableOrUnknown(data['size']!, _sizeMeta));
+    } else if (isInserting) {
+      context.missing(_sizeMeta);
+    }
+    if (data.containsKey('last_accessed_at')) {
+      context.handle(
+          _lastAccessedAtMeta,
+          lastAccessedAt.isAcceptableOrUnknown(
+              data['last_accessed_at']!, _lastAccessedAtMeta));
+    } else if (isInserting) {
+      context.missing(_lastAccessedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {partId, blockIndex};
+  @override
+  CacheBlockRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CacheBlockRow(
+      partId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}part_id'])!,
+      blockIndex: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}block_index'])!,
+      filePath: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}file_path'])!,
+      size: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}size'])!,
+      lastAccessedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}last_accessed_at'])!,
+    );
+  }
+
+  @override
+  $CacheBlocksTable createAlias(String alias) {
+    return $CacheBlocksTable(attachedDatabase, alias);
+  }
+}
+
+class CacheBlockRow extends DataClass implements Insertable<CacheBlockRow> {
+  final String partId;
+  final int blockIndex;
+  final String filePath;
+  final int size;
+  final int lastAccessedAt;
+  const CacheBlockRow(
+      {required this.partId,
+      required this.blockIndex,
+      required this.filePath,
+      required this.size,
+      required this.lastAccessedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['part_id'] = Variable<String>(partId);
+    map['block_index'] = Variable<int>(blockIndex);
+    map['file_path'] = Variable<String>(filePath);
+    map['size'] = Variable<int>(size);
+    map['last_accessed_at'] = Variable<int>(lastAccessedAt);
+    return map;
+  }
+
+  CacheBlocksCompanion toCompanion(bool nullToAbsent) {
+    return CacheBlocksCompanion(
+      partId: Value(partId),
+      blockIndex: Value(blockIndex),
+      filePath: Value(filePath),
+      size: Value(size),
+      lastAccessedAt: Value(lastAccessedAt),
+    );
+  }
+
+  factory CacheBlockRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CacheBlockRow(
+      partId: serializer.fromJson<String>(json['partId']),
+      blockIndex: serializer.fromJson<int>(json['blockIndex']),
+      filePath: serializer.fromJson<String>(json['filePath']),
+      size: serializer.fromJson<int>(json['size']),
+      lastAccessedAt: serializer.fromJson<int>(json['lastAccessedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'partId': serializer.toJson<String>(partId),
+      'blockIndex': serializer.toJson<int>(blockIndex),
+      'filePath': serializer.toJson<String>(filePath),
+      'size': serializer.toJson<int>(size),
+      'lastAccessedAt': serializer.toJson<int>(lastAccessedAt),
+    };
+  }
+
+  CacheBlockRow copyWith(
+          {String? partId,
+          int? blockIndex,
+          String? filePath,
+          int? size,
+          int? lastAccessedAt}) =>
+      CacheBlockRow(
+        partId: partId ?? this.partId,
+        blockIndex: blockIndex ?? this.blockIndex,
+        filePath: filePath ?? this.filePath,
+        size: size ?? this.size,
+        lastAccessedAt: lastAccessedAt ?? this.lastAccessedAt,
+      );
+  CacheBlockRow copyWithCompanion(CacheBlocksCompanion data) {
+    return CacheBlockRow(
+      partId: data.partId.present ? data.partId.value : this.partId,
+      blockIndex:
+          data.blockIndex.present ? data.blockIndex.value : this.blockIndex,
+      filePath: data.filePath.present ? data.filePath.value : this.filePath,
+      size: data.size.present ? data.size.value : this.size,
+      lastAccessedAt: data.lastAccessedAt.present
+          ? data.lastAccessedAt.value
+          : this.lastAccessedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CacheBlockRow(')
+          ..write('partId: $partId, ')
+          ..write('blockIndex: $blockIndex, ')
+          ..write('filePath: $filePath, ')
+          ..write('size: $size, ')
+          ..write('lastAccessedAt: $lastAccessedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(partId, blockIndex, filePath, size, lastAccessedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CacheBlockRow &&
+          other.partId == this.partId &&
+          other.blockIndex == this.blockIndex &&
+          other.filePath == this.filePath &&
+          other.size == this.size &&
+          other.lastAccessedAt == this.lastAccessedAt);
+}
+
+class CacheBlocksCompanion extends UpdateCompanion<CacheBlockRow> {
+  final Value<String> partId;
+  final Value<int> blockIndex;
+  final Value<String> filePath;
+  final Value<int> size;
+  final Value<int> lastAccessedAt;
+  final Value<int> rowid;
+  const CacheBlocksCompanion({
+    this.partId = const Value.absent(),
+    this.blockIndex = const Value.absent(),
+    this.filePath = const Value.absent(),
+    this.size = const Value.absent(),
+    this.lastAccessedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CacheBlocksCompanion.insert({
+    required String partId,
+    required int blockIndex,
+    required String filePath,
+    required int size,
+    required int lastAccessedAt,
+    this.rowid = const Value.absent(),
+  })  : partId = Value(partId),
+        blockIndex = Value(blockIndex),
+        filePath = Value(filePath),
+        size = Value(size),
+        lastAccessedAt = Value(lastAccessedAt);
+  static Insertable<CacheBlockRow> custom({
+    Expression<String>? partId,
+    Expression<int>? blockIndex,
+    Expression<String>? filePath,
+    Expression<int>? size,
+    Expression<int>? lastAccessedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (partId != null) 'part_id': partId,
+      if (blockIndex != null) 'block_index': blockIndex,
+      if (filePath != null) 'file_path': filePath,
+      if (size != null) 'size': size,
+      if (lastAccessedAt != null) 'last_accessed_at': lastAccessedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CacheBlocksCompanion copyWith(
+      {Value<String>? partId,
+      Value<int>? blockIndex,
+      Value<String>? filePath,
+      Value<int>? size,
+      Value<int>? lastAccessedAt,
+      Value<int>? rowid}) {
+    return CacheBlocksCompanion(
+      partId: partId ?? this.partId,
+      blockIndex: blockIndex ?? this.blockIndex,
+      filePath: filePath ?? this.filePath,
+      size: size ?? this.size,
+      lastAccessedAt: lastAccessedAt ?? this.lastAccessedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (partId.present) {
+      map['part_id'] = Variable<String>(partId.value);
+    }
+    if (blockIndex.present) {
+      map['block_index'] = Variable<int>(blockIndex.value);
+    }
+    if (filePath.present) {
+      map['file_path'] = Variable<String>(filePath.value);
+    }
+    if (size.present) {
+      map['size'] = Variable<int>(size.value);
+    }
+    if (lastAccessedAt.present) {
+      map['last_accessed_at'] = Variable<int>(lastAccessedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CacheBlocksCompanion(')
+          ..write('partId: $partId, ')
+          ..write('blockIndex: $blockIndex, ')
+          ..write('filePath: $filePath, ')
+          ..write('size: $size, ')
+          ..write('lastAccessedAt: $lastAccessedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SettingsTable extends Settings
+    with TableInfo<$SettingsTable, SettingRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SettingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+      'key', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<String> value = GeneratedColumn<String>(
+      'value', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [key, value];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'settings';
+  @override
+  VerificationContext validateIntegrity(Insertable<SettingRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('key')) {
+      context.handle(
+          _keyMeta, key.isAcceptableOrUnknown(data['key']!, _keyMeta));
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+          _valueMeta, value.isAcceptableOrUnknown(data['value']!, _valueMeta));
+    } else if (isInserting) {
+      context.missing(_valueMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {key};
+  @override
+  SettingRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SettingRow(
+      key: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}key'])!,
+      value: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}value'])!,
+    );
+  }
+
+  @override
+  $SettingsTable createAlias(String alias) {
+    return $SettingsTable(attachedDatabase, alias);
+  }
+}
+
+class SettingRow extends DataClass implements Insertable<SettingRow> {
+  final String key;
+  final String value;
+  const SettingRow({required this.key, required this.value});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['key'] = Variable<String>(key);
+    map['value'] = Variable<String>(value);
+    return map;
+  }
+
+  SettingsCompanion toCompanion(bool nullToAbsent) {
+    return SettingsCompanion(
+      key: Value(key),
+      value: Value(value),
+    );
+  }
+
+  factory SettingRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SettingRow(
+      key: serializer.fromJson<String>(json['key']),
+      value: serializer.fromJson<String>(json['value']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'key': serializer.toJson<String>(key),
+      'value': serializer.toJson<String>(value),
+    };
+  }
+
+  SettingRow copyWith({String? key, String? value}) => SettingRow(
+        key: key ?? this.key,
+        value: value ?? this.value,
+      );
+  SettingRow copyWithCompanion(SettingsCompanion data) {
+    return SettingRow(
+      key: data.key.present ? data.key.value : this.key,
+      value: data.value.present ? data.value.value : this.value,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SettingRow(')
+          ..write('key: $key, ')
+          ..write('value: $value')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(key, value);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SettingRow &&
+          other.key == this.key &&
+          other.value == this.value);
+}
+
+class SettingsCompanion extends UpdateCompanion<SettingRow> {
+  final Value<String> key;
+  final Value<String> value;
+  final Value<int> rowid;
+  const SettingsCompanion({
+    this.key = const Value.absent(),
+    this.value = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SettingsCompanion.insert({
+    required String key,
+    required String value,
+    this.rowid = const Value.absent(),
+  })  : key = Value(key),
+        value = Value(value);
+  static Insertable<SettingRow> custom({
+    Expression<String>? key,
+    Expression<String>? value,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (key != null) 'key': key,
+      if (value != null) 'value': value,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SettingsCompanion copyWith(
+      {Value<String>? key, Value<String>? value, Value<int>? rowid}) {
+    return SettingsCompanion(
+      key: key ?? this.key,
+      value: value ?? this.value,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<String>(value.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SettingsCompanion(')
+          ..write('key: $key, ')
+          ..write('value: $value, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+abstract class _$OrbitDatabase extends GeneratedDatabase {
+  _$OrbitDatabase(QueryExecutor e) : super(e);
+  $OrbitDatabaseManager get managers => $OrbitDatabaseManager(this);
+  late final $NodesTable nodes = $NodesTable(this);
+  late final $FileVersionsTable fileVersions = $FileVersionsTable(this);
+  late final $PartsTable parts = $PartsTable(this);
+  late final $BundlesTable bundles = $BundlesTable(this);
+  late final $BundleEntriesTable bundleEntries = $BundleEntriesTable(this);
+  late final $OpsTable ops = $OpsTable(this);
+  late final $JobsTable jobs = $JobsTable(this);
+  late final $CacheBlocksTable cacheBlocks = $CacheBlocksTable(this);
+  late final $SettingsTable settings = $SettingsTable(this);
+  late final Index nodesParentId = Index(
+      'nodes_parent_id', 'CREATE INDEX nodes_parent_id ON nodes (parent_id)');
+  late final Index nodesName =
+      Index('nodes_name', 'CREATE INDEX nodes_name ON nodes (name)');
+  @override
+  Iterable<TableInfo<Table, Object?>> get allTables =>
+      allSchemaEntities.whereType<TableInfo<Table, Object?>>();
+  @override
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+        nodes,
+        fileVersions,
+        parts,
+        bundles,
+        bundleEntries,
+        ops,
+        jobs,
+        cacheBlocks,
+        settings,
+        nodesParentId,
+        nodesName
+      ];
+}
+
+typedef $$NodesTableCreateCompanionBuilder = NodesCompanion Function({
+  required String id,
+  Value<String?> parentId,
+  required String name,
+  required int kind,
+  required int createdPhysical,
+  required int createdCounter,
+  required String createdDevice,
+  required int updatedPhysical,
+  required int updatedCounter,
+  required String updatedDevice,
+  Value<int?> deletedPhysical,
+  Value<int?> deletedCounter,
+  Value<String?> deletedDevice,
+  Value<int> rowid,
+});
+typedef $$NodesTableUpdateCompanionBuilder = NodesCompanion Function({
+  Value<String> id,
+  Value<String?> parentId,
+  Value<String> name,
+  Value<int> kind,
+  Value<int> createdPhysical,
+  Value<int> createdCounter,
+  Value<String> createdDevice,
+  Value<int> updatedPhysical,
+  Value<int> updatedCounter,
+  Value<String> updatedDevice,
+  Value<int?> deletedPhysical,
+  Value<int?> deletedCounter,
+  Value<String?> deletedDevice,
+  Value<int> rowid,
+});
+
+class $$NodesTableFilterComposer
+    extends Composer<_$OrbitDatabase, $NodesTable> {
+  $$NodesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get parentId => $composableBuilder(
+      column: $table.parentId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get kind => $composableBuilder(
+      column: $table.kind, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get createdPhysical => $composableBuilder(
+      column: $table.createdPhysical,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get createdCounter => $composableBuilder(
+      column: $table.createdCounter,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get createdDevice => $composableBuilder(
+      column: $table.createdDevice, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get updatedPhysical => $composableBuilder(
+      column: $table.updatedPhysical,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get updatedCounter => $composableBuilder(
+      column: $table.updatedCounter,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get updatedDevice => $composableBuilder(
+      column: $table.updatedDevice, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get deletedPhysical => $composableBuilder(
+      column: $table.deletedPhysical,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get deletedCounter => $composableBuilder(
+      column: $table.deletedCounter,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get deletedDevice => $composableBuilder(
+      column: $table.deletedDevice, builder: (column) => ColumnFilters(column));
+}
+
+class $$NodesTableOrderingComposer
+    extends Composer<_$OrbitDatabase, $NodesTable> {
+  $$NodesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get parentId => $composableBuilder(
+      column: $table.parentId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get name => $composableBuilder(
+      column: $table.name, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get kind => $composableBuilder(
+      column: $table.kind, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get createdPhysical => $composableBuilder(
+      column: $table.createdPhysical,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get createdCounter => $composableBuilder(
+      column: $table.createdCounter,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get createdDevice => $composableBuilder(
+      column: $table.createdDevice,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get updatedPhysical => $composableBuilder(
+      column: $table.updatedPhysical,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get updatedCounter => $composableBuilder(
+      column: $table.updatedCounter,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get updatedDevice => $composableBuilder(
+      column: $table.updatedDevice,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get deletedPhysical => $composableBuilder(
+      column: $table.deletedPhysical,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get deletedCounter => $composableBuilder(
+      column: $table.deletedCounter,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get deletedDevice => $composableBuilder(
+      column: $table.deletedDevice,
+      builder: (column) => ColumnOrderings(column));
+}
+
+class $$NodesTableAnnotationComposer
+    extends Composer<_$OrbitDatabase, $NodesTable> {
+  $$NodesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get parentId =>
+      $composableBuilder(column: $table.parentId, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<int> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<int> get createdPhysical => $composableBuilder(
+      column: $table.createdPhysical, builder: (column) => column);
+
+  GeneratedColumn<int> get createdCounter => $composableBuilder(
+      column: $table.createdCounter, builder: (column) => column);
+
+  GeneratedColumn<String> get createdDevice => $composableBuilder(
+      column: $table.createdDevice, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedPhysical => $composableBuilder(
+      column: $table.updatedPhysical, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedCounter => $composableBuilder(
+      column: $table.updatedCounter, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedDevice => $composableBuilder(
+      column: $table.updatedDevice, builder: (column) => column);
+
+  GeneratedColumn<int> get deletedPhysical => $composableBuilder(
+      column: $table.deletedPhysical, builder: (column) => column);
+
+  GeneratedColumn<int> get deletedCounter => $composableBuilder(
+      column: $table.deletedCounter, builder: (column) => column);
+
+  GeneratedColumn<String> get deletedDevice => $composableBuilder(
+      column: $table.deletedDevice, builder: (column) => column);
+}
+
+class $$NodesTableTableManager extends RootTableManager<
+    _$OrbitDatabase,
+    $NodesTable,
+    NodeRow,
+    $$NodesTableFilterComposer,
+    $$NodesTableOrderingComposer,
+    $$NodesTableAnnotationComposer,
+    $$NodesTableCreateCompanionBuilder,
+    $$NodesTableUpdateCompanionBuilder,
+    (NodeRow, BaseReferences<_$OrbitDatabase, $NodesTable, NodeRow>),
+    NodeRow,
+    PrefetchHooks Function()> {
+  $$NodesTableTableManager(_$OrbitDatabase db, $NodesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$NodesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$NodesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$NodesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String?> parentId = const Value.absent(),
+            Value<String> name = const Value.absent(),
+            Value<int> kind = const Value.absent(),
+            Value<int> createdPhysical = const Value.absent(),
+            Value<int> createdCounter = const Value.absent(),
+            Value<String> createdDevice = const Value.absent(),
+            Value<int> updatedPhysical = const Value.absent(),
+            Value<int> updatedCounter = const Value.absent(),
+            Value<String> updatedDevice = const Value.absent(),
+            Value<int?> deletedPhysical = const Value.absent(),
+            Value<int?> deletedCounter = const Value.absent(),
+            Value<String?> deletedDevice = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              NodesCompanion(
+            id: id,
+            parentId: parentId,
+            name: name,
+            kind: kind,
+            createdPhysical: createdPhysical,
+            createdCounter: createdCounter,
+            createdDevice: createdDevice,
+            updatedPhysical: updatedPhysical,
+            updatedCounter: updatedCounter,
+            updatedDevice: updatedDevice,
+            deletedPhysical: deletedPhysical,
+            deletedCounter: deletedCounter,
+            deletedDevice: deletedDevice,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            Value<String?> parentId = const Value.absent(),
+            required String name,
+            required int kind,
+            required int createdPhysical,
+            required int createdCounter,
+            required String createdDevice,
+            required int updatedPhysical,
+            required int updatedCounter,
+            required String updatedDevice,
+            Value<int?> deletedPhysical = const Value.absent(),
+            Value<int?> deletedCounter = const Value.absent(),
+            Value<String?> deletedDevice = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              NodesCompanion.insert(
+            id: id,
+            parentId: parentId,
+            name: name,
+            kind: kind,
+            createdPhysical: createdPhysical,
+            createdCounter: createdCounter,
+            createdDevice: createdDevice,
+            updatedPhysical: updatedPhysical,
+            updatedCounter: updatedCounter,
+            updatedDevice: updatedDevice,
+            deletedPhysical: deletedPhysical,
+            deletedCounter: deletedCounter,
+            deletedDevice: deletedDevice,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$NodesTableProcessedTableManager = ProcessedTableManager<
+    _$OrbitDatabase,
+    $NodesTable,
+    NodeRow,
+    $$NodesTableFilterComposer,
+    $$NodesTableOrderingComposer,
+    $$NodesTableAnnotationComposer,
+    $$NodesTableCreateCompanionBuilder,
+    $$NodesTableUpdateCompanionBuilder,
+    (NodeRow, BaseReferences<_$OrbitDatabase, $NodesTable, NodeRow>),
+    NodeRow,
+    PrefetchHooks Function()>;
+typedef $$FileVersionsTableCreateCompanionBuilder = FileVersionsCompanion
+    Function({
+  required String id,
+  required String nodeId,
+  required int size,
+  required int blockSize,
+  required int partBlockCount,
+  required int totalBlocks,
+  required Uint8List wrappedFileKey,
+  required String dedupHash,
+  required int createdPhysical,
+  required int createdCounter,
+  required String createdDevice,
+  Value<int> rowid,
+});
+typedef $$FileVersionsTableUpdateCompanionBuilder = FileVersionsCompanion
+    Function({
+  Value<String> id,
+  Value<String> nodeId,
+  Value<int> size,
+  Value<int> blockSize,
+  Value<int> partBlockCount,
+  Value<int> totalBlocks,
+  Value<Uint8List> wrappedFileKey,
+  Value<String> dedupHash,
+  Value<int> createdPhysical,
+  Value<int> createdCounter,
+  Value<String> createdDevice,
+  Value<int> rowid,
+});
+
+class $$FileVersionsTableFilterComposer
+    extends Composer<_$OrbitDatabase, $FileVersionsTable> {
+  $$FileVersionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get nodeId => $composableBuilder(
+      column: $table.nodeId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get size => $composableBuilder(
+      column: $table.size, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get blockSize => $composableBuilder(
+      column: $table.blockSize, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get partBlockCount => $composableBuilder(
+      column: $table.partBlockCount,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get totalBlocks => $composableBuilder(
+      column: $table.totalBlocks, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<Uint8List> get wrappedFileKey => $composableBuilder(
+      column: $table.wrappedFileKey,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get dedupHash => $composableBuilder(
+      column: $table.dedupHash, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get createdPhysical => $composableBuilder(
+      column: $table.createdPhysical,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get createdCounter => $composableBuilder(
+      column: $table.createdCounter,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get createdDevice => $composableBuilder(
+      column: $table.createdDevice, builder: (column) => ColumnFilters(column));
+}
+
+class $$FileVersionsTableOrderingComposer
+    extends Composer<_$OrbitDatabase, $FileVersionsTable> {
+  $$FileVersionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get nodeId => $composableBuilder(
+      column: $table.nodeId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get size => $composableBuilder(
+      column: $table.size, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get blockSize => $composableBuilder(
+      column: $table.blockSize, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get partBlockCount => $composableBuilder(
+      column: $table.partBlockCount,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get totalBlocks => $composableBuilder(
+      column: $table.totalBlocks, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<Uint8List> get wrappedFileKey => $composableBuilder(
+      column: $table.wrappedFileKey,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get dedupHash => $composableBuilder(
+      column: $table.dedupHash, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get createdPhysical => $composableBuilder(
+      column: $table.createdPhysical,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get createdCounter => $composableBuilder(
+      column: $table.createdCounter,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get createdDevice => $composableBuilder(
+      column: $table.createdDevice,
+      builder: (column) => ColumnOrderings(column));
+}
+
+class $$FileVersionsTableAnnotationComposer
+    extends Composer<_$OrbitDatabase, $FileVersionsTable> {
+  $$FileVersionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get nodeId =>
+      $composableBuilder(column: $table.nodeId, builder: (column) => column);
+
+  GeneratedColumn<int> get size =>
+      $composableBuilder(column: $table.size, builder: (column) => column);
+
+  GeneratedColumn<int> get blockSize =>
+      $composableBuilder(column: $table.blockSize, builder: (column) => column);
+
+  GeneratedColumn<int> get partBlockCount => $composableBuilder(
+      column: $table.partBlockCount, builder: (column) => column);
+
+  GeneratedColumn<int> get totalBlocks => $composableBuilder(
+      column: $table.totalBlocks, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get wrappedFileKey => $composableBuilder(
+      column: $table.wrappedFileKey, builder: (column) => column);
+
+  GeneratedColumn<String> get dedupHash =>
+      $composableBuilder(column: $table.dedupHash, builder: (column) => column);
+
+  GeneratedColumn<int> get createdPhysical => $composableBuilder(
+      column: $table.createdPhysical, builder: (column) => column);
+
+  GeneratedColumn<int> get createdCounter => $composableBuilder(
+      column: $table.createdCounter, builder: (column) => column);
+
+  GeneratedColumn<String> get createdDevice => $composableBuilder(
+      column: $table.createdDevice, builder: (column) => column);
+}
+
+class $$FileVersionsTableTableManager extends RootTableManager<
+    _$OrbitDatabase,
+    $FileVersionsTable,
+    FileVersionRow,
+    $$FileVersionsTableFilterComposer,
+    $$FileVersionsTableOrderingComposer,
+    $$FileVersionsTableAnnotationComposer,
+    $$FileVersionsTableCreateCompanionBuilder,
+    $$FileVersionsTableUpdateCompanionBuilder,
+    (
+      FileVersionRow,
+      BaseReferences<_$OrbitDatabase, $FileVersionsTable, FileVersionRow>
+    ),
+    FileVersionRow,
+    PrefetchHooks Function()> {
+  $$FileVersionsTableTableManager(_$OrbitDatabase db, $FileVersionsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$FileVersionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$FileVersionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$FileVersionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> nodeId = const Value.absent(),
+            Value<int> size = const Value.absent(),
+            Value<int> blockSize = const Value.absent(),
+            Value<int> partBlockCount = const Value.absent(),
+            Value<int> totalBlocks = const Value.absent(),
+            Value<Uint8List> wrappedFileKey = const Value.absent(),
+            Value<String> dedupHash = const Value.absent(),
+            Value<int> createdPhysical = const Value.absent(),
+            Value<int> createdCounter = const Value.absent(),
+            Value<String> createdDevice = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              FileVersionsCompanion(
+            id: id,
+            nodeId: nodeId,
+            size: size,
+            blockSize: blockSize,
+            partBlockCount: partBlockCount,
+            totalBlocks: totalBlocks,
+            wrappedFileKey: wrappedFileKey,
+            dedupHash: dedupHash,
+            createdPhysical: createdPhysical,
+            createdCounter: createdCounter,
+            createdDevice: createdDevice,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String nodeId,
+            required int size,
+            required int blockSize,
+            required int partBlockCount,
+            required int totalBlocks,
+            required Uint8List wrappedFileKey,
+            required String dedupHash,
+            required int createdPhysical,
+            required int createdCounter,
+            required String createdDevice,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              FileVersionsCompanion.insert(
+            id: id,
+            nodeId: nodeId,
+            size: size,
+            blockSize: blockSize,
+            partBlockCount: partBlockCount,
+            totalBlocks: totalBlocks,
+            wrappedFileKey: wrappedFileKey,
+            dedupHash: dedupHash,
+            createdPhysical: createdPhysical,
+            createdCounter: createdCounter,
+            createdDevice: createdDevice,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$FileVersionsTableProcessedTableManager = ProcessedTableManager<
+    _$OrbitDatabase,
+    $FileVersionsTable,
+    FileVersionRow,
+    $$FileVersionsTableFilterComposer,
+    $$FileVersionsTableOrderingComposer,
+    $$FileVersionsTableAnnotationComposer,
+    $$FileVersionsTableCreateCompanionBuilder,
+    $$FileVersionsTableUpdateCompanionBuilder,
+    (
+      FileVersionRow,
+      BaseReferences<_$OrbitDatabase, $FileVersionsTable, FileVersionRow>
+    ),
+    FileVersionRow,
+    PrefetchHooks Function()>;
+typedef $$PartsTableCreateCompanionBuilder = PartsCompanion Function({
+  required String id,
+  required String versionId,
+  required int partNumber,
+  required String chatId,
+  required int messageId,
+  required String remoteFileId,
+  required String remoteUniqueId,
+  required int offset,
+  required int size,
+  required int blockCount,
+  Value<String?> bundleId,
+  Value<int> rowid,
+});
+typedef $$PartsTableUpdateCompanionBuilder = PartsCompanion Function({
+  Value<String> id,
+  Value<String> versionId,
+  Value<int> partNumber,
+  Value<String> chatId,
+  Value<int> messageId,
+  Value<String> remoteFileId,
+  Value<String> remoteUniqueId,
+  Value<int> offset,
+  Value<int> size,
+  Value<int> blockCount,
+  Value<String?> bundleId,
+  Value<int> rowid,
+});
+
+class $$PartsTableFilterComposer
+    extends Composer<_$OrbitDatabase, $PartsTable> {
+  $$PartsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get versionId => $composableBuilder(
+      column: $table.versionId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get partNumber => $composableBuilder(
+      column: $table.partNumber, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get chatId => $composableBuilder(
+      column: $table.chatId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get messageId => $composableBuilder(
+      column: $table.messageId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get remoteFileId => $composableBuilder(
+      column: $table.remoteFileId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get remoteUniqueId => $composableBuilder(
+      column: $table.remoteUniqueId,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get offset => $composableBuilder(
+      column: $table.offset, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get size => $composableBuilder(
+      column: $table.size, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get blockCount => $composableBuilder(
+      column: $table.blockCount, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get bundleId => $composableBuilder(
+      column: $table.bundleId, builder: (column) => ColumnFilters(column));
+}
+
+class $$PartsTableOrderingComposer
+    extends Composer<_$OrbitDatabase, $PartsTable> {
+  $$PartsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get versionId => $composableBuilder(
+      column: $table.versionId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get partNumber => $composableBuilder(
+      column: $table.partNumber, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get chatId => $composableBuilder(
+      column: $table.chatId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get messageId => $composableBuilder(
+      column: $table.messageId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get remoteFileId => $composableBuilder(
+      column: $table.remoteFileId,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get remoteUniqueId => $composableBuilder(
+      column: $table.remoteUniqueId,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get offset => $composableBuilder(
+      column: $table.offset, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get size => $composableBuilder(
+      column: $table.size, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get blockCount => $composableBuilder(
+      column: $table.blockCount, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get bundleId => $composableBuilder(
+      column: $table.bundleId, builder: (column) => ColumnOrderings(column));
+}
+
+class $$PartsTableAnnotationComposer
+    extends Composer<_$OrbitDatabase, $PartsTable> {
+  $$PartsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get versionId =>
+      $composableBuilder(column: $table.versionId, builder: (column) => column);
+
+  GeneratedColumn<int> get partNumber => $composableBuilder(
+      column: $table.partNumber, builder: (column) => column);
+
+  GeneratedColumn<String> get chatId =>
+      $composableBuilder(column: $table.chatId, builder: (column) => column);
+
+  GeneratedColumn<int> get messageId =>
+      $composableBuilder(column: $table.messageId, builder: (column) => column);
+
+  GeneratedColumn<String> get remoteFileId => $composableBuilder(
+      column: $table.remoteFileId, builder: (column) => column);
+
+  GeneratedColumn<String> get remoteUniqueId => $composableBuilder(
+      column: $table.remoteUniqueId, builder: (column) => column);
+
+  GeneratedColumn<int> get offset =>
+      $composableBuilder(column: $table.offset, builder: (column) => column);
+
+  GeneratedColumn<int> get size =>
+      $composableBuilder(column: $table.size, builder: (column) => column);
+
+  GeneratedColumn<int> get blockCount => $composableBuilder(
+      column: $table.blockCount, builder: (column) => column);
+
+  GeneratedColumn<String> get bundleId =>
+      $composableBuilder(column: $table.bundleId, builder: (column) => column);
+}
+
+class $$PartsTableTableManager extends RootTableManager<
+    _$OrbitDatabase,
+    $PartsTable,
+    PartRow,
+    $$PartsTableFilterComposer,
+    $$PartsTableOrderingComposer,
+    $$PartsTableAnnotationComposer,
+    $$PartsTableCreateCompanionBuilder,
+    $$PartsTableUpdateCompanionBuilder,
+    (PartRow, BaseReferences<_$OrbitDatabase, $PartsTable, PartRow>),
+    PartRow,
+    PrefetchHooks Function()> {
+  $$PartsTableTableManager(_$OrbitDatabase db, $PartsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PartsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PartsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PartsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> versionId = const Value.absent(),
+            Value<int> partNumber = const Value.absent(),
+            Value<String> chatId = const Value.absent(),
+            Value<int> messageId = const Value.absent(),
+            Value<String> remoteFileId = const Value.absent(),
+            Value<String> remoteUniqueId = const Value.absent(),
+            Value<int> offset = const Value.absent(),
+            Value<int> size = const Value.absent(),
+            Value<int> blockCount = const Value.absent(),
+            Value<String?> bundleId = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              PartsCompanion(
+            id: id,
+            versionId: versionId,
+            partNumber: partNumber,
+            chatId: chatId,
+            messageId: messageId,
+            remoteFileId: remoteFileId,
+            remoteUniqueId: remoteUniqueId,
+            offset: offset,
+            size: size,
+            blockCount: blockCount,
+            bundleId: bundleId,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String versionId,
+            required int partNumber,
+            required String chatId,
+            required int messageId,
+            required String remoteFileId,
+            required String remoteUniqueId,
+            required int offset,
+            required int size,
+            required int blockCount,
+            Value<String?> bundleId = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              PartsCompanion.insert(
+            id: id,
+            versionId: versionId,
+            partNumber: partNumber,
+            chatId: chatId,
+            messageId: messageId,
+            remoteFileId: remoteFileId,
+            remoteUniqueId: remoteUniqueId,
+            offset: offset,
+            size: size,
+            blockCount: blockCount,
+            bundleId: bundleId,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$PartsTableProcessedTableManager = ProcessedTableManager<
+    _$OrbitDatabase,
+    $PartsTable,
+    PartRow,
+    $$PartsTableFilterComposer,
+    $$PartsTableOrderingComposer,
+    $$PartsTableAnnotationComposer,
+    $$PartsTableCreateCompanionBuilder,
+    $$PartsTableUpdateCompanionBuilder,
+    (PartRow, BaseReferences<_$OrbitDatabase, $PartsTable, PartRow>),
+    PartRow,
+    PrefetchHooks Function()>;
+typedef $$BundlesTableCreateCompanionBuilder = BundlesCompanion Function({
+  required String id,
+  required int size,
+  required int blockSize,
+  required int totalBlocks,
+  Value<int> rowid,
+});
+typedef $$BundlesTableUpdateCompanionBuilder = BundlesCompanion Function({
+  Value<String> id,
+  Value<int> size,
+  Value<int> blockSize,
+  Value<int> totalBlocks,
+  Value<int> rowid,
+});
+
+class $$BundlesTableFilterComposer
+    extends Composer<_$OrbitDatabase, $BundlesTable> {
+  $$BundlesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get size => $composableBuilder(
+      column: $table.size, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get blockSize => $composableBuilder(
+      column: $table.blockSize, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get totalBlocks => $composableBuilder(
+      column: $table.totalBlocks, builder: (column) => ColumnFilters(column));
+}
+
+class $$BundlesTableOrderingComposer
+    extends Composer<_$OrbitDatabase, $BundlesTable> {
+  $$BundlesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get size => $composableBuilder(
+      column: $table.size, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get blockSize => $composableBuilder(
+      column: $table.blockSize, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get totalBlocks => $composableBuilder(
+      column: $table.totalBlocks, builder: (column) => ColumnOrderings(column));
+}
+
+class $$BundlesTableAnnotationComposer
+    extends Composer<_$OrbitDatabase, $BundlesTable> {
+  $$BundlesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get size =>
+      $composableBuilder(column: $table.size, builder: (column) => column);
+
+  GeneratedColumn<int> get blockSize =>
+      $composableBuilder(column: $table.blockSize, builder: (column) => column);
+
+  GeneratedColumn<int> get totalBlocks => $composableBuilder(
+      column: $table.totalBlocks, builder: (column) => column);
+}
+
+class $$BundlesTableTableManager extends RootTableManager<
+    _$OrbitDatabase,
+    $BundlesTable,
+    BundleRow,
+    $$BundlesTableFilterComposer,
+    $$BundlesTableOrderingComposer,
+    $$BundlesTableAnnotationComposer,
+    $$BundlesTableCreateCompanionBuilder,
+    $$BundlesTableUpdateCompanionBuilder,
+    (BundleRow, BaseReferences<_$OrbitDatabase, $BundlesTable, BundleRow>),
+    BundleRow,
+    PrefetchHooks Function()> {
+  $$BundlesTableTableManager(_$OrbitDatabase db, $BundlesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BundlesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BundlesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BundlesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<int> size = const Value.absent(),
+            Value<int> blockSize = const Value.absent(),
+            Value<int> totalBlocks = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              BundlesCompanion(
+            id: id,
+            size: size,
+            blockSize: blockSize,
+            totalBlocks: totalBlocks,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required int size,
+            required int blockSize,
+            required int totalBlocks,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              BundlesCompanion.insert(
+            id: id,
+            size: size,
+            blockSize: blockSize,
+            totalBlocks: totalBlocks,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$BundlesTableProcessedTableManager = ProcessedTableManager<
+    _$OrbitDatabase,
+    $BundlesTable,
+    BundleRow,
+    $$BundlesTableFilterComposer,
+    $$BundlesTableOrderingComposer,
+    $$BundlesTableAnnotationComposer,
+    $$BundlesTableCreateCompanionBuilder,
+    $$BundlesTableUpdateCompanionBuilder,
+    (BundleRow, BaseReferences<_$OrbitDatabase, $BundlesTable, BundleRow>),
+    BundleRow,
+    PrefetchHooks Function()>;
+typedef $$BundleEntriesTableCreateCompanionBuilder = BundleEntriesCompanion
+    Function({
+  required String versionId,
+  required String bundleId,
+  required int bundleOffset,
+  required int length,
+  Value<int> rowid,
+});
+typedef $$BundleEntriesTableUpdateCompanionBuilder = BundleEntriesCompanion
+    Function({
+  Value<String> versionId,
+  Value<String> bundleId,
+  Value<int> bundleOffset,
+  Value<int> length,
+  Value<int> rowid,
+});
+
+class $$BundleEntriesTableFilterComposer
+    extends Composer<_$OrbitDatabase, $BundleEntriesTable> {
+  $$BundleEntriesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get versionId => $composableBuilder(
+      column: $table.versionId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get bundleId => $composableBuilder(
+      column: $table.bundleId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get bundleOffset => $composableBuilder(
+      column: $table.bundleOffset, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get length => $composableBuilder(
+      column: $table.length, builder: (column) => ColumnFilters(column));
+}
+
+class $$BundleEntriesTableOrderingComposer
+    extends Composer<_$OrbitDatabase, $BundleEntriesTable> {
+  $$BundleEntriesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get versionId => $composableBuilder(
+      column: $table.versionId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get bundleId => $composableBuilder(
+      column: $table.bundleId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get bundleOffset => $composableBuilder(
+      column: $table.bundleOffset,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get length => $composableBuilder(
+      column: $table.length, builder: (column) => ColumnOrderings(column));
+}
+
+class $$BundleEntriesTableAnnotationComposer
+    extends Composer<_$OrbitDatabase, $BundleEntriesTable> {
+  $$BundleEntriesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get versionId =>
+      $composableBuilder(column: $table.versionId, builder: (column) => column);
+
+  GeneratedColumn<String> get bundleId =>
+      $composableBuilder(column: $table.bundleId, builder: (column) => column);
+
+  GeneratedColumn<int> get bundleOffset => $composableBuilder(
+      column: $table.bundleOffset, builder: (column) => column);
+
+  GeneratedColumn<int> get length =>
+      $composableBuilder(column: $table.length, builder: (column) => column);
+}
+
+class $$BundleEntriesTableTableManager extends RootTableManager<
+    _$OrbitDatabase,
+    $BundleEntriesTable,
+    BundleEntryRow,
+    $$BundleEntriesTableFilterComposer,
+    $$BundleEntriesTableOrderingComposer,
+    $$BundleEntriesTableAnnotationComposer,
+    $$BundleEntriesTableCreateCompanionBuilder,
+    $$BundleEntriesTableUpdateCompanionBuilder,
+    (
+      BundleEntryRow,
+      BaseReferences<_$OrbitDatabase, $BundleEntriesTable, BundleEntryRow>
+    ),
+    BundleEntryRow,
+    PrefetchHooks Function()> {
+  $$BundleEntriesTableTableManager(
+      _$OrbitDatabase db, $BundleEntriesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BundleEntriesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BundleEntriesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BundleEntriesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> versionId = const Value.absent(),
+            Value<String> bundleId = const Value.absent(),
+            Value<int> bundleOffset = const Value.absent(),
+            Value<int> length = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              BundleEntriesCompanion(
+            versionId: versionId,
+            bundleId: bundleId,
+            bundleOffset: bundleOffset,
+            length: length,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String versionId,
+            required String bundleId,
+            required int bundleOffset,
+            required int length,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              BundleEntriesCompanion.insert(
+            versionId: versionId,
+            bundleId: bundleId,
+            bundleOffset: bundleOffset,
+            length: length,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$BundleEntriesTableProcessedTableManager = ProcessedTableManager<
+    _$OrbitDatabase,
+    $BundleEntriesTable,
+    BundleEntryRow,
+    $$BundleEntriesTableFilterComposer,
+    $$BundleEntriesTableOrderingComposer,
+    $$BundleEntriesTableAnnotationComposer,
+    $$BundleEntriesTableCreateCompanionBuilder,
+    $$BundleEntriesTableUpdateCompanionBuilder,
+    (
+      BundleEntryRow,
+      BaseReferences<_$OrbitDatabase, $BundleEntriesTable, BundleEntryRow>
+    ),
+    BundleEntryRow,
+    PrefetchHooks Function()>;
+typedef $$OpsTableCreateCompanionBuilder = OpsCompanion Function({
+  required String id,
+  required int physical,
+  required int counter,
+  required String deviceId,
+  required int kind,
+  required Uint8List payload,
+  required int appliedAt,
+  Value<int> rowid,
+});
+typedef $$OpsTableUpdateCompanionBuilder = OpsCompanion Function({
+  Value<String> id,
+  Value<int> physical,
+  Value<int> counter,
+  Value<String> deviceId,
+  Value<int> kind,
+  Value<Uint8List> payload,
+  Value<int> appliedAt,
+  Value<int> rowid,
+});
+
+class $$OpsTableFilterComposer extends Composer<_$OrbitDatabase, $OpsTable> {
+  $$OpsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get physical => $composableBuilder(
+      column: $table.physical, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get counter => $composableBuilder(
+      column: $table.counter, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+      column: $table.deviceId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get kind => $composableBuilder(
+      column: $table.kind, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<Uint8List> get payload => $composableBuilder(
+      column: $table.payload, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get appliedAt => $composableBuilder(
+      column: $table.appliedAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$OpsTableOrderingComposer extends Composer<_$OrbitDatabase, $OpsTable> {
+  $$OpsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get physical => $composableBuilder(
+      column: $table.physical, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get counter => $composableBuilder(
+      column: $table.counter, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+      column: $table.deviceId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get kind => $composableBuilder(
+      column: $table.kind, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<Uint8List> get payload => $composableBuilder(
+      column: $table.payload, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get appliedAt => $composableBuilder(
+      column: $table.appliedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$OpsTableAnnotationComposer
+    extends Composer<_$OrbitDatabase, $OpsTable> {
+  $$OpsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get physical =>
+      $composableBuilder(column: $table.physical, builder: (column) => column);
+
+  GeneratedColumn<int> get counter =>
+      $composableBuilder(column: $table.counter, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
+
+  GeneratedColumn<int> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get payload =>
+      $composableBuilder(column: $table.payload, builder: (column) => column);
+
+  GeneratedColumn<int> get appliedAt =>
+      $composableBuilder(column: $table.appliedAt, builder: (column) => column);
+}
+
+class $$OpsTableTableManager extends RootTableManager<
+    _$OrbitDatabase,
+    $OpsTable,
+    OpRow,
+    $$OpsTableFilterComposer,
+    $$OpsTableOrderingComposer,
+    $$OpsTableAnnotationComposer,
+    $$OpsTableCreateCompanionBuilder,
+    $$OpsTableUpdateCompanionBuilder,
+    (OpRow, BaseReferences<_$OrbitDatabase, $OpsTable, OpRow>),
+    OpRow,
+    PrefetchHooks Function()> {
+  $$OpsTableTableManager(_$OrbitDatabase db, $OpsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$OpsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$OpsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$OpsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<int> physical = const Value.absent(),
+            Value<int> counter = const Value.absent(),
+            Value<String> deviceId = const Value.absent(),
+            Value<int> kind = const Value.absent(),
+            Value<Uint8List> payload = const Value.absent(),
+            Value<int> appliedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              OpsCompanion(
+            id: id,
+            physical: physical,
+            counter: counter,
+            deviceId: deviceId,
+            kind: kind,
+            payload: payload,
+            appliedAt: appliedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required int physical,
+            required int counter,
+            required String deviceId,
+            required int kind,
+            required Uint8List payload,
+            required int appliedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              OpsCompanion.insert(
+            id: id,
+            physical: physical,
+            counter: counter,
+            deviceId: deviceId,
+            kind: kind,
+            payload: payload,
+            appliedAt: appliedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$OpsTableProcessedTableManager = ProcessedTableManager<
+    _$OrbitDatabase,
+    $OpsTable,
+    OpRow,
+    $$OpsTableFilterComposer,
+    $$OpsTableOrderingComposer,
+    $$OpsTableAnnotationComposer,
+    $$OpsTableCreateCompanionBuilder,
+    $$OpsTableUpdateCompanionBuilder,
+    (OpRow, BaseReferences<_$OrbitDatabase, $OpsTable, OpRow>),
+    OpRow,
+    PrefetchHooks Function()>;
+typedef $$JobsTableCreateCompanionBuilder = JobsCompanion Function({
+  required String id,
+  required String kind,
+  required int state,
+  required String payload,
+  required int attempts,
+  required int nextRunAt,
+  required int createdAt,
+  required int updatedAt,
+  Value<int> rowid,
+});
+typedef $$JobsTableUpdateCompanionBuilder = JobsCompanion Function({
+  Value<String> id,
+  Value<String> kind,
+  Value<int> state,
+  Value<String> payload,
+  Value<int> attempts,
+  Value<int> nextRunAt,
+  Value<int> createdAt,
+  Value<int> updatedAt,
+  Value<int> rowid,
+});
+
+class $$JobsTableFilterComposer extends Composer<_$OrbitDatabase, $JobsTable> {
+  $$JobsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get kind => $composableBuilder(
+      column: $table.kind, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get state => $composableBuilder(
+      column: $table.state, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get payload => $composableBuilder(
+      column: $table.payload, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get attempts => $composableBuilder(
+      column: $table.attempts, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get nextRunAt => $composableBuilder(
+      column: $table.nextRunAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$JobsTableOrderingComposer
+    extends Composer<_$OrbitDatabase, $JobsTable> {
+  $$JobsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+      column: $table.kind, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get state => $composableBuilder(
+      column: $table.state, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get payload => $composableBuilder(
+      column: $table.payload, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get attempts => $composableBuilder(
+      column: $table.attempts, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get nextRunAt => $composableBuilder(
+      column: $table.nextRunAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$JobsTableAnnotationComposer
+    extends Composer<_$OrbitDatabase, $JobsTable> {
+  $$JobsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<int> get state =>
+      $composableBuilder(column: $table.state, builder: (column) => column);
+
+  GeneratedColumn<String> get payload =>
+      $composableBuilder(column: $table.payload, builder: (column) => column);
+
+  GeneratedColumn<int> get attempts =>
+      $composableBuilder(column: $table.attempts, builder: (column) => column);
+
+  GeneratedColumn<int> get nextRunAt =>
+      $composableBuilder(column: $table.nextRunAt, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$JobsTableTableManager extends RootTableManager<
+    _$OrbitDatabase,
+    $JobsTable,
+    JobRow,
+    $$JobsTableFilterComposer,
+    $$JobsTableOrderingComposer,
+    $$JobsTableAnnotationComposer,
+    $$JobsTableCreateCompanionBuilder,
+    $$JobsTableUpdateCompanionBuilder,
+    (JobRow, BaseReferences<_$OrbitDatabase, $JobsTable, JobRow>),
+    JobRow,
+    PrefetchHooks Function()> {
+  $$JobsTableTableManager(_$OrbitDatabase db, $JobsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$JobsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$JobsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$JobsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> kind = const Value.absent(),
+            Value<int> state = const Value.absent(),
+            Value<String> payload = const Value.absent(),
+            Value<int> attempts = const Value.absent(),
+            Value<int> nextRunAt = const Value.absent(),
+            Value<int> createdAt = const Value.absent(),
+            Value<int> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              JobsCompanion(
+            id: id,
+            kind: kind,
+            state: state,
+            payload: payload,
+            attempts: attempts,
+            nextRunAt: nextRunAt,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String kind,
+            required int state,
+            required String payload,
+            required int attempts,
+            required int nextRunAt,
+            required int createdAt,
+            required int updatedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              JobsCompanion.insert(
+            id: id,
+            kind: kind,
+            state: state,
+            payload: payload,
+            attempts: attempts,
+            nextRunAt: nextRunAt,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$JobsTableProcessedTableManager = ProcessedTableManager<
+    _$OrbitDatabase,
+    $JobsTable,
+    JobRow,
+    $$JobsTableFilterComposer,
+    $$JobsTableOrderingComposer,
+    $$JobsTableAnnotationComposer,
+    $$JobsTableCreateCompanionBuilder,
+    $$JobsTableUpdateCompanionBuilder,
+    (JobRow, BaseReferences<_$OrbitDatabase, $JobsTable, JobRow>),
+    JobRow,
+    PrefetchHooks Function()>;
+typedef $$CacheBlocksTableCreateCompanionBuilder = CacheBlocksCompanion
+    Function({
+  required String partId,
+  required int blockIndex,
+  required String filePath,
+  required int size,
+  required int lastAccessedAt,
+  Value<int> rowid,
+});
+typedef $$CacheBlocksTableUpdateCompanionBuilder = CacheBlocksCompanion
+    Function({
+  Value<String> partId,
+  Value<int> blockIndex,
+  Value<String> filePath,
+  Value<int> size,
+  Value<int> lastAccessedAt,
+  Value<int> rowid,
+});
+
+class $$CacheBlocksTableFilterComposer
+    extends Composer<_$OrbitDatabase, $CacheBlocksTable> {
+  $$CacheBlocksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get partId => $composableBuilder(
+      column: $table.partId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get blockIndex => $composableBuilder(
+      column: $table.blockIndex, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get filePath => $composableBuilder(
+      column: $table.filePath, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get size => $composableBuilder(
+      column: $table.size, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get lastAccessedAt => $composableBuilder(
+      column: $table.lastAccessedAt,
+      builder: (column) => ColumnFilters(column));
+}
+
+class $$CacheBlocksTableOrderingComposer
+    extends Composer<_$OrbitDatabase, $CacheBlocksTable> {
+  $$CacheBlocksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get partId => $composableBuilder(
+      column: $table.partId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get blockIndex => $composableBuilder(
+      column: $table.blockIndex, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get filePath => $composableBuilder(
+      column: $table.filePath, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get size => $composableBuilder(
+      column: $table.size, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get lastAccessedAt => $composableBuilder(
+      column: $table.lastAccessedAt,
+      builder: (column) => ColumnOrderings(column));
+}
+
+class $$CacheBlocksTableAnnotationComposer
+    extends Composer<_$OrbitDatabase, $CacheBlocksTable> {
+  $$CacheBlocksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get partId =>
+      $composableBuilder(column: $table.partId, builder: (column) => column);
+
+  GeneratedColumn<int> get blockIndex => $composableBuilder(
+      column: $table.blockIndex, builder: (column) => column);
+
+  GeneratedColumn<String> get filePath =>
+      $composableBuilder(column: $table.filePath, builder: (column) => column);
+
+  GeneratedColumn<int> get size =>
+      $composableBuilder(column: $table.size, builder: (column) => column);
+
+  GeneratedColumn<int> get lastAccessedAt => $composableBuilder(
+      column: $table.lastAccessedAt, builder: (column) => column);
+}
+
+class $$CacheBlocksTableTableManager extends RootTableManager<
+    _$OrbitDatabase,
+    $CacheBlocksTable,
+    CacheBlockRow,
+    $$CacheBlocksTableFilterComposer,
+    $$CacheBlocksTableOrderingComposer,
+    $$CacheBlocksTableAnnotationComposer,
+    $$CacheBlocksTableCreateCompanionBuilder,
+    $$CacheBlocksTableUpdateCompanionBuilder,
+    (
+      CacheBlockRow,
+      BaseReferences<_$OrbitDatabase, $CacheBlocksTable, CacheBlockRow>
+    ),
+    CacheBlockRow,
+    PrefetchHooks Function()> {
+  $$CacheBlocksTableTableManager(_$OrbitDatabase db, $CacheBlocksTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CacheBlocksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CacheBlocksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CacheBlocksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> partId = const Value.absent(),
+            Value<int> blockIndex = const Value.absent(),
+            Value<String> filePath = const Value.absent(),
+            Value<int> size = const Value.absent(),
+            Value<int> lastAccessedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              CacheBlocksCompanion(
+            partId: partId,
+            blockIndex: blockIndex,
+            filePath: filePath,
+            size: size,
+            lastAccessedAt: lastAccessedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String partId,
+            required int blockIndex,
+            required String filePath,
+            required int size,
+            required int lastAccessedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              CacheBlocksCompanion.insert(
+            partId: partId,
+            blockIndex: blockIndex,
+            filePath: filePath,
+            size: size,
+            lastAccessedAt: lastAccessedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$CacheBlocksTableProcessedTableManager = ProcessedTableManager<
+    _$OrbitDatabase,
+    $CacheBlocksTable,
+    CacheBlockRow,
+    $$CacheBlocksTableFilterComposer,
+    $$CacheBlocksTableOrderingComposer,
+    $$CacheBlocksTableAnnotationComposer,
+    $$CacheBlocksTableCreateCompanionBuilder,
+    $$CacheBlocksTableUpdateCompanionBuilder,
+    (
+      CacheBlockRow,
+      BaseReferences<_$OrbitDatabase, $CacheBlocksTable, CacheBlockRow>
+    ),
+    CacheBlockRow,
+    PrefetchHooks Function()>;
+typedef $$SettingsTableCreateCompanionBuilder = SettingsCompanion Function({
+  required String key,
+  required String value,
+  Value<int> rowid,
+});
+typedef $$SettingsTableUpdateCompanionBuilder = SettingsCompanion Function({
+  Value<String> key,
+  Value<String> value,
+  Value<int> rowid,
+});
+
+class $$SettingsTableFilterComposer
+    extends Composer<_$OrbitDatabase, $SettingsTable> {
+  $$SettingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get key => $composableBuilder(
+      column: $table.key, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get value => $composableBuilder(
+      column: $table.value, builder: (column) => ColumnFilters(column));
+}
+
+class $$SettingsTableOrderingComposer
+    extends Composer<_$OrbitDatabase, $SettingsTable> {
+  $$SettingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get key => $composableBuilder(
+      column: $table.key, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get value => $composableBuilder(
+      column: $table.value, builder: (column) => ColumnOrderings(column));
+}
+
+class $$SettingsTableAnnotationComposer
+    extends Composer<_$OrbitDatabase, $SettingsTable> {
+  $$SettingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
+
+  GeneratedColumn<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+}
+
+class $$SettingsTableTableManager extends RootTableManager<
+    _$OrbitDatabase,
+    $SettingsTable,
+    SettingRow,
+    $$SettingsTableFilterComposer,
+    $$SettingsTableOrderingComposer,
+    $$SettingsTableAnnotationComposer,
+    $$SettingsTableCreateCompanionBuilder,
+    $$SettingsTableUpdateCompanionBuilder,
+    (SettingRow, BaseReferences<_$OrbitDatabase, $SettingsTable, SettingRow>),
+    SettingRow,
+    PrefetchHooks Function()> {
+  $$SettingsTableTableManager(_$OrbitDatabase db, $SettingsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SettingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SettingsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SettingsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> key = const Value.absent(),
+            Value<String> value = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              SettingsCompanion(
+            key: key,
+            value: value,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String key,
+            required String value,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              SettingsCompanion.insert(
+            key: key,
+            value: value,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$SettingsTableProcessedTableManager = ProcessedTableManager<
+    _$OrbitDatabase,
+    $SettingsTable,
+    SettingRow,
+    $$SettingsTableFilterComposer,
+    $$SettingsTableOrderingComposer,
+    $$SettingsTableAnnotationComposer,
+    $$SettingsTableCreateCompanionBuilder,
+    $$SettingsTableUpdateCompanionBuilder,
+    (SettingRow, BaseReferences<_$OrbitDatabase, $SettingsTable, SettingRow>),
+    SettingRow,
+    PrefetchHooks Function()>;
+
+class $OrbitDatabaseManager {
+  final _$OrbitDatabase _db;
+  $OrbitDatabaseManager(this._db);
+  $$NodesTableTableManager get nodes =>
+      $$NodesTableTableManager(_db, _db.nodes);
+  $$FileVersionsTableTableManager get fileVersions =>
+      $$FileVersionsTableTableManager(_db, _db.fileVersions);
+  $$PartsTableTableManager get parts =>
+      $$PartsTableTableManager(_db, _db.parts);
+  $$BundlesTableTableManager get bundles =>
+      $$BundlesTableTableManager(_db, _db.bundles);
+  $$BundleEntriesTableTableManager get bundleEntries =>
+      $$BundleEntriesTableTableManager(_db, _db.bundleEntries);
+  $$OpsTableTableManager get ops => $$OpsTableTableManager(_db, _db.ops);
+  $$JobsTableTableManager get jobs => $$JobsTableTableManager(_db, _db.jobs);
+  $$CacheBlocksTableTableManager get cacheBlocks =>
+      $$CacheBlocksTableTableManager(_db, _db.cacheBlocks);
+  $$SettingsTableTableManager get settings =>
+      $$SettingsTableTableManager(_db, _db.settings);
+}

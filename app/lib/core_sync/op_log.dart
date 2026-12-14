@@ -12,6 +12,26 @@ class OpReducer {
 
   Map<String, OrbitNode> get nodes => Map.unmodifiable(_nodes);
 
+  /// Seeds state already compacted into a snapshot, so replaying only the
+  /// ops after it keeps every node. Field clocks use the node clock, which
+  /// is at or after every field clock, so later ops still win.
+  void seed(Iterable<OrbitNode> snapshotNodes) {
+    for (final node in snapshotNodes) {
+      _nodes[node.id] = OrbitNode(
+        id: node.id,
+        parentId: node.parentId,
+        name: node.name,
+        kind: node.kind,
+        createdClock: node.createdClock,
+        updatedClock: node.updatedClock,
+        deletedClock: node.deletedClock,
+      );
+      _nameClock[node.id] = node.updatedClock;
+      _parentClock[node.id] = node.updatedClock;
+      _versionClock[node.id] = node.updatedClock;
+    }
+  }
+
   void apply(OrbitOp op) {
     switch (op.kind) {
       case OpKind.createFolder:
