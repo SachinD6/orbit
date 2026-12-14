@@ -10,7 +10,7 @@ Orbit runs on Android. You do not need an account.
 
 ## Steps
 
-1. On your phone, open this link. `https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk`
+1. On your phone, open `https://sachind6.github.io/orbit/` and tap **Download Orbit for Android**.
 2. Tap the download. The file is named `Orbit.apk`.
 3. When the download finishes, open it. Your browser may offer "Open" or "Install".
 4. Android may say installs from this app are not allowed. Tap Settings, turn on "Allow from this source", then go back.

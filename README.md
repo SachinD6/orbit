@@ -4,7 +4,9 @@ Your private encrypted drive. Android first, Flutter. No server we operate.
 
 ## Download for Android
 
-**[Download Orbit.apk](https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk)**
+Easiest. Open **[sachind6.github.io/orbit](https://sachind6.github.io/orbit/)** on your phone and tap the big download button.
+
+Direct APK. **[Download Orbit.apk](https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk)**
 
 <img src="docs/download-qr.png" width="200" alt="QR code to download Orbit">
 
