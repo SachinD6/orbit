@@ -1,0 +1,386 @@
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/core_crypto/block_crypto.dart';
+import 'package:orbit/core_models/models.dart';
+import 'package:orbit/core_transfer/transfer.dart';
+import 'package:orbit/streaming_server/block_source.dart';
+import 'package:orbit/streaming_server/stream_server.dart';
+import 'package:orbit/telegram_gateway/fake_gateway.dart';
+import 'package:orbit/telegram_gateway/gateway.dart';
+
+final Uint8List _fileKey =
+    Uint8List.fromList(List<int>.generate(32, (i) => i * 3 + 2));
+final Uint8List _masterKey =
+    Uint8List.fromList(List<int>.generate(32, (i) => 200 - i));
+final Uint8List _wrappingKey = deriveOrbitKey(_masterKey, 'filewrap');
+final Uint8List _dedupSecret = deriveOrbitKey(_masterKey, 'dedup');
+var _clockCounter = 0;
+
+HybridClock _clock() {
+  _clockCounter++;
+  return HybridClock(
+    physicalMillis: 1700000000000 + _clockCounter,
+    counter: _clockCounter,
+    deviceId: 'stream-test',
+  );
+}
+
+Uint8List _plain() {
+  final random = Random(1234);
+  return Uint8List.fromList(
+    List<int>.generate(1000, (_) => random.nextInt(256)),
+  );
+}
+
+Future<(UploadResult, _CountingGateway)> _seedUpload() async {
+  final gateway = _CountingGateway(FakeGateway());
+  final result = await uploadFile(
+    plaintext: _plain(),
+    fileKey: _fileKey,
+    wrappingKey: _wrappingKey,
+    dedupSecret: _dedupSecret,
+    blockSize: 16,
+    partBlockCount: 2,
+    uploadId: 'up-stream-1',
+    nodeId: 'node-1',
+    gateway: gateway,
+    clockFactory: _clock,
+  );
+  return (result, gateway);
+}
+
+GatewayBlockSource _register(
+  LocalStreamServer server,
+  UploadResult result,
+  _CountingGateway gateway,
+) {
+  final source = GatewayBlockSource(
+    parts: result.parts,
+    version: result.version,
+    fileKey: _fileKey,
+    gateway: gateway,
+  );
+  server.registerVersion(result.version, source);
+  return source;
+}
+
+Future<_HttpResult> _request(
+  String method,
+  String url, {
+  String? range,
+}) async {
+  final client = HttpClient();
+  try {
+    final request = await client.openUrl(method, Uri.parse(url));
+    if (range != null) {
+      request.headers.set(HttpHeaders.rangeHeader, range);
+    }
+    final response = await request.close();
+    return _HttpResult(
+      statusCode: response.statusCode,
+      headers: response.headers,
+      body: await _readBody(response),
+    );
+  } finally {
+    client.close(force: true);
+  }
+}
+
+Future<Uint8List> _readBody(HttpClientResponse response) async {
+  final builder = BytesBuilder(copy: false);
+  await for (final chunk in response) {
+    builder.add(chunk);
+  }
+  return builder.takeBytes();
+}
+
+void main() {
+  late LocalStreamServer server;
+
+  setUp(() async {
+    server = LocalStreamServer();
+    await server.start();
+  });
+
+  tearDown(() async {
+    await server.stop();
+  });
+
+  test('serves the full file and single ranges byte exact', () async {
+    final (result, gateway) = await _seedUpload();
+    _register(server, result, gateway);
+    final plain = _plain();
+    final url = server.streamUrl(result.version.id);
+
+    final full = await _request('GET', url);
+    expect(full.statusCode, 200);
+    expect(full.body, plain);
+    expect(full.headers.contentLength, plain.length);
+    expect(full.headers.value(HttpHeaders.acceptRangesHeader), 'bytes');
+    expect(full.headers.contentType?.mimeType, 'video/mp4');
+
+    final cases = <(String, int, int)>[
+      ('bytes=10-29', 10, 20),
+      ('bytes=990-', 990, 10),
+      ('bytes=-15', 985, 15),
+    ];
+    for (final (header, start, length) in cases) {
+      final response = await _request('GET', url, range: header);
+      expect(response.statusCode, 206, reason: header);
+      expect(
+        response.body,
+        plain.sublist(start, start + length),
+        reason: header,
+      );
+      expect(response.headers.contentLength, length, reason: header);
+      expect(
+        response.headers.value(HttpHeaders.contentRangeHeader),
+        'bytes $start-${start + length - 1}/1000',
+        reason: header,
+      );
+    }
+  });
+
+  test('rejects a wrong token, unknown version, and multiple ranges', () async {
+    final (result, gateway) = await _seedUpload();
+    _register(server, result, gateway);
+
+    final wrongToken = '${server.baseUrl}/v/${'0' * 64}/${result.version.id}';
+    expect((await _request('GET', wrongToken)).statusCode, 403);
+
+    final unknown = '${server.baseUrl}/v/${server.token}/missing-version';
+    expect((await _request('GET', unknown)).statusCode, 404);
+
+    final multiple = await _request(
+      'GET',
+      server.streamUrl(result.version.id),
+      range: 'bytes=0-9,20-29',
+    );
+    expect(multiple.statusCode, 416);
+    expect(
+      multiple.headers.value(HttpHeaders.contentRangeHeader),
+      'bytes */1000',
+    );
+    expect(multiple.body, isEmpty);
+  });
+
+  test('a range fetches only the blocks it overlaps', () async {
+    final (result, gateway) = await _seedUpload();
+    _register(server, result, gateway);
+    gateway.reads.clear();
+
+    final response = await _request(
+      'GET',
+      server.streamUrl(result.version.id),
+      range: 'bytes=10-29',
+    );
+    expect(response.statusCode, 206);
+    expect(gateway.reads.length, 2);
+    expect(gateway.reads.map((read) => read.offset), <int>[0, 56]);
+    expect(gateway.reads.every((read) => read.limit == 56), isTrue);
+  });
+
+  test('HEAD returns headers and no body', () async {
+    final (result, gateway) = await _seedUpload();
+    _register(server, result, gateway);
+    final url = server.streamUrl(result.version.id);
+
+    final head = await _request('HEAD', url);
+    expect(head.statusCode, 200);
+    expect(head.body, isEmpty);
+    expect(head.headers.contentLength, 1000);
+    expect(head.headers.value(HttpHeaders.acceptRangesHeader), 'bytes');
+
+    final ranged = await _request('HEAD', url, range: 'bytes=-15');
+    expect(ranged.statusCode, 206);
+    expect(ranged.body, isEmpty);
+    expect(
+      ranged.headers.value(HttpHeaders.contentRangeHeader),
+      'bytes 985-999/1000',
+    );
+  });
+
+  test('a large open ended range streams in bounded chunks', () async {
+    final gateway = _CountingGateway(FakeGateway());
+    final plain = Uint8List.fromList(
+      List<int>.generate(4096, (i) => (i * 7) % 251),
+    );
+    final result = await uploadFile(
+      plaintext: plain,
+      fileKey: _fileKey,
+      wrappingKey: _wrappingKey,
+      dedupSecret: _dedupSecret,
+      blockSize: 512,
+      partBlockCount: 2,
+      uploadId: 'up-stream-large',
+      nodeId: 'node-1',
+      gateway: gateway,
+      clockFactory: _clock,
+    );
+    final streaming = LocalStreamServer(
+      streamThresholdBytes: 512,
+      streamChunkBytes: 512,
+    );
+    _register(streaming, result, gateway);
+    await streaming.start();
+    try {
+      final url = streaming.streamUrl(result.version.id);
+      final full = await _request('GET', url);
+      expect(full.statusCode, 200);
+      expect(full.body, plain);
+      final open = await _request('GET', url, range: 'bytes=100-');
+      expect(open.statusCode, 206);
+      expect(open.body, plain.sublist(100));
+      expect(
+        open.headers.value(HttpHeaders.contentRangeHeader),
+        'bytes 100-4095/4096',
+      );
+    } finally {
+      await streaming.stop();
+    }
+  });
+
+  test('content type override map wins over the default', () async {
+    final (result, gateway) = await _seedUpload();
+    final custom = LocalStreamServer(
+      contentTypeOverrides: <String, String>{
+        result.version.id: 'video/webm',
+      },
+    );
+    _register(custom, result, gateway);
+    await custom.start();
+    try {
+      final response = await _request(
+        'GET',
+        custom.streamUrl(result.version.id),
+      );
+      expect(response.headers.contentType?.mimeType, 'video/webm');
+    } finally {
+      await custom.stop();
+    }
+  });
+
+  test('block source reads a block and spans a part boundary', () async {
+    final (result, gateway) = await _seedUpload();
+    final source = GatewayBlockSource(
+      parts: result.parts,
+      version: result.version,
+      fileKey: _fileKey,
+      gateway: gateway,
+    );
+    final plain = _plain();
+
+    final first = await source.readCipherBlock(0);
+    expect(
+      decryptBlock(_fileKey, 0, result.version.totalBlocks, first),
+      plain.sublist(0, 16),
+    );
+
+    final second = await source.readCipherBlock(1);
+    final third = await source.readCipherBlock(2);
+    final joined = <int>[...second, ...third];
+    const from = 20;
+    final length = second.length + 10;
+    gateway.reads.clear();
+    final across = await source.fetchCipherRange(56 + from, length);
+    expect(across, joined.sublist(from, from + length));
+    expect(gateway.reads.length, 2);
+  });
+
+  test('a short gateway read is rejected', () async {
+    final gateway = _ShortGateway();
+    final result = await uploadFile(
+      plaintext: _plain(),
+      fileKey: _fileKey,
+      wrappingKey: _wrappingKey,
+      dedupSecret: _dedupSecret,
+      blockSize: 16,
+      partBlockCount: 2,
+      uploadId: 'up-short-read',
+      nodeId: 'node-1',
+      gateway: gateway,
+      clockFactory: _clock,
+    );
+    final source = GatewayBlockSource(
+      parts: result.parts,
+      version: result.version,
+      fileKey: _fileKey,
+      gateway: gateway,
+    );
+    await expectLater(
+      source.readCipherBlock(0),
+      throwsA(isA<GatewayFailure>()),
+    );
+  });
+}
+
+class _CountingGateway implements TelegramGateway {
+  _CountingGateway(this._inner);
+
+  final FakeGateway _inner;
+  final List<_ReadCall> reads = <_ReadCall>[];
+
+  @override
+  Future<String> createVaultChannel() => _inner.createVaultChannel();
+
+  @override
+  Future<PartRef> sendPart(
+    String uploadId,
+    int partNumber,
+    int partCount,
+    List<int> bytes,
+  ) =>
+      _inner.sendPart(uploadId, partNumber, partCount, bytes);
+
+  @override
+  Future<Uint8List> downloadRange(
+    String remoteFileId,
+    int offset,
+    int limit,
+  ) {
+    reads.add(_ReadCall(remoteFileId, offset, limit));
+    return _inner.downloadRange(remoteFileId, offset, limit);
+  }
+
+  @override
+  Future<int> captionLengthMax() => _inner.captionLengthMax();
+
+  @override
+  Future<List<PartRef>> listPartRefs(String uploadId) =>
+      _inner.listPartRefs(uploadId);
+}
+
+class _ReadCall {
+  const _ReadCall(this.remoteFileId, this.offset, this.limit);
+
+  final String remoteFileId;
+  final int offset;
+  final int limit;
+}
+
+class _ShortGateway extends FakeGateway {
+  @override
+  Future<Uint8List> downloadRange(
+    String remoteFileId,
+    int offset,
+    int limit,
+  ) async {
+    final bytes = await super.downloadRange(remoteFileId, offset, limit);
+    return Uint8List.sublistView(bytes, 0, bytes.length - 1);
+  }
+}
+
+class _HttpResult {
+  const _HttpResult({
+    required this.statusCode,
+    required this.headers,
+    required this.body,
+  });
+
+  final int statusCode;
+  final HttpHeaders headers;
+  final Uint8List body;
+}
