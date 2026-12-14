@@ -10,7 +10,7 @@ Status. Draft for Phase 0. Versioned. Changes after Phase 1 ship need a version 
 
 ## Identifiers
 
-- Orbit ID. Random 128-bit value created at provisioning.
+- Orbit ID. 128-bit value derived from the master key with HKDF-SHA256 label `vaultid`, first 16 bytes, hex. A new device with only the phrase can address the metadata channel. It is never random for a given phrase.
 - Node ID. Random 128-bit value per file or folder.
 - Version ID. Random 128-bit value per file content version.
 - Upload ID. Random 128-bit value per upload attempt series. It makes resume idempotent.

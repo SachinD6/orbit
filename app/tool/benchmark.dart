@@ -3,7 +3,9 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:orbit/bench/synthetic_index.dart';
+import 'package:orbit/core_crypto/block_cipher.dart';
 import 'package:orbit/core_crypto/block_crypto.dart';
+import 'package:orbit/core_crypto/sodium_crypto.dart';
 import 'package:orbit/core_index/index.dart';
 import 'package:orbit/core_models/models.dart';
 import 'package:orbit/core_transfer/transfer.dart';
@@ -16,6 +18,11 @@ const int _rangeBlockBytes = 256 * 1024;
 const List<int> _blockSizes = <int>[
   256 * 1024,
   1024 * 1024,
+  4 * 1024 * 1024,
+];
+const List<int> _compareBlockSizes = <int>[
+  1024 * 1024,
+  2 * 1024 * 1024,
   4 * 1024 * 1024,
 ];
 
@@ -31,6 +38,7 @@ Future<void> main(List<String> args) async {
     '# orbit benchmark surface=$_surface mode=${quick ? 'quick' : 'default'}',
   );
   _benchCrypto(quick ? 4 << 20 : 64 << 20);
+  _benchBackends(quick ? 4 << 20 : 64 << 20);
   _benchIndex(quick ? 20000 : 200000, quick ? 20 : 200);
   await _benchRangeServer(quick ? 10 : 50);
 }
@@ -79,6 +87,58 @@ void _warmUpCrypto() {
   final block = Uint8List(1024);
   final cipher = encryptBlock(_fileKey, 0, 1, block);
   decryptBlock(_fileKey, 0, 1, cipher);
+}
+
+void _benchBackends(int dataBytes) {
+  final plain = _seededBytes(dataBytes, 7);
+  final backends = <BlockCipher>[const DartBlockCipher(), SodiumCrypto()];
+  for (final cipher in backends) {
+    _warmUpCipher(cipher);
+    for (final blockSize in _compareBlockSizes) {
+      final blocks = chunkPlaintext(plain, blockSize);
+      final total = blocks.length;
+      final stopwatch = Stopwatch()..start();
+      final sealed = <Uint8List>[
+        for (var i = 0; i < total; i++)
+          encryptBlock(_fileKey, i, total, blocks[i], cipher: cipher),
+      ];
+      stopwatch.stop();
+      _metric('crypto_encrypt', <String, Object>{
+        'backend': cipher.name,
+        'block_bytes': blockSize,
+        'data_bytes': dataBytes,
+        'blocks': total,
+        'ms': stopwatch.elapsedMicroseconds / 1000,
+        'mbps': _mbps(dataBytes, stopwatch.elapsedMicroseconds),
+      });
+      stopwatch.reset();
+      stopwatch.start();
+      var decryptedBytes = 0;
+      for (var i = 0; i < total; i++) {
+        decryptedBytes +=
+            decryptBlock(_fileKey, i, total, sealed[i], cipher: cipher).length;
+      }
+      stopwatch.stop();
+      if (decryptedBytes != dataBytes) {
+        throw StateError('decrypt returned $decryptedBytes of $dataBytes');
+      }
+      _metric('crypto_decrypt', <String, Object>{
+        'backend': cipher.name,
+        'block_bytes': blockSize,
+        'data_bytes': dataBytes,
+        'output_bytes': decryptedBytes,
+        'blocks': total,
+        'ms': stopwatch.elapsedMicroseconds / 1000,
+        'mbps': _mbps(dataBytes, stopwatch.elapsedMicroseconds),
+      });
+    }
+  }
+}
+
+void _warmUpCipher(BlockCipher cipher) {
+  final block = Uint8List(1024);
+  final cipherBytes = encryptBlock(_fileKey, 0, 1, block, cipher: cipher);
+  decryptBlock(_fileKey, 0, 1, cipherBytes, cipher: cipher);
 }
 
 void _benchIndex(int nodeCount, int queryCount) {

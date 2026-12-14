@@ -1,6 +1,6 @@
 # ADR-006 Native crypto through libsodium
 
-Status. Proposed. Implementation follows the Phase 1 unit.
+Status. Accepted and implemented. Measured 15 to 26 times pure Dart on the same desktop corpus. Android artifacts are packaged and the FFI path is compiled into the APK. On-device encryption is still unrun.
 
 Context. The pure Dart XChaCha20-Poly1305 binding measured 16.8 MB/s encrypt and 16.5 MB/s decrypt on this desktop through the benchmark harness. Block size from 256 KiB to 4 MiB barely moved the number, so the cipher is the limit, not chunking. A mid-range phone will be slower.
 

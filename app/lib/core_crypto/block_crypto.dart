@@ -5,6 +5,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:cryptography/dart.dart';
 
 import '../core_models/models.dart';
+import 'block_cipher.dart';
 
 const _cipher = DartXchacha20.poly1305Aead();
 final _hmacSha256 = DartHmac.sha256();
@@ -133,21 +134,27 @@ Uint8List encryptBlock(
   List<int> fileKey,
   int blockIndex,
   int totalBlocks,
-  List<int> plaintext,
-) {
+  List<int> plaintext, {
+  BlockCipher? cipher,
+}) {
+  final backend = cipher ?? defaultBlockCipher;
   final isFinal = _isFinalBlock(blockIndex, totalBlocks);
   if (plaintext.isEmpty && !(isFinal && totalBlocks == 1)) {
     throw ArgumentError(
       'empty plaintext only allowed as the sole final block',
     );
   }
-  final box = _cipher.encryptSync(
-    plaintext,
-    secretKey: SecretKeyData(fileKey),
-    nonce: nonceForBlock(fileKey, blockIndex),
+  final nonce = nonceForBlock(fileKey, blockIndex);
+  final sealed = backend.seal(
+    key: fileKey,
+    nonce: nonce,
     aad: aadForBlock(blockIndex, totalBlocks, isFinal, plaintext.length),
+    plaintext: plaintext,
   );
-  return box.concatenation();
+  final out = Uint8List(nonce.length + sealed.length);
+  out.setAll(0, nonce);
+  out.setAll(nonce.length, sealed);
+  return out;
 }
 
 /// Decrypt one block produced by [encryptBlock]. Throws [CryptoFailure]
@@ -156,25 +163,24 @@ Uint8List decryptBlock(
   List<int> fileKey,
   int blockIndex,
   int totalBlocks,
-  List<int> cipherBlock,
-) {
+  List<int> cipherBlock, {
+  BlockCipher? cipher,
+}) {
   if (cipherBlock.length < cipherBlockOverhead) {
     throw const CryptoFailure('cipher block too short');
   }
+  final backend = cipher ?? defaultBlockCipher;
+  final bytes =
+      cipherBlock is Uint8List ? cipherBlock : Uint8List.fromList(cipherBlock);
   final isFinal = _isFinalBlock(blockIndex, totalBlocks);
   final plainLength = cipherBlock.length - cipherBlockOverhead;
   try {
-    final box = SecretBox.fromConcatenation(
-      cipherBlock,
-      nonceLength: nonceLength,
-      macLength: tagLength,
-    );
-    final plain = _cipher.decryptSync(
-      box,
-      secretKey: SecretKeyData(fileKey),
+    return backend.open(
+      key: fileKey,
+      nonce: Uint8List.sublistView(bytes, 0, nonceLength),
       aad: aadForBlock(blockIndex, totalBlocks, isFinal, plainLength),
+      ciphertext: Uint8List.sublistView(bytes, nonceLength),
     );
-    return Uint8List.fromList(plain);
   } catch (_) {
     throw CryptoFailure('block $blockIndex authentication failed');
   }

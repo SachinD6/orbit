@@ -6,6 +6,18 @@ import 'package:orbit/vault/recovery_phrase.dart';
 import 'package:orbit/vault/secret_store.dart';
 
 void main() {
+  test('vault id is derived, stable, and unavailable after lock', () {
+    final source = generateMasterKey(random: Random(12));
+    final first = VaultSession.fromMasterKey(source);
+    final second = VaultSession.fromMasterKey(
+      Uint8List.fromList(source),
+    );
+    expect(first.vaultId, second.vaultId);
+    expect(first.vaultId, hasLength(32));
+    first.lock();
+    expect(() => first.vaultId, throwsA(isA<VaultLockedError>()));
+  });
+
   test('in-memory store round trips, copies, and deletes', () async {
     final store = InMemorySecretStore();
     expect(await store.exists(), isFalse);

@@ -23,6 +23,7 @@ Status. Targets from the brief. Harness lands with Phase 1 code.
 Surface. This dev machine, Linux x64, Flutter 3.24.5, `dart run tool/benchmark.dart`. Not a phone.
 
 - XChaCha20-Poly1305 encrypt about 16.8 MB/s, decrypt about 16.5 MB/s. Block size 256 KiB to 4 MiB did not change it. Cipher bound.
+- Native libsodium through FFI, same surface, same 64 MiB corpus. Encrypt 257 to 298 MB/s, decrypt 366 to 443 MB/s across 1, 2, and 4 MiB blocks, two runs. That is 15 to 26 times the pure Dart backend. Ciphertext is byte identical between backends for the same key, nonce, and AAD, and each backend decrypts the other's output.
 - In-memory index, 200k nodes, children query about 3.6 ms per query, prefix search about 30.7 ms per query. Full scan per query, so Drift indexes will replace this.
 - Loopback range server, 50 requests of 16 KiB, mean 18.4 ms, p95 32.6 ms. Bound by decrypting one 256 KiB block per touched block.
 

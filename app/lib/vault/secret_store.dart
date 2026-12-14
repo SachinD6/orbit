@@ -100,6 +100,16 @@ class VaultLockedError implements Exception {
 }
 
 /// In-memory vault keys. [lock] zeroes every buffer and closes the getters.
+/// The vault id must be recoverable from the phrase alone, or a new device
+/// cannot address the metadata channel. Derive it from the master key.
+String deriveVaultId(List<int> masterKey) {
+  if (masterKey.length != 32) {
+    throw ArgumentError.value(masterKey.length, 'masterKey');
+  }
+  final derived = deriveOrbitKey(masterKey, 'vaultid').sublist(0, 16);
+  return derived.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+}
+
 class VaultSession {
   VaultSession._(this._masterKey)
       : _metadataKey = deriveOrbitKey(_masterKey, 'metadata'),
@@ -122,6 +132,11 @@ class VaultSession {
   bool _locked = false;
 
   bool get isLocked => _locked;
+
+  String get vaultId {
+    _checkUnlocked();
+    return deriveVaultId(_masterKey);
+  }
 
   Uint8List get masterKey => _copy(_masterKey);
   Uint8List get metadataKey => _copy(_metadataKey);
