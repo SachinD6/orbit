@@ -13,6 +13,7 @@ Decision. A LocalGateway and LocalMetadataGateway implement the existing gateway
 
 Consequences.
 
+- Local state must be vault scoped. The database file and gateway root live under `orbit/<vaultId>/` so a different phrase on the same install cannot read or mix another vault's rows. The bootstrap opens the environment only after a session exists, including a session created by onboarding in the same process.
 - Import is capped at 32 MiB because the current upload path holds the whole file in memory. Live work needs streaming upload.
 - Local file operations are synchronous, which is fine for demo sizes and widget tests but can block the UI for large parts.
 - Release builds should not silently present the local store as a backup. Until live sync lands, the demo must say so. The onboarding copy currently promises phrase based restore, which only works against the live channel; with the local store, a reinstall loses ciphertext.
