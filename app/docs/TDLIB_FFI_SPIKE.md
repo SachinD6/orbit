@@ -187,6 +187,11 @@ every symbol lookup succeeded. `td_json_client_create` returned non-null,
 The arm64 library was built, packaged, and inspected (ELF64 AArch64, all five
 exports defined) but no arm64 device or emulator exists here to load it.
 
+The log lines were captured while the spike APK was installed (first install
+11:35:25). Another debug APK was installed later on the same AVD, so the lines
+do not repeat until the spike target is rebuilt and installed again with the
+commands above.
+
 TDLib compilation took about 26 minutes wall clock for both ABIs, inside the
 60 minute box.
 
