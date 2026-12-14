@@ -16,7 +16,7 @@ Status. Phase 1 demonstrable on Android with a local ciphertext backend. The liv
 - Loopback HTTP range server that decrypts only overlapping blocks, tested with real HTTP requests.
 - Health scan that samples one block per part and reports missing or unreadable parts honestly.
 - TDLib 1.8.72 built from pinned source and proven through Dart FFI on Android. Authorization state machine and encrypted part header envelope are tested without live credentials.
-- 186 tests, analyzer clean, CI with a native crypto performance floor and a debug APK build.
+- 189 tests, analyzer clean, CI with a native crypto performance floor and a debug APK build.
 
 ## Run it
 

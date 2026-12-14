@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,10 +12,9 @@ import 'db/database.dart';
 import 'library/library_screen.dart';
 import 'onboarding/onboarding_screen.dart';
 import 'telegram_gateway/gateway.dart';
-import 'telegram_gateway/local_gateway.dart';
-import 'vault/local_metadata_gateway.dart';
 import 'vault/metadata_sync.dart';
 import 'vault/secret_store.dart';
+import 'vault/vault_environment.dart';
 import 'vault/vault_service.dart';
 
 export 'library/library_screen.dart' show LibraryScreen;
@@ -128,25 +128,18 @@ Future<void> revealFolder(WidgetRef ref, String folderId) async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final store = SecureStorageSecretStore();
-  final masterKey = await store.readMasterKey();
   final support = await getApplicationSupportDirectory();
-  final demoRoot = Directory(p.join(support.path, 'orbit-demo'));
-  final gateway = await LocalGateway.open(demoRoot);
-  final metadataGateway = LocalMetadataGateway(demoRoot);
-  final db = OrbitDatabase.at(File(p.join(support.path, 'orbit.sqlite')));
-  final session =
-      masterKey == null ? null : VaultSession.fromMasterKey(masterKey);
+  BootstrapStart start;
+  try {
+    start = BootstrapStart.withKey(await store.readMasterKey());
+  } on Object catch (error) {
+    start = BootstrapStart.failed(error);
+  }
   runApp(
-    ProviderScope(
-      overrides: [
-        secretStoreProvider.overrideWithValue(store),
-        databaseProvider.overrideWithValue(db),
-        vaultSessionProvider.overrideWith((ref) => session),
-        telegramGatewayProvider.overrideWithValue(gateway),
-        metadataGatewayProvider.overrideWithValue(metadataGateway),
-        appDirectoryProvider.overrideWithValue(support),
-      ],
-      child: const OrbitApp(),
+    Bootstrap(
+      secretStore: store,
+      supportDirectory: support,
+      start: start,
     ),
   );
 }
@@ -154,7 +147,7 @@ Future<void> main() async {
 class OrbitApp extends ConsumerWidget {
   const OrbitApp({super.key});
 
-  static final ThemeData _theme = ThemeData(
+  static final ThemeData theme = ThemeData(
     useMaterial3: true,
     brightness: Brightness.dark,
     colorScheme: ColorScheme.fromSeed(
@@ -169,8 +162,8 @@ class OrbitApp extends ConsumerWidget {
     return MaterialApp(
       title: 'Orbit',
       debugShowCheckedModeBanner: false,
-      theme: _theme,
-      darkTheme: _theme,
+      theme: theme,
+      darkTheme: theme,
       themeMode: ThemeMode.dark,
       home: session == null
           ? OnboardingScreen(
@@ -179,6 +172,403 @@ class OrbitApp extends ConsumerWidget {
                   ref.read(vaultSessionProvider.notifier).state = created,
             )
           : const LibraryScreen(),
+    );
+  }
+}
+
+/// The key read performed before [Bootstrap] runs. Production reads it in
+/// [main]; a missing read lets [Bootstrap] read the store itself.
+class BootstrapStart {
+  const BootstrapStart.withKey(this.masterKey) : error = null;
+
+  const BootstrapStart.failed(this.error) : masterKey = null;
+
+  final Uint8List? masterKey;
+  final Object? error;
+}
+
+sealed class BootstrapState {
+  const BootstrapState();
+}
+
+class BootstrapLoading extends BootstrapState {
+  const BootstrapLoading();
+}
+
+class BootstrapNeedsVault extends BootstrapState {
+  const BootstrapNeedsVault();
+}
+
+class BootstrapReady extends BootstrapState {
+  const BootstrapReady(this.environment);
+
+  final VaultEnvironment environment;
+}
+
+class BootstrapFailure extends BootstrapState {
+  const BootstrapFailure(this.message);
+
+  final String message;
+}
+
+typedef VaultEnvironmentOpener = Future<VaultEnvironment> Function(
+  Directory support,
+  VaultSession session,
+);
+
+/// Opens at most one [VaultEnvironment], only after a session exists, and
+/// builds the provider scope that the library reads only once it is ready.
+class Bootstrap extends StatefulWidget {
+  const Bootstrap({
+    super.key,
+    required this.secretStore,
+    required this.supportDirectory,
+    this.start,
+    this.openEnvironment,
+  });
+
+  final SecretStore secretStore;
+  final Directory supportDirectory;
+  final BootstrapStart? start;
+
+  @visibleForTesting
+  final VaultEnvironmentOpener? openEnvironment;
+
+  @override
+  State<Bootstrap> createState() => _BootstrapState();
+}
+
+class _BootstrapState extends State<Bootstrap> {
+  BootstrapState _state = const BootstrapLoading();
+  VaultSession? _session;
+  VaultEnvironment? _environment;
+  var _generation = 0;
+  var _hasBuilt = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final start = widget.start;
+    if (start == null) {
+      _readKey();
+    } else {
+      _applyStart(start);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _hasBuilt = true;
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    final environment = _environment;
+    if (environment != null) environment.close();
+    super.dispose();
+  }
+
+  Future<void> _readKey() async {
+    _setState(const BootstrapLoading());
+    try {
+      final key = await widget.secretStore.readMasterKey();
+      if (!mounted) return;
+      await _applyStart(BootstrapStart.withKey(key));
+    } on Object catch (error) {
+      if (!mounted) return;
+      _setState(BootstrapFailure(_failureMessage(error)));
+    }
+  }
+
+  Future<void> _applyStart(BootstrapStart start) async {
+    final generation = ++_generation;
+    try {
+      final startError = start.error;
+      if (startError != null) {
+        _session = null;
+        _setState(BootstrapFailure(_failureMessage(startError)));
+        return;
+      }
+      final key = start.masterKey;
+      if (key == null) {
+        _session = null;
+        _setState(const BootstrapNeedsVault());
+        return;
+      }
+      final session = VaultSession.fromMasterKey(key);
+      _session = session;
+      _setState(const BootstrapLoading());
+      await _open(session, generation);
+    } on Object catch (error) {
+      if (!mounted || generation != _generation) return;
+      _setState(BootstrapFailure(_failureMessage(error)));
+    }
+  }
+
+  Future<void> _open(VaultSession session, int generation) async {
+    try {
+      final opener = widget.openEnvironment;
+      final environment = opener == null
+          ? await VaultEnvironment.open(
+              support: widget.supportDirectory,
+              session: session,
+            )
+          : await opener(widget.supportDirectory, session);
+      if (!mounted || generation != _generation) {
+        await environment.close();
+        return;
+      }
+      final previous = _environment;
+      _environment = environment;
+      _setState(BootstrapReady(environment));
+      if (previous != null) await previous.close();
+    } on Object catch (error) {
+      if (!mounted || generation != _generation) return;
+      _setState(BootstrapFailure(_failureMessage(error)));
+    }
+  }
+
+  Future<void> _retry() {
+    final session = _session;
+    if (session == null) return _readKey();
+    final generation = ++_generation;
+    _setState(const BootstrapLoading());
+    return _open(session, generation);
+  }
+
+  Future<void> _handleVaultCreated(VaultSession session) {
+    _session = session;
+    final generation = ++_generation;
+    _setState(const BootstrapLoading());
+    return _open(session, generation);
+  }
+
+  Future<void> _startOver() async {
+    final orbitRoot = p.normalize(
+      p.join(widget.supportDirectory.absolute.path, 'orbit'),
+    );
+    final session = _session;
+    try {
+      if (session != null) {
+        final targetPath = p.normalize(p.join(orbitRoot, session.vaultId));
+        if (p.equals(targetPath, orbitRoot) ||
+            !p.isWithin(orbitRoot, targetPath)) {
+          _setState(
+            const BootstrapFailure('The local vault folder could not be found.'),
+          );
+          return;
+        }
+        final target = Directory(targetPath);
+        if (target.existsSync()) target.deleteSync(recursive: true);
+      }
+      // With no known vault, never guess which directories to delete.
+      // Removing the key is enough to reach onboarding again.
+      await widget.secretStore.deleteMasterKey();
+    } on Object {
+      if (!mounted) return;
+      _setState(
+        const BootstrapFailure('The local vault could not be reset.'),
+      );
+      return;
+    }
+    final environment = _environment;
+    _environment = null;
+    _session = null;
+    if (environment != null) await environment.close();
+    _setState(const BootstrapNeedsVault());
+  }
+
+  void _setState(BootstrapState next) {
+    if (!mounted || identical(_state, next)) return;
+    if (!_hasBuilt) {
+      _state = next;
+      return;
+    }
+    setState(() => _state = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = _state;
+    if (state is BootstrapReady) {
+      final environment = state.environment;
+      return ProviderScope(
+        overrides: [
+          secretStoreProvider.overrideWithValue(widget.secretStore),
+          databaseProvider.overrideWithValue(environment.db),
+          vaultSessionProvider.overrideWith((ref) => environment.session),
+          telegramGatewayProvider.overrideWithValue(environment.gateway),
+          metadataGatewayProvider.overrideWithValue(environment.metadata),
+          appDirectoryProvider.overrideWithValue(widget.supportDirectory),
+        ],
+        child: const OrbitApp(),
+      );
+    }
+    return MaterialApp(
+      key: ValueKey(state),
+      title: 'Orbit',
+      debugShowCheckedModeBanner: false,
+      theme: OrbitApp.theme,
+      darkTheme: OrbitApp.theme,
+      themeMode: ThemeMode.dark,
+      home: switch (state) {
+        BootstrapLoading() => const _BootstrapLoadingScreen(),
+        BootstrapNeedsVault() => OnboardingScreen(
+            secretStore: widget.secretStore,
+            onVaultCreated: _handleVaultCreated,
+          ),
+        BootstrapFailure(:final message) => _BootstrapFailureScreen(
+            message: message,
+            onRetry: _retry,
+            onStartOver: _startOver,
+            startOverDetail: _session == null
+                ? 'This removes the saved key on this device. Vault files '
+                    'stay until you restore a phrase or clear app storage.'
+                : 'This deletes this vault’s local data on this device and '
+                    'the saved key. You can restore it later with your '
+                    'recovery phrase.',
+          ),
+        BootstrapReady() => const SizedBox.shrink(),
+      },
+    );
+  }
+}
+
+String _failureMessage(Object error) => switch (error) {
+      SecretStoreError() => 'The saved vault key could not be read.',
+      GatewayFailure() => 'The local vault files could not be read.',
+      _ => 'Something went wrong while opening the local vault.',
+    };
+
+class _BootstrapLoadingScreen extends StatelessWidget {
+  const _BootstrapLoadingScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Semantics(
+          label: 'Opening your vault',
+          child: const CircularProgressIndicator(),
+        ),
+      ),
+    );
+  }
+}
+
+class _BootstrapFailureScreen extends StatelessWidget {
+  const _BootstrapFailureScreen({
+    required this.message,
+    required this.onRetry,
+    required this.onStartOver,
+    required this.startOverDetail,
+  });
+
+  final String message;
+  final VoidCallback onRetry;
+  final VoidCallback onStartOver;
+  final String startOverDetail;
+
+  Future<void> _confirmStartOver(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Start over?'),
+        content: Text(startOverDetail),
+        actions: [
+          SizedBox(
+            height: 48,
+            child: TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+          ),
+          Semantics(
+            container: true,
+            button: true,
+            label: 'Remove local access and start over',
+            child: SizedBox(
+              height: 48,
+              child: FilledButton(
+                key: const ValueKey('confirm-start-over'),
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text('Start over'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) onStartOver();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.lock_outline,
+                    size: 48,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Orbit could not open your vault',
+                    key: const ValueKey('bootstrap-failure-title'),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyLarge,
+                  ),
+                  const SizedBox(height: 28),
+                  Semantics(
+                    container: true,
+                    button: true,
+                    label: 'Retry opening the vault',
+                    child: SizedBox(
+                      height: 48,
+                      child: FilledButton(
+                        key: const ValueKey('bootstrap-retry'),
+                        onPressed: onRetry,
+                        child: const Text('Retry'),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Semantics(
+                    container: true,
+                    button: true,
+                    label: 'Start over and remove local access',
+                    child: SizedBox(
+                      height: 48,
+                      child: TextButton(
+                        key: const ValueKey('bootstrap-start-over'),
+                        onPressed: () => _confirmStartOver(context),
+                        child: const Text('Start over'),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

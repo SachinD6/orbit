@@ -5,64 +5,18 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:orbit/db/database.dart';
 import 'package:orbit/main.dart';
-import 'package:orbit/telegram_gateway/local_gateway.dart';
-import 'package:orbit/vault/local_metadata_gateway.dart';
 import 'package:orbit/vault/recovery_phrase.dart';
 import 'package:orbit/vault/secret_store.dart';
-import 'package:orbit/vault/vault_service.dart';
+import 'package:path/path.dart' as p;
 
-Future<void> _pumpApp(
-  WidgetTester tester, {
-  required SecretStore store,
-  required OrbitDatabase db,
-  VaultSession? session,
-  Directory? root,
-}) async {
-  tester.view.physicalSize = const Size(600, 1600);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-  final appRoot = root ?? Directory.systemTemp.createTempSync('orbit-widget-');
-  addTearDown(() {
-    if (root == null) appRoot.deleteSync(recursive: true);
-  });
-  final gateway = await LocalGateway.open(appRoot);
-  final metadataGateway = LocalMetadataGateway(appRoot);
-  await tester.pumpWidget(
-    ProviderScope(
-      overrides: [
-        secretStoreProvider.overrideWithValue(store),
-        databaseProvider.overrideWithValue(db),
-        vaultSessionProvider.overrideWith((ref) => session),
-        telegramGatewayProvider.overrideWithValue(gateway),
-        metadataGatewayProvider.overrideWithValue(metadataGateway),
-        appDirectoryProvider.overrideWithValue(appRoot),
-      ],
-      child: const OrbitApp(),
-    ),
-  );
-  await tester.pumpAndSettle();
-}
+import 'bootstrap_harness.dart';
 
 Future<void> _pumpLibrary(WidgetTester tester) async {
   final store = InMemorySecretStore();
   final key = generateMasterKey(random: Random(5));
   await store.writeMasterKey(key);
-  await _pumpApp(
-    tester,
-    store: store,
-    db: OrbitDatabase.memory(),
-    session: VaultSession.fromMasterKey(key),
-  );
-}
-
-VaultService _service(WidgetTester tester) {
-  final container = ProviderScope.containerOf(
-    tester.element(find.byType(OrbitApp)),
-    listen: false,
-  );
-  return container.read(vaultServiceProvider);
+  await pumpBootstrap(tester, store: store, support: tempSupport());
 }
 
 Future<void> _createFolder(WidgetTester tester, String name) async {
@@ -78,15 +32,15 @@ void main() {
       (tester) async {
     final semantics = tester.ensureSemantics();
     final store = InMemorySecretStore();
-    final db = OrbitDatabase.memory();
 
-    await _pumpApp(tester, store: store, db: db);
+    final opener = await pumpBootstrap(
+      tester,
+      store: store,
+      support: tempSupport(),
+    );
 
     expect(find.text('Recovery phrase'), findsOneWidget);
-    final words = [
-      for (var i = 0; i < 24; i++)
-        tester.widget<Text>(find.byKey(ValueKey('phrase-word-$i'))).data!,
-    ];
+    final words = phraseWords(tester);
     expect(words, hasLength(24));
     expect(words.every((word) => word.isNotEmpty), isTrue);
 
@@ -96,45 +50,27 @@ void main() {
     expect(copySize.width, greaterThanOrEqualTo(48));
     expect(copySize.height, greaterThanOrEqualTo(48));
 
-    await tester.ensureVisible(find.text('Continue'));
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
-
-    for (var i = 0; i < 3; i++) {
-      final field = tester.widget<TextField>(
-        find.byKey(ValueKey('confirm-word-$i')),
-      );
-      final position = int.parse(
-        RegExp(r'\d+').firstMatch(field.decoration!.labelText!)!.group(0)!,
-      );
-      await tester.enterText(
-        find.byKey(ValueKey('confirm-word-$i')),
-        words[position - 1],
-      );
-    }
-    FocusManager.instance.primaryFocus?.unfocus();
-    await tester.pump();
-    await tester.ensureVisible(find.text('Create vault'));
-    await tester.tap(find.text('Create vault'));
-    await tester.pumpAndSettle();
+    await confirmAndCreate(tester, words, opener);
 
     expect(find.text('Import a file to get started.'), findsOneWidget);
     expect(await store.exists(), isTrue);
 
     semantics.dispose();
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 1));
+    await stopApp(tester);
   });
 
   testWidgets(
       'restore with a valid phrase stores the key and opens the library',
       (tester) async {
     final store = InMemorySecretStore();
-    final db = OrbitDatabase.memory();
     final key = generateMasterKey(random: Random(9));
     final phrase = encodePhrase(key);
 
-    await _pumpApp(tester, store: store, db: db);
+    final opener = await pumpBootstrap(
+      tester,
+      store: store,
+      support: tempSupport(),
+    );
 
     await tester.ensureVisible(find.byKey(const ValueKey('restore-instead')));
     await tester.tap(find.byKey(const ValueKey('restore-instead')));
@@ -145,21 +81,19 @@ void main() {
         find.byKey(const ValueKey('restore-phrase')), phrase);
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.tap(find.text('Restore vault'));
-    await tester.pumpAndSettle();
+    await settleOpen(tester, opener);
 
     expect(find.text('Import a file to get started.'), findsOneWidget);
     expect(await store.readMasterKey(), key);
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 1));
+    await stopApp(tester);
   });
 
   testWidgets('restore rejects a phrase with a broken checksum',
       (tester) async {
     final store = InMemorySecretStore();
-    final db = OrbitDatabase.memory();
 
-    await _pumpApp(tester, store: store, db: db);
+    await pumpBootstrap(tester, store: store, support: tempSupport());
     await tester.ensureVisible(find.byKey(const ValueKey('restore-instead')));
     await tester.tap(find.byKey(const ValueKey('restore-instead')));
     await tester.pumpAndSettle();
@@ -179,8 +113,7 @@ void main() {
     );
     expect(await store.exists(), isFalse);
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 1));
+    await stopApp(tester);
   });
 
   testWidgets('library shows its empty state with an unlocked session',
@@ -192,49 +125,45 @@ void main() {
     expect(find.text('Import a file to get started.'), findsOneWidget);
     expect(find.text('Import'), findsOneWidget);
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 1));
+    await stopApp(tester);
   });
 
   testWidgets('a fresh database rebuilds from the local metadata store',
       (tester) async {
-    final root = Directory.systemTemp.createTempSync('orbit-restart-');
-    addTearDown(() => root.deleteSync(recursive: true));
+    final support = tempSupport();
     final store = InMemorySecretStore();
     final key = generateMasterKey(random: Random(21));
     await store.writeMasterKey(key);
     final session = VaultSession.fromMasterKey(key);
-    final firstDb = OrbitDatabase.memory();
-    addTearDown(firstDb.close);
 
-    await _pumpApp(
-      tester,
-      store: store,
-      db: firstDb,
-      session: session,
-      root: root,
-    );
-    await _service(tester).importFile(null, 'kept.txt', utf8.encode('kept'));
+    await pumpBootstrap(tester, store: store, support: support);
+    await readVaultService(tester)
+        .importFile(null, 'kept.txt', utf8.encode('kept'));
     await tester.pumpAndSettle();
     expect(find.text('kept.txt'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 1));
+    await stopApp(tester);
 
-    final secondDb = OrbitDatabase.memory();
-    addTearDown(secondDb.close);
-    await _pumpApp(
-      tester,
-      store: store,
-      db: secondDb,
-      session: session,
-      root: root,
+    final dbFile = File(
+      p.join(support.path, 'orbit', session.vaultId, 'orbit.sqlite'),
     );
+    expect(dbFile.existsSync(), isTrue);
+    dbFile.deleteSync();
+    for (final suffix in ['-journal', '-wal', '-shm']) {
+      final file = File('${dbFile.path}$suffix');
+      if (file.existsSync()) file.deleteSync();
+    }
+
+    await pumpBootstrap(tester, store: store, support: support);
 
     expect(find.text('kept.txt'), findsOneWidget);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(OrbitApp)),
+      listen: false,
+    );
+    final secondDb = container.read(databaseProvider);
     expect(await secondDb.allNodes(), hasLength(1));
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 1));
+    await stopApp(tester);
   });
 
   testWidgets('new folder dialog creates a row', (tester) async {
@@ -243,10 +172,9 @@ void main() {
     await _createFolder(tester, 'Photos');
 
     expect(find.text('Photos'), findsOneWidget);
-    expect(await _service(tester).childrenOf(null), hasLength(1));
+    expect(await readVaultService(tester).childrenOf(null), hasLength(1));
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 1));
+    await stopApp(tester);
   });
 
   testWidgets('delete moves a folder to Trash and restore returns it',
@@ -274,13 +202,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Archive'), findsOneWidget);
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 1));
+    await stopApp(tester);
   });
 
   testWidgets('a text file previews and deletes to Trash', (tester) async {
     await _pumpLibrary(tester);
-    await _service(tester)
+    await readVaultService(tester)
         .importFile(null, 'notes.txt', utf8.encode('hello orbit'));
     await tester.pumpAndSettle();
     expect(find.text('notes.txt'), findsOneWidget);
@@ -302,8 +229,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('notes.txt'), findsOneWidget);
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 1));
+    await stopApp(tester);
   });
 
   testWidgets('an image previews with its name as the semantic label',
@@ -314,7 +240,7 @@ void main() {
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
       '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
     );
-    await _service(tester).importFile(null, 'pixel.png', png);
+    await readVaultService(tester).importFile(null, 'pixel.png', png);
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('pixel.png'));
@@ -324,7 +250,6 @@ void main() {
     expect(find.text('Preview not available yet'), findsNothing);
 
     semantics.dispose();
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 1));
+    await stopApp(tester);
   });
 }
