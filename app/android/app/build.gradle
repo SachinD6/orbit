@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.sachind6.orbit"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 35
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
