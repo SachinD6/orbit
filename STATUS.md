@@ -26,7 +26,13 @@ Phase 1 result. 99 tests pass, 1 TDLib host test skipped by env gate, analyzer c
 - Native crypto landed. libsodium through FFI measured 257 to 298 MB/s encrypt and 366 to 443 MB/s decrypt on desktop over 64 MiB, 15 to 26 times pure Dart. Both backends cross decrypt the same format. Android libsodium .so files are committed and packaged; the APK compiles. ADR-006 accepted.
 - CI added. Ubuntu runner installs libsodium, runs analyze, full tests, a native crypto floor test, and a debug APK build. The floor test fails if the app silently falls back to the slower Dart cipher.
 - Two device conflict simulation tests added. Per field LWW converges in any delivery order, including delete plus rename and restore.
-- Next. Local demo slice, part header envelope, TDLib auth state machine, then search, time travel, health, transfers.
+- Local demo slice landed. LocalGateway stores ciphertext parts atomically, LocalMetadataGateway stores encrypted messages in order, VaultService owns import/read/trash/restore/purge/export, and the UI has import, viewer, Trash, export.
+- Part header envelope landed. Encrypted caption header, maximum 241 characters, no names, 17 tests.
+- TDLib auth state machine landed. Typed states, phone, code, 2FA, registration, QR, redaction, 13 tests.
+- Search, Rewind, and Undo landed. FTS5 search screen, timeline replay with ghosted deleted rows, rename restore, delete Undo.
+- Health scan core landed. Samples one block per part, reports missing and unreadable parts, 4 tests.
+- 186 tests pass, 1 skipped, analyzer clean.
+- Next. Vault-scoped bootstrap, live gateway once credentials arrive, transfers, streaming viewer, Health UI.
 - TDLib FFI spike passed. TDLib 1.8.72 built from pinned source for arm64-v8a and x86_64. On the x86_64 emulator, td_json_client_create returned non-null and getOption version returned 1.8.72 through Dart FFI. Live sign in stays blocked on credentials. Details in app/docs/TDLIB_FFI_SPIKE.md.
 - Debug APK builds on Android. First Gradle attempt failed to resolve the Android Gradle plugin marker. A direct Java fetch of the same artifact returned 200, so the miss looked transient or cache related. Retry succeeded.
 - Android debug build retry after fixing application id to com.sachind6.orbit and label Orbit. First attempt failed to resolve the Android Gradle plugin marker. A direct Java fetch of the same artifact returned 200, so the miss looked transient or cache related.
