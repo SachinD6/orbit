@@ -1,0 +1,511 @@
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:path/path.dart' as p;
+
+import '../core_crypto/block_crypto.dart';
+import '../core_models/models.dart';
+import '../core_transfer/transfer.dart';
+import '../db/database.dart';
+import '../telegram_gateway/gateway.dart';
+import '../telegram_gateway/local_gateway.dart';
+import 'metadata_sync.dart';
+import 'secret_store.dart';
+
+/// One file version is grouped into parts of 16 blocks of 256 KiB.
+const int importBlockSize = 256 * 1024;
+const int importPartBlockCount = 16;
+
+/// The demo imports the whole file into memory, so it caps the size.
+const int maxImportBytes = 32 * 1024 * 1024;
+
+class VaultServiceException implements Exception {
+  const VaultServiceException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'VaultServiceException: $message';
+}
+
+class ExportManifest {
+  const ExportManifest({
+    required this.target,
+    required this.exported,
+    required this.skipped,
+    required this.failed,
+  });
+
+  final Directory target;
+  final List<String> exported;
+  final List<String> skipped;
+  final List<String> failed;
+}
+
+/// Owns the app data flow on top of the database, the storage gateway, and
+/// the encrypted metadata channel. Every stored byte stays ciphertext until
+/// [exportAll] writes plaintext into a folder the user picked.
+class VaultService {
+  VaultService({
+    required OrbitDatabase db,
+    required TelegramGateway gateway,
+    required MetadataGateway metadataGateway,
+    required VaultSession session,
+    required HybridClock Function() clockFactory,
+    Directory? appDirectory,
+  })  : _db = db,
+        _gateway = gateway,
+        _session = session,
+        _clock = clockFactory,
+        _appDirectory = appDirectory,
+        _sync = _syncFor(session, metadataGateway);
+
+  final OrbitDatabase _db;
+  final TelegramGateway _gateway;
+  final VaultSession _session;
+  final HybridClock Function() _clock;
+  final Directory? _appDirectory;
+  final MetadataSync _sync;
+  final Random _random = Random.secure();
+  int? _knownOpCount;
+
+  static MetadataSync _syncFor(
+    VaultSession session,
+    MetadataGateway metadataGateway,
+  ) =>
+      MetadataSync(
+        gateway: metadataGateway,
+        metadataKey: session.metadataKey,
+        snapshotKey: session.snapshotKey,
+        vaultId: session.vaultId,
+      );
+
+  /// Rebuilds the local database from the encrypted metadata channel.
+  static Future<RestoreResult> restore(
+    OrbitDatabase db,
+    VaultSession session,
+    TelegramGateway gateway,
+    MetadataGateway metadataGateway,
+  ) {
+    return _syncFor(session, metadataGateway).restoreInto(db);
+  }
+
+  Future<String> createFolder(String? parentId, String name) async {
+    final folderName = _checkedName(name);
+    final clock = _clock();
+    final id = _randomHex(16);
+    await _db.saveNode(
+      OrbitNode(
+        id: id,
+        parentId: parentId,
+        name: folderName,
+        kind: NodeKind.folder,
+        createdClock: clock,
+        updatedClock: clock,
+      ),
+    );
+    await _appendOp(
+      clock,
+      OpKind.createFolder,
+      nodeId: id,
+      name: folderName,
+      parentId: parentId,
+    );
+    await _saveSnapshot();
+    return id;
+  }
+
+  Future<String> importFile(
+    String? parentId,
+    String name,
+    List<int> bytes,
+  ) async {
+    if (bytes.length > maxImportBytes) {
+      throw const VaultServiceException(
+        'That file is larger than the '
+        '${maxImportBytes ~/ (1024 * 1024)} MiB demo limit.',
+      );
+    }
+    final fileName = _checkedName(name);
+    final clock = _clock();
+    final nodeId = _randomHex(16);
+    final upload = await uploadFile(
+      plaintext: bytes,
+      fileKey: _randomBytes(32),
+      wrappingKey: _session.filewrapKey,
+      dedupSecret: _session.dedupKey,
+      blockSize: importBlockSize,
+      partBlockCount: importPartBlockCount,
+      uploadId: _randomHex(16),
+      nodeId: nodeId,
+      gateway: _gateway,
+      clockFactory: () => clock,
+    );
+    await _db.saveNode(
+      OrbitNode(
+        id: nodeId,
+        parentId: parentId,
+        name: fileName,
+        kind: NodeKind.fileNode,
+        createdClock: clock,
+        updatedClock: clock,
+      ),
+    );
+    await _db.saveVersion(upload.version, upload.parts);
+    await _appendOp(
+      clock,
+      OpKind.putVersion,
+      nodeId: nodeId,
+      name: fileName,
+      parentId: parentId,
+      versionId: upload.version.id,
+    );
+    await _saveSnapshot();
+    return nodeId;
+  }
+
+  Future<List<NodeRow>> childrenOf(String? parentId) =>
+      _db.childrenOf(parentId);
+
+  /// Deleted nodes that are the root of a deleted subtree. Purging a root
+  /// removes its whole subtree, so nested tombstones are not listed.
+  Future<List<OrbitNode>> trash([String? parentId]) async {
+    final nodes = await _db.allNodes();
+    final byId = {for (final node in nodes) node.id: node};
+    final roots = <OrbitNode>[];
+    for (final node in nodes) {
+      if (!node.isDeleted) continue;
+      if (parentId != null && node.parentId != parentId) continue;
+      var ancestor = _nearestAncestor(node, byId);
+      var hasDeletedAncestor = false;
+      while (ancestor != null) {
+        if (ancestor.isDeleted) {
+          hasDeletedAncestor = true;
+          break;
+        }
+        ancestor = _nearestAncestor(ancestor, byId);
+      }
+      if (!hasDeletedAncestor) roots.add(node);
+    }
+    roots.sort((a, b) {
+      final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      return byName != 0 ? byName : a.id.compareTo(b.id);
+    });
+    return roots;
+  }
+
+  Future<void> delete(String nodeId) async {
+    final node = await _nodeById(nodeId);
+    if (node == null) {
+      throw const VaultServiceException('That item no longer exists.');
+    }
+    if (node.isDeleted) return;
+    final clock = _clock();
+    node.deletedClock = clock;
+    node.updatedClock = clock;
+    await _db.saveNode(node);
+    await _appendOp(clock, OpKind.deleteTombstone, nodeId: nodeId);
+    await _saveSnapshot();
+  }
+
+  Future<void> restoreNode(String nodeId) async {
+    final node = await _nodeById(nodeId);
+    if (node == null) {
+      throw const VaultServiceException('That item no longer exists.');
+    }
+    if (!node.isDeleted) return;
+    final clock = _clock();
+    node.deletedClock = null;
+    node.updatedClock = clock;
+    await _db.saveNode(node);
+    await _appendOp(clock, OpKind.restore, nodeId: nodeId);
+    await _saveSnapshot();
+  }
+
+  /// Deletes a trashed subtree and its local ciphertext. A part stays while
+  /// any other version in the database still points at it, including one in
+  /// Trash, so restoring that item cannot yield a broken file.
+  Future<void> purge(String nodeId) async {
+    final node = await _nodeById(nodeId);
+    if (node == null) {
+      throw const VaultServiceException('That item no longer exists.');
+    }
+    if (!node.isDeleted) {
+      throw const VaultServiceException('Only trashed items can be purged.');
+    }
+    final clock = _clock();
+    final nodes = await _db.allNodes();
+    final subtree = _subtreeIds(nodeId, nodes);
+    final versions = await _db.allVersionsWithParts();
+    final purgedVersions =
+        versions.where((entry) => subtree.contains(entry.version.nodeId));
+    final purgedVersionIds = {
+      for (final entry in purgedVersions) entry.version.id,
+    };
+    final remainingNodes = {
+      for (final other in nodes)
+        if (!subtree.contains(other.id)) other.id,
+    };
+    final stillReferenced = <String>{
+      for (final entry in versions)
+        if (!purgedVersionIds.contains(entry.version.id) &&
+            remainingNodes.contains(entry.version.nodeId))
+          for (final part in entry.parts) part.remoteFileId,
+    };
+    final candidates = <String>{
+      for (final entry in purgedVersions)
+        for (final part in entry.parts) part.remoteFileId,
+    };
+
+    for (final id in subtree) {
+      await _appendOp(clock, OpKind.purge, nodeId: id);
+    }
+    await _db.transaction(() async {
+      for (final entry in purgedVersions) {
+        await (_db.delete(_db.parts)
+              ..where((row) => row.versionId.equals(entry.version.id)))
+            .go();
+        await (_db.delete(_db.fileVersions)
+              ..where((row) => row.id.equals(entry.version.id)))
+            .go();
+      }
+      for (final id in subtree) {
+        await _db.deleteNode(id);
+      }
+    });
+    final gateway = _gateway;
+    if (gateway is LocalGateway) {
+      await gateway.deleteStoredParts(candidates.difference(stillReferenced));
+    }
+    await _saveSnapshot();
+  }
+
+  Future<Uint8List> readFileBytes(String nodeId) async {
+    final entry = await _currentVersion(nodeId);
+    if (entry == null) {
+      throw const VaultServiceException('This file has no stored content.');
+    }
+    final fileKey = unwrapFileKey(
+      _session.filewrapKey,
+      entry.version.wrappedFileKey,
+    );
+    return reassemble(
+      parts: entry.parts,
+      version: entry.version,
+      fileKey: fileKey,
+      gateway: _gateway,
+    );
+  }
+
+  /// Writes every live file as plaintext under [target], mirroring folder
+  /// names. Existing files may be overwritten; nothing is ever deleted.
+  Future<ExportManifest> exportAll(Directory target) async {
+    _refuseAppDirectory(target);
+    target.createSync(recursive: true);
+    final manifest = ExportManifest(
+      target: target,
+      exported: [],
+      skipped: await _hiddenPaths(),
+      failed: [],
+    );
+    await _exportChildren(null, target, '', manifest);
+    return manifest;
+  }
+
+  Future<void> _exportChildren(
+    String? parentId,
+    Directory directory,
+    String prefix,
+    ExportManifest manifest,
+  ) async {
+    final used = <String>{};
+    for (final row in await _db.childrenOf(parentId)) {
+      final name = _uniqueName(_safeName(row.name), used);
+      final relative = prefix.isEmpty ? name : p.join(prefix, name);
+      if (row.kind == NodeKind.folder.index) {
+        final childDirectory = Directory(p.join(directory.path, name));
+        try {
+          childDirectory.createSync(recursive: true);
+        } on FileSystemException {
+          manifest.failed.add(relative);
+          continue;
+        }
+        await _exportChildren(row.id, childDirectory, relative, manifest);
+      } else {
+        try {
+          final bytes = await readFileBytes(row.id);
+          File(p.join(directory.path, name))
+              .writeAsBytesSync(bytes, flush: true);
+          manifest.exported.add(relative);
+        } on Object {
+          manifest.failed.add(relative);
+        }
+      }
+    }
+  }
+
+  /// Live nodes hidden under a trashed ancestor never enter the walk, so
+  /// report them instead of dropping them silently.
+  Future<List<String>> _hiddenPaths() async {
+    final nodes = await _db.allNodes();
+    final byId = {for (final node in nodes) node.id: node};
+    final hidden = <String>[];
+    for (final node in nodes) {
+      if (node.isDeleted || node.kind != NodeKind.fileNode) continue;
+      var ancestor = _nearestAncestor(node, byId);
+      while (ancestor != null && !ancestor.isDeleted) {
+        ancestor = _nearestAncestor(ancestor, byId);
+      }
+      if (ancestor != null) hidden.add(_pathOf(node, byId));
+    }
+    hidden.sort();
+    return hidden;
+  }
+
+  void _refuseAppDirectory(Directory target) {
+    final appDirectory = _appDirectory;
+    if (appDirectory == null) return;
+    final appPath = p.normalize(appDirectory.absolute.path);
+    final targetPath = p.normalize(target.absolute.path);
+    if (p.equals(appPath, targetPath) || p.isWithin(appPath, targetPath)) {
+      throw const VaultServiceException(
+        'Choose an export folder outside the Orbit app data.',
+      );
+    }
+  }
+
+  Future<VersionWithParts?> _currentVersion(String nodeId) async {
+    final versions = (await _db.allVersionsWithParts())
+        .where((entry) => entry.version.nodeId == nodeId)
+        .toList();
+    if (versions.isEmpty) return null;
+    versions.sort(
+      (a, b) => a.version.createdClock.compareTo(b.version.createdClock),
+    );
+    return versions.last;
+  }
+
+  Future<OrbitNode?> _nodeById(String nodeId) async {
+    for (final node in await _db.allNodes()) {
+      if (node.id == nodeId) return node;
+    }
+    return null;
+  }
+
+  Future<void> _appendOp(
+    HybridClock clock,
+    OpKind kind, {
+    required String nodeId,
+    String? name,
+    String? parentId,
+    String? versionId,
+  }) async {
+    await _sync.appendOp(
+      OrbitOp(
+        id: _randomHex(16),
+        clock: clock,
+        deviceId: clock.deviceId,
+        kind: kind,
+        nodeId: nodeId,
+        name: name,
+        parentId: parentId,
+        versionId: versionId,
+      ),
+    );
+    final known = _knownOpCount;
+    if (known != null) _knownOpCount = known + 1;
+  }
+
+  Future<void> _saveSnapshot() async {
+    await _sync.saveSnapshot(
+      VaultSnapshot(
+        nodes: await _db.allNodes(),
+        versions: await _db.allVersionsWithParts(),
+        opCount: await _opCount(),
+      ),
+    );
+  }
+
+  /// Counting ops means decrypting every metadata message. Do it once per
+  /// service, then track appends, or every mutation is quadratic.
+  Future<int> _opCount() async {
+    final known = _knownOpCount;
+    if (known != null) return known;
+    final count = (await _sync.loadOps()).length;
+    _knownOpCount = count;
+    return count;
+  }
+
+  OrbitNode? _nearestAncestor(OrbitNode node, Map<String, OrbitNode> byId) {
+    final parentId = node.parentId;
+    return parentId == null ? null : byId[parentId];
+  }
+
+  Set<String> _subtreeIds(String rootId, List<OrbitNode> nodes) {
+    final children = <String, List<String>>{};
+    for (final node in nodes) {
+      final parentId = node.parentId;
+      if (parentId != null) {
+        children.putIfAbsent(parentId, () => []).add(node.id);
+      }
+    }
+    final ids = <String>{rootId};
+    final queue = <String>[rootId];
+    while (queue.isNotEmpty) {
+      for (final child in children[queue.removeLast()] ?? const <String>[]) {
+        if (ids.add(child)) queue.add(child);
+      }
+    }
+    return ids;
+  }
+
+  String _pathOf(OrbitNode node, Map<String, OrbitNode> byId) {
+    final names = <String>[_safeName(node.name)];
+    var parent = _nearestAncestor(node, byId);
+    while (parent != null) {
+      names.add(_safeName(parent.name));
+      parent = _nearestAncestor(parent, byId);
+    }
+    return p.joinAll(names.reversed.toList());
+  }
+
+  String _checkedName(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw const VaultServiceException('Enter a name.');
+    }
+    return trimmed;
+  }
+
+  String _safeName(String name) {
+    final cleaned = name.replaceAll(RegExp(r'[/\\\x00]'), '_').trim();
+    if (cleaned.isEmpty || cleaned == '.' || cleaned == '..') return 'untitled';
+    return cleaned;
+  }
+
+  String _uniqueName(String name, Set<String> used) {
+    if (used.add(name)) return name;
+    final extension = p.extension(name);
+    final base = p.basenameWithoutExtension(name);
+    var suffix = 2;
+    var candidate = '$base ($suffix)$extension';
+    while (!used.add(candidate)) {
+      suffix++;
+      candidate = '$base ($suffix)$extension';
+    }
+    return candidate;
+  }
+
+  String _randomHex(int byteCount) {
+    final buffer = StringBuffer();
+    for (var i = 0; i < byteCount; i++) {
+      buffer.write(_random.nextInt(256).toRadixString(16).padLeft(2, '0'));
+    }
+    return buffer.toString();
+  }
+
+  Uint8List _randomBytes(int count) => Uint8List.fromList(
+        [for (var i = 0; i < count; i++) _random.nextInt(256)],
+      );
+}

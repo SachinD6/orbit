@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,8 +8,16 @@ import 'package:path_provider/path_provider.dart';
 
 import 'core_models/models.dart';
 import 'db/database.dart';
+import 'library/library_screen.dart';
 import 'onboarding/onboarding_screen.dart';
+import 'telegram_gateway/gateway.dart';
+import 'telegram_gateway/local_gateway.dart';
+import 'vault/local_metadata_gateway.dart';
+import 'vault/metadata_sync.dart';
 import 'vault/secret_store.dart';
+import 'vault/vault_service.dart';
+
+export 'library/library_screen.dart' show LibraryScreen;
 
 final secretStoreProvider = Provider<SecretStore>(
   (ref) => SecureStorageSecretStore(),
@@ -19,6 +28,68 @@ final databaseProvider = Provider<OrbitDatabase>(
 );
 
 final vaultSessionProvider = StateProvider<VaultSession?>((ref) => null);
+
+final telegramGatewayProvider = Provider<TelegramGateway>(
+  (ref) => throw StateError('telegramGatewayProvider must be overridden'),
+);
+
+final metadataGatewayProvider = Provider<MetadataGateway>(
+  (ref) => throw StateError('metadataGatewayProvider must be overridden'),
+);
+
+final appDirectoryProvider = Provider<Directory>(
+  (ref) => throw StateError('appDirectoryProvider must be overridden'),
+);
+
+final deviceClockProvider = Provider<HybridClock Function()>((ref) {
+  final deviceId = _randomHex(16);
+  var lastMillis = 0;
+  var counter = 0;
+  return () {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now > lastMillis) {
+      lastMillis = now;
+      counter = 0;
+    } else {
+      counter++;
+    }
+    return HybridClock(
+      physicalMillis: lastMillis,
+      counter: counter,
+      deviceId: deviceId,
+    );
+  };
+});
+
+final vaultServiceProvider = Provider<VaultService>((ref) {
+  final session = ref.watch(vaultSessionProvider);
+  if (session == null) {
+    throw StateError('vaultServiceProvider requires a vault session');
+  }
+  return VaultService(
+    db: ref.watch(databaseProvider),
+    gateway: ref.watch(telegramGatewayProvider),
+    metadataGateway: ref.watch(metadataGatewayProvider),
+    session: session,
+    clockFactory: ref.watch(deviceClockProvider),
+    appDirectory: ref.watch(appDirectoryProvider),
+  );
+});
+
+/// Rebuilds an empty local database from the encrypted metadata store.
+/// A restart, or a fresh install over the same app data, converges here.
+final vaultReadyProvider = FutureProvider<void>((ref) async {
+  final session = ref.watch(vaultSessionProvider);
+  if (session == null) return;
+  final db = ref.watch(databaseProvider);
+  if ((await db.allNodes()).isNotEmpty) return;
+  await VaultService.restore(
+    db,
+    session,
+    ref.watch(telegramGatewayProvider),
+    ref.watch(metadataGatewayProvider),
+  );
+});
 
 class FolderCrumb {
   const FolderCrumb({required this.id, required this.name});
@@ -42,6 +113,9 @@ Future<void> main() async {
   final store = SecureStorageSecretStore();
   final masterKey = await store.readMasterKey();
   final support = await getApplicationSupportDirectory();
+  final demoRoot = Directory(p.join(support.path, 'orbit-demo'));
+  final gateway = await LocalGateway.open(demoRoot);
+  final metadataGateway = LocalMetadataGateway(demoRoot);
   final db = OrbitDatabase.at(File(p.join(support.path, 'orbit.sqlite')));
   final session =
       masterKey == null ? null : VaultSession.fromMasterKey(masterKey);
@@ -51,6 +125,9 @@ Future<void> main() async {
         secretStoreProvider.overrideWithValue(store),
         databaseProvider.overrideWithValue(db),
         vaultSessionProvider.overrideWith((ref) => session),
+        telegramGatewayProvider.overrideWithValue(gateway),
+        metadataGatewayProvider.overrideWithValue(metadataGateway),
+        appDirectoryProvider.overrideWithValue(support),
       ],
       child: const OrbitApp(),
     ),
@@ -89,77 +166,11 @@ class OrbitApp extends ConsumerWidget {
   }
 }
 
-class LibraryScreen extends ConsumerWidget {
-  const LibraryScreen({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final path = ref.watch(libraryPathProvider);
-    final children = ref.watch(libraryChildrenProvider);
-    final breadcrumb = ['Library', ...path.map((crumb) => crumb.name)].join(
-      ' / ',
-    );
-    return Scaffold(
-      appBar: AppBar(
-        leading: path.isEmpty
-            ? null
-            : IconButton(
-                tooltip: 'Back',
-                onPressed: () => ref.read(libraryPathProvider.notifier).state =
-                    path.sublist(0, path.length - 1),
-                icon: const Icon(Icons.arrow_back),
-              ),
-        title: const Text('Orbit'),
-      ),
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Text(
-                breadcrumb,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-            Expanded(
-              child: children.when(
-                data: (rows) => rows.isEmpty
-                    ? const Center(child: Text('This folder is empty.'))
-                    : ListView.builder(
-                        itemCount: rows.length,
-                        itemBuilder: (context, index) {
-                          final row = rows[index];
-                          final isFolder = row.kind == NodeKind.folder.index;
-                          return ListTile(
-                            leading: Icon(
-                              isFolder
-                                  ? Icons.folder_outlined
-                                  : Icons.description_outlined,
-                            ),
-                            title: Text(row.name),
-                            trailing: isFolder
-                                ? const Icon(Icons.chevron_right)
-                                : null,
-                            onTap: isFolder
-                                ? () => ref
-                                        .read(libraryPathProvider.notifier)
-                                        .state = [
-                                      ...path,
-                                      FolderCrumb(id: row.id, name: row.name),
-                                    ]
-                                : null,
-                          );
-                        },
-                      ),
-                loading: () => const SizedBox.shrink(),
-                error: (error, stack) =>
-                    const Center(child: Text('Could not load the library.')),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+String _randomHex(int byteCount) {
+  final random = Random.secure();
+  final buffer = StringBuffer();
+  for (var i = 0; i < byteCount; i++) {
+    buffer.write(random.nextInt(256).toRadixString(16).padLeft(2, '0'));
   }
+  return buffer.toString();
 }
