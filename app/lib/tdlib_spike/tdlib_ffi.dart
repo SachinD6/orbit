@@ -1,0 +1,149 @@
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:io';
+
+typedef _CreateNative = Pointer<Void> Function();
+typedef _Create = Pointer<Void> Function();
+
+typedef _SendNative = Void Function(Pointer<Void>, Pointer<Char>);
+typedef _Send = void Function(Pointer<Void>, Pointer<Char>);
+
+typedef _ReceiveNative = Pointer<Char> Function(Pointer<Void>, Double);
+typedef _Receive = Pointer<Char> Function(Pointer<Void>, double);
+
+typedef _ExecuteNative = Pointer<Char> Function(Pointer<Void>, Pointer<Char>);
+typedef _Execute = Pointer<Char> Function(Pointer<Void>, Pointer<Char>);
+
+typedef _DestroyNative = Void Function(Pointer<Void>);
+typedef _Destroy = void Function(Pointer<Void>);
+
+typedef _MallocNative = Pointer<Void> Function(IntPtr);
+typedef _Malloc = Pointer<Void> Function(int);
+
+typedef _FreeNative = Void Function(Pointer<Void>);
+typedef _Free = void Function(Pointer<Void>);
+
+/// Thin binding of the TDLib JSON client C interface.
+///
+/// The five exports are declared in `td/telegram/td_json_client.h`.
+class TdJsonClient {
+  TdJsonClient({String libraryPath = 'libtdjson.so'}) {
+    final library = DynamicLibrary.open(libraryPath);
+    final libc = DynamicLibrary.process();
+    _create = library.lookupFunction<_CreateNative, _Create>(
+      'td_json_client_create',
+    );
+    _send = library.lookupFunction<_SendNative, _Send>('td_json_client_send');
+    _receive = library.lookupFunction<_ReceiveNative, _Receive>(
+      'td_json_client_receive',
+    );
+    _execute = library.lookupFunction<_ExecuteNative, _Execute>(
+      'td_json_client_execute',
+    );
+    _destroy = library.lookupFunction<_DestroyNative, _Destroy>(
+      'td_json_client_destroy',
+    );
+    _malloc = libc.lookupFunction<_MallocNative, _Malloc>('malloc');
+    _free = libc.lookupFunction<_FreeNative, _Free>('free');
+  }
+
+  /// Returned C strings longer than this are truncated. A receive loop that
+  /// trusts TDLib output without a cap can copy an unbounded string.
+  static const int _maxStringBytes = 8192;
+
+  late final _Create _create;
+  late final _Send _send;
+  late final _Receive _receive;
+  late final _Execute _execute;
+  late final _Destroy _destroy;
+  late final _Malloc _malloc;
+  late final _Free _free;
+
+  Pointer<Void> create() => _create();
+
+  void send(Pointer<Void> client, String request) {
+    final buffer = _alloc(request);
+    try {
+      _send(client, buffer);
+    } finally {
+      _free(buffer.cast<Void>());
+    }
+  }
+
+  /// Returns null when TDLib produces nothing within [timeoutSeconds].
+  String? receive(Pointer<Void> client, {double timeoutSeconds = 1.0}) {
+    final result = _receive(client, timeoutSeconds);
+    return result == nullptr ? null : _read(result);
+  }
+
+  /// Runs one of the few synchronous requests. The client may be null.
+  String? execute(String request) {
+    final buffer = _alloc(request);
+    try {
+      final result = _execute(nullptr, buffer);
+      return result == nullptr ? null : _read(result);
+    } finally {
+      _free(buffer.cast<Void>());
+    }
+  }
+
+  void destroy(Pointer<Void> client) => _destroy(client);
+
+  /// Sends setTdlibParameters with placeholder credentials and returns the
+  /// first raw update or response string, bounded by [maxReads] reads.
+  String? sendTdlibParameters(
+    Pointer<Void> client, {
+    int apiId = 0,
+    String apiHash = '',
+    String databaseDirectory = '',
+    int maxReads = 8,
+    double timeoutSeconds = 2.0,
+  }) {
+    final directory = databaseDirectory.isEmpty
+        ? '${Directory.systemTemp.path}/orbit-tdlib-spike'
+        : databaseDirectory;
+    send(
+      client,
+      jsonEncode({
+        '@type': 'setTdlibParameters',
+        'use_test_dc': false,
+        'database_directory': directory,
+        'files_directory': '$directory/files',
+        'database_encryption_key': '',
+        'use_file_database': false,
+        'use_chat_info_database': false,
+        'use_message_database': false,
+        'use_secret_chats': false,
+        'api_id': apiId,
+        'api_hash': apiHash,
+        'system_language_code': 'en',
+        'device_model': 'Orbit TDLib spike',
+        'system_version': Platform.operatingSystemVersion,
+        'application_version': '1.0.0',
+      }),
+    );
+    for (var i = 0; i < maxReads; i++) {
+      final update = receive(client, timeoutSeconds: timeoutSeconds);
+      if (update != null) return update;
+    }
+    return null;
+  }
+
+  Pointer<Char> _alloc(String text) {
+    final bytes = utf8.encode(text);
+    final buffer = _malloc(bytes.length + 1).cast<Char>();
+    final units = buffer.cast<Uint8>().asTypedList(bytes.length + 1);
+    units.setRange(0, bytes.length, bytes);
+    units[bytes.length] = 0;
+    return buffer;
+  }
+
+  String _read(Pointer<Char> pointer) {
+    final bytes = pointer.cast<Uint8>();
+    var length = 0;
+    while (length < _maxStringBytes && bytes[length] != 0) {
+      length++;
+    }
+    return utf8.decode(bytes.asTypedList(length), allowMalformed: true);
+  }
+}
