@@ -168,6 +168,25 @@ class VaultService {
   Future<List<NodeRow>> childrenOf(String? parentId) =>
       _db.childrenOf(parentId);
 
+  /// Every decrypted op, in log order. Rewind replays this without a local
+  /// history table.
+  Future<List<OrbitOp>> operations() => _sync.loadOps();
+
+  Future<void> rename(String nodeId, String name) async {
+    final node = await _nodeById(nodeId);
+    if (node == null) {
+      throw const VaultServiceException('That item no longer exists.');
+    }
+    final newName = _checkedName(name);
+    if (node.name == newName) return;
+    final clock = _clock();
+    node.name = newName;
+    node.updatedClock = clock;
+    await _db.saveNode(node);
+    await _appendOp(clock, OpKind.rename, nodeId: nodeId, name: newName);
+    await _saveSnapshot();
+  }
+
   /// Deleted nodes that are the root of a deleted subtree. Purging a root
   /// removes its whole subtree, so nested tombstones are not listed.
   Future<List<OrbitNode>> trash([String? parentId]) async {

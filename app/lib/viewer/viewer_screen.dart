@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import '../main.dart';
+import '../vault/vault_service.dart';
 
 const _imageExtensions = {
   '.png',
@@ -120,15 +121,48 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
 
   Future<void> _delete() async {
     setState(() => _deleting = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final service = ref.read(vaultServiceProvider);
+    final nodeId = widget.nodeId;
+    final name = widget.name;
     try {
-      await ref.read(vaultServiceProvider).delete(widget.nodeId);
+      await service.delete(nodeId);
+      messenger.showSnackBar(
+        SnackBar(
+          content: const Text('Moved to Trash.'),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () => _undoDelete(service, messenger, nodeId, name),
+          ),
+        ),
+      );
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } on Object {
       if (!mounted) return;
       setState(() => _deleting = false);
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         const SnackBar(content: Text('Could not delete that file.')),
+      );
+    }
+  }
+
+  Future<void> _undoDelete(
+    VaultService service,
+    ScaffoldMessengerState messenger,
+    String nodeId,
+    String name,
+  ) async {
+    try {
+      await service.restoreNode(nodeId);
+      messenger.showSnackBar(
+        SnackBar(content: Text('Restored $name.')),
+      );
+    } on VaultServiceException catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    } on Object {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not restore that file.')),
       );
     }
   }

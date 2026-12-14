@@ -108,6 +108,23 @@ final libraryChildrenProvider = StreamProvider<List<NodeRow>>((ref) {
   return db.watchChildrenOf(path.isEmpty ? null : path.last.id);
 });
 
+/// Points the library at [folderId], building breadcrumbs from live parents.
+Future<void> revealFolder(WidgetRef ref, String folderId) async {
+  final nodes = await ref.read(databaseProvider).allNodes();
+  final byId = {for (final node in nodes) node.id: node};
+  final seen = <String>{};
+  final crumbs = <FolderCrumb>[];
+  String? id = folderId;
+  while (id != null && seen.add(id)) {
+    final node = byId[id];
+    if (node == null) break;
+    crumbs.insert(0, FolderCrumb(id: node.id, name: node.name));
+    id = node.parentId;
+  }
+  if (crumbs.isEmpty) return;
+  ref.read(libraryPathProvider.notifier).state = crumbs;
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final store = SecureStorageSecretStore();

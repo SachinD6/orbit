@@ -9,6 +9,8 @@ import '../db/database.dart';
 import '../main.dart';
 import '../viewer/viewer_screen.dart';
 import '../vault/vault_service.dart';
+import 'rewind_screen.dart';
+import 'search_screen.dart';
 import 'trash_screen.dart';
 
 class LibraryScreen extends ConsumerStatefulWidget {
@@ -51,6 +53,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             tooltip: 'New folder',
             onPressed: _newFolder,
             icon: const Icon(Icons.create_new_folder_outlined),
+          ),
+          IconButton(
+            tooltip: 'Search',
+            onPressed: _openSearch,
+            icon: const Icon(Icons.search),
+          ),
+          IconButton(
+            tooltip: 'Rewind',
+            onPressed: _openRewind,
+            icon: const Icon(Icons.history),
           ),
           IconButton(
             tooltip: 'Trash',
@@ -161,17 +173,32 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  Future<void> _openFile(NodeRow row) async {
-    final deleted = await Navigator.of(context).push<bool>(
+  void _openFile(NodeRow row) {
+    Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (context) => ViewerScreen(nodeId: row.id, name: row.name),
       ),
     );
-    if (deleted == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Moved to Trash.')),
-      );
-    }
+  }
+
+  Future<void> _openSearch() async {
+    final folder = await Navigator.of(context).push<NodeRow>(
+      MaterialPageRoute(builder: (context) => const SearchScreen()),
+    );
+    if (folder == null || !mounted) return;
+    await revealFolder(ref, folder.id);
+  }
+
+  void _openRewind() {
+    final path = ref.read(libraryPathProvider);
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => RewindScreen(
+          folderId: path.isEmpty ? null : path.last.id,
+          folderName: path.isEmpty ? 'Library' : path.last.name,
+        ),
+      ),
+    );
   }
 
   void _openTrash() {
@@ -272,12 +299,40 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Future<void> _delete(NodeRow row) async {
     final messenger = ScaffoldMessenger.of(context);
+    final service = ref.read(vaultServiceProvider);
     try {
-      await ref.read(vaultServiceProvider).delete(row.id);
-      messenger.showSnackBar(const SnackBar(content: Text('Moved to Trash.')));
+      await service.delete(row.id);
+      messenger.showSnackBar(
+        SnackBar(
+          content: const Text('Moved to Trash.'),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () => _undoDelete(service, messenger, row),
+          ),
+        ),
+      );
     } on Object {
       messenger.showSnackBar(
         const SnackBar(content: Text('Could not delete that item.')),
+      );
+    }
+  }
+
+  Future<void> _undoDelete(
+    VaultService service,
+    ScaffoldMessengerState messenger,
+    NodeRow row,
+  ) async {
+    try {
+      await service.restoreNode(row.id);
+      messenger.showSnackBar(
+        SnackBar(content: Text('Restored ${row.name}.')),
+      );
+    } on VaultServiceException catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    } on Object {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not restore that item.')),
       );
     }
   }

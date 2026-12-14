@@ -1,0 +1,362 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/core_models/models.dart';
+import 'package:orbit/db/database.dart';
+import 'package:orbit/library/rewind_view.dart';
+import 'package:orbit/main.dart';
+import 'package:orbit/telegram_gateway/local_gateway.dart';
+import 'package:orbit/vault/local_metadata_gateway.dart';
+import 'package:orbit/vault/recovery_phrase.dart';
+import 'package:orbit/vault/secret_store.dart';
+import 'package:orbit/vault/vault_service.dart';
+
+class _App {
+  const _App({
+    required this.db,
+    required this.session,
+    required this.service,
+  });
+
+  final OrbitDatabase db;
+  final VaultSession session;
+  final VaultService service;
+}
+
+Future<_App> _start(
+  WidgetTester tester, {
+  HybridClock Function()? clock,
+}) async {
+  tester.view.physicalSize = const Size(600, 1600);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final root = Directory.systemTemp.createTempSync('orbit-search-');
+  addTearDown(() => root.deleteSync(recursive: true));
+  final store = InMemorySecretStore();
+  final key = generateMasterKey(random: Random(7));
+  await store.writeMasterKey(key);
+  final session = VaultSession.fromMasterKey(key);
+  final db = OrbitDatabase.memory();
+  addTearDown(db.close);
+  final gateway = await LocalGateway.open(root);
+  final metadataGateway = LocalMetadataGateway(root);
+  final overrides = <Override>[
+    secretStoreProvider.overrideWithValue(store),
+    databaseProvider.overrideWithValue(db),
+    vaultSessionProvider.overrideWith((ref) => session),
+    telegramGatewayProvider.overrideWithValue(gateway),
+    metadataGatewayProvider.overrideWithValue(metadataGateway),
+    appDirectoryProvider.overrideWithValue(root),
+    if (clock != null) deviceClockProvider.overrideWithValue(clock),
+  ];
+  await tester.pumpWidget(
+    ProviderScope(overrides: overrides, child: const OrbitApp()),
+  );
+  await tester.pumpAndSettle();
+  return _App(
+    db: db,
+    session: session,
+    service: ProviderScope.containerOf(
+      tester.element(find.byType(OrbitApp)),
+      listen: false,
+    ).read(vaultServiceProvider),
+  );
+}
+
+class _Vault {
+  const _Vault({required this.db, required this.service});
+
+  final OrbitDatabase db;
+  final VaultService service;
+}
+
+Future<_Vault> _vault() async {
+  final root = Directory.systemTemp.createTempSync('orbit-rewind-');
+  addTearDown(() => root.deleteSync(recursive: true));
+  final db = OrbitDatabase.memory();
+  addTearDown(db.close);
+  final gateway = await LocalGateway.open(root);
+  final session = VaultSession.fromMasterKey(
+    List<int>.generate(32, (index) => index + 1),
+  );
+  var tick = 0;
+  HybridClock clock() {
+    tick++;
+    return HybridClock(
+      physicalMillis: 1700000000000 + tick,
+      counter: tick,
+      deviceId: 'rewind-test',
+    );
+  }
+
+  return _Vault(
+    db: db,
+    service: VaultService(
+      db: db,
+      gateway: gateway,
+      metadataGateway: LocalMetadataGateway(root),
+      session: session,
+      clockFactory: clock,
+      appDirectory: root,
+    ),
+  );
+}
+
+Future<void> _search(WidgetTester tester, String text) async {
+  await tester.enterText(find.byKey(const ValueKey('search-field')), text);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openSearch(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Search'));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('search matches prefixes and case, and survives FTS input',
+      (tester) async {
+    final app = await _start(tester);
+    await app.service.createFolder(null, 'Photos');
+    await app.service.importFile(null, 'phone.txt', utf8.encode('x'));
+    await app.service.importFile(null, 'report"2024.txt', utf8.encode('x'));
+    await tester.pumpAndSettle();
+    await _openSearch(tester);
+
+    expect(find.text('Type a name to search.'), findsOneWidget);
+    await _search(tester, 'pho');
+    expect(find.text('Photos'), findsOneWidget);
+    expect(find.text('phone.txt'), findsOneWidget);
+    expect(find.text('report"2024.txt'), findsNothing);
+
+    await _search(tester, 'PHO');
+    expect(find.text('Photos'), findsOneWidget);
+    expect(find.text('phone.txt'), findsOneWidget);
+
+    await _search(tester, 'report"2');
+    expect(find.text('report"2024.txt'), findsOneWidget);
+    expect(find.text('Photos'), findsNothing);
+
+    await _search(tester, 'foo OR');
+    expect(find.text('No matches.'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('tapping a search result folder opens it in the library',
+      (tester) async {
+    final app = await _start(tester);
+    final docs = await app.service.createFolder(null, 'Docs');
+    await app.service.importFile(docs, 'note.txt', utf8.encode('hello'));
+    await tester.pumpAndSettle();
+    await _openSearch(tester);
+
+    await _search(tester, 'doc');
+    await tester.tap(find.text('Docs'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('search-field')), findsNothing);
+    expect(find.text('Library / Docs'), findsOneWidget);
+    expect(find.text('note.txt'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('tapping a search result file opens the viewer', (tester) async {
+    final app = await _start(tester);
+    await app.service.importFile(null, 'note.txt', utf8.encode('hello'));
+    await tester.pumpAndSettle();
+    await _openSearch(tester);
+
+    await _search(tester, 'note');
+    await tester.tap(find.text('note.txt'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<SelectableText>(find.byType(SelectableText)).data,
+      'hello',
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('deleting from the library offers Undo and restores the row',
+      (tester) async {
+    final app = await _start(tester);
+    await app.service.createFolder(null, 'Archive');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('More actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Archive'), findsNothing);
+    expect(find.text('Moved to Trash.'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Archive'), findsOneWidget);
+    expect(await app.service.childrenOf(null), hasLength(1));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('deleting from the viewer offers Undo and restores the row',
+      (tester) async {
+    final app = await _start(tester);
+    await app.service.importFile(null, 'notes.txt', utf8.encode('hello'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('notes.txt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('notes.txt'), findsNothing);
+    expect(find.text('Moved to Trash.'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('notes.txt'), findsOneWidget);
+    expect(await app.service.childrenOf(null), hasLength(1));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  test('rewind replays old names and ghosts, then restores them', () async {
+    final vault = await _vault();
+    final docs = await vault.service.createFolder(null, 'Docs');
+    final alpha = await vault.service.createFolder(docs, 'Alpha');
+    final gone = await vault.service.importFile(
+      docs,
+      'gone.txt',
+      utf8.encode('gone'),
+    );
+    final bound = (await vault.service.operations()).last.clock;
+    await vault.service.rename(alpha, 'Beta');
+    await vault.service.delete(gone);
+    await vault.service.rename(docs, 'Docs 2');
+
+    final ops = await vault.service.operations();
+    final now = HybridClock(
+      physicalMillis: ops.last.clock.physicalMillis + 1000,
+      counter: 0,
+      deviceId: '~',
+    );
+
+    final view = rewindView(
+      ops: ops,
+      folderId: docs,
+      bound: bound,
+      current: await _current(vault.db),
+      now: now,
+    );
+    expect(view.folderName, 'Docs');
+    expect(view.folderRestoreName, 'Docs');
+    final alphaRow = view.entries.singleWhere((row) => row.node.id == alpha);
+    expect(alphaRow.node.name, 'Alpha');
+    expect(alphaRow.goneNow, isFalse);
+    expect(alphaRow.restoreName, 'Alpha');
+    final goneRow = view.entries.singleWhere((row) => row.node.id == gone);
+    expect(goneRow.goneNow, isTrue);
+    expect(goneRow.restoreName, isNull);
+
+    await vault.service.restoreNode(gone);
+    expect(
+      (await vault.service.childrenOf(docs)).map((row) => row.id),
+      contains(gone),
+    );
+    final restored = rewindView(
+      ops: ops,
+      folderId: docs,
+      bound: bound,
+      current: await _current(vault.db),
+      now: now,
+    );
+    expect(
+      restored.entries.singleWhere((row) => row.node.id == gone).goneNow,
+      isFalse,
+    );
+
+    final before = (await vault.service.operations()).length;
+    await vault.service.rename(docs, 'Docs');
+    final after = await vault.service.operations();
+    expect(after.length, before + 1);
+    expect(
+      after
+          .where((op) => op.nodeId == docs && op.kind == OpKind.rename)
+          .last
+          .name,
+      'Docs',
+    );
+    expect((await _current(vault.db))[docs]!.name, 'Docs');
+  });
+
+  testWidgets('rewind restores a ghost and an old name', (tester) async {
+    final base = DateTime.now().millisecondsSinceEpoch - 120000;
+    var tick = 0;
+    HybridClock clock() {
+      tick++;
+      return HybridClock(
+        physicalMillis: base + tick * 10000,
+        counter: 0,
+        deviceId: 'rewind-widget',
+      );
+    }
+
+    final app = await _start(tester, clock: clock);
+    final docs = await app.service.createFolder(null, 'Docs');
+    final alpha = await app.service.createFolder(docs, 'Alpha');
+    final gone = await app.service.importFile(
+      docs,
+      'gone.txt',
+      utf8.encode('gone'),
+    );
+    await app.service.rename(alpha, 'Beta');
+    await app.service.delete(gone);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Docs'));
+    await tester.pumpAndSettle();
+    final before = (await app.service.operations()).length;
+
+    await tester.tap(find.byTooltip('Rewind'));
+    await tester.pumpAndSettle();
+    expect(find.text('Beta'), findsOneWidget);
+    expect(find.text('gone.txt'), findsOneWidget);
+    expect(find.text('Deleted'), findsOneWidget);
+
+    final slider = tester.widget<Slider>(find.byType(Slider));
+    slider.onChanged!(0.2);
+    await tester.pumpAndSettle();
+    expect(find.text('Alpha'), findsOneWidget);
+    await tester.tap(find.text('Restore name'));
+    await tester.pumpAndSettle();
+    expect(
+      (await _current(app.db))[alpha]!.name,
+      'Alpha',
+    );
+
+    await tester.tap(find.text('Restore'));
+    await tester.pumpAndSettle();
+    expect(
+      (await app.service.childrenOf(docs)).map((row) => row.id),
+      contains(gone),
+    );
+    expect((await app.service.operations()).length, before + 2);
+    expect(find.text('Deleted'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+}
+
+Future<Map<String, OrbitNode>> _current(OrbitDatabase db) async => {
+      for (final node in await db.allNodes()) node.id: node,
+    };
