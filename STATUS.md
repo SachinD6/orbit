@@ -13,8 +13,10 @@ Product name. Orbit. Repo is the private SachinD6/orbit repository on GitHub. Lo
 
 ## In progress
 
-- Core implementation unit under way. Block crypto, bundling, fake gateway transfer with resume, op log replay, and in-memory index, each with tests.
-- Flutter SDK install on the dev machine. Dart 3.5.4 from the SDK runs. The flutter tool version check hung on a git fetch and was stopped. Scaffold path gets reported by the core unit.
+- Core unit landed. Block crypto, bundling, fake gateway transfer with resume, op log replay, and in-memory index. 36 tests green and analyzer clean on my own run. Review fixed three flaws. Chunking no longer copies per block, key wrapping no longer derives from the file key, and dedup no longer falls back to a per file secret.
+- Streaming unit under way. Loopback HTTP server with token, single range parser, cipher block source, and a benchmark tool with a synthetic index generator.
+- TDLib FFI spike under way. Pinned source, Android arm64 build attempt, emulator load proof. Live sign in stays blocked.
+- Android debug build retry after fixing application id to com.sachind6.orbit and label Orbit. First attempt failed to resolve the Android Gradle plugin marker. A direct Java fetch of the same artifact returned 200, so the miss looked transient or cache related.
 - Telegram and TDLib verification landed in docs/TELEGRAM_CONSTRAINTS.md with pinned sources. Key facts are range download support, runtime caption limit reads, part based upload ceilings near 2 GB plain, and remote file id persistence rules. Terms risks around clauses 1.3 and 3.3 stay flagged as unverified legal interpretation.
 
 ## Blockers
