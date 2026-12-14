@@ -2,7 +2,9 @@
 
 Product name. Orbit. Repo is the private SachinD6/orbit repository on GitHub. Local working folder still carries the placeholder name until the running core unit finishes. Rename happens in review, not mid unit.
 
-## Current phase. Phase 0 spike and decisions
+## Current phase. Phase 1 core vault landed. Phase 2 work starting.
+
+Phase 1 result. 99 tests pass, 1 TDLib host test skipped by env gate, analyzer clean, debug APK builds and runs on the emulator. Fresh install restore is proven by an automated test. Restore phrase UI is in the app. Review fixed a snapshot replay flaw and added a regression test.
 
 ## Done so far
 
@@ -16,7 +18,8 @@ Product name. Orbit. Repo is the private SachinD6/orbit repository on GitHub. Lo
 - Core unit landed. Block crypto, bundling, fake gateway transfer with resume, op log replay, and in-memory index. 36 tests green and analyzer clean on my own run. Review fixed three flaws. Chunking no longer copies per block, key wrapping no longer derives from the file key, and dedup no longer falls back to a per file secret.
 - Streaming unit landed. Loopback HTTP server with a session token, single range parser, cipher block source, and a benchmark tool with a synthetic index generator. Review fixed unbounded buffering. Large or open-ended responses now stream in bounded chunks, token compare is constant time, and versions can be unregistered. 38 streaming tests green.
 - Measured on desktop. Pure Dart crypto about 16.8 MB/s. In-memory index prefix search about 30 ms at 200k nodes. Range server p95 about 33 ms. Native crypto via libsodium is now a decided unit, ADR-006.
-- libsodium Android build under way for arm64-v8a and x86_64.
+- libsodium built for arm64-v8a and x86_64, hashes verified, packaged in jniLibs. Not wired to Dart yet.
+- Next. Native crypto backend, trash and export, file import UI, live gateway once credentials arrive.
 - TDLib FFI spike passed. TDLib 1.8.72 built from pinned source for arm64-v8a and x86_64. On the x86_64 emulator, td_json_client_create returned non-null and getOption version returned 1.8.72 through Dart FFI. Live sign in stays blocked on credentials. Details in app/docs/TDLIB_FFI_SPIKE.md.
 - Debug APK builds on Android. First Gradle attempt failed to resolve the Android Gradle plugin marker. A direct Java fetch of the same artifact returned 200, so the miss looked transient or cache related. Retry succeeded.
 - Android debug build retry after fixing application id to com.sachind6.orbit and label Orbit. First attempt failed to resolve the Android Gradle plugin marker. A direct Java fetch of the same artifact returned 200, so the miss looked transient or cache related.
