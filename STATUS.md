@@ -2,7 +2,11 @@
 
 Product name. Orbit. Repo is the private SachinD6/orbit repository on GitHub. Local working folder still carries the placeholder name until the running core unit finishes. Rename happens in review, not mid unit.
 
-## Current phase. Phase 1 core vault landed. Phase 2 work starting.
+## Current phase. Phase 1 complete on Android with a local demo backend. Live Telegram blocked on credentials.
+
+On-device proof, 2026-12-14. Debug APK on the x86_64 emulator. Created a vault through the 24 word ceremony, imported a 360 KiB text file through the Android picker, opened it in the viewer, deleted it to Trash, restored it, force stopped, and relaunched with the file intact. The local backend holds ciphertext only.
+
+Not Phase 1 complete in the strict sense. Phrase restore across a real reinstall requires the live channel. The automated restore test proves the protocol against the fake gateway; the live TDLib path is not wired.
 
 Phase 1 result. 99 tests pass, 1 TDLib host test skipped by env gate, analyzer clean, debug APK builds and runs on the emulator. Fresh install restore is proven by an automated test. Restore phrase UI is in the app. Review fixed a snapshot replay flaw and added a regression test.
 
