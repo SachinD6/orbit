@@ -21,6 +21,7 @@ void main() {
       store: store,
       support: support,
     );
+    await startCreateFlow(tester);
     final words = phraseWords(tester);
     await confirmAndCreate(tester, words, opener);
     final keyA = await store.readMasterKey();

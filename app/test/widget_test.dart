@@ -39,7 +39,13 @@ void main() {
       support: tempSupport(),
     );
 
-    expect(find.text('Recovery phrase'), findsOneWidget);
+    expect(
+      find.text('Your private files, encrypted on your phone.'),
+      findsOneWidget,
+    );
+    await startCreateFlow(tester);
+    expect(find.text('Step 1 of 2'), findsOneWidget);
+
     final words = phraseWords(tester);
     expect(words, hasLength(24));
     expect(words.every((word) => word.isNotEmpty), isTrue);
@@ -75,7 +81,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('restore-instead')));
     await tester.tap(find.byKey(const ValueKey('restore-instead')));
     await tester.pumpAndSettle();
-    expect(find.text('Restore your vault'), findsOneWidget);
+    expect(find.text('Restore a vault'), findsOneWidget);
 
     await tester.enterText(
         find.byKey(const ValueKey('restore-phrase')), phrase);

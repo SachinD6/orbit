@@ -96,13 +96,19 @@ List<String> phraseWords(WidgetTester tester) => [
         tester.widget<Text>(find.byKey(ValueKey('phrase-word-$i'))).data!,
     ];
 
+Future<void> startCreateFlow(WidgetTester tester) async {
+  await tester.ensureVisible(find.byKey(const ValueKey('create-vault')));
+  await tester.tap(find.byKey(const ValueKey('create-vault')));
+  await tester.pumpAndSettle();
+}
+
 Future<void> confirmAndCreate(
   WidgetTester tester,
   List<String> words,
   TestVaultOpener opener,
 ) async {
-  await tester.ensureVisible(find.text('Continue'));
-  await tester.tap(find.text('Continue'));
+  await tester.ensureVisible(find.text('I saved it'));
+  await tester.tap(find.text('I saved it'));
   await tester.pumpAndSettle();
   for (var i = 0; i < 3; i++) {
     final field = tester.widget<TextField>(
