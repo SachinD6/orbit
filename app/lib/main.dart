@@ -141,7 +141,7 @@ class OrbitApp extends ConsumerWidget {
     useMaterial3: true,
     brightness: Brightness.dark,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFF2DD4BF),
+      seedColor: const Color(0xFF6C8CFF),
       brightness: Brightness.dark,
     ),
   );
