@@ -31,7 +31,8 @@ Phase 1 result. 99 tests pass, 1 TDLib host test skipped by env gate, analyzer c
 - TDLib auth state machine landed. Typed states, phone, code, 2FA, registration, QR, redaction, 13 tests.
 - Search, Rewind, and Undo landed. FTS5 search screen, timeline replay with ghosted deleted rows, rename restore, delete Undo.
 - Health scan core landed. Samples one block per part, reports missing and unreadable parts, 4 tests.
-- 186 tests pass, 1 skipped, analyzer clean.
+- Vault-scoped bootstrap landed. No database or gateway opens before a session exists. Data lives under `orbit/<vaultId>/`, so two phrases on one install never share rows. Failure screen offers Retry and a safe Start over. 189 tests pass, 1 skipped, analyzer clean, CI green.
+- The old shared `orbit-demo` folder from the pre-bootstrap build is not migrated. It contains only demo ciphertext.
 - Next. Vault-scoped bootstrap, live gateway once credentials arrive, transfers, streaming viewer, Health UI.
 - TDLib FFI spike passed. TDLib 1.8.72 built from pinned source for arm64-v8a and x86_64. On the x86_64 emulator, td_json_client_create returned non-null and getOption version returned 1.8.72 through Dart FFI. Live sign in stays blocked on credentials. Details in app/docs/TDLIB_FFI_SPIKE.md.
 - Debug APK builds on Android. First Gradle attempt failed to resolve the Android Gradle plugin marker. A direct Java fetch of the same artifact returned 200, so the miss looked transient or cache related. Retry succeeded.
