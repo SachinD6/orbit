@@ -5,6 +5,9 @@ build/
 .flutter-plugins
 .flutter-plugins-dependencies
 app/android/local.properties
+app/android/key.properties
+*.jks
+*.keystore
 app/work/
 app/android/app/src/main/jniLibs/**/libtdjson.so
 .DS_Store

@@ -17,7 +17,7 @@ Goal: prove that Orbit can load TDLib's JSON C interface from Flutter through
 ## Build environment
 
 - Flutter 3.24.5, Dart 3.5.4
-- Android SDK at `/home/sxch/Android/Sdk`, NDK `27.1.12297006`
+- Android SDK at `$ANDROID_HOME`, NDK `27.1.12297006`
 - CMake 3.22.1, Ninja, make, perl
 - No gperf, no sudo
 - 12 cores, 7.3 GB RAM plus zram
@@ -32,7 +32,7 @@ by design (`CMakeLists.txt:218`). gperf 3.1 was built into `work/local`:
 curl -sSL -o gperf.tar.gz https://ftp.gnu.org/gnu/gperf/gperf-3.1.tar.gz
 tar xzf gperf.tar.gz
 cd gperf-3.1
-./configure --prefix=/home/sxch/Desktop/Personal/orbit/app/work/local
+./configure --prefix=$PWD/app/work/local
 make -j2
 make install
 ```
@@ -44,7 +44,7 @@ for both ABIs with NDK 27.1, API level 21. OpenSSL 1.1.1 is the version the
 official TDLib Android script defaults to.
 
 ```
-export ANDROID_NDK_ROOT=/home/sxch/Android/Sdk/ndk/27.1.12297006
+export ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.1.12297006
 export PATH=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH
 curl -sSL -o openssl.tar.gz https://github.com/openssl/openssl/archive/refs/tags/OpenSSL_1_1_1w.tar.gz
 tar xzf openssl.tar.gz
@@ -65,7 +65,7 @@ The git checkout has no generated `td_api.h`. A native configure run generates
 them into the source tree before the Android cross build:
 
 ```
-export PATH=/home/sxch/Desktop/Personal/orbit/app/work/local/bin:$PATH
+export PATH=$PWD/app/work/local/bin:$PATH
 cd app/work/td
 mkdir -p build-native && cd build-native
 cmake -DCMAKE_BUILD_TYPE=Release -DTD_GENERATE_SOURCE_FILES=ON ..
@@ -80,7 +80,7 @@ Configure and build, arm64-v8a first:
 
 ```
 cmake -GNinja \
-  -DCMAKE_TOOLCHAIN_FILE=/home/sxch/Android/Sdk/ndk/27.1.12297006/build/cmake/android.toolchain.cmake \
+  -DCMAKE_TOOLCHAIN_FILE=$ANDROID_HOME/ndk/27.1.12297006/build/cmake/android.toolchain.cmake \
   -DANDROID_ABI=arm64-v8a \
   -DANDROID_PLATFORM=android-21 \
   -DANDROID_STL=c++_static \
@@ -155,7 +155,7 @@ Emulator proof. AVD `pixel`: x86_64, API 34 (`google_apis/x86_64`), 1536 MB RAM.
 The host has KVM. Boot command:
 
 ```
-/home/sxch/Android/Sdk/emulator/emulator -avd pixel -no-window -no-audio \
+$ANDROID_HOME/emulator/emulator -avd pixel -no-window -no-audio \
   -gpu swiftshader_indirect -no-snapshot
 ```
 

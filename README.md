@@ -1,6 +1,25 @@
 # Orbit
 
-Your private encrypted drive, stored as ciphertext in your own Telegram channels. Android first, Flutter. No server we operate.
+Your private encrypted drive. Android first, Flutter. No server we operate.
+
+## Download for Android
+
+**[Download Orbit.apk](https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk)**
+
+<img src="docs/download-qr.png" width="200" alt="QR code to download Orbit">
+
+Android 8 or newer, 64-bit phone. No account needed.
+
+1. Open the link on your phone.
+2. Tap download, then open the file.
+3. If Android asks, allow installs from this source.
+4. Install and open Orbit.
+
+If Play Protect warns about an unknown app, choose More details, then Install anyway. This is a self-signed demo, not a Play Store release.
+
+Full steps and troubleshooting. [docs/INSTALL.md](docs/INSTALL.md)
+
+The current demo stores encrypted files only on the phone. Telegram sync is not enabled yet. Uninstalling deletes the vault. Keep your originals elsewhere.
 
 Status. Phase 1 demonstrable on Android with a local ciphertext backend. The live Telegram gateway is blocked on an `api_id` and `api_hash`. See STATUS.md and ROADMAP.md for exact evidence and gaps.
 

@@ -24,7 +24,7 @@ patch and no fork.
 
 ## Build environment
 
-- NDK `27.1.12297006` at `/home/sxch/Android/Sdk/ndk/27.1.12297006`
+- NDK `27.1.12297006` at `$ANDROID_HOME/ndk/27.1.12297006`
 - Clang wrappers `aarch64-linux-android21-clang` and `x86_64-linux-android21-clang`
 - API level 21, `Release` (`CFLAGS=-Os`), shared library only, full export set
 - `-j2` because the machine had about 1 GB free memory
