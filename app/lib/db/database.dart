@@ -216,6 +216,13 @@ class VersionParity {
   final List<String> shardPaths;
 }
 
+const _cursorSep = '\u001f';
+
+/// Encodes [row]'s (kind, name, id) tuple as the cursor for the next
+/// [OrbitDatabase.childrenPage] call.
+String childrenPageCursorOf(NodeRow row) =>
+    '${row.kind}$_cursorSep${row.name}$_cursorSep${row.id}';
+
 @DriftDatabase(
   tables: [
     Nodes,
@@ -295,6 +302,99 @@ class OrbitDatabase extends _$OrbitDatabase {
       variables: parentId == null ? const [] : [Variable.withString(parentId)],
       readsFrom: {nodes},
     ).map((row) => nodes.map(row.data)).watch();
+  }
+
+  /// One page of children ordered like [childrenOf], after the cursor tuple
+  /// in [afterKindNameId] (see [childrenPageCursorOf]; a plain row id also
+  /// works and is resolved to its tuple). Cursor paging on (kind, name, id)
+  /// rather than OFFSET, so inserts before the cursor do not shift later
+  /// pages, and the nodes_parent_kind_name index serves the order.
+  Future<List<NodeRow>> childrenPage(
+    String? parentId, {
+    required int limit,
+    required String? afterKindNameId,
+  }) async {
+    _checkPageLimit(limit);
+    final cursor = await _resolveChildrenCursor(afterKindNameId);
+    final query = _childrenPageQuery(parentId, limit, cursor);
+    return customSelect(
+      query.sql,
+      variables: query.variables,
+      readsFrom: {nodes},
+    ).map((row) => nodes.map(row.data)).get();
+  }
+
+  /// [childrenPage] as a stream, for the first page plus reloads when the
+  /// nodes table changes.
+  Stream<List<NodeRow>> watchChildrenPage(
+    String? parentId, {
+    required int limit,
+    String? afterKindNameId,
+  }) async* {
+    _checkPageLimit(limit);
+    final cursor = await _resolveChildrenCursor(afterKindNameId);
+    final query = _childrenPageQuery(parentId, limit, cursor);
+    yield* customSelect(
+      query.sql,
+      variables: query.variables,
+      readsFrom: {nodes},
+    ).map((row) => nodes.map(row.data)).watch();
+  }
+
+  void _checkPageLimit(int limit) {
+    if (limit <= 0) throw ArgumentError.value(limit, 'limit');
+  }
+
+  Future<({int kind, String name, String id})?> _resolveChildrenCursor(
+    String? cursor,
+  ) async {
+    if (cursor == null) return null;
+    final firstSep = cursor.indexOf(_cursorSep);
+    if (firstSep < 0) {
+      final row = await (select(nodes)..where((t) => t.id.equals(cursor)))
+          .getSingleOrNull();
+      if (row == null) {
+        throw ArgumentError.value(cursor, 'afterKindNameId', 'unknown cursor');
+      }
+      return (kind: row.kind, name: row.name, id: row.id);
+    }
+    final lastSep = cursor.lastIndexOf(_cursorSep);
+    final kind = int.tryParse(cursor.substring(0, firstSep));
+    if (lastSep <= firstSep || kind == null) {
+      throw ArgumentError.value(cursor, 'afterKindNameId', 'malformed cursor');
+    }
+    return (
+      kind: kind,
+      name: cursor.substring(firstSep + 1, lastSep),
+      id: cursor.substring(lastSep + 1),
+    );
+  }
+
+  ({String sql, List<Variable<Object>> variables}) _childrenPageQuery(
+    String? parentId,
+    int limit,
+    ({int kind, String name, String id})? cursor,
+  ) {
+    final parentFilter =
+        parentId == null ? 'parent_id IS NULL' : 'parent_id = ?';
+    final variables = <Variable<Object>>[
+      if (parentId != null) Variable.withString(parentId),
+    ];
+    var where = '$parentFilter AND deleted_physical IS NULL';
+    if (cursor != null) {
+      where += ' AND (kind, name, id) > (?, ?, ?)';
+      variables.addAll([
+        Variable.withInt(cursor.kind),
+        Variable.withString(cursor.name),
+        Variable.withString(cursor.id),
+      ]);
+    }
+    variables.add(Variable.withInt(limit));
+    return (
+      sql: 'SELECT * FROM nodes WHERE $where '
+          'ORDER BY kind ASC, name ASC, id ASC LIMIT ?',
+      variables: variables,
+    );
   }
 
   /// The newest visible files, newest first, capped at 200. The index on

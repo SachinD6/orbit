@@ -1,0 +1,657 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:path/path.dart' as p;
+
+import '../core_models/models.dart';
+import 'gateway.dart';
+import 'part_envelope.dart';
+import 'tdlib_transport.dart';
+
+/// Block facts for one part, supplied by whoever split the ciphertext.
+/// The gateway owns the header conventions (file id and version id derive
+/// from the upload id); the caller owns block size and block count because
+/// only it knows the version layout.
+typedef PartBlockInfoFor = ({int blockSize, int blockCount}) Function({
+  required int partNumber,
+  required int partCount,
+  required int partSize,
+});
+
+/// Result of sending one document and waiting for its upload to finish.
+class TdlibSentDocument {
+  const TdlibSentDocument({
+    required this.message,
+    required this.messageId,
+    required this.localFileId,
+    required this.remoteId,
+    required this.remoteUniqueId,
+    required this.size,
+  });
+
+  final Map<String, dynamic> message;
+  final int messageId;
+
+  /// Local int32 file id. Never persisted as a durable reference.
+  final int localFileId;
+  final String remoteId;
+  final String remoteUniqueId;
+  final int size;
+}
+
+/// Production [TelegramGateway] over TDLib. Telegram holds ciphertext only;
+/// captions carry encrypted [PartHeader]s. Only remote file ids, unique ids,
+/// chat ids, and message ids are treated as durable references.
+class TdlibGateway implements TelegramGateway {
+  TdlibGateway({
+    required UpdateRouter router,
+    required String vaultId,
+    required List<int> metadataKey,
+    required Directory tempDirectory,
+    required PartBlockInfoFor blockInfoFor,
+    String? vaultChatId,
+    PartNonceSource? nonceSource,
+    Duration uploadTimeout = const Duration(seconds: 60),
+    Duration downloadTimeout = const Duration(seconds: 60),
+    Duration pollInterval = const Duration(milliseconds: 100),
+  })  : _router = router,
+        _vaultId = vaultId,
+        _metadataKey = Uint8List.fromList(metadataKey),
+        _tempDirectory = tempDirectory,
+        _blockInfoFor = blockInfoFor,
+        _vaultChatId = vaultChatId,
+        _nonceSource = nonceSource,
+        _uploadTimeout = uploadTimeout,
+        _downloadTimeout = downloadTimeout,
+        _pollInterval = pollInterval {
+    if (metadataKey.length != 32) {
+      throw ArgumentError.value(metadataKey.length, 'metadataKey');
+    }
+  }
+
+  final UpdateRouter _router;
+  final String _vaultId;
+  final Uint8List _metadataKey;
+  final Directory _tempDirectory;
+  final PartBlockInfoFor _blockInfoFor;
+  final PartNonceSource? _nonceSource;
+  final Duration _uploadTimeout;
+  final Duration _downloadTimeout;
+  final Duration _pollInterval;
+  final Random _random = Random.secure();
+  final Map<String, int> _localIdByRemoteId = {};
+
+  String? _vaultChatId;
+  int? _captionLengthMaxCache;
+
+  @override
+  Future<String> createVaultChannel() async {
+    final response = await _router.sendRequest(const {
+      '@type': 'createNewSupergroupChat',
+      'title': 'Orbit Vault',
+      'is_forum': false,
+      'is_channel': true,
+      'description': 'Encrypted vault storage',
+      'location': {
+        '@type': 'chatLocation',
+        'location': {
+          '@type': 'location',
+          'latitude': 0.0,
+          'longitude': 0.0,
+        },
+      },
+      'message_auto_delete_time': 0,
+      'for_import': false,
+    });
+    final chatId = response['id'];
+    if (chatId is! int) {
+      throw const GatewayFailure('created channel has no chat id');
+    }
+    _vaultChatId = chatId.toString();
+    return _vaultChatId!;
+  }
+
+  @override
+  Future<PartRef> sendPart(
+    String uploadId,
+    int partNumber,
+    int partCount,
+    List<int> bytes,
+  ) async {
+    final chatId = _requireChatId();
+    final header = _buildHeader(uploadId, partNumber, partCount, bytes.length);
+    final caption = _encodeHeader(header);
+    await _assertCaptionFits(caption);
+    final file = _writeTempPart(bytes);
+    try {
+      final sent = await sendTdlibDocument(
+        router: _router,
+        chatId: chatId,
+        path: file.path,
+        caption: caption,
+        timeout: _uploadTimeout,
+      );
+      return _partRefFor(header, chatId, sent, bytes.length);
+    } finally {
+      _deleteQuietly(file);
+    }
+  }
+
+  PartRef _partRefFor(
+    PartHeader header,
+    int chatId,
+    TdlibSentDocument sent,
+    int partSize,
+  ) {
+    return PartRef(
+      versionId: header.versionId,
+      partNumber: header.partNumber,
+      chatId: chatId.toString(),
+      messageId: sent.messageId,
+      remoteFileId: sent.remoteId,
+      remoteUniqueId: sent.remoteUniqueId,
+      offset: 0,
+      size: partSize,
+      blockCount: header.blockCount,
+    );
+  }
+
+  PartHeader _buildHeader(
+    String uploadId,
+    int partNumber,
+    int partCount,
+    int partSize,
+  ) {
+    final info = _blockInfoFor(
+      partNumber: partNumber,
+      partCount: partCount,
+      partSize: partSize,
+    );
+    return PartHeader(
+      formatVersion: partHeaderFormatVersion,
+      vaultId: _vaultId,
+      uploadId: uploadId,
+      fileId: uploadId,
+      versionId: 'version-$uploadId',
+      partNumber: partNumber,
+      partCount: partCount,
+      blockSize: info.blockSize,
+      partSize: partSize,
+      blockCount: info.blockCount,
+    );
+  }
+
+  String _encodeHeader(PartHeader header) {
+    return encodePartHeader(header, _metadataKey, nonceSource: _nonceSource);
+  }
+
+  Future<void> _assertCaptionFits(String caption) async {
+    final maxLength = await captionLengthMax();
+    if (caption.length > maxLength) {
+      throw const GatewayFailure('part caption exceeds telegram limit');
+    }
+  }
+
+  File _writeTempPart(List<int> bytes) {
+    final file = File(
+      p.join(_tempDirectory.path, 'orbit-part-${_randomHex()}.bin'),
+    );
+    try {
+      _tempDirectory.createSync(recursive: true);
+      file.writeAsBytesSync(bytes, flush: true);
+    } on FileSystemException {
+      _deleteQuietly(file);
+      throw const GatewayFailure('temp part write failed');
+    }
+    return file;
+  }
+
+  String _randomHex() {
+    final buffer = StringBuffer();
+    for (var i = 0; i < 16; i++) {
+      buffer.write(_random.nextInt(256).toRadixString(16).padLeft(2, '0'));
+    }
+    return buffer.toString();
+  }
+
+  @override
+  Future<Uint8List> downloadRange(
+    String remoteFileId,
+    int offset,
+    int limit,
+  ) async {
+    if (offset < 0 || limit < 0) {
+      throw const GatewayFailure('negative download range');
+    }
+    if (limit == 0) return Uint8List(0);
+    final localId = await _resolveLocalId(remoteFileId);
+    return downloadTdlibRange(
+      router: _router,
+      localFileId: localId,
+      offset: offset,
+      limit: limit,
+      timeout: _downloadTimeout,
+      pollInterval: _pollInterval,
+    );
+  }
+
+  Future<int> _resolveLocalId(String remoteFileId) async {
+    final cached = _localIdByRemoteId[remoteFileId];
+    if (cached != null) return cached;
+    final response = await _router.sendRequest({
+      '@type': 'getRemoteFile',
+      'remote_file_id': remoteFileId,
+    });
+    final localId = tdlibAsInt(response['id']);
+    if (localId == 0) {
+      throw const GatewayFailure('remote file has no local file');
+    }
+    _localIdByRemoteId[remoteFileId] = localId;
+    return localId;
+  }
+
+  @override
+  Future<int> captionLengthMax() async {
+    final cached = _captionLengthMaxCache;
+    if (cached != null) return cached;
+    try {
+      final response = await _router.sendRequest(const {
+        '@type': 'getOption',
+        'name': 'message_caption_length_max',
+      });
+      final value = response['value'];
+      if (value is int && value > 0) {
+        _captionLengthMaxCache = value;
+        return value;
+      }
+    } on Object {
+      // Any failure falls back to the conservative plain-account default.
+    }
+    return 1024;
+  }
+
+  @override
+  Future<List<PartRef>> listPartRefs(String uploadId) async {
+    final messages = await fetchTdlibChatHistory(
+      router: _router,
+      chatId: _requireChatId(),
+    );
+    final byNumber = <int, PartRef>{};
+    for (final message in messages) {
+      final ref = _partRefFromMessage(message, uploadId);
+      if (ref != null) byNumber.putIfAbsent(ref.partNumber, () => ref);
+    }
+    return byNumber.values.toList()
+      ..sort((a, b) => a.partNumber.compareTo(b.partNumber));
+  }
+
+  PartRef? _partRefFromMessage(Map<String, dynamic> message, String uploadId) {
+    final header = _decodeHeader(tdlibMessageCaption(message));
+    if (header == null || header.uploadId != uploadId) return null;
+    if (header.vaultId != _vaultId) return null;
+    return _refFromHeaderAndMessage(header, message);
+  }
+
+  PartRef? _refFromHeaderAndMessage(
+    PartHeader header,
+    Map<String, dynamic> message,
+  ) {
+    final document = tdlibMessageDocument(message);
+    final remote = tdlibAsMap(document?['remote']);
+    final remoteId = tdlibAsString(remote?['id']);
+    final messageId = tdlibAsInt(message['id']);
+    if (document == null || remoteId.isEmpty || messageId == 0) return null;
+    return PartRef(
+      versionId: header.versionId,
+      partNumber: header.partNumber,
+      chatId: tdlibAsInt(message['chat_id']).toString(),
+      messageId: messageId,
+      remoteFileId: remoteId,
+      remoteUniqueId: tdlibAsString(remote?['unique_id']),
+      offset: 0,
+      size: header.partSize,
+      blockCount: header.blockCount,
+    );
+  }
+
+  PartHeader? _decodeHeader(String caption) {
+    try {
+      return decodePartHeader(caption, _metadataKey);
+    } on Object {
+      return null;
+    }
+  }
+
+  int _requireChatId() {
+    final chatId = int.tryParse(_vaultChatId ?? '');
+    if (chatId == null) {
+      throw const GatewayFailure('vault channel is not available');
+    }
+    return chatId;
+  }
+
+  void _deleteQuietly(File file) {
+    try {
+      if (file.existsSync()) file.deleteSync();
+    } on FileSystemException {
+      // A leftover temp file is harmless; nothing references it.
+    }
+  }
+}
+
+/// Sends one local file as a document, then waits until its remote id is
+/// present and the upload has completed. Shared by parts and metadata.
+Future<TdlibSentDocument> sendTdlibDocument({
+  required UpdateRouter router,
+  required int chatId,
+  required String path,
+  required String caption,
+  Duration timeout = const Duration(seconds: 60),
+}) async {
+  final response = await router.sendRequest({
+    '@type': 'sendMessage',
+    'chat_id': chatId,
+    'input_message_content': {
+      '@type': 'inputMessageDocument',
+      'document': {
+        '@type': 'inputDocument',
+        'id': {'@type': 'inputFileLocal', 'path': path},
+      },
+      'caption': {
+        '@type': 'formattedText',
+        'text': caption,
+        'entities': <Object>[],
+      },
+    },
+  });
+  final sent = _parseSentDocument(response);
+  return _awaitUploadComplete(router, sent, timeout);
+}
+
+TdlibSentDocument _parseSentDocument(Map<String, dynamic> response) {
+  final document = tdlibAsMap(tdlibAsMap(response['content'])?['document']);
+  if (document == null) {
+    throw const GatewayFailure('sent message has no document');
+  }
+  final remote = tdlibAsMap(document['remote']);
+  return TdlibSentDocument(
+    message: response,
+    messageId: tdlibAsInt(response['id']),
+    localFileId: tdlibAsInt(document['id']),
+    remoteId: tdlibAsString(remote?['id']),
+    remoteUniqueId: tdlibAsString(remote?['unique_id']),
+    size: tdlibAsInt(document['size']),
+  );
+}
+
+Future<TdlibSentDocument> _awaitUploadComplete(
+  UpdateRouter router,
+  TdlibSentDocument sent,
+  Duration timeout,
+) async {
+  if (sent.localFileId == 0) {
+    throw const GatewayFailure('sent document has no local file');
+  }
+  final cached = router.fileProgressFor(sent.localFileId);
+  if (cached != null && _uploadDone(cached)) {
+    return _mergeProgress(sent, cached);
+  }
+  if (_sentAlreadyComplete(router, sent)) return sent;
+  final progress = await _waitForUpload(router, sent.localFileId, timeout);
+  return _mergeProgress(sent, progress);
+}
+
+bool _sentAlreadyComplete(UpdateRouter router, TdlibSentDocument sent) {
+  final cached = router.fileProgressFor(sent.localFileId);
+  if (cached != null && _uploadDone(cached)) return true;
+  final remote = tdlibAsMap(
+    tdlibAsMap(sent.message['content'])?['document'],
+  )?['remote'];
+  return sent.remoteId.isNotEmpty &&
+      tdlibAsMap(remote)?['is_uploading_completed'] == true;
+}
+
+bool _uploadDone(TdlibFileProgress progress) {
+  return progress.remoteId.isNotEmpty && progress.isUploadingCompleted;
+}
+
+Future<TdlibFileProgress> _waitForUpload(
+  UpdateRouter router,
+  int localId,
+  Duration timeout,
+) async {
+  try {
+    return await router.waitForFileProgress(localId, _uploadDone,
+        timeout: timeout);
+  } on GatewayFailure {
+    throw const GatewayFailure('document upload did not complete');
+  }
+}
+
+TdlibSentDocument _mergeProgress(
+  TdlibSentDocument sent,
+  TdlibFileProgress progress,
+) {
+  return TdlibSentDocument(
+    message: sent.message,
+    messageId: sent.messageId,
+    localFileId: sent.localFileId,
+    remoteId: progress.remoteId.isEmpty ? sent.remoteId : progress.remoteId,
+    remoteUniqueId: progress.remoteUniqueId.isEmpty
+        ? sent.remoteUniqueId
+        : progress.remoteUniqueId,
+    size: sent.size > 0 ? sent.size : progress.size,
+  );
+}
+
+/// Downloads one range of a local file through [UpdateRouter], waits for the
+/// downloaded prefix, reads the part, and verifies the exact byte length.
+Future<Uint8List> downloadTdlibRange({
+  required UpdateRouter router,
+  required int localFileId,
+  required int offset,
+  required int limit,
+  int? expectedSize,
+  Duration timeout = const Duration(seconds: 60),
+  Duration pollInterval = const Duration(milliseconds: 100),
+}) async {
+  await router.sendRequest({
+    '@type': 'downloadFile',
+    'file_id': localFileId,
+    'priority': 1,
+    'offset': offset,
+    'limit': limit,
+    'synchronous': false,
+  });
+  try {
+    await _waitForPrefix(
+      router,
+      localFileId,
+      offset,
+      limit,
+      expectedSize,
+      timeout,
+      pollInterval,
+    );
+    return await _readExactPart(
+        router, localFileId, offset, limit, expectedSize);
+  } finally {
+    await _cancelIfActive(router, localFileId);
+  }
+}
+
+Future<void> _waitForPrefix(
+  UpdateRouter router,
+  int localId,
+  int offset,
+  int limit,
+  int? expectedSize,
+  Duration timeout,
+  Duration pollInterval,
+) async {
+  final deadline = DateTime.now().add(timeout);
+  while (true) {
+    if (await _prefixReady(router, localId, offset, limit, expectedSize)) {
+      return;
+    }
+    if (!DateTime.now().isBefore(deadline)) {
+      throw const GatewayFailure('download prefix timed out');
+    }
+    await Future<void>.delayed(pollInterval);
+  }
+}
+
+Future<bool> _prefixReady(
+  UpdateRouter router,
+  int localId,
+  int offset,
+  int limit,
+  int? expectedSize,
+) async {
+  final progress = router.fileProgressFor(localId);
+  final needed = _neededPrefix(progress, limit, expectedSize);
+  if (_progressCovers(progress, needed, limit)) return true;
+  final queried = await _queryPrefixSize(router, localId, offset);
+  return queried >= needed && needed > 0;
+}
+
+int _neededPrefix(TdlibFileProgress? progress, int limit, int? expectedSize) {
+  if (limit > 0) return limit;
+  if (expectedSize != null && expectedSize > 0) return expectedSize;
+  if (progress == null) return 0;
+  return progress.size > 0 ? progress.size : progress.expectedSize;
+}
+
+bool _progressCovers(TdlibFileProgress? progress, int needed, int limit) {
+  if (progress == null) return false;
+  if (limit == 0 && progress.isDownloadingCompleted) return true;
+  return needed > 0 && progress.downloadedPrefixSize >= needed;
+}
+
+Future<int> _queryPrefixSize(
+    UpdateRouter router, int localId, int offset) async {
+  try {
+    final response = await router.sendRequest({
+      '@type': 'getFileDownloadedPrefixSize',
+      'file_id': localId,
+      'offset': offset,
+    });
+    return tdlibAsInt(response['downloaded_prefix_size']);
+  } on FloodWaitException {
+    rethrow;
+  } on Object {
+    return 0;
+  }
+}
+
+Future<Uint8List> _readExactPart(
+  UpdateRouter router,
+  int localId,
+  int offset,
+  int limit,
+  int? expectedSize,
+) async {
+  final count = limit > 0 ? limit : (expectedSize ?? 0);
+  if (count == 0) return Uint8List(0);
+  final response = await router.sendRequest({
+    '@type': 'readFilePart',
+    'file_id': localId,
+    'offset': offset,
+    'count': count,
+  });
+  final bytes = _decodeFilePartData(response['data']);
+  if (bytes.length != count) {
+    throw GatewayFailure('short read: got ${bytes.length} of $count bytes');
+  }
+  return bytes;
+}
+
+Uint8List _decodeFilePartData(Object? data) {
+  if (data is String) return _decodeBase64(data);
+  if (data is List) {
+    return Uint8List.fromList(
+        [for (final item in data) item is int ? item : 0]);
+  }
+  throw const GatewayFailure('file part has no data');
+}
+
+Uint8List _decodeBase64(String data) {
+  final padding = (4 - data.length % 4) % 4;
+  try {
+    return base64Decode(data + '=' * padding);
+  } on FormatException {
+    throw const GatewayFailure('file part data is not valid base64');
+  }
+}
+
+Future<void> _cancelIfActive(UpdateRouter router, int localId) async {
+  final progress = router.fileProgressFor(localId);
+  if (progress == null || !progress.isDownloadingActive) return;
+  if (progress.isDownloadingCompleted) return;
+  try {
+    await router.sendRequest({
+      '@type': 'cancelDownloadFile',
+      'file_id': localId,
+      'only_active': true,
+    });
+  } on Object {
+    // Best effort only; the download outcome is already decided.
+  }
+}
+
+/// Pages the full chat history, newest first, until a short or empty page.
+Future<List<Map<String, dynamic>>> fetchTdlibChatHistory({
+  required UpdateRouter router,
+  required int chatId,
+  int pageLimit = 100,
+}) async {
+  final all = <Map<String, dynamic>>[];
+  var fromMessageId = 0;
+  while (true) {
+    final response = await router.sendRequest({
+      '@type': 'getChatHistory',
+      'chat_id': chatId,
+      'from_message_id': fromMessageId,
+      'offset': 0,
+      'limit': pageLimit,
+      'only_local': false,
+    });
+    final page = _messagePage(response);
+    if (page.isEmpty) return all;
+    all.addAll(page);
+    final lastId = tdlibAsInt(page.last['id']);
+    if (page.length < pageLimit || lastId == 0 || lastId == fromMessageId) {
+      return all;
+    }
+    fromMessageId = lastId;
+  }
+}
+
+List<Map<String, dynamic>> _messagePage(Map<String, dynamic> response) {
+  final raw = response['messages'];
+  if (raw is! List) return const <Map<String, dynamic>>[];
+  return [
+    for (final item in raw)
+      if (item is Map) Map<String, dynamic>.from(item),
+  ];
+}
+
+/// Caption text of a message, or an empty string when it carries none.
+String tdlibMessageCaption(Map<String, dynamic> message) {
+  final caption = tdlibAsMap(tdlibAsMap(message['content'])?['caption']);
+  return tdlibAsString(caption?['text']);
+}
+
+/// Document object of a messageDocument message, or null.
+Map<String, dynamic>? tdlibMessageDocument(Map<String, dynamic> message) {
+  return tdlibAsMap(tdlibAsMap(message['content'])?['document']);
+}
+
+Map<String, dynamic>? tdlibAsMap(Object? value) =>
+    value is Map ? Map<String, dynamic>.from(value) : null;
+
+int tdlibAsInt(Object? value) => value is int ? value : 0;
+
+String tdlibAsString(Object? value) => value is String ? value : '';

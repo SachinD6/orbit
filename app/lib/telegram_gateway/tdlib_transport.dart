@@ -1,0 +1,345 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:ffi';
+
+import '../tdlib_spike/tdlib_ffi.dart';
+import 'gateway.dart';
+import 'tdlib_auth.dart';
+
+/// Wraps one [TdJsonClient] handle as a [TdlibTransport].
+///
+/// [receive] must run on one isolate only. Concurrent receives from two
+/// threads are forbidden by the TDLib C interface, so the receive loop owner
+/// picks a single isolate and never shares this object across isolates.
+class TdJsonTransport implements TdlibTransport {
+  TdJsonTransport({TdJsonClient? client}) : _client = client ?? TdJsonClient() {
+    _handle = _client.create();
+  }
+
+  final TdJsonClient _client;
+  late final Pointer<Void> _handle;
+  bool _closed = false;
+
+  /// True while the underlying client handle exists. Tests fake this getter
+  /// on their own transport doubles instead of constructing this class.
+  bool get isAvailable => !_closed && _handle != nullptr;
+
+  @override
+  void send(String request) {
+    if (!isAvailable) throw StateError('tdlib client is unavailable');
+    _client.send(_handle, request);
+  }
+
+  @override
+  String? receive({double timeoutSeconds = 0.05}) {
+    if (!isAvailable) return null;
+    return _client.receive(_handle, timeoutSeconds: timeoutSeconds);
+  }
+
+  @override
+  String? execute(String request) => _client.execute(request);
+
+  @override
+  void close() {
+    if (_closed) return;
+    _closed = true;
+    _client.destroy(_handle);
+  }
+}
+
+/// Polls [transport.receive] and emits decoded JSON objects.
+///
+/// The polling runs on the caller's isolate and each receive blocks that
+/// isolate for up to its timeout. Run this only from the one isolate that
+/// owns receiving, per [TdJsonTransport].
+Stream<Map<String, dynamic>> tdlibDecodedUpdates(
+  TdlibTransport transport, {
+  Duration pollInterval = const Duration(milliseconds: 50),
+}) {
+  Timer? timer;
+  late final StreamController<Map<String, dynamic>> controller;
+  controller = StreamController<Map<String, dynamic>>(
+    onListen: () {
+      timer = Timer.periodic(pollInterval, (_) {
+        final raw = _receiveQuietly(transport);
+        final decoded = raw == null ? null : _tryDecode(raw);
+        if (decoded != null) controller.add(decoded);
+      });
+    },
+    onCancel: () => timer?.cancel(),
+  );
+  return controller.stream;
+}
+
+String? _receiveQuietly(TdlibTransport transport) {
+  try {
+    return transport.receive(timeoutSeconds: 0.05);
+  } on Object {
+    return null;
+  }
+}
+
+Map<String, dynamic>? _tryDecode(String raw) {
+  try {
+    final decoded = jsonDecode(raw);
+    return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+  } on FormatException {
+    return null;
+  }
+}
+
+/// Sends one decoded request object. Production wiring encodes it to JSON
+/// and hands it to a transport.
+typedef TdlibRequestSender = void Function(Map<String, Object?> request);
+
+/// Progress snapshot for one local file id, parsed from a TDLib file object.
+class TdlibFileProgress {
+  const TdlibFileProgress({
+    required this.localId,
+    required this.size,
+    required this.expectedSize,
+    required this.downloadedPrefixSize,
+    required this.downloadedSize,
+    required this.remoteId,
+    required this.remoteUniqueId,
+    required this.isDownloadingCompleted,
+    required this.isDownloadingActive,
+    required this.isUploadingCompleted,
+  });
+
+  factory TdlibFileProgress.fromFileJson(Map<String, dynamic> file) {
+    final local = _asMap(file['local']) ?? const <String, dynamic>{};
+    final remote = _asMap(file['remote']) ?? const <String, dynamic>{};
+    return TdlibFileProgress(
+      localId: _asInt(file['id']),
+      size: _asInt(file['size']),
+      expectedSize: _asInt(file['expected_size']),
+      downloadedPrefixSize: _asInt(local['downloaded_prefix_size']),
+      downloadedSize: _asInt(local['downloaded_size']),
+      remoteId: _asString(remote['id']),
+      remoteUniqueId: _asString(remote['unique_id']),
+      isDownloadingCompleted: _asBool(local['is_downloading_completed']) ||
+          _asBool(remote['is_downloading_completed']),
+      isDownloadingActive: _asBool(local['is_downloading_active']),
+      isUploadingCompleted: _asBool(remote['is_uploading_completed']),
+    );
+  }
+
+  /// Local int32 file id. Never persisted as a durable reference.
+  final int localId;
+  final int size;
+  final int expectedSize;
+  final int downloadedPrefixSize;
+  final int downloadedSize;
+  final String remoteId;
+  final String remoteUniqueId;
+  final bool isDownloadingCompleted;
+  final bool isDownloadingActive;
+  final bool isUploadingCompleted;
+}
+
+/// Routes decoded TDLib JSON between request futures and update listeners.
+class UpdateRouter {
+  UpdateRouter(
+    Stream<Map<String, dynamic>> source, {
+    required TdlibRequestSender sender,
+  }) : _sender = sender {
+    _subscription = source.listen(handleDecoded);
+  }
+
+  /// Wires a transport receive loop and a JSON sender in one call.
+  factory UpdateRouter.fromTransport(TdlibTransport transport) {
+    return UpdateRouter(
+      tdlibDecodedUpdates(transport),
+      sender: (request) => transport.send(jsonEncode(request)),
+    );
+  }
+
+  final TdlibRequestSender _sender;
+  final Map<String, Completer<Map<String, dynamic>>> _pending = {};
+  final Map<int, TdlibFileProgress> _fileProgress = {};
+  final List<_FileWaiter> _waiters = [];
+  final StreamController<Map<String, dynamic>> _updates =
+      StreamController<Map<String, dynamic>>.broadcast();
+  late final StreamSubscription<Map<String, dynamic>> _subscription;
+  int _counter = 0;
+  bool _closed = false;
+
+  /// Decoded objects that did not complete a pending request.
+  Stream<Map<String, dynamic>> get updates => _updates.stream;
+
+  /// Latest parsed progress per local file id.
+  Map<int, TdlibFileProgress> get fileProgress =>
+      Map<int, TdlibFileProgress>.unmodifiable(_fileProgress);
+
+  TdlibFileProgress? fileProgressFor(int localId) => _fileProgress[localId];
+
+  /// Sends [request] with a fresh `@extra` and completes when the matching
+  /// response arrives. Flood errors complete with [FloodWaitException];
+  /// other errors complete with a sanitized [GatewayFailure].
+  Future<Map<String, dynamic>> sendRequest(
+    Map<String, Object?> request,
+  ) {
+    if (_closed) {
+      return Future<Map<String, dynamic>>.error(
+        const GatewayFailure('update router is closed'),
+      );
+    }
+    final extra = 'orbit-${++_counter}';
+    final copy = Map<String, Object?>.from(request)..['@extra'] = extra;
+    final completer = Completer<Map<String, dynamic>>();
+    _pending[extra] = completer;
+    _sendOrFail(extra, copy, completer);
+    return completer.future;
+  }
+
+  void _sendOrFail(
+    String extra,
+    Map<String, Object?> copy,
+    Completer<Map<String, dynamic>> completer,
+  ) {
+    try {
+      _sender(copy);
+    } on Object {
+      _pending.remove(extra);
+      completer.completeError(
+        const GatewayFailure('tdlib transport send failed'),
+      );
+    }
+  }
+
+  /// Routes one decoded object. Responses complete their pending request;
+  /// everything else is broadcast on [updates].
+  void handleDecoded(Map<String, dynamic> message) {
+    if (_closed) return;
+    if (message['@type'] == 'updateFile') _recordFile(message);
+    if (message['@type'] == 'file') {
+      _storeProgress(TdlibFileProgress.fromFileJson(message));
+    }
+    final extra = message['@extra'];
+    final pending = extra is String ? _pending.remove(extra) : null;
+    if (pending != null) {
+      _completePending(pending, message);
+      return;
+    }
+    _updates.add(message);
+  }
+
+  void _completePending(
+    Completer<Map<String, dynamic>> completer,
+    Map<String, dynamic> message,
+  ) {
+    if (message['@type'] == 'error') {
+      completer.completeError(tdlibExceptionForError(message));
+    } else {
+      completer.complete(message);
+    }
+  }
+
+  void _recordFile(Map<String, dynamic> message) {
+    final file = _asMap(message['file']);
+    if (file == null) return;
+    _storeProgress(TdlibFileProgress.fromFileJson(file));
+  }
+
+  void _storeProgress(TdlibFileProgress progress) {
+    _fileProgress[progress.localId] = progress;
+    for (final waiter in [..._waiters]) {
+      _satisfyWaiter(waiter, progress);
+    }
+  }
+
+  void _satisfyWaiter(_FileWaiter waiter, TdlibFileProgress progress) {
+    if (waiter.localId != progress.localId || !waiter.test(progress)) return;
+    if (waiter.completer.isCompleted) return;
+    waiter.completer.complete(progress);
+  }
+
+  /// Completes with the first progress for [localId] matching [test], using
+  /// the cached snapshot when it already matches.
+  Future<TdlibFileProgress> waitForFileProgress(
+    int localId,
+    bool Function(TdlibFileProgress progress) test, {
+    Duration timeout = const Duration(seconds: 60),
+  }) async {
+    final cached = _fileProgress[localId];
+    if (cached != null && test(cached)) return cached;
+    final waiter = _FileWaiter(localId, test, Completer<TdlibFileProgress>());
+    _waiters.add(waiter);
+    try {
+      return await waiter.completer.future.timeout(timeout);
+    } on TimeoutException {
+      throw const GatewayFailure('timed out waiting for file progress');
+    } finally {
+      _waiters.remove(waiter);
+    }
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    await _subscription.cancel();
+    for (final completer in _pending.values) {
+      if (!completer.isCompleted) {
+        completer.completeError(const GatewayFailure('update router closed'));
+      }
+    }
+    _pending.clear();
+    for (final waiter in _waiters) {
+      if (!waiter.completer.isCompleted) {
+        waiter.completer
+            .completeError(const GatewayFailure('update router closed'));
+      }
+    }
+    _waiters.clear();
+    await _updates.close();
+  }
+}
+
+class _FileWaiter {
+  _FileWaiter(this.localId, this.test, this.completer);
+
+  final int localId;
+  final bool Function(TdlibFileProgress progress) test;
+  final Completer<TdlibFileProgress> completer;
+}
+
+final RegExp _floodPattern = RegExp(r'FLOOD_(?:PREMIUM_)?WAIT_(\d+)');
+final RegExp _windowsPathPattern = RegExp(r'[A-Za-z]:\\[^\s]*');
+final RegExp _unixPathPattern = RegExp(r'/(?:[^\s/]+/)+[^\s/]*');
+final RegExp _whitespacePattern = RegExp(r'\s+');
+
+/// Maps one TDLib error object to the exception callers branch on.
+///
+/// Flood errors carry seconds in the message. Other errors keep only the
+/// code and a truncated, path-free slice of the server message.
+Exception tdlibExceptionForError(Map<String, dynamic> error) {
+  final code = _asInt(error['code']);
+  if (code == 420) return FloodWaitException(_floodSeconds(error));
+  final message = _sanitizeServerMessage(_asString(error['message']));
+  return GatewayFailure('tdlib error $code: $message');
+}
+
+int _floodSeconds(Map<String, dynamic> error) {
+  final match = _floodPattern.firstMatch(_asString(error['message']));
+  final parsed = match == null ? 0 : int.tryParse(match.group(1)!) ?? 0;
+  if (parsed < 0) return 0;
+  return parsed > 86400 ? 86400 : parsed;
+}
+
+String _sanitizeServerMessage(String message) {
+  var cleaned = message.replaceAll(_windowsPathPattern, '<path>');
+  cleaned = cleaned.replaceAll(_unixPathPattern, '<path>');
+  cleaned = cleaned.replaceAll(_whitespacePattern, ' ').trim();
+  if (cleaned.isEmpty) cleaned = '(no message)';
+  return cleaned.length > 120 ? cleaned.substring(0, 120) : cleaned;
+}
+
+Map<String, dynamic>? _asMap(Object? value) =>
+    value is Map ? Map<String, dynamic>.from(value) : null;
+
+int _asInt(Object? value) => value is int ? value : 0;
+
+String _asString(Object? value) => value is String ? value : '';
+
+bool _asBool(Object? value) => value is bool ? value : false;

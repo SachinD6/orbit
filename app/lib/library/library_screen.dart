@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -21,6 +22,12 @@ enum _LibraryAction { newFolder, rewind }
 
 enum _RowAction { delete }
 
+const _pageSize = 100;
+const _prefetchRows = 20;
+
+// About 20 list rows of scroll distance.
+const _prefetchPixels = 1600;
+
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
 
@@ -30,21 +37,58 @@ class LibraryScreen extends ConsumerStatefulWidget {
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  final _scrollController = ScrollController();
+  StreamSubscription<List<NodeRow>>? _firstPageSub;
+  StreamSubscription<Map<String, int>>? _countsSub;
+  StreamSubscription<Map<String, int>>? _sizesSub;
   var _staging = false;
   var _filter = FileFilter.all;
   var _grid = false;
   String? _menuRowId;
+  List<NodeRow> _rows = const [];
+  Map<String, int> _counts = const {};
+  Map<String, int> _sizes = const {};
+  String? _folderParentId;
+  var _started = false;
+  var _firstLoading = true;
+  var _firstError = false;
+  var _moreLoading = false;
+  var _moreError = false;
+  var _hasMore = false;
+  var _loadScheduled = false;
+  var _folderGeneration = 0;
+  var _firstPageGeneration = 0;
+  var _countsKey = '';
+  var _sizesKey = '';
 
   ScaffoldMessengerState get _messenger => _messengerKey.currentState!;
 
   @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+    final path = ref.read(libraryPathProvider);
+    _startFolder(path.isEmpty ? null : path.last.id, notify: false);
+  }
+
+  @override
+  void dispose() {
+    _firstPageSub?.cancel();
+    _countsSub?.cancel();
+    _sizesSub?.cancel();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final path = ref.watch(libraryPathProvider);
-    final children = ref.watch(libraryChildrenProvider);
     final ready = ref.watch(vaultReadyProvider);
-    final counts =
-        ref.watch(libraryFolderCountsProvider).valueOrNull ?? const {};
-    final sizes = ref.watch(librarySizesProvider).valueOrNull ?? const {};
+    ref.listen(libraryPathProvider, (prev, next) {
+      final prevParent = (prev == null || prev.isEmpty) ? null : prev.last.id;
+      final nextParent = next.isEmpty ? null : next.last.id;
+      if (prevParent != nextParent) _startFolder(nextParent, notify: true);
+    });
     return ScaffoldMessenger(
       key: _messengerKey,
       child: Scaffold(
@@ -59,19 +103,238 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         body: SafeArea(
           top: false,
           child: CustomScrollView(
+            controller: _scrollController,
             slivers: [
               _header(context),
               SliverToBoxAdapter(child: _breadcrumbs(context, path)),
               SliverToBoxAdapter(child: _filters(context)),
-              ..._content(
-                context,
-                ready: ready,
-                children: children,
-                counts: counts,
-                sizes: sizes,
-              ),
+              ..._content(context, ready: ready),
+              _footerSliver(context),
               const SliverToBoxAdapter(child: SizedBox(height: 96)),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Folder navigation resets paging, then the first page reloads through
+  // watchChildrenPage. Later pages are appended on scroll (see _loadNextPage).
+  void _startFolder(String? parentId, {required bool notify}) {
+    if (_started && _folderParentId == parentId) return;
+    _started = true;
+    _folderParentId = parentId;
+    _folderGeneration++;
+    _firstPageGeneration++;
+    _firstPageSub?.cancel();
+    _countsSub?.cancel();
+    _sizesSub?.cancel();
+    _firstPageSub = null;
+    _countsSub = null;
+    _sizesSub = null;
+    if (notify && mounted) {
+      setState(_resetPaging);
+    } else {
+      _resetPaging();
+    }
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
+    final generation = _folderGeneration;
+    _firstPageSub = ref
+        .read(databaseProvider)
+        .watchChildrenPage(parentId, limit: _pageSize)
+        .listen(
+      (page) {
+        if (mounted && generation == _folderGeneration) {
+          _applyFirstPage(page);
+        }
+      },
+      onError: (Object _) {
+        if (mounted && generation == _folderGeneration) {
+          setState(() => _firstError = true);
+        }
+      },
+    );
+  }
+
+  void _resetPaging() {
+    _rows = const [];
+    _counts = const {};
+    _sizes = const {};
+    _countsKey = '';
+    _sizesKey = '';
+    _firstLoading = true;
+    _firstError = false;
+    _moreLoading = false;
+    _moreError = false;
+    _hasMore = false;
+  }
+
+  void _applyFirstPage(List<NodeRow> page) {
+    _firstPageGeneration++;
+    setState(() {
+      _rows = List<NodeRow>.of(page);
+      _hasMore = page.length >= _pageSize;
+      _firstLoading = false;
+      _firstError = false;
+      _moreLoading = false;
+      _moreError = false;
+    });
+    _syncCountsAndSizes();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    if (_scrollController.position.extentAfter <= _prefetchPixels) {
+      _scheduleLoadMore();
+    }
+  }
+
+  void _maybePrefetch({
+    required int loadedIndex,
+    required int loadedCount,
+    required bool isLastVisible,
+  }) {
+    if (isLastVisible || loadedIndex >= loadedCount - _prefetchRows) {
+      _scheduleLoadMore();
+    }
+  }
+
+  void _scheduleLoadMore() {
+    if (_loadScheduled || _moreLoading || !_hasMore || _rows.isEmpty) return;
+    _loadScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadScheduled = false;
+      _loadNextPage();
+    });
+  }
+
+  Future<void> _loadNextPage() async {
+    if (_moreLoading || !_hasMore || _rows.isEmpty) return;
+    final parentId = _folderParentId;
+    final cursor = childrenPageCursorOf(_rows.last);
+    final folderGeneration = _folderGeneration;
+    final firstGeneration = _firstPageGeneration;
+    setState(() => _moreLoading = true);
+    try {
+      final page = await ref.read(databaseProvider).childrenPage(
+            parentId,
+            limit: _pageSize,
+            afterKindNameId: cursor,
+          );
+      if (!mounted ||
+          folderGeneration != _folderGeneration ||
+          firstGeneration != _firstPageGeneration) {
+        return;
+      }
+      setState(() {
+        _rows = [..._rows, ...page];
+        _hasMore = page.length >= _pageSize;
+        _moreLoading = false;
+        _moreError = false;
+      });
+      _syncCountsAndSizes();
+    } on Object {
+      if (!mounted || folderGeneration != _folderGeneration) return;
+      setState(() {
+        _moreLoading = false;
+        _moreError = true;
+      });
+    }
+  }
+
+  void _retryLoadMore() {
+    setState(() => _moreError = false);
+    _loadNextPage();
+  }
+
+  List<NodeRow> _visibleOf(List<NodeRow> rows) {
+    if (_filter == FileFilter.all) return rows;
+    return [
+      for (final row in rows)
+        if (row.kind == NodeKind.fileNode.index &&
+            matchesFileFilter(row.name, _filter))
+          row,
+    ];
+  }
+
+  // Counts and sizes key off the ids of the visible (loaded, filtered)
+  // rows only, mirroring the providers in main.dart.
+  void _syncCountsAndSizes() {
+    final visible = _visibleOf(_rows);
+    _syncCounts([
+      for (final row in visible)
+        if (row.kind == NodeKind.folder.index) row.id,
+    ]);
+    _syncSizes([
+      for (final row in visible)
+        if (row.kind == NodeKind.fileNode.index) row.id,
+    ]);
+  }
+
+  void _syncCounts(List<String> ids) {
+    final key = ids.join('\u001f');
+    if (key == _countsKey) return;
+    _countsKey = key;
+    _countsSub?.cancel();
+    _countsSub = null;
+    if (ids.isEmpty) return;
+    final generation = _folderGeneration;
+    _countsSub =
+        ref.read(databaseProvider).watchChildCountsOf(ids).listen((value) {
+      if (mounted && generation == _folderGeneration && key == _countsKey) {
+        setState(() => _counts = value);
+      }
+    }, onError: (Object _) {});
+  }
+
+  void _syncSizes(List<String> ids) {
+    final key = ids.join('\u001f');
+    if (key == _sizesKey) return;
+    _sizesKey = key;
+    _sizesSub?.cancel();
+    _sizesSub = null;
+    if (ids.isEmpty) return;
+    final generation = _folderGeneration;
+    _sizesSub =
+        ref.read(databaseProvider).watchLatestSizesOf(ids).listen((value) {
+      if (mounted && generation == _folderGeneration && key == _sizesKey) {
+        setState(() => _sizes = value);
+      }
+    }, onError: (Object _) {});
+  }
+
+  Widget _footerSliver(BuildContext context) {
+    if (_moreError && _hasMore) {
+      return SliverToBoxAdapter(
+        child: InkWell(
+          key: const ValueKey('library-load-more-error'),
+          onTap: _retryLoadMore,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: OrbitSpacing.three),
+            child: Text(
+              'Could not load more. Tap to retry.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: OrbitColors.textSecondary),
+            ),
+          ),
+        ),
+      );
+    }
+    if (!_moreLoading) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    return const SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: OrbitSpacing.three),
+        child: Center(
+          child: SizedBox(
+            key: ValueKey('library-loading-more'),
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
           ),
         ),
       ),
@@ -270,9 +533,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   List<Widget> _content(
     BuildContext context, {
     required AsyncValue<void> ready,
-    required AsyncValue<List<NodeRow>> children,
-    required Map<String, int> counts,
-    required Map<String, int> sizes,
   }) {
     Widget message(String text) => SliverToBoxAdapter(
           child: Padding(
@@ -294,13 +554,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     if (ready.isLoading) {
       return const [SliverToBoxAdapter(child: SizedBox.shrink())];
     }
-    if (children.hasError) {
+    if (_firstError) {
       return [message('Could not load the library.')];
     }
-    if (children.isLoading) {
+    if (_firstLoading) {
       return const [SliverToBoxAdapter(child: SizedBox.shrink())];
     }
-    final rows = children.valueOrNull ?? const <NodeRow>[];
+    final rows = _rows;
     if (rows.isEmpty) {
       return [
         SliverFillRemaining(
@@ -320,14 +580,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ),
       ];
     }
-    final visible = _filter == FileFilter.all
-        ? rows
-        : [
-            for (final row in rows)
-              if (row.kind == NodeKind.fileNode.index &&
-                  matchesFileFilter(row.name, _filter))
-                row,
-          ];
+    // Filters and grid mode work on loaded pages only. Rows past _rows
+    // are not shown or searched until scrolling loads the next page.
+    final visible = <NodeRow>[];
+    final visibleLoadedIndexes = <int>[];
+    for (var i = 0; i < rows.length; i++) {
+      final row = rows[i];
+      if (_filter == FileFilter.all ||
+          (row.kind == NodeKind.fileNode.index &&
+              matchesFileFilter(row.name, _filter))) {
+        visible.add(row);
+        visibleLoadedIndexes.add(i);
+      }
+    }
     if (visible.isEmpty) {
       return [
         SliverFillRemaining(
@@ -361,12 +626,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               childAspectRatio: 0.85,
             ),
             delegate: SliverChildBuilderDelegate(
-              (context, index) => _gridTile(
-                context,
-                visible[index],
-                counts,
-                sizes,
-              ),
+              (context, index) {
+                _maybePrefetch(
+                  loadedIndex: visibleLoadedIndexes[index],
+                  loadedCount: rows.length,
+                  isLastVisible: index == visible.length - 1,
+                );
+                return _gridTile(
+                  context,
+                  visible[index],
+                  _counts,
+                  _sizes,
+                );
+              },
               childCount: visible.length,
             ),
           ),
@@ -378,13 +650,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.two),
         sliver: SliverList(
           delegate: SliverChildBuilderDelegate(
-            (context, index) => _row(
-              context,
-              visible[index],
-              counts,
-              sizes,
-              last: index == visible.length - 1,
-            ),
+            (context, index) {
+              _maybePrefetch(
+                loadedIndex: visibleLoadedIndexes[index],
+                loadedCount: rows.length,
+                isLastVisible: index == visible.length - 1,
+              );
+              return _row(
+                context,
+                visible[index],
+                _counts,
+                _sizes,
+                last: index == visible.length - 1,
+              );
+            },
             childCount: visible.length,
           ),
         ),
@@ -592,6 +871,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     if (filter == _filter) return;
     HapticFeedback.selectionClick();
     setState(() => _filter = filter);
+    _syncCountsAndSizes();
   }
 
   void _openFile(NodeRow row) {
