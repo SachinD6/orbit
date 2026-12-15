@@ -33,7 +33,7 @@
 </p>
 
 > [!NOTE]
-> Orbit is an early preview. Version 0.6.0 runs fully on-device with a local ciphertext store. Telegram channel sync is designed and tested against fakes but is not connected to a live account yet. Do not use this build as the only copy of anything important.
+> Orbit is an early preview. Version 0.7.0 runs fully on-device with a local ciphertext store. Telegram channel sync is designed and tested against fakes but is not connected to a live account yet. Do not use this build as the only copy of anything important.
 
 ## Why Orbit
 
@@ -52,6 +52,8 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | Import from the Android picker | Available |
 | Image, text, and markdown preview | Available |
 | Encrypted image thumbnails with average-color placeholder | Available |
+| Encrypted local index with SQLCipher | Available |
+| Offline recovery CLI from phrase and data folder | Available |
 | Search as you type with FTS5 | Available |
 | Trash, restore, and Undo | Available |
 | Rewind a folder to an earlier moment | Available |
@@ -111,7 +113,7 @@ The local database is a cache. The encrypted metadata log and content parts are 
 
 Known limits.
 
-- The local SQLite cache stores names and sizes in plaintext on the device. It is protected by the Android app sandbox, not encryption at rest. See [ADR-004](docs/adr/ADR-004-local-index-encryption.md).
+- The local index is sealed with SQLCipher. Plaintext databases from older builds migrate in place on first open.
 - Telegram sees ciphertext sizes, part counts, and timing.
 - This code has not had an independent security audit.
 - Transfers run under a foreground service with a notification. Android may still stop long jobs under battery pressure.

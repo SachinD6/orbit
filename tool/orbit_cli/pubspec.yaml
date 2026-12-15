@@ -1,0 +1,26 @@
+name: orbit_cli
+description: "Standalone offline recovery CLI for Orbit vaults. Rebuilds the vault index from a recovery phrase and the local gateway layout, then exports every live file decrypted."
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.5.4
+
+dependencies:
+  orbit:
+    path: ../../app
+  path: ^1.9.0
+
+dev_dependencies:
+  test: ^1.25.0
+
+executables:
+  orbit-recover: orbit_recover
+
+# The app database imports sqlcipher_flutter_libs, whose real package pulls
+# Flutter and dart:ui into the import graph. That cannot load on the Dart
+# VM. This override applies only when orbit_cli is the root package, so app
+# builds keep the real package. See stubs/sqlcipher_flutter_libs.
+dependency_overrides:
+  sqlcipher_flutter_libs:
+    path: stubs/sqlcipher_flutter_libs

@@ -1,0 +1,7 @@
+name: sqlcipher_flutter_libs
+description: "Pure Dart stub used only by orbit_cli dependency overrides. The real package imports Flutter services, which cannot load on the Dart VM."
+publish_to: 'none'
+version: 0.6.8
+
+environment:
+  sdk: ^3.5.4
