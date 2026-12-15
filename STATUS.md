@@ -2,13 +2,13 @@
 
 ## Release
 
-Orbit 0.5.0 is public.
+Orbit 0.6.0 is public.
 
 - Repo. https://github.com/SachinD6/orbit
 - Site. https://sachind6.github.io/orbit/
 - Direct APK. https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk
 - APK. About 20 MB, arm64-v8a and x86_64, signed with the Orbit release key.
-- SHA-256. `2fe0ce6fd4fb9473f61bfe7953d9755ef86bd4d1cceef46fbc413e1f6a3b34b1`
+- SHA-256. `e8fb6e4becd73317227b6826252e823ddb62de29a14e6a172741524b318f5782`
 - Install guide. docs/INSTALL.md
 
 The 0.2.0 release build was installed on an Android 14 emulator. The welcome flow, the four tab shell, Library, Recent, image viewer, Settings, and Health were checked on device. A folder set with photos and documents imported through the Android picker, decrypted in the viewer, and passed the health scan.
@@ -33,6 +33,7 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 - Transfers. Streaming uploader with one part in memory, persistent one-at-a-time queue, pause, resume, retry, cancel, prioritize, exact FloodWait sleeps, crash recovery, progress pill, and part map with speed and ETA. Imports queue from the picker with no 32 MiB cap.
 - Background transfers. Android foreground service with notification permission requested at start, live name and percent text, one second update throttle, and clean stop when the queue empties. Background completion was not proven on device because the emulator OOM-killed twice under load.
 - PDF. In-app preview with page controls and pinch zoom. pdfx is pinned to 2.8.0 because 2.9 and 2.10 need a newer Flutter embedding than 3.24.5 ships.
+- Thumbnails. Encrypted per-vault thumbnail cache with an average-color placeholder, generated on device from images up to 16 MiB, shown in Library and Recent, deleted with the file. 270 tests.
 - UI. Production onboarding, Orbit icon, four tab shell, redesigned Library with filters and grid toggle, Recent, live Transfers, Settings, Health, immersive viewer, search polish.
 - CI. Flutter analyze, full test suite, native crypto floor, debug APK build. Java 17 pinned.
 
@@ -44,7 +45,6 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 
 ## Next units
 
-- Thumbnails with blurhash.
 - Local SQLCipher index. ADR-004 is open.
 - Multi-device sync, erasure parity, backup rules, Android share target.
 - Recovery CLI.

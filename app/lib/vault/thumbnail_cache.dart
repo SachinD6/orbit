@@ -1,0 +1,194 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:path/path.dart' as p;
+
+import '../core_crypto/block_cipher.dart';
+
+const Set<String> thumbnailImageExtensions = {
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.bmp',
+};
+
+bool isThumbnailImageName(String name) =>
+    thumbnailImageExtensions.contains(p.extension(name).toLowerCase());
+
+/// One decrypted thumbnail. [color] is three RGB bytes used as the
+/// placeholder behind the image while it decodes.
+class ThumbnailEntry {
+  const ThumbnailEntry({required this.color, required this.jpegBytes});
+
+  final List<int> color;
+  final Uint8List jpegBytes;
+
+  List<int> get averageColorRgb => color;
+  Uint8List get jpeg => jpegBytes;
+}
+
+/// Average RGB over every 16th pixel in [rgba]. Short buffers sample only
+/// the pixels that are present, and an empty image averages to black.
+List<int> averageColorOf(Uint8List rgba, int width, int height) {
+  if (width <= 0 || height <= 0) return const [0, 0, 0];
+  final available = rgba.length ~/ 4;
+  final total = width * height;
+  final limit = total < available ? total : available;
+  var red = 0;
+  var green = 0;
+  var blue = 0;
+  var count = 0;
+  for (var pixel = 0; pixel < limit; pixel += 16) {
+    final offset = pixel * 4;
+    red += rgba[offset];
+    green += rgba[offset + 1];
+    blue += rgba[offset + 2];
+    count++;
+  }
+  if (count == 0) return const [0, 0, 0];
+  return [red ~/ count, green ~/ count, blue ~/ count];
+}
+
+/// On-device thumbnail store. Each file is nonce(24) || ciphertext || tag
+/// under the cache key, with the label plus node id as AAD, so a tampered
+/// or transplanted file fails authentication and reads as a miss. File
+/// work is synchronous like LocalGateway, because widget tests drive the
+/// library without a real event loop and thumbnails are only a few KiB.
+class ThumbnailCache {
+  ThumbnailCache(this.root, List<int> cacheKey, {BlockCipher? cipher})
+      : _key = Uint8List.fromList(cacheKey),
+        _cipher = cipher {
+    if (cacheKey.length != 32) {
+      throw ArgumentError.value(
+          cacheKey.length, 'cacheKey', 'must be 32 bytes');
+    }
+  }
+
+  final Directory root;
+  final Uint8List _key;
+  final BlockCipher? _cipher;
+  final Random _random = Random.secure();
+
+  static final RegExp _nodeIdPattern = RegExp(r'^[0-9a-f]{32}$');
+
+  Directory get directory => Directory(p.join(root.path, 'cache', 'thumbs'));
+
+  BlockCipher get _blockCipher => _cipher ?? defaultBlockCipher;
+
+  File fileFor(String nodeId) {
+    _validateNodeId(nodeId);
+    return File(p.join(directory.path, '$nodeId.thumb'));
+  }
+
+  Future<void> put(
+    String nodeId,
+    Uint8List jpegBytes,
+    List<int> averageColorRgb,
+  ) async {
+    _validateNodeId(nodeId);
+    if (averageColorRgb.length != 3) {
+      throw ArgumentError.value(
+        averageColorRgb.length,
+        'averageColorRgb',
+        'must be 3 RGB bytes',
+      );
+    }
+    for (final value in averageColorRgb) {
+      if (value < 0 || value > 255) {
+        throw ArgumentError.value(value, 'averageColorRgb', 'must be 0 to 255');
+      }
+    }
+    final payload = Uint8List(3 + jpegBytes.length);
+    payload.setAll(0, averageColorRgb);
+    payload.setAll(3, jpegBytes);
+    final nonce = Uint8List.fromList(
+      List<int>.generate(24, (_) => _random.nextInt(256)),
+    );
+    final sealed = _blockCipher.seal(
+      key: _key,
+      nonce: nonce,
+      aad: _aadFor(nodeId),
+      plaintext: payload,
+    );
+    final stored = Uint8List(nonce.length + sealed.length);
+    stored.setAll(0, nonce);
+    stored.setAll(nonce.length, sealed);
+
+    directory.createSync(recursive: true);
+    final target = fileFor(nodeId);
+    final temp = File('${target.path}.tmp-${_randomHex()}');
+    try {
+      temp.writeAsBytesSync(stored, flush: true);
+      temp.renameSync(target.path);
+    } on Object {
+      try {
+        if (temp.existsSync()) temp.deleteSync();
+      } on Object {
+        // Best effort. A leftover temp file holds only ciphertext.
+      }
+      rethrow;
+    }
+  }
+
+  Future<ThumbnailEntry?> get(String nodeId) async {
+    _validateNodeId(nodeId);
+    final file = fileFor(nodeId);
+    final Uint8List stored;
+    try {
+      if (!file.existsSync()) return null;
+      stored = file.readAsBytesSync();
+    } on Object {
+      return null;
+    }
+    if (stored.length < 24 + 16 + 3) return null;
+    try {
+      final plain = _blockCipher.open(
+        key: _key,
+        nonce: Uint8List.sublistView(stored, 0, 24),
+        aad: _aadFor(nodeId),
+        ciphertext: Uint8List.sublistView(stored, 24),
+      );
+      if (plain.length < 3) return null;
+      return ThumbnailEntry(
+        color: plain.sublist(0, 3),
+        jpegBytes: Uint8List.fromList(plain.sublist(3)),
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> delete(String nodeId) async {
+    _validateNodeId(nodeId);
+    try {
+      final file = fileFor(nodeId);
+      if (file.existsSync()) file.deleteSync();
+    } on Object {
+      // Quiet by design. A missing or locked cache file is stale data,
+      // never a reason to fail the vault operation that dropped it.
+    }
+  }
+
+  Uint8List _aadFor(String nodeId) => Uint8List.fromList([
+        ...utf8.encode('orbit-thumb-v1'),
+        ...utf8.encode(nodeId),
+      ]);
+
+  void _validateNodeId(String nodeId) {
+    if (!_nodeIdPattern.hasMatch(nodeId)) {
+      throw ArgumentError.value(nodeId, 'nodeId', 'must be 32 lowercase hex');
+    }
+  }
+
+  String _randomHex() {
+    final buffer = StringBuffer();
+    for (var i = 0; i < 8; i++) {
+      buffer.write(_random.nextInt(256).toRadixString(16).padLeft(2, '0'));
+    }
+    return buffer.toString();
+  }
+}

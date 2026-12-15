@@ -12,6 +12,7 @@ import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/tokens.dart';
 import '../viewer/viewer_screen.dart';
+import '../vault/thumbnail_cache.dart';
 import '../vault/vault_service.dart';
 import 'rewind_screen.dart';
 import 'search_screen.dart';
@@ -422,7 +423,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
               child: Row(
                 children: [
-                  TypeTile(name: row.name, folder: folder),
+                  _leadingTile(row, folder),
                   const SizedBox(width: OrbitSpacing.three),
                   Expanded(
                     child: Column(
@@ -488,7 +489,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             children: [
               Row(
                 children: [
-                  TypeTile(name: row.name, folder: folder),
+                  _leadingTile(row, folder),
                   const Spacer(),
                   if (!folder) _rowMenu(row),
                 ],
@@ -511,6 +512,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _leadingTile(NodeRow row, bool folder) {
+    if (folder || !isThumbnailImageName(row.name)) {
+      return TypeTile(name: row.name, folder: folder);
+    }
+    final service = ref.read(vaultServiceProvider);
+    return ThumbnailImage(
+      nodeId: row.id,
+      name: row.name,
+      loadThumbnail: service.thumbnailEntryFor,
     );
   }
 

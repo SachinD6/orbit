@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
+import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
 import '../core_crypto/block_crypto.dart';
@@ -14,6 +16,7 @@ import '../telegram_gateway/gateway.dart';
 import '../telegram_gateway/local_gateway.dart';
 import 'metadata_sync.dart';
 import 'secret_store.dart';
+import 'thumbnail_cache.dart';
 
 /// One file version is grouped into parts of 16 blocks of 256 KiB.
 const int importBlockSize = 256 * 1024;
@@ -21,6 +24,9 @@ const int importPartBlockCount = 16;
 
 /// The demo imports the whole file into memory, so it caps the size.
 const int maxImportBytes = 32 * 1024 * 1024;
+
+/// Thumbnails decode the whole source image, so larger files keep the icon.
+const int maxThumbnailSourceBytes = 16 * 1024 * 1024;
 
 const Map<String, String> _mediaContentTypes = {
   '.mp4': 'video/mp4',
@@ -96,7 +102,8 @@ class VaultService {
         _session = session,
         _clock = clockFactory,
         _appDirectory = appDirectory,
-        _sync = _syncFor(session, metadataGateway);
+        _sync = _syncFor(session, metadataGateway),
+        _thumbnailCache = _thumbnailCacheFor(session, appDirectory);
 
   final OrbitDatabase _db;
   final TelegramGateway _gateway;
@@ -104,6 +111,7 @@ class VaultService {
   final HybridClock Function() _clock;
   final Directory? _appDirectory;
   final MetadataSync _sync;
+  final ThumbnailCache? _thumbnailCache;
   final Random _random = Random.secure();
   int? _knownOpCount;
 
@@ -117,6 +125,21 @@ class VaultService {
         snapshotKey: session.snapshotKey,
         vaultId: session.vaultId,
       );
+
+  static ThumbnailCache? _thumbnailCacheFor(
+    VaultSession session,
+    Directory? appDirectory,
+  ) {
+    if (appDirectory == null) return null;
+    return ThumbnailCache(
+      Directory(p.join(appDirectory.path, 'orbit', session.vaultId)),
+      deriveOrbitKey(session.masterKey, 'thumb'),
+    );
+  }
+
+  /// Encrypted thumbnail cache under the vault folder, or null when this
+  /// service has no app directory to store it in.
+  ThumbnailCache? get thumbnailCache => _thumbnailCache;
 
   /// Rebuilds the local database from the encrypted metadata channel.
   static Future<RestoreResult> restore(
@@ -297,6 +320,7 @@ class VaultService {
     await _db.saveNode(node);
     await _appendOp(clock, OpKind.deleteTombstone, nodeId: nodeId);
     await _saveSnapshot();
+    await _deleteThumbnail(nodeId);
   }
 
   Future<void> restoreNode(String nodeId) async {
@@ -368,6 +392,9 @@ class VaultService {
     if (gateway is LocalGateway) {
       await gateway.deleteStoredParts(candidates.difference(stillReferenced));
     }
+    for (final id in subtree) {
+      await _deleteThumbnail(id);
+    }
     await _saveSnapshot();
   }
 
@@ -428,6 +455,81 @@ class VaultService {
       fileKey: fileKey,
       gateway: _gateway,
     );
+  }
+
+  /// JPEG thumbnail bytes for [nodeId], or null when none can be made.
+  /// A cache hit never touches the stored file, so a broken gateway part
+  /// cannot blank a row that already has a thumbnail.
+  Future<Uint8List?> thumbnailFor(String nodeId) async {
+    final entry = await thumbnailEntryFor(nodeId);
+    return entry?.jpegBytes;
+  }
+
+  /// The cached thumbnail with its average color, or null on any failure.
+  /// Nothing is deleted here, so a miss or a decode error leaves the
+  /// stored file and the cache untouched for the next attempt.
+  Future<ThumbnailEntry?> thumbnailEntryFor(String nodeId) async {
+    final cache = _thumbnailCache;
+    if (cache == null) return null;
+    try {
+      final hit = await cache.get(nodeId);
+      if (hit != null) return hit;
+      final node = await _nodeById(nodeId);
+      if (node == null || node.kind != NodeKind.fileNode) return null;
+      if (!isThumbnailImageName(node.name)) return null;
+      final current = await _currentVersion(nodeId);
+      if (current == null || current.version.size > maxThumbnailSourceBytes) {
+        return null;
+      }
+      final bytes = await readFileBytes(nodeId);
+      final entry = await _decodeThumbnail(bytes);
+      if (entry == null) return null;
+      await cache.put(nodeId, entry.jpegBytes, entry.color);
+      return entry;
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<ThumbnailEntry?> _decodeThumbnail(Uint8List bytes) async {
+    final codec = await ui.instantiateImageCodec(bytes, targetWidth: 400);
+    ui.Image? image;
+    try {
+      final frame = await codec.getNextFrame();
+      image = frame.image;
+      final rgba = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      if (rgba == null) return null;
+      // dart:ui in this Flutter version encodes only PNG, so the JPEG
+      // bytes come from the image package at the requested quality.
+      final decoded = img.Image.fromBytes(
+        width: image.width,
+        height: image.height,
+        bytes: rgba.buffer,
+        bytesOffset: rgba.offsetInBytes,
+        numChannels: 4,
+      );
+      return ThumbnailEntry(
+        color: averageColorOf(
+          rgba.buffer.asUint8List(rgba.offsetInBytes, rgba.lengthInBytes),
+          image.width,
+          image.height,
+        ),
+        jpegBytes: img.encodeJpg(decoded, quality: 75),
+      );
+    } finally {
+      image?.dispose();
+      codec.dispose();
+    }
+  }
+
+  Future<void> _deleteThumbnail(String nodeId) async {
+    final cache = _thumbnailCache;
+    if (cache == null) return;
+    try {
+      await cache.delete(nodeId);
+    } on Object {
+      // Best effort. The tombstone already landed without the thumbnail.
+    }
   }
 
   /// Writes the decrypted current version to a private temp file with an

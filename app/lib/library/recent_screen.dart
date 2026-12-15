@@ -6,6 +6,7 @@ import '../main.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/tokens.dart';
+import '../vault/thumbnail_cache.dart';
 import '../viewer/viewer_screen.dart';
 
 class RecentGroup {
@@ -52,6 +53,7 @@ class RecentScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final files = ref.watch(recentFilesProvider);
+    final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
     return Scaffold(
       backgroundColor: OrbitColors.background,
       body: SafeArea(
@@ -80,14 +82,18 @@ class RecentScreen extends ConsumerWidget {
                 ),
               ),
             ),
-            ..._body(context, files),
+            ..._body(context, files, loadThumbnail),
           ],
         ),
       ),
     );
   }
 
-  List<Widget> _body(BuildContext context, AsyncValue<List<NodeRow>> files) {
+  List<Widget> _body(
+    BuildContext context,
+    AsyncValue<List<NodeRow>> files,
+    ThumbnailLoader loadThumbnail,
+  ) {
     if (files.hasError) {
       return [
         SliverToBoxAdapter(
@@ -151,6 +157,7 @@ class RecentScreen extends ConsumerWidget {
               (context, index) => _row(
                 context,
                 group.rows[index],
+                loadThumbnail,
                 last: index == group.rows.length - 1,
               ),
               childCount: group.rows.length,
@@ -161,7 +168,12 @@ class RecentScreen extends ConsumerWidget {
     ];
   }
 
-  Widget _row(BuildContext context, NodeRow row, {required bool last}) {
+  Widget _row(
+    BuildContext context,
+    NodeRow row,
+    ThumbnailLoader loadThumbnail, {
+    required bool last,
+  }) {
     return DecoratedBox(
       decoration: BoxDecoration(
         border: last
@@ -188,7 +200,14 @@ class RecentScreen extends ConsumerWidget {
               ),
               child: Row(
                 children: [
-                  TypeTile(name: row.name),
+                  if (isThumbnailImageName(row.name))
+                    ThumbnailImage(
+                      nodeId: row.id,
+                      name: row.name,
+                      loadThumbnail: loadThumbnail,
+                    )
+                  else
+                    TypeTile(name: row.name),
                   const SizedBox(width: OrbitSpacing.three),
                   Expanded(
                     child: Column(
