@@ -23,7 +23,14 @@ jobs:
           channel: stable
           cache: true
       - name: Install libsodium for the native crypto floor test
-        run: sudo apt-get update && sudo apt-get install -y libsodium23 libsqlcipher0
+        run: sudo apt-get update && sudo apt-get install -y libsodium23
+      - name: Build host SQLCipher for database tests
+        working-directory: app
+        run: |
+          mkdir -p build/sqlcipher_host
+          curl -fsSL -o build/sqlcipher_host/sqlcipher.c https://fsn1.your-objectstorage.com/simon-public/assets/sqlcipher/v4_10_0.c
+          echo "ea4ad61eb636a3b6b0a4d8a1b57b51af187ac8724fe853bd9ce58c7ee4054bd62c4e6d7d11788c8af9ff8e95c6a52eb36a41062172022bc1cbc0567de0aec8c1  build/sqlcipher_host/sqlcipher.c" | sha512sum -c -
+          gcc -shared -fPIC -O2 -DSQLITE_HAS_CODEC -DSQLITE_EXTRA_INIT=sqlcipher_extra_init -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown -DSQLITE_ENABLE_FTS5 -DSQLITE_THREADSAFE=1 build/sqlcipher_host/sqlcipher.c -lcrypto -lpthread -lm -o build/sqlcipher_host/libsqlcipher.so
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test --concurrency=1
