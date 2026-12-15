@@ -202,6 +202,40 @@ class VaultService {
     return nodeId;
   }
 
+  /// Finalizes an already uploaded version as a live file node, mirroring
+  /// [importFile]'s node, version, op, and snapshot writes.
+  Future<String> finalizeImport({
+    required String? parentId,
+    required String name,
+    required FileVersion version,
+    required List<PartRef> parts,
+    required HybridClock clock,
+  }) async {
+    final fileName = _checkedName(name);
+    final nodeId = version.nodeId;
+    await _db.saveNode(
+      OrbitNode(
+        id: nodeId,
+        parentId: parentId,
+        name: fileName,
+        kind: NodeKind.fileNode,
+        createdClock: clock,
+        updatedClock: clock,
+      ),
+    );
+    await _db.saveVersion(version, parts);
+    await _appendOp(
+      clock,
+      OpKind.putVersion,
+      nodeId: nodeId,
+      name: fileName,
+      parentId: parentId,
+      versionId: version.id,
+    );
+    await _saveSnapshot();
+    return nodeId;
+  }
+
   Future<List<NodeRow>> childrenOf(String? parentId) =>
       _db.childrenOf(parentId);
 

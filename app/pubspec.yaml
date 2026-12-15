@@ -45,6 +45,7 @@ dependencies:
   flutter_secure_storage: ^9.2.2
   file_picker: ^8.1.7
   video_player: ^2.9.5
+  crypto: ^3.0.8
 
 dev_dependencies:
   flutter_test:

@@ -104,6 +104,8 @@ void main() {
     expect(canTransitionJob(JobState.queued, JobState.active), isTrue);
     expect(canTransitionJob(JobState.active, JobState.complete), isTrue);
     expect(canTransitionJob(JobState.paused, JobState.active), isTrue);
+    expect(canTransitionJob(JobState.active, JobState.queued), isTrue);
+    expect(canTransitionJob(JobState.paused, JobState.queued), isTrue);
     expect(canTransitionJob(JobState.failed, JobState.queued), isTrue);
     expect(canTransitionJob(JobState.complete, JobState.active), isFalse);
     expect(canTransitionJob(JobState.cancelled, JobState.queued), isFalse);

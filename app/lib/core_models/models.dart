@@ -151,12 +151,13 @@ enum JobState { queued, active, paused, failed, complete, cancelled }
 const Map<JobState, Set<JobState>> jobTransitions = {
   JobState.queued: {JobState.active, JobState.cancelled},
   JobState.active: {
+    JobState.queued,
     JobState.paused,
     JobState.failed,
     JobState.complete,
     JobState.cancelled,
   },
-  JobState.paused: {JobState.active, JobState.cancelled},
+  JobState.paused: {JobState.queued, JobState.active, JobState.cancelled},
   JobState.failed: {JobState.queued, JobState.cancelled},
   JobState.complete: <JobState>{},
   JobState.cancelled: <JobState>{},

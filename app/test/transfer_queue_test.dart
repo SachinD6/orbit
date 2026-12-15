@@ -1,0 +1,655 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/core_crypto/block_crypto.dart';
+import 'package:orbit/core_models/models.dart';
+import 'package:orbit/db/database.dart';
+import 'package:orbit/telegram_gateway/gateway.dart';
+import 'package:orbit/telegram_gateway/local_gateway.dart';
+import 'package:orbit/transfers/transfer_queue.dart';
+import 'package:orbit/vault/local_metadata_gateway.dart';
+import 'package:orbit/vault/secret_store.dart';
+import 'package:orbit/vault/vault_service.dart';
+import 'package:path/path.dart' as p;
+
+class _ControlGateway implements TelegramGateway {
+  _ControlGateway(this.inner);
+
+  final TelegramGateway inner;
+  int sendAttempts = 0;
+  int storedSends = 0;
+  final List<int> sentPartNumbers = [];
+  final List<int> sentByteLengths = [];
+  final List<String> uploadOrder = [];
+  final Set<String> _storedRemoteIds = {};
+  int? failAtAttempt;
+  int? floodAtAttempt;
+  int floodWaitSeconds = 1;
+  bool floodAlways = false;
+  Future<void> Function(int attempt)? beforeSend;
+  Future<void> Function(int attempt)? afterSend;
+
+  int get storedPartCount => _storedRemoteIds.length;
+
+  @override
+  Future<String> createVaultChannel() => inner.createVaultChannel();
+
+  @override
+  Future<int> captionLengthMax() => inner.captionLengthMax();
+
+  @override
+  Future<List<PartRef>> listPartRefs(String uploadId) =>
+      inner.listPartRefs(uploadId);
+
+  @override
+  Future<Uint8List> downloadRange(String remoteFileId, int offset, int limit) =>
+      inner.downloadRange(remoteFileId, offset, limit);
+
+  @override
+  Future<PartRef> sendPart(
+    String uploadId,
+    int partNumber,
+    int partCount,
+    List<int> bytes,
+  ) async {
+    final attempt = ++sendAttempts;
+    if (!uploadOrder.contains(uploadId)) uploadOrder.add(uploadId);
+    await beforeSend?.call(attempt);
+    if (floodAlways || attempt == floodAtAttempt) {
+      if (attempt == floodAtAttempt) floodAtAttempt = null;
+      throw FloodWaitException(floodWaitSeconds);
+    }
+    if (attempt == failAtAttempt) {
+      failAtAttempt = null;
+      throw const GatewayFailure('injected transfer failure');
+    }
+    final ref = await inner.sendPart(uploadId, partNumber, partCount, bytes);
+    storedSends++;
+    _storedRemoteIds.add(ref.remoteFileId);
+    sentPartNumbers.add(partNumber);
+    sentByteLengths.add(bytes.length);
+    await afterSend?.call(attempt);
+    return ref;
+  }
+}
+
+class _Harness {
+  _Harness({
+    required this.root,
+    required this.dataDirectory,
+    required this.stagingRoot,
+    required this.db,
+    required this.gateway,
+    required this.metadataGateway,
+    required this.session,
+    required this.vault,
+    required this.clock,
+    required this.sleeps,
+  });
+
+  final Directory root;
+  final Directory dataDirectory;
+  final Directory stagingRoot;
+  final OrbitDatabase db;
+  final LocalGateway gateway;
+  final LocalMetadataGateway metadataGateway;
+  final VaultSession session;
+  final VaultService vault;
+  final HybridClock Function() clock;
+  final List<Duration> sleeps;
+
+  TransferQueue queue(
+    TelegramGateway gatewayOverride, {
+    Random? random,
+    HybridClock Function()? clockFactory,
+  }) {
+    return TransferQueue(
+      db: db,
+      vault: vault,
+      gateway: gatewayOverride,
+      stagingRoot: stagingRoot,
+      session: session,
+      random: random,
+      sleep: (duration) async {
+        sleeps.add(duration);
+      },
+      clockFactory: clockFactory ?? clock,
+    );
+  }
+}
+
+Future<_Harness> _openHarness() async {
+  final root = Directory.systemTemp.createTempSync('orbit-queue-');
+  addTearDown(() => root.deleteSync(recursive: true));
+  final appDirectory = Directory(p.join(root.path, 'app'))
+    ..createSync(recursive: true);
+  final dataDirectory = Directory(p.join(root.path, 'data'))
+    ..createSync(recursive: true);
+  final stagingRoot = Directory(p.join(root.path, 'staging'));
+  final gateway = await LocalGateway.open(dataDirectory);
+  final metadataGateway = LocalMetadataGateway(dataDirectory);
+  final db = OrbitDatabase.memory();
+  addTearDown(db.close);
+  final session = VaultSession.fromMasterKey(
+    Uint8List.fromList(List<int>.generate(32, (i) => i + 1)),
+  );
+  var tick = 0;
+  HybridClock clock() {
+    tick++;
+    return HybridClock(
+      physicalMillis: 1700000000000 + tick,
+      counter: tick,
+      deviceId: 'queue-test',
+    );
+  }
+
+  final vault = VaultService(
+    db: db,
+    gateway: gateway,
+    metadataGateway: metadataGateway,
+    session: session,
+    clockFactory: clock,
+    appDirectory: appDirectory,
+  );
+  return _Harness(
+    root: root,
+    dataDirectory: dataDirectory,
+    stagingRoot: stagingRoot,
+    db: db,
+    gateway: gateway,
+    metadataGateway: metadataGateway,
+    session: session,
+    vault: vault,
+    clock: clock,
+    sleeps: [],
+  );
+}
+
+Uint8List _patternBytes(int length, [int seed = 1]) => Uint8List.fromList(
+      List<int>.generate(length, (i) => (i * 31 + seed) % 256),
+    );
+
+File _writeSource(_Harness harness, String name, List<int> bytes) {
+  final file = File(p.join(harness.root.path, name));
+  file.writeAsBytesSync(bytes, flush: true);
+  return file;
+}
+
+UploadJob _payload(JobRow row) {
+  final decoded = jsonDecode(row.payload);
+  return UploadJob.fromJson(decoded as Map<String, dynamic>);
+}
+
+Future<JobRow> _waitForJob(
+  OrbitDatabase db,
+  String jobId,
+  bool Function(JobRow row) matches,
+) async {
+  final rows = await db.watchJobs().firstWhere(
+        (rows) =>
+            rows.any((row) => row.id == jobId && matches(row)),
+      );
+  return rows.firstWhere((row) => row.id == jobId);
+}
+
+Future<List<JobRow>> _waitForAllComplete(
+  OrbitDatabase db,
+  List<String> ids,
+) {
+  return db.watchJobs().firstWhere(
+        (rows) => ids.every(
+          (id) => rows.any(
+            (row) => row.id == id && row.state == JobState.complete.index,
+          ),
+        ),
+      );
+}
+
+List<File> _stagedFiles(_Harness harness) {
+  if (!harness.stagingRoot.existsSync()) return const <File>[];
+  return harness.stagingRoot.listSync().whereType<File>().toList();
+}
+
+void main() {
+  test('enqueues a 1 MiB file, completes, and reads back byte exact',
+      () async {
+    final harness = await _openHarness();
+    final sourceBytes = Uint8List.fromList(
+      List<int>.generate(1024 * 1024, (i) => (i * 31 + 7) & 0xff),
+    );
+    final source = _writeSource(harness, 'video.bin', sourceBytes);
+    final gateway = _ControlGateway(harness.gateway);
+    final queue = harness.queue(gateway);
+    addTearDown(queue.dispose);
+
+    final jobId = await queue.enqueueUpload(
+      name: 'video.bin',
+      source: source,
+      blockSize: 16 * 1024,
+      partBlockCount: 4,
+    );
+    final row = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.complete.index,
+    );
+    final payload = _payload(row);
+
+    expect(row.kind, uploadJobKind);
+    expect(row.attempts, 0);
+    expect(payload.name, 'video.bin');
+    expect(payload.size, 1024 * 1024);
+    expect(payload.blockSize, 16 * 1024);
+    expect(payload.partBlockCount, 4);
+    expect(payload.totalBlocks, 64);
+    expect(payload.partCount, 16);
+    expect(payload.partsDone, 16);
+    expect(payload.bytesDone, payload.bytesTotal);
+    expect(payload.error, isNull);
+
+    final wrapped = base64Decode(payload.wrappedFileKey);
+    expect(wrapped, hasLength(72));
+    final rawKey = unwrapFileKey(harness.session.filewrapKey, wrapped);
+    expect(rawKey, hasLength(32));
+    expect(row.payload.contains(payload.wrappedFileKey), isTrue);
+    expect(row.payload.contains(base64Encode(rawKey)), isFalse);
+
+    final nodes = await harness.vault.childrenOf(null);
+    expect(nodes.map((node) => node.id), [payload.nodeId]);
+    expect(nodes.single.name, 'video.bin');
+    expect(await harness.vault.readFileBytes(payload.nodeId), sourceBytes);
+    expect(source.existsSync(), isTrue);
+    expect(_stagedFiles(harness), isEmpty);
+
+    final parts = await harness.gateway.listPartRefs(payload.uploadId);
+    expect(parts, hasLength(16));
+    final partFiles = Directory(
+      p.join(harness.dataDirectory.path, 'gateway', 'parts'),
+    ).listSync().whereType<File>();
+    expect(partFiles, hasLength(16));
+
+    const maxPartBytes = 4 * (16 * 1024 + cipherBlockOverhead);
+    for (final length in gateway.sentByteLengths) {
+      expect(length, lessThanOrEqualTo(maxPartBytes));
+    }
+  });
+
+  test('pause stops before the next part, resume finishes without duplicates',
+      () async {
+    final harness = await _openHarness();
+    final sourceBytes = _patternBytes(64 * 1024, 5);
+    final source = _writeSource(harness, 'pause.bin', sourceBytes);
+    final secondStored = Completer<void>();
+    final releaseSecond = Completer<void>();
+    final gateway = _ControlGateway(harness.gateway);
+    gateway.afterSend = (attempt) async {
+      if (attempt == 2) {
+        secondStored.complete();
+        await releaseSecond.future;
+      }
+    };
+    final queue = harness.queue(gateway);
+    addTearDown(queue.dispose);
+
+    final jobId = await queue.enqueueUpload(
+      name: 'pause.bin',
+      source: source,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    await secondStored.future;
+    final pauseFuture = queue.pause(jobId);
+    await Future<void>.delayed(Duration.zero);
+    releaseSecond.complete();
+    await pauseFuture;
+
+    final pausedRow = (await harness.db.jobsNow())
+        .firstWhere((row) => row.id == jobId);
+    final pausedPayload = _payload(pausedRow);
+    expect(pausedRow.state, JobState.paused.index);
+    expect(pausedPayload.partsDone, 2);
+    expect(pausedPayload.bytesDone, greaterThan(0));
+    expect(gateway.sentPartNumbers, [1, 2]);
+    expect(_stagedFiles(harness), hasLength(1));
+
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(gateway.sentPartNumbers, [1, 2]);
+
+    await queue.resume(jobId);
+    final done = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.complete.index,
+    );
+    final donePayload = _payload(done);
+    expect(gateway.sentPartNumbers, [1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(gateway.sentPartNumbers.toSet(), hasLength(8));
+    expect(gateway.storedPartCount, 8);
+    expect(donePayload.partsDone, 8);
+    expect(donePayload.bytesDone, donePayload.bytesTotal);
+    expect(await harness.vault.readFileBytes(donePayload.nodeId), sourceBytes);
+    expect(_stagedFiles(harness), isEmpty);
+    expect(
+      await harness.gateway.listPartRefs(donePayload.uploadId),
+      hasLength(8),
+    );
+  });
+
+  test('failed send marks failed, retry resumes and skips sent parts',
+      () async {
+    final harness = await _openHarness();
+    final sourceBytes = _patternBytes(64 * 1024, 9);
+    final source = _writeSource(harness, 'retry.bin', sourceBytes);
+    final gateway = _ControlGateway(harness.gateway)..failAtAttempt = 4;
+    final queue = harness.queue(gateway);
+    addTearDown(queue.dispose);
+
+    final jobId = await queue.enqueueUpload(
+      name: 'retry.bin',
+      source: source,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    final failed = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.failed.index,
+    );
+    final failedPayload = _payload(failed);
+    expect(failed.state, JobState.failed.index);
+    expect(failed.attempts, 1);
+    expect(failedPayload.error, isNotNull);
+    expect(failedPayload.error, isNotEmpty);
+    expect(failedPayload.partsDone, 3);
+    expect(gateway.sentPartNumbers, [1, 2, 3]);
+    expect(_stagedFiles(harness), hasLength(1));
+
+    gateway.failAtAttempt = null;
+    await queue.retry(jobId);
+    final done = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.complete.index,
+    );
+    final donePayload = _payload(done);
+    expect(gateway.storedPartCount, 8);
+    expect(gateway.sentPartNumbers, [1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(gateway.sentPartNumbers.toSet(), hasLength(8));
+    expect(donePayload.partsDone, 8);
+    expect(donePayload.error, isNull);
+    expect(await harness.vault.readFileBytes(donePayload.nodeId), sourceBytes);
+    expect(_stagedFiles(harness), isEmpty);
+  });
+
+  test('flood wait sleeps the requested duration once then retries',
+      () async {
+    final harness = await _openHarness();
+    final sourceBytes = _patternBytes(32 * 1024, 13);
+    final source = _writeSource(harness, 'flood.bin', sourceBytes);
+    final gateway = _ControlGateway(harness.gateway)
+      ..floodAtAttempt = 1
+      ..floodWaitSeconds = 1;
+    final queue = harness.queue(gateway);
+    addTearDown(queue.dispose);
+
+    final jobId = await queue.enqueueUpload(
+      name: 'flood.bin',
+      source: source,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    final done = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.complete.index,
+    );
+    final payload = _payload(done);
+    expect(harness.sleeps, [const Duration(seconds: 1)]);
+    expect(gateway.sendAttempts, 5);
+    expect(gateway.storedPartCount, 4);
+    expect(gateway.sentPartNumbers, [1, 2, 3, 4]);
+    expect(done.attempts, 0);
+    expect(payload.error, isNull);
+    expect(await harness.vault.readFileBytes(payload.nodeId), sourceBytes);
+  });
+
+  test('consecutive flood waits fail the job at the cap', () async {
+    final harness = await _openHarness();
+    final source = _writeSource(harness, 'flood-cap.bin', _patternBytes(4096));
+    final gateway = _ControlGateway(harness.gateway)..floodAlways = true;
+    final queue = harness.queue(gateway);
+    addTearDown(queue.dispose);
+
+    final jobId = await queue.enqueueUpload(
+      name: 'flood-cap.bin',
+      source: source,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    final failed = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.failed.index,
+    );
+    expect(failed.attempts, 1);
+    expect(harness.sleeps, hasLength(maxConsecutiveFloodWaits));
+    expect(
+      harness.sleeps.every((d) => d == const Duration(seconds: 1)),
+      isTrue,
+    );
+    expect(gateway.sentPartNumbers, isEmpty);
+    expect(_payload(failed).error, isNotEmpty);
+    expect(_stagedFiles(harness), hasLength(1));
+  });
+
+  test('cancel mid job marks cancelled, deletes staging, creates no node',
+      () async {
+    final harness = await _openHarness();
+    final source =
+        _writeSource(harness, 'cancel.bin', _patternBytes(64 * 1024, 17));
+    final thirdStored = Completer<void>();
+    final releaseThird = Completer<void>();
+    final gateway = _ControlGateway(harness.gateway);
+    gateway.afterSend = (attempt) async {
+      if (attempt == 3) {
+        thirdStored.complete();
+        await releaseThird.future;
+      }
+    };
+    final queue = harness.queue(gateway);
+    addTearDown(queue.dispose);
+
+    final jobId = await queue.enqueueUpload(
+      name: 'cancel.bin',
+      source: source,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    await thirdStored.future;
+    final cancelFuture = queue.cancel(jobId);
+    await Future<void>.delayed(Duration.zero);
+    releaseThird.complete();
+    await cancelFuture;
+
+    final row = (await harness.db.jobsNow())
+        .firstWhere((row) => row.id == jobId);
+    expect(row.state, JobState.cancelled.index);
+    expect(_payload(row).partsDone, 3);
+    expect(gateway.sentPartNumbers, [1, 2, 3]);
+    expect(await harness.vault.childrenOf(null), isEmpty);
+    expect(await harness.db.allVersionsWithParts(), isEmpty);
+    expect(_stagedFiles(harness), isEmpty);
+  });
+
+  test('prioritize moves queued jobs ahead of earlier queued jobs', () async {
+    final harness = await _openHarness();
+    final bytesA = _patternBytes(16 * 1024, 3);
+    final bytesB = _patternBytes(16 * 1024, 5);
+    final bytesC = _patternBytes(16 * 1024, 7);
+    final fileA = _writeSource(harness, 'a.bin', bytesA);
+    final fileB = _writeSource(harness, 'b.bin', bytesB);
+    final fileC = _writeSource(harness, 'c.bin', bytesC);
+    final enteredFirst = Completer<void>();
+    final releaseFirst = Completer<void>();
+    final gateway = _ControlGateway(harness.gateway);
+    gateway.beforeSend = (attempt) async {
+      if (attempt == 1) {
+        enteredFirst.complete();
+        await releaseFirst.future;
+      }
+    };
+    final queue = harness.queue(gateway);
+    addTearDown(queue.dispose);
+
+    final idA = await queue.enqueueUpload(
+      name: 'a.bin',
+      source: fileA,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    await enteredFirst.future;
+    final idB = await queue.enqueueUpload(
+      name: 'b.bin',
+      source: fileB,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    final idC = await queue.enqueueUpload(
+      name: 'c.bin',
+      source: fileC,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    final queued = await harness.db.jobsNow();
+    expect(
+      queued.firstWhere((row) => row.id == idB).state,
+      JobState.queued.index,
+    );
+    expect(
+      queued.firstWhere((row) => row.id == idC).state,
+      JobState.queued.index,
+    );
+
+    await queue.prioritize(idB);
+    await queue.prioritize(idC);
+    final prioritized = await harness.db.jobsNow();
+    final priorityB = _payload(
+      prioritized.firstWhere((row) => row.id == idB),
+    ).priority;
+    final priorityC = _payload(
+      prioritized.firstWhere((row) => row.id == idC),
+    ).priority;
+    expect(priorityC, greaterThan(priorityB));
+
+    releaseFirst.complete();
+    final rows = await _waitForAllComplete(harness.db, [idA, idB, idC]);
+    String uploadOf(String id) =>
+        _payload(rows.firstWhere((row) => row.id == id)).uploadId;
+    expect(
+      gateway.uploadOrder,
+      [uploadOf(idA), uploadOf(idC), uploadOf(idB)],
+    );
+
+    for (final entry in [
+      (idA, bytesA),
+      (idB, bytesB),
+      (idC, bytesC),
+    ]) {
+      final payload = _payload(rows.firstWhere((row) => row.id == entry.$1));
+      expect(await harness.vault.readFileBytes(payload.nodeId), entry.$2);
+    }
+    expect(_stagedFiles(harness), isEmpty);
+  });
+
+  test('a new queue resumes an active job from persisted state', () async {
+    final harness = await _openHarness();
+    final sourceBytes = _patternBytes(64 * 1024, 21);
+    final source = _writeSource(harness, 'resume.bin', sourceBytes);
+    final secondStored = Completer<void>();
+    final releaseSecond = Completer<void>();
+    final firstGateway = _ControlGateway(harness.gateway);
+    firstGateway.afterSend = (attempt) async {
+      if (attempt == 2) {
+        secondStored.complete();
+        await releaseSecond.future;
+      }
+    };
+    final firstQueue = harness.queue(firstGateway);
+
+    final jobId = await firstQueue.enqueueUpload(
+      name: 'resume.bin',
+      source: source,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    await secondStored.future;
+    final disposeFuture = firstQueue.dispose();
+    await Future<void>.delayed(Duration.zero);
+    releaseSecond.complete();
+    await disposeFuture;
+
+    final activeRow = (await harness.db.jobsNow())
+        .firstWhere((row) => row.id == jobId);
+    final activePayload = _payload(activeRow);
+    expect(activeRow.state, JobState.active.index);
+    expect(activePayload.partsDone, 2);
+    expect(firstGateway.sentPartNumbers, [1, 2]);
+    expect(_stagedFiles(harness), hasLength(1));
+
+    final secondGateway = _ControlGateway(harness.gateway);
+    final secondQueue = harness.queue(secondGateway);
+    addTearDown(secondQueue.dispose);
+    await secondQueue.start();
+    final done = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.complete.index,
+    );
+    final donePayload = _payload(done);
+
+    expect(secondGateway.sentPartNumbers, [3, 4, 5, 6, 7, 8]);
+    expect(secondGateway.storedPartCount, 6);
+    expect(
+      await harness.gateway.listPartRefs(donePayload.uploadId),
+      hasLength(8),
+    );
+    expect(donePayload.partsDone, 8);
+    expect(await harness.vault.readFileBytes(donePayload.nodeId), sourceBytes);
+    expect(_stagedFiles(harness), isEmpty);
+  });
+
+  test('enqueue rejects an empty name and trims a valid one', () async {
+    final harness = await _openHarness();
+    final source = _writeSource(harness, 'small.bin', _patternBytes(1024));
+    final gateway = _ControlGateway(harness.gateway);
+    final queue = harness.queue(gateway);
+    addTearDown(queue.dispose);
+
+    await expectLater(
+      queue.enqueueUpload(name: '   ', source: source),
+      throwsA(isA<VaultServiceException>()),
+    );
+    expect(await harness.db.jobsNow(), isEmpty);
+
+    final jobId = await queue.enqueueUpload(
+      name: '  spaced.bin  ',
+      source: source,
+      blockSize: 16,
+      partBlockCount: 2,
+    );
+    final done = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.complete.index,
+    );
+    final payload = _payload(done);
+    expect(payload.name, 'spaced.bin');
+    final nodes = await harness.vault.childrenOf(null);
+    expect(nodes.single.name, 'spaced.bin');
+    expect(await harness.vault.readFileBytes(payload.nodeId), _patternBytes(1024));
+  });
+}

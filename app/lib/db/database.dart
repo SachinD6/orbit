@@ -353,6 +353,24 @@ class OrbitDatabase extends _$OrbitDatabase {
         .get();
     return rows.map(_toPart).toList();
   }
+
+  /// Persists a transfer job. Its state column holds [JobState.index].
+  Future<void> saveJob(JobRow job) => into(jobs).insertOnConflictUpdate(job);
+
+  Future<void> updateJob(JobRow job) => into(jobs).insertOnConflictUpdate(job);
+
+  Future<void> deleteJob(String id) =>
+      (delete(jobs)..where((row) => row.id.equals(id))).go();
+
+  Future<List<JobRow>> jobsNow() => _orderedJobs().get();
+
+  Stream<List<JobRow>> watchJobs() => _orderedJobs().watch();
+
+  SimpleSelectStatement<$JobsTable, JobRow> _orderedJobs() => select(jobs)
+    ..orderBy([
+      (row) => OrderingTerm.asc(row.createdAt),
+      (row) => OrderingTerm.asc(row.id),
+    ]);
 }
 
 NodesCompanion _nodeCompanion(OrbitNode node) => NodesCompanion.insert(
