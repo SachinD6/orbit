@@ -209,6 +209,16 @@ class VersionWithParts {
   final List<PartRef> parts;
 }
 
+/// One member of a bundle stream. [version] is the member file's own
+/// version row with no parts of its own. [entry] maps that version id to
+/// its offset and length inside the bundle plaintext.
+class BundleMember {
+  const BundleMember({required this.version, required this.entry});
+
+  final FileVersion version;
+  final BundleEntry entry;
+}
+
 class VersionParity {
   const VersionParity({required this.set, required this.shardPaths});
 
@@ -503,7 +513,14 @@ class OrbitDatabase extends _$OrbitDatabase {
   Future<void> deleteNode(String id) =>
       (delete(nodes)..where((row) => row.id.equals(id))).go();
 
-  Future<void> saveVersion(FileVersion version, List<PartRef> refs) {
+  Future<void> saveVersion(FileVersion version, List<PartRef> refs) =>
+      _saveVersionRows(version, refs);
+
+  Future<void> _saveVersionRows(
+    FileVersion version,
+    List<PartRef> refs, {
+    String? bundleId,
+  }) {
     return transaction(() async {
       await into(fileVersions)
           .insertOnConflictUpdate(_versionCompanion(version));
@@ -513,7 +530,7 @@ class OrbitDatabase extends _$OrbitDatabase {
         for (final ref in refs) {
           b.insert(
             parts,
-            _partCompanion(version.id, ref),
+            _partCompanion(version.id, ref, bundleId: bundleId),
             mode: InsertMode.insertOrReplace,
           );
         }
@@ -541,6 +558,75 @@ class OrbitDatabase extends _$OrbitDatabase {
           parts: await _partsForVersion(row.id),
         ),
     ];
+  }
+
+  /// Saves one bundle stream and every member version in one transaction.
+  ///
+  /// The bundles row id is the bundle FileVersion id, so bundle_entries and
+  /// the bundle part rows all key off that one id. Member versions are
+  /// saved with no parts. Their bytes live only in the bundle parts.
+  Future<void> saveBundle({
+    required FileVersion bundleVersion,
+    required List<PartRef> bundleParts,
+    required List<BundleMember> members,
+  }) {
+    return transaction(() async {
+      await _saveVersionRows(
+        bundleVersion,
+        bundleParts,
+        bundleId: bundleVersion.id,
+      );
+      await into(bundles).insertOnConflictUpdate(
+        BundlesCompanion.insert(
+          id: bundleVersion.id,
+          size: bundleVersion.size,
+          blockSize: bundleVersion.blockSize,
+          totalBlocks: bundleVersion.totalBlocks,
+        ),
+      );
+      for (final member in members) {
+        await _saveVersionRows(member.version, const <PartRef>[]);
+      }
+      await batch((b) {
+        for (final member in members) {
+          b.insert(
+            bundleEntries,
+            BundleEntriesCompanion.insert(
+              versionId: member.entry.versionId,
+              bundleId: bundleVersion.id,
+              bundleOffset: member.entry.bundleOffset,
+              length: member.entry.length,
+            ),
+            mode: InsertMode.insertOrReplace,
+          );
+        }
+      });
+    });
+  }
+
+  /// The bundle entry for one member version, or null when that version is
+  /// stored as a plain file.
+  Future<BundleEntryRow?> bundleEntryForVersion(String versionId) {
+    return (select(bundleEntries)
+          ..where((table) => table.versionId.equals(versionId)))
+        .getSingleOrNull();
+  }
+
+  /// Every member entry of one bundle, in bundle offset order.
+  Future<List<BundleEntryRow>> bundleEntriesForBundle(String bundleId) {
+    return (select(bundleEntries)
+          ..where((table) => table.bundleId.equals(bundleId))
+          ..orderBy([(table) => OrderingTerm.asc(table.bundleOffset)]))
+        .get();
+  }
+
+  /// The bundle FileVersion and its parts, keyed by the bundles row id.
+  Future<VersionWithParts?> bundleVersionWithParts(String bundleId) async {
+    final row = await (select(bundles)
+          ..where((table) => table.id.equals(bundleId)))
+        .getSingleOrNull();
+    if (row == null) return null;
+    return versionWithParts(bundleId);
   }
 
   /// Replaces the parity set and shard rows for one version. Paths are
@@ -599,9 +685,16 @@ class OrbitDatabase extends _$OrbitDatabase {
   Future<List<OrbitNode>> allNodes() async =>
       (await select(nodes).get()).map(_toNode).toList();
 
+  Future<List<BundleRow>> allBundles() => select(bundles).get();
+
+  Future<List<BundleEntryRow>> allBundleEntries() =>
+      select(bundleEntries).get();
+
   Future<void> saveSnapshotState({
     required Iterable<OrbitNode> snapshotNodes,
     required Iterable<VersionWithParts> versions,
+    Iterable<BundleRow> bundles = const <BundleRow>[],
+    Iterable<BundleEntryRow> entries = const <BundleEntryRow>[],
   }) {
     return transaction(() async {
       for (final node in snapshotNodes) {
@@ -609,6 +702,26 @@ class OrbitDatabase extends _$OrbitDatabase {
       }
       for (final entry in versions) {
         await saveVersion(entry.version, entry.parts);
+      }
+      for (final bundle in bundles) {
+        await into(this.bundles).insertOnConflictUpdate(
+          BundlesCompanion.insert(
+            id: bundle.id,
+            size: bundle.size,
+            blockSize: bundle.blockSize,
+            totalBlocks: bundle.totalBlocks,
+          ),
+        );
+      }
+      for (final entry in entries) {
+        await into(bundleEntries).insertOnConflictUpdate(
+          BundleEntriesCompanion.insert(
+            versionId: entry.versionId,
+            bundleId: entry.bundleId,
+            bundleOffset: entry.bundleOffset,
+            length: entry.length,
+          ),
+        );
       }
     });
   }
@@ -679,7 +792,11 @@ FileVersionsCompanion _versionCompanion(FileVersion version) =>
       createdDevice: version.createdClock.deviceId,
     );
 
-PartsCompanion _partCompanion(String versionId, PartRef part) =>
+PartsCompanion _partCompanion(
+  String versionId,
+  PartRef part, {
+  String? bundleId,
+}) =>
     PartsCompanion.insert(
       id: '$versionId:${part.partNumber}',
       versionId: versionId,
@@ -691,6 +808,7 @@ PartsCompanion _partCompanion(String versionId, PartRef part) =>
       offset: part.offset,
       size: part.size,
       blockCount: part.blockCount,
+      bundleId: Value(bundleId),
     );
 
 OrbitNode _toNode(NodeRow row) {

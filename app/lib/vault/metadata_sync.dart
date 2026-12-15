@@ -52,11 +52,18 @@ class VaultSnapshot {
     required this.nodes,
     required this.versions,
     required this.opCount,
+    this.bundles = const <BundleRow>[],
+    this.entries = const <BundleEntryRow>[],
   });
 
   final List<OrbitNode> nodes;
   final List<VersionWithParts> versions;
   final int opCount;
+
+  /// Bundle stream rows and member entries. Empty in snapshots written
+  /// before bundling shipped, and parsed as empty for those files.
+  final List<BundleRow> bundles;
+  final List<BundleEntryRow> entries;
 }
 
 class RestoreResult {
@@ -129,6 +136,8 @@ class MetadataSync {
       await db.saveSnapshotState(
         snapshotNodes: snapshot.nodes,
         versions: snapshot.versions,
+        bundles: snapshot.bundles,
+        entries: snapshot.entries,
       );
     }
     final reducer = OpReducer();
@@ -263,6 +272,10 @@ Map<String, Object?> _snapshotToJson(VaultSnapshot snapshot) => {
       'versions': [
         for (final entry in snapshot.versions) _versionToJson(entry),
       ],
+      if (snapshot.bundles.isNotEmpty)
+        'bundles': [for (final bundle in snapshot.bundles) _bundleToJson(bundle)],
+      if (snapshot.entries.isNotEmpty)
+        'entries': [for (final entry in snapshot.entries) _entryToJson(entry)],
     };
 
 VaultSnapshot _snapshotFromJson(Map<String, Object?> json) => VaultSnapshot(
@@ -275,7 +288,50 @@ VaultSnapshot _snapshotFromJson(Map<String, Object?> json) => VaultSnapshot(
         for (final raw in _list(json, 'versions'))
           _versionFromJson(_object(raw, 'version')),
       ],
+      bundles: [
+        for (final raw in _optionalList(json, 'bundles'))
+          _bundleFromJson(_object(raw, 'bundle')),
+      ],
+      entries: [
+        for (final raw in _optionalList(json, 'entries'))
+          _entryFromJson(_object(raw, 'entry')),
+      ],
     );
+
+Map<String, Object?> _bundleToJson(BundleRow bundle) => {
+      'id': bundle.id,
+      'size': bundle.size,
+      'block': bundle.blockSize,
+      'total': bundle.totalBlocks,
+    };
+
+BundleRow _bundleFromJson(Map<String, Object?> json) => BundleRow(
+      id: _string(json, 'id'),
+      size: _int(json, 'size'),
+      blockSize: _int(json, 'block'),
+      totalBlocks: _int(json, 'total'),
+    );
+
+Map<String, Object?> _entryToJson(BundleEntryRow entry) => {
+      'version': entry.versionId,
+      'bundle': entry.bundleId,
+      'off': entry.bundleOffset,
+      'length': entry.length,
+    };
+
+BundleEntryRow _entryFromJson(Map<String, Object?> json) => BundleEntryRow(
+      versionId: _string(json, 'version'),
+      bundleId: _string(json, 'bundle'),
+      bundleOffset: _int(json, 'off'),
+      length: _int(json, 'length'),
+    );
+
+List<Object?> _optionalList(Map<String, Object?> json, String key) {
+  final value = json[key];
+  if (value == null) return const <Object?>[];
+  if (value is List<Object?>) return value;
+  throw MetadataFormatError('missing list "$key"');
+}
 
 Map<String, Object?> _nodeToJson(OrbitNode node) => {
       'id': node.id,

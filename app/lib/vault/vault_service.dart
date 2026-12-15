@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 
 import '../core_crypto/block_crypto.dart';
 import '../core_models/models.dart';
+import '../core_transfer/streaming_upload.dart';
 import '../core_transfer/transfer.dart';
 import '../db/database.dart';
 import '../streaming_server/block_source.dart';
@@ -276,6 +277,173 @@ class VaultService {
     return nodeId;
   }
 
+  /// Packs small files into one encrypted bundle stream and imports each
+  /// member as its own file node. Members stay in the order given.
+  ///
+  /// The concatenated plaintext is streamed through the normal block
+  /// upload under one fresh bundle file key. The bundle FileVersion id is
+  /// `bundle-<uploadId>` and its node id is empty, because a bundle is a
+  /// stream, not a file node. Each member keeps its own FileVersion with
+  /// no parts. bundle_entries maps the member version id to its offset
+  /// and length in the bundle stream. Reads go through that entry.
+  ///
+  /// [gateway] overrides the upload gateway. The transfer queue passes
+  /// its flood-wait gateway so a bundle upload retries the same way a
+  /// single file upload does.
+  Future<List<String>> importFilesBundled(
+    List<({String? parentId, String name, List<int> bytes})> members, {
+    TelegramGateway? gateway,
+  }) async {
+    if (members.isEmpty) return const <String>[];
+    final names = [for (final member in members) _checkedName(member.name)];
+    var totalBytes = 0;
+    for (final member in members) {
+      totalBytes += member.bytes.length;
+    }
+    if (totalBytes > maxImportBytes) {
+      throw const VaultServiceException(
+        'Those files are larger than the '
+        '${maxImportBytes ~/ (1024 * 1024)} MiB bundle limit.',
+      );
+    }
+    final memberVersionIds = [
+      for (var i = 0; i < members.length; i++) 'version-${_randomHex(16)}',
+    ];
+    final memberNodeIds = [
+      for (var i = 0; i < members.length; i++) _randomHex(16),
+    ];
+    final packed = packBundle([
+      for (var i = 0; i < members.length; i++)
+        BundleInput(
+          versionId: memberVersionIds[i],
+          bytes: Uint8List.fromList(members[i].bytes),
+        ),
+    ]);
+    final bundleUploadId = _randomHex(16);
+    final bundleClock = _clock();
+    final upload = await _uploadBundlePlaintext(
+      packedBytes: packed.bytes,
+      bundleUploadId: bundleUploadId,
+      bundleClock: bundleClock,
+      gateway: gateway ?? _gateway,
+    );
+    final bundleMembers = <BundleMember>[];
+    final memberClocks = <HybridClock>[];
+    for (var i = 0; i < members.length; i++) {
+      final clock = _clock();
+      memberClocks.add(clock);
+      bundleMembers.add(
+        BundleMember(
+          version: FileVersion(
+            id: memberVersionIds[i],
+            nodeId: memberNodeIds[i],
+            size: members[i].bytes.length,
+            blockSize: importBlockSize,
+            partBlockCount: importPartBlockCount,
+            totalBlocks: upload.version.totalBlocks,
+            wrappedFileKey: upload.version.wrappedFileKey,
+            dedupHash: dedupHash(_session.dedupKey, members[i].bytes),
+            createdClock: clock,
+          ),
+          entry: packed.entries[i],
+        ),
+      );
+    }
+    await _db.saveBundle(
+      bundleVersion: upload.version,
+      bundleParts: upload.parts,
+      members: bundleMembers,
+    );
+    await _generateParity(upload.version, upload.parts);
+    for (var i = 0; i < members.length; i++) {
+      final clock = memberClocks[i];
+      await _db.saveNode(
+        OrbitNode(
+          id: memberNodeIds[i],
+          parentId: members[i].parentId,
+          name: names[i],
+          kind: NodeKind.fileNode,
+          createdClock: clock,
+          updatedClock: clock,
+        ),
+      );
+      await _appendOp(
+        clock,
+        OpKind.putVersion,
+        nodeId: memberNodeIds[i],
+        name: names[i],
+        parentId: members[i].parentId,
+        versionId: memberVersionIds[i],
+      );
+    }
+    await _saveSnapshot();
+    return memberNodeIds;
+  }
+
+  /// Streams packed bundle plaintext to the gateway as one bundle version.
+  /// The plaintext temp file is deleted on every path out.
+  Future<UploadResult> _uploadBundlePlaintext({
+    required Uint8List packedBytes,
+    required String bundleUploadId,
+    required HybridClock bundleClock,
+    required TelegramGateway gateway,
+  }) async {
+    final root = _vaultRoot ?? Directory.systemTemp;
+    final tempFile = File(p.join(root.path, 'bundle-$bundleUploadId.tmp'));
+    try {
+      await tempFile.parent.create(recursive: true);
+      await tempFile.writeAsBytes(packedBytes, flush: true);
+      return await uploadFileStreaming(
+        file: tempFile,
+        size: packedBytes.length,
+        fileKey: _randomBytes(32),
+        wrappingKey: _session.filewrapKey,
+        dedupSecret: _session.dedupKey,
+        blockSize: importBlockSize,
+        partBlockCount: importPartBlockCount,
+        uploadId: bundleUploadId,
+        nodeId: '',
+        versionId: bundleVersionIdFor(bundleUploadId),
+        gateway: gateway,
+        clockFactory: () => bundleClock,
+      );
+    } finally {
+      try {
+        if (await tempFile.exists()) await tempFile.delete();
+      } on Object {
+        // A leftover plaintext temp file is swept with the vault folder.
+      }
+    }
+  }
+
+  /// The bundled source for a member version, or null when the version is
+  /// stored as a plain file.
+  Future<BundledBlockSource?> _bundledSourceFor(
+    FileVersion memberVersion,
+  ) async {
+    final row = await _db.bundleEntryForVersion(memberVersion.id);
+    if (row == null) return null;
+    final bundle = await _db.bundleVersionWithParts(row.bundleId);
+    if (bundle == null) {
+      throw const VaultServiceException('This file has no stored content.');
+    }
+    final bundleKey = unwrapFileKey(
+      _session.filewrapKey,
+      bundle.version.wrappedFileKey,
+    );
+    return BundledBlockSource(
+      bundleParts: bundle.parts,
+      bundleVersion: bundle.version,
+      fileKey: bundleKey,
+      gateway: _gateway,
+      entry: BundleEntry(
+        versionId: row.versionId,
+        bundleOffset: row.bundleOffset,
+        length: row.length,
+      ),
+    );
+  }
+
   /// Writes Reed-Solomon parity for a saved version. Each part is one
   /// data shard, padded with zeros to the largest part size, and parts
   /// are grouped into stripes of [parityGroupSize] with
@@ -437,7 +605,9 @@ class VaultService {
 
   /// Deletes a trashed subtree and its local ciphertext. A part stays while
   /// any other version in the database still points at it, including one in
-  /// Trash, so restoring that item cannot yield a broken file.
+  /// Trash, so restoring that item cannot yield a broken file. A bundle
+  /// stream retires with its last member. Until then its parts stay, and
+  /// only the purged member entry row goes.
   Future<void> purge(String nodeId) async {
     final node = await _nodeById(nodeId);
     if (node == null) {
@@ -450,23 +620,25 @@ class VaultService {
     final nodes = await _db.allNodes();
     final subtree = _subtreeIds(nodeId, nodes);
     final versions = await _db.allVersionsWithParts();
-    final purgedVersions =
-        versions.where((entry) => subtree.contains(entry.version.nodeId));
+    final purgedVersions = versions
+        .where((entry) => subtree.contains(entry.version.nodeId))
+        .toList();
     final purgedVersionIds = {
       for (final entry in purgedVersions) entry.version.id,
     };
-    final remainingNodes = {
-      for (final other in nodes)
-        if (!subtree.contains(other.id)) other.id,
+    final dyingBundles =
+        await _dyingBundlesFor(purgedVersions, purgedVersionIds);
+    final deletedVersionIds = {
+      ...purgedVersionIds,
+      for (final bundle in dyingBundles) bundle.version.id,
     };
     final stillReferenced = <String>{
       for (final entry in versions)
-        if (!purgedVersionIds.contains(entry.version.id) &&
-            remainingNodes.contains(entry.version.nodeId))
+        if (!deletedVersionIds.contains(entry.version.id))
           for (final part in entry.parts) part.remoteFileId,
     };
     final candidates = <String>{
-      for (final entry in purgedVersions)
+      for (final entry in [...purgedVersions, ...dyingBundles])
         for (final part in entry.parts) part.remoteFileId,
     };
 
@@ -474,7 +646,7 @@ class VaultService {
       await _appendOp(clock, OpKind.purge, nodeId: id);
     }
     await _db.transaction(() async {
-      for (final entry in purgedVersions) {
+      for (final entry in [...purgedVersions, ...dyingBundles]) {
         await (_db.delete(_db.parts)
               ..where((row) => row.versionId.equals(entry.version.id)))
             .go();
@@ -488,6 +660,19 @@ class VaultService {
               ..where((row) => row.id.equals(entry.version.id)))
             .go();
       }
+      for (final entry in purgedVersions) {
+        await (_db.delete(_db.bundleEntries)
+              ..where((row) => row.versionId.equals(entry.version.id)))
+            .go();
+      }
+      for (final bundle in dyingBundles) {
+        await (_db.delete(_db.bundleEntries)
+              ..where((row) => row.bundleId.equals(bundle.version.id)))
+            .go();
+        await (_db.delete(_db.bundles)
+              ..where((row) => row.id.equals(bundle.version.id)))
+            .go();
+      }
       for (final id in subtree) {
         await _db.deleteNode(id);
       }
@@ -496,11 +681,34 @@ class VaultService {
     if (gateway is LocalGateway) {
       await gateway.deleteStoredParts(candidates.difference(stillReferenced));
     }
-    await _deleteParityFiles(purgedVersionIds);
+    await _deleteParityFiles(deletedVersionIds);
     for (final id in subtree) {
       await _deleteThumbnail(id);
     }
     await _saveSnapshot();
+  }
+
+  /// Bundle versions whose every member version is being purged. A bundle
+  /// with a surviving entry stays, with its parts.
+  Future<List<VersionWithParts>> _dyingBundlesFor(
+    List<VersionWithParts> purgedVersions,
+    Set<String> purgedVersionIds,
+  ) async {
+    final affected = <String>{};
+    for (final entry in purgedVersions) {
+      final row = await _db.bundleEntryForVersion(entry.version.id);
+      if (row != null) affected.add(row.bundleId);
+    }
+    final dying = <VersionWithParts>[];
+    for (final bundleId in affected) {
+      final entries = await _db.bundleEntriesForBundle(bundleId);
+      final survives =
+          entries.any((row) => !purgedVersionIds.contains(row.versionId));
+      if (survives) continue;
+      final bundle = await _db.bundleVersionWithParts(bundleId);
+      if (bundle != null) dying.add(bundle);
+    }
+    return dying;
   }
 
   /// Serves one live file over a loopback range server. The player seeks by
@@ -515,24 +723,25 @@ class VaultService {
     if (entry == null) {
       throw const VaultServiceException('This file has no stored content.');
     }
-    final fileKey = unwrapFileKey(
-      _session.filewrapKey,
-      entry.version.wrappedFileKey,
-    );
     final server = LocalStreamServer(
       contentTypeOverrides: <String, String>{
         entry.version.id: contentType,
       },
     );
     await server.start();
+    final bundled = await _bundledSourceFor(entry.version);
     server.registerVersion(
       entry.version,
-      GatewayBlockSource(
-        parts: entry.parts,
-        version: entry.version,
-        fileKey: fileKey,
-        gateway: _gateway,
-      ),
+      bundled ??
+          GatewayBlockSource(
+            parts: entry.parts,
+            version: entry.version,
+            fileKey: unwrapFileKey(
+              _session.filewrapKey,
+              entry.version.wrappedFileKey,
+            ),
+            gateway: _gateway,
+          ),
     );
     final versionId = entry.version.id;
     return MediaStreamHandle(
@@ -549,6 +758,10 @@ class VaultService {
     final entry = await _currentVersion(nodeId);
     if (entry == null) {
       throw const VaultServiceException('This file has no stored content.');
+    }
+    final bundled = await _bundledSourceFor(entry.version);
+    if (bundled != null) {
+      return bundled.readPlaintextRange(0, bundled.plainSize);
     }
     final fileKey = unwrapFileKey(
       _session.filewrapKey,
@@ -807,6 +1020,8 @@ class VaultService {
         nodes: await _db.allNodes(),
         versions: await _db.allVersionsWithParts(),
         opCount: await _opCount(),
+        bundles: await _db.allBundles(),
+        entries: await _db.allBundleEntries(),
       ),
     );
   }

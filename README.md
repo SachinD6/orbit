@@ -33,7 +33,7 @@
 </p>
 
 > [!NOTE]
-> Orbit is an early preview. Version 0.11.0 runs fully on-device with a local ciphertext store. Telegram channel sync is designed and tested against fakes but is not connected to a live account yet. Do not use this build as the only copy of anything important.
+> Orbit is an early preview. Version 0.12.0 runs fully on-device with a local ciphertext store. Telegram channel sync is designed and tested against fakes but is not connected to a live account yet. Do not use this build as the only copy of anything important.
 
 ## Why Orbit
 
@@ -59,6 +59,8 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | Erasure parity with automatic repair of a lost part | Available |
 | Paged folder listing for very wide folders | Available |
 | Telegram sign-in in onboarding with your own api_id and api_hash | Implemented, tested with a fake. Live use unproven |
+| Restore discovery on a new device by trial decryption | Implemented, tested with a fake |
+| Encrypted bundling for small files | Available |
 | Search as you type with FTS5 | Available |
 | Trash, restore, and Undo | Available |
 | Rewind a folder to an earlier moment | Available |

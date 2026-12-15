@@ -20,6 +20,9 @@ typedef PartBlockInfoFor = ({int blockSize, int blockCount}) Function({
   required int partSize,
 });
 
+/// Title of the supergroup channel that holds one vault's ciphertext.
+const String orbitVaultChannelTitle = 'Orbit Vault';
+
 /// Result of sending one document and waiting for its upload to finish.
 class TdlibSentDocument {
   const TdlibSentDocument({
@@ -90,7 +93,7 @@ class TdlibGateway implements TelegramGateway {
   Future<String> createVaultChannel() async {
     final response = await _router.sendRequest(const {
       '@type': 'createNewSupergroupChat',
-      'title': 'Orbit Vault',
+      'title': orbitVaultChannelTitle,
       'is_forum': false,
       'is_channel': true,
       'description': 'Encrypted vault storage',
@@ -111,6 +114,143 @@ class TdlibGateway implements TelegramGateway {
     }
     _vaultChatId = chatId.toString();
     return _vaultChatId!;
+  }
+
+  /// Points this gateway at an existing vault channel, for example one
+  /// found by trial decryption on a new device. A later
+  /// [createVaultChannel] replaces it again.
+  void setVaultChatId(String chatId) {
+    if (chatId.trim().isEmpty) {
+      throw ArgumentError.value(chatId, 'chatId');
+    }
+    _vaultChatId = chatId.trim();
+  }
+
+  /// Chat ids of channels titled exactly [orbitVaultChannelTitle] whose
+  /// type is a supergroup channel, in the order the main chat list
+  /// returns them. Pages `getChats` with the last chat of each full page
+  /// as the next offset, as td_api requires. Duplicates across pages
+  /// keep only their first occurrence.
+  Future<List<String>> listVaultChannelCandidates({
+    int pageLimit = 100,
+  }) async {
+    if (pageLimit <= 0) {
+      throw ArgumentError.value(pageLimit, 'pageLimit');
+    }
+    final candidates = <String>[];
+    final seen = <String>{};
+    var offsetOrder = 0;
+    var offsetChatId = 0;
+    while (true) {
+      final page = await _vaultCandidatePage(
+        offsetOrder: offsetOrder,
+        offsetChatId: offsetChatId,
+        pageLimit: pageLimit,
+      );
+      for (final chat in page.chats) {
+        final chatId = tdlibAsInt(chat['id']);
+        if (chatId == 0 || !seen.add('$chatId')) continue;
+        if (_isVaultChannel(chat)) candidates.add('$chatId');
+      }
+      final next = page.nextOffset;
+      if (next == null) return candidates;
+      offsetOrder = next.order;
+      offsetChatId = next.chatId;
+    }
+  }
+
+  Future<
+      ({
+        List<Map<String, dynamic>> chats,
+        ({int chatId, int order})? nextOffset
+      })> _vaultCandidatePage({
+    required int offsetOrder,
+    required int offsetChatId,
+    required int pageLimit,
+  }) async {
+    final response = await _sendChatListPage(
+      offsetOrder: offsetOrder,
+      offsetChatId: offsetChatId,
+      pageLimit: pageLimit,
+    );
+    final chatIds = _chatListIds(response);
+    final chats = <Map<String, dynamic>>[];
+    for (final chatId in chatIds) {
+      chats.add(await _getChat(chatId));
+    }
+    ({int chatId, int order})? nextOffset;
+    if (chatIds.length == pageLimit && chatIds.isNotEmpty) {
+      final lastId = chatIds.last;
+      final order = _mainListOrder(chats.last);
+      if (order != null && (order != offsetOrder || lastId != offsetChatId)) {
+        nextOffset = (chatId: lastId, order: order);
+      }
+    }
+    return (chats: chats, nextOffset: nextOffset);
+  }
+
+  Future<Map<String, dynamic>> _sendChatListPage({
+    required int offsetOrder,
+    required int offsetChatId,
+    required int pageLimit,
+  }) async {
+    try {
+      return await _router.sendRequest({
+        '@type': 'getChats',
+        'chat_list': {'@type': 'chatListMain'},
+        'limit': pageLimit,
+        'offset_order': offsetOrder,
+        'offset_chat_id': offsetChatId,
+      });
+    } on FloodWaitException {
+      rethrow;
+    } on Object {
+      throw const GatewayFailure('could not list chats');
+    }
+  }
+
+  Future<Map<String, dynamic>> _getChat(int chatId) async {
+    try {
+      return await _router.sendRequest({
+        '@type': 'getChat',
+        'chat_id': chatId,
+      });
+    } on FloodWaitException {
+      rethrow;
+    } on Object {
+      throw const GatewayFailure('could not read chat');
+    }
+  }
+
+  bool _isVaultChannel(Map<String, dynamic> chat) {
+    if (tdlibAsString(chat['title']) != orbitVaultChannelTitle) return false;
+    final type = tdlibAsMap(chat['type']);
+    return type?['@type'] == 'chatTypeSupergroup' &&
+        type?['is_channel'] == true;
+  }
+
+  int? _mainListOrder(Map<String, dynamic> chat) {
+    final positions = chat['positions'];
+    if (positions is! List) return null;
+    for (final raw in positions) {
+      final position = tdlibAsMap(raw);
+      if (position == null) continue;
+      if (tdlibAsMap(position['list'])?['@type'] != 'chatListMain') {
+        continue;
+      }
+      final order = tdlibAsInt(position['order']);
+      return order == 0 ? null : order;
+    }
+    return null;
+  }
+
+  List<int> _chatListIds(Map<String, dynamic> response) {
+    final raw = response['chat_ids'];
+    if (raw is! List) return const <int>[];
+    return [
+      for (final item in raw)
+        if (item is int && item != 0) item,
+    ];
   }
 
   @override

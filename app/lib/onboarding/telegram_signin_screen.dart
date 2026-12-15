@@ -324,9 +324,9 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen> {
         apiHash: apiHash,
         backend: vaultBackendTelegram,
       );
-      // A sign-in starts a new vault, so a chat provisioned for an older
-      // vault on this device must not be reused for it.
-      await widget.credentialStore.clearChatId();
+      // Keep any stored chat id. VaultEnvironment.open reuses it for this
+      // account, and with none stored it finds the existing vault channel
+      // by trial decryption before provisioning a new one.
     } on Object {
       _completing = false;
       _setError('Could not save your Telegram credentials. Try again.');

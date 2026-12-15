@@ -123,3 +123,79 @@ class GatewayBlockSource implements BlockSource {
     );
   }
 }
+
+/// [BlockSource] for one bundle member. The member has no cipher stream of
+/// its own. A plaintext range maps to the member entry range inside the
+/// bundle stream, so only the overlapping bundle blocks are decrypted.
+/// Cipher level reads have no member meaning and are rejected.
+class BundledBlockSource implements BlockSource {
+  BundledBlockSource({
+    required List<PartRef> bundleParts,
+    required FileVersion bundleVersion,
+    required List<int> fileKey,
+    required TelegramGateway gateway,
+    required BundleEntry entry,
+  })  : _bundle = GatewayBlockSource(
+          parts: bundleParts,
+          version: bundleVersion,
+          fileKey: fileKey,
+          gateway: gateway,
+        ),
+        _bundleVersion = bundleVersion,
+        _fileKey = Uint8List.fromList(fileKey),
+        _entry = entry;
+
+  final GatewayBlockSource _bundle;
+  final FileVersion _bundleVersion;
+  final Uint8List _fileKey;
+  final BundleEntry _entry;
+
+  @override
+  int get plainSize => _entry.length;
+
+  @override
+  Future<Uint8List> readCipherBlock(int blockIndex) {
+    throw UnsupportedError(
+      'a bundle member has no cipher block stream of its own',
+    );
+  }
+
+  @override
+  Future<Uint8List> fetchCipherRange(int offset, int length) {
+    throw UnsupportedError(
+      'a bundle member has no cipher block stream of its own',
+    );
+  }
+
+  @override
+  Future<Uint8List> readPlaintextRange(int start, int length) async {
+    if (start < 0 || length < 0) {
+      throw ArgumentError('bundle member range must not be negative');
+    }
+    if (start > _entry.length) {
+      throw RangeError.range(start, 0, _entry.length, 'start');
+    }
+    var effectiveLength = length;
+    if (start + effectiveLength > _entry.length) {
+      effectiveLength = _entry.length - start;
+    }
+    final fetched = <int, Uint8List>{};
+    for (final index in blockIndicesOverlapping(
+      _entry.bundleOffset + start,
+      effectiveLength,
+      _bundleVersion.blockSize,
+      _bundleVersion.size,
+    )) {
+      fetched[index] = await _bundle.readCipherBlock(index);
+    }
+    return decryptBundleRange(
+      getCipherBlock: (index) => fetched[index]!,
+      fileKey: _fileKey,
+      entry: _entry,
+      start: start,
+      length: effectiveLength,
+      blockSize: _bundleVersion.blockSize,
+      totalPlainSize: _bundleVersion.size,
+    );
+  }
+}

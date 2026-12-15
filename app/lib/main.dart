@@ -493,9 +493,11 @@ typedef VaultEnvironmentOpener = Future<VaultEnvironment> Function(
 
 /// Default [TelegramEnvironmentOpener]. Builds the production TDLib
 /// transport, waits for the stored Telegram session to become ready, and
-/// returns gateways sharing its router. [VaultEnvironment.open] provisions
-/// and persists the vault channel when [chatId] is missing. Live Telegram
-/// behaviour is unproven until a real account signs in on a device.
+/// returns gateways sharing its router. [VaultEnvironment.open] finds an
+/// existing vault channel by trial decryption when [chatId] is missing,
+/// and provisions and persists a new one only when none decrypts. Live
+/// Telegram behaviour is unproven until a real account signs in on a
+/// device.
 Future<TelegramGatewayBundle> buildTelegramEnvironment({
   required Directory support,
   required VaultSession session,

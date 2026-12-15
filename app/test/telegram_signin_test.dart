@@ -239,7 +239,7 @@ void main() {
   testWidgets('scripted sign-in saves credentials only after ready',
       (tester) async {
     final credentials = InMemoryTelegramCredentialStore();
-    await credentials.saveChatId('stale-chat');
+    await credentials.saveChatId('stored-chat');
     final harness = await _pumpSignIn(tester, credentials: credentials);
 
     expect(
@@ -305,10 +305,14 @@ void main() {
     expect(credentials.values.keys.toSet(), {
       telegramApiIdStorageKey,
       telegramApiHashStorageKey,
+      telegramChatIdStorageKey,
       telegramBackendStorageKey,
     });
     expect(credentials.values[telegramApiIdStorageKey], '424242');
     expect(credentials.values[telegramBackendStorageKey], 'telegram');
+    // Ready keeps a stored chat id. The vault opener reuses it, or finds
+    // the channel by trial decryption when nothing is stored.
+    expect(credentials.values[telegramChatIdStorageKey], 'stored-chat');
     expect(
       harness.transport.sent.map((request) => request['@type']).toList(),
       [

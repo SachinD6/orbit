@@ -48,6 +48,9 @@ class UploadProgress {
 /// reused and never read or sent again. [onProgress] fires after every part,
 /// including reused parts. [shouldCancel] and [shouldPause] are checked before
 /// each part; they throw [TransferCancelled] and [TransferPaused].
+/// [versionId] overrides the default `version-<uploadId>` id. Bundle
+/// uploads pass `bundle-<uploadId>` so the bundle stream is addressable
+/// apart from any member file version.
 Future<UploadResult> uploadFileStreaming({
   required File file,
   required int size,
@@ -58,12 +61,16 @@ Future<UploadResult> uploadFileStreaming({
   required int partBlockCount,
   required String uploadId,
   required String nodeId,
+  String? versionId,
   required TelegramGateway gateway,
   required HybridClock Function() clockFactory,
   void Function(UploadProgress)? onProgress,
   bool Function()? shouldPause,
   bool Function()? shouldCancel,
 }) async {
+  if (versionId != null && versionId.isEmpty) {
+    throw ArgumentError.value(versionId, 'versionId', 'must not be empty');
+  }
   _validateRequest(size: size, partBlockCount: partBlockCount);
   final actualLength = await file.length();
   if (actualLength != size) {
@@ -75,7 +82,7 @@ Future<UploadResult> uploadFileStreaming({
   }
   final totalBlocks = totalBlocksFor(size, blockSize);
   final partCount = (totalBlocks + partBlockCount - 1) ~/ partBlockCount;
-  final versionId = 'version-$uploadId';
+  final effectiveVersionId = versionId ?? 'version-$uploadId';
   final bytesTotal = size + totalBlocks * cipherBlockOverhead;
   final dedup = await _streamingDedupHash(file, dedupSecret);
   final existing = await gateway.listPartRefs(uploadId);
@@ -94,7 +101,7 @@ Future<UploadResult> uploadFileStreaming({
       totalBlocks: totalBlocks,
       partCount: partCount,
       bytesTotal: bytesTotal,
-      versionId: versionId,
+      versionId: effectiveVersionId,
       uploadId: uploadId,
       gateway: gateway,
       existingByNumber: existingByNumber,
@@ -107,7 +114,7 @@ Future<UploadResult> uploadFileStreaming({
     await raf.close();
   }
   final version = FileVersion(
-    id: versionId,
+    id: effectiveVersionId,
     nodeId: nodeId,
     size: size,
     blockSize: blockSize,
@@ -156,9 +163,8 @@ Future<void> _uploadParts({
     if (shouldPause?.call() ?? false) throw const TransferPaused();
     final firstBlock = partIndex * partBlockCount;
     final remainingBlocks = totalBlocks - firstBlock;
-    final blockCount = remainingBlocks < partBlockCount
-        ? remainingBlocks
-        : partBlockCount;
+    final blockCount =
+        remainingBlocks < partBlockCount ? remainingBlocks : partBlockCount;
     final partNumber = partIndex + 1;
     final partLength = _partCipherLength(
       size: size,

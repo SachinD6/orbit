@@ -196,9 +196,8 @@ List<Uint8List> chunkPlaintext(List<int> bytes, int blockSize) {
   final source = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
   final blocks = <Uint8List>[];
   for (var start = 0; start < source.length; start += blockSize) {
-    final end = start + blockSize > source.length
-        ? source.length
-        : start + blockSize;
+    final end =
+        start + blockSize > source.length ? source.length : start + blockSize;
     blocks.add(Uint8List.sublistView(source, start, end));
   }
   return blocks;
@@ -324,8 +323,14 @@ class BundleInput {
   final Uint8List bytes;
 }
 
-/// Concatenate small file plaintexts. Bundling stays at the plaintext
-/// concat level for this unit. The encrypted bundle stream is a follow-up.
+/// FileVersion id of the bundle stream holding [uploadId]'s parts. Member
+/// versions keep their own ids and point into this stream by bundle offset.
+String bundleVersionIdFor(String uploadId) => 'bundle-$uploadId';
+
+/// Concatenate small file plaintexts in the order given. The result is the
+/// bundle plaintext stream. It is encrypted with the normal block scheme
+/// under one fresh bundle file key, so a member range reads back through
+/// [decryptBundleRange] decrypting only the overlapping bundle blocks.
 PackedBundle packBundle(List<BundleInput> files) {
   final builder = BytesBuilder(copy: false);
   final entries = <BundleEntry>[];
@@ -358,6 +363,37 @@ Uint8List unpackBundleRange(
   if (end > entry.length) end = entry.length;
   final from = entry.bundleOffset + start;
   return Uint8List.sublistView(bundleBytes, from, entry.bundleOffset + end);
+}
+
+/// Decrypt [length] bytes at [start] inside one bundle [entry]. Only the
+/// bundle blocks overlapping the entry range are fetched through
+/// [getCipherBlock]. The length clamps to the entry end, matching
+/// [decryptRange] clamping at the bundle end.
+Uint8List decryptBundleRange({
+  required Uint8List Function(int blockIndex) getCipherBlock,
+  required List<int> fileKey,
+  required BundleEntry entry,
+  required int start,
+  required int length,
+  required int blockSize,
+  required int totalPlainSize,
+}) {
+  if (start < 0 || length < 0) {
+    throw ArgumentError('bundle range must not be negative');
+  }
+  if (start > entry.length) {
+    throw RangeError.range(start, 0, entry.length, 'start');
+  }
+  var end = start + length;
+  if (end > entry.length) end = entry.length;
+  return decryptRange(
+    getCipherBlock: getCipherBlock,
+    fileKey: fileKey,
+    start: entry.bundleOffset + start,
+    length: end - start,
+    blockSize: blockSize,
+    totalPlainSize: totalPlainSize,
+  );
 }
 
 /// Read a slice of the whole bundle, possibly crossing entry boundaries.

@@ -60,10 +60,7 @@ class UploadJob {
     final blockSize = _jsonInt(json, 'blockSize');
     final partBlockCount = _jsonInt(json, 'partBlockCount');
     final totalBlocks = _jsonInt(json, 'totalBlocks');
-    if (size < 0 ||
-        blockSize <= 0 ||
-        partBlockCount <= 0 ||
-        totalBlocks <= 0) {
+    if (size < 0 || blockSize <= 0 || partBlockCount <= 0 || totalBlocks <= 0) {
       throw const FormatException('invalid upload job dimensions');
     }
     return UploadJob(
@@ -205,6 +202,23 @@ class _QueuedCandidate {
   int get priority => payload?.priority ?? 0;
 }
 
+/// One staged small file waiting for its bundle to fill or flush. The job
+/// row and staged file already exist, so a crash before the flush leaves a
+/// normal queued job that the next queue uploads on its own.
+class _PendingBundleMember {
+  const _PendingBundleMember({
+    required this.jobId,
+    required this.parentId,
+    required this.name,
+    required this.size,
+  });
+
+  final String jobId;
+  final String? parentId;
+  final String name;
+  final int size;
+}
+
 class _PendingSleep {
   _PendingSleep(this.completer);
 
@@ -224,6 +238,13 @@ class _PendingSleep {
 ///
 /// Queue order is priority descending, then createdAt, then id. [prioritize]
 /// and [resume] move a job to the front by bumping its payload priority.
+///
+/// Small files at the standard import geometry are staged into a pending
+/// bundle keyed by parent instead of uploading one by one. The bundle
+/// flushes when it reaches [_bundleMaxBytes], when the queue sits idle for
+/// [_bundleIdleDelay], or on [flushBundles]. A null threshold disables
+/// bundling. Jobs enqueued at a custom block geometry keep the individual
+/// upload path, because the bundle stream fixes the standard geometry.
 class TransferQueue {
   TransferQueue({
     required OrbitDatabase db,
@@ -236,6 +257,9 @@ class TransferQueue {
     HybridClock Function()? clockFactory,
     Future<bool> Function()? canRunWorker,
     String? Function()? waitReason,
+    int? bundleThresholdBytes = 64 * 1024,
+    int bundleMaxBytes = 16 * 1024 * 1024,
+    Duration bundleIdleDelay = const Duration(seconds: 2),
   })  : _db = db,
         _vault = vault,
         _gateway = gateway,
@@ -245,7 +269,25 @@ class TransferQueue {
         _injectedSleep = sleep,
         _clock = clockFactory ?? _defaultClockFactory(),
         _canRunWorker = canRunWorker,
-        _waitReason = waitReason;
+        _waitReason = waitReason,
+        _bundleThresholdBytes = bundleThresholdBytes,
+        _bundleMaxBytes = bundleMaxBytes,
+        _bundleIdleDelay = bundleIdleDelay {
+    if (bundleThresholdBytes != null && bundleThresholdBytes < 0) {
+      throw ArgumentError.value(
+        bundleThresholdBytes,
+        'bundleThresholdBytes',
+        'must not be negative',
+      );
+    }
+    if (bundleMaxBytes <= 0) {
+      throw ArgumentError.value(
+        bundleMaxBytes,
+        'bundleMaxBytes',
+        'must be positive',
+      );
+    }
+  }
 
   final OrbitDatabase _db;
   final VaultService _vault;
@@ -257,6 +299,15 @@ class TransferQueue {
   final HybridClock Function() _clock;
   final Future<bool> Function()? _canRunWorker;
   final String? Function()? _waitReason;
+  final int? _bundleThresholdBytes;
+  final int _bundleMaxBytes;
+  final Duration _bundleIdleDelay;
+
+  final Map<String?, List<_PendingBundleMember>> _pendingBundles = {};
+  final Map<String?, Timer> _bundleIdleTimers = {};
+  final Set<String> _bundledJobIds = {};
+  final Set<String> _bundleInFlight = {};
+  Future<void> _bundleChain = Future<void>.value();
 
   final List<_PendingSleep> _sleepTimers = [];
   Future<void> _serial = Future<void>.value();
@@ -411,8 +462,229 @@ class TransferQueue {
       await _deleteStaged(jobId);
       rethrow;
     }
+    if (_eligibleForBundle(size, blockSize, partBlockCount)) {
+      _addToPendingBundle(
+        _PendingBundleMember(
+          jobId: jobId,
+          parentId: parentId,
+          name: fileName,
+          size: size,
+        ),
+      );
+      return jobId;
+    }
     _kick();
     return jobId;
+  }
+
+  bool _eligibleForBundle(int size, int blockSize, int partBlockCount) {
+    final threshold = _bundleThresholdBytes;
+    return threshold != null &&
+        size <= threshold &&
+        size <= _bundleMaxBytes &&
+        blockSize == importBlockSize &&
+        partBlockCount == importPartBlockCount;
+  }
+
+  /// Stages [member] in its parent pending bundle. A member that would
+  /// push the pending bundle past the cap flushes the current bundle
+  /// first, so a new bundle starts with that member. Claiming happens
+  /// here, synchronously, so the split never depends on flush timing.
+  void _addToPendingBundle(_PendingBundleMember member) {
+    final key = member.parentId;
+    var pending = _pendingBundles[key];
+    if (pending != null &&
+        pending.isNotEmpty &&
+        _pendingBundleBytes(pending) + member.size > _bundleMaxBytes) {
+      _queueClaimedFlush(key);
+      pending = null;
+    }
+    pending ??= _pendingBundles.putIfAbsent(
+      key,
+      () => <_PendingBundleMember>[],
+    );
+    pending.add(member);
+    _bundledJobIds.add(member.jobId);
+    _scheduleBundleIdleFlush(key);
+    if (_pendingBundleBytes(pending) >= _bundleMaxBytes) {
+      _queueClaimedFlush(key);
+    }
+  }
+
+  int _pendingBundleBytes(List<_PendingBundleMember> members) {
+    var total = 0;
+    for (final member in members) {
+      total += member.size;
+    }
+    return total;
+  }
+
+  void _scheduleBundleIdleFlush(String? parentId) {
+    _bundleIdleTimers.remove(parentId)?.cancel();
+    _bundleIdleTimers[parentId] = Timer(_bundleIdleDelay, () {
+      _bundleIdleTimers.remove(parentId);
+      _queueClaimedFlush(parentId);
+    });
+  }
+
+  List<_PendingBundleMember> _claimPendingBundle(String? parentId) {
+    _bundleIdleTimers.remove(parentId)?.cancel();
+    return _pendingBundles.remove(parentId) ?? const <_PendingBundleMember>[];
+  }
+
+  void _queueClaimedFlush(String? parentId) {
+    final claimed = _claimPendingBundle(parentId);
+    if (claimed.isEmpty) return;
+    _chainBundleFlush(claimed);
+  }
+
+  void _chainBundleFlush(List<_PendingBundleMember> claimed) {
+    // A failed flush marks its jobs failed inside _flushClaimedBundle. The
+    // chain swallows anything past that so later flushes still run.
+    _bundleChain = _bundleChain
+        .then((_) => _flushClaimedBundle(claimed))
+        .onError((Object _, StackTrace __) {});
+  }
+
+  /// Uploads every pending bundle now and waits for those uploads. Bundles
+  /// already claimed by an earlier trigger finish first.
+  Future<void> flushBundles() async {
+    _ensureUsable();
+    for (final key in _pendingBundles.keys.toList()) {
+      _queueClaimedFlush(key);
+    }
+    await _bundleChain;
+  }
+
+  /// Removes [jobId] from its pending bundle. Returns false when the job
+  /// is not pending, either because it already claimed for a flush or was
+  /// never bundled.
+  bool _removePendingMember(String jobId) {
+    for (final entry in _pendingBundles.entries) {
+      final index = entry.value.indexWhere((member) => member.jobId == jobId);
+      if (index < 0) continue;
+      entry.value.removeAt(index);
+      _bundledJobIds.remove(jobId);
+      if (entry.value.isEmpty) {
+        _pendingBundles.remove(entry.key);
+        _bundleIdleTimers.remove(entry.key)?.cancel();
+      }
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> _flushClaimedBundle(
+    List<_PendingBundleMember> members,
+  ) async {
+    final jobIds = [for (final member in members) member.jobId];
+    _bundleInFlight.addAll(jobIds);
+    try {
+      await _waitWhileBundleGateOpen();
+      final inputs = <({String? parentId, String name, List<int> bytes})>[];
+      for (final member in members) {
+        final bytes = await _pendingFile(member.jobId).readAsBytes();
+        if (bytes.length != member.size) {
+          throw StateError(
+            'staged file for bundle member ${member.jobId} changed size',
+          );
+        }
+        inputs.add(
+          (parentId: member.parentId, name: member.name, bytes: bytes),
+        );
+      }
+      await _vault.importFilesBundled(inputs, gateway: _floodGateway);
+      await _synchronized(() async {
+        final rows = await _db.jobsNow();
+        for (final member in members) {
+          await _completeBundledJob(rows, member.jobId);
+        }
+      });
+      for (final member in members) {
+        await _deleteStaged(member.jobId);
+      }
+      await _pruneCompleteJobs();
+    } on Object catch (error) {
+      await _synchronized(() async {
+        final rows = await _db.jobsNow();
+        for (final member in members) {
+          await _failBundledJob(rows, member.jobId, error);
+        }
+      });
+    } finally {
+      _bundleInFlight.removeAll(jobIds);
+      _bundledJobIds.removeAll(jobIds);
+    }
+  }
+
+  Future<void> _completeBundledJob(
+    List<JobRow> rows,
+    String jobId,
+  ) async {
+    final row = _findJob(rows, jobId);
+    if (row == null) return;
+    if (JobState.values[row.state] == JobState.cancelled ||
+        JobState.values[row.state] == JobState.complete) {
+      return;
+    }
+    final payload = _decodePayload(row.payload);
+    final completed = payload.copyWith(
+      partsDone: payload.partCount,
+      bytesDone: payload.bytesTotal,
+      error: null,
+    );
+    await _db.updateJob(
+      row.copyWith(
+        state: JobState.complete.index,
+        payload: jsonEncode(completed.toJson()),
+        updatedAt: _nowMillis(),
+      ),
+    );
+  }
+
+  Future<void> _failBundledJob(
+    List<JobRow> rows,
+    String jobId,
+    Object error,
+  ) async {
+    final row = _findJob(rows, jobId);
+    if (row == null) return;
+    final state = JobState.values[row.state];
+    if (state == JobState.cancelled || state == JobState.complete) return;
+    UploadJob payload;
+    try {
+      payload = _decodePayload(row.payload);
+    } on Object {
+      return;
+    }
+    final failed = payload.copyWith(error: _shortError(error));
+    await _db.updateJob(
+      row.copyWith(
+        state: JobState.failed.index,
+        payload: jsonEncode(failed.toJson()),
+        attempts: row.attempts + 1,
+        updatedAt: _nowMillis(),
+      ),
+    );
+  }
+
+  /// The backup gate for a bundle flush. Unlike a single job the gate is
+  /// checked once here instead of before every part, and no wait reason is
+  /// persisted on the member jobs.
+  Future<void> _waitWhileBundleGateOpen() async {
+    final canRun = _canRunWorker;
+    if (canRun == null) return;
+    while (!_disposed) {
+      bool allowed;
+      try {
+        allowed = await canRun();
+      } on Object {
+        allowed = false;
+      }
+      if (allowed) return;
+      await _sleep(backupGatePollInterval);
+    }
+    throw const TransferCancelled();
   }
 
   /// Marks an active job paused and waits until it stops before its next part.
@@ -480,7 +752,11 @@ class TransferQueue {
   /// Cancels a job, waits for it to stop, and deletes its staged file.
   Future<void> cancel(String jobId) async {
     _ensureUsable();
+    // A bundle flush already uploading this member finishes first. The
+    // job then reads as complete or failed below.
+    if (_bundleInFlight.contains(jobId)) await _bundleChain;
     final running = await _synchronized(() async {
+      _removePendingMember(jobId);
       final active = _running;
       if (active != null && active.payload.id == jobId) {
         active.cancelRequested = true;
@@ -508,18 +784,20 @@ class TransferQueue {
     }
   }
 
-  /// Moves a queued job ahead of the other queued jobs.
+  /// Moves a queued job ahead of the other queued jobs. A pending bundle
+  /// member leaves its bundle and uploads on its own first.
   Future<void> prioritize(String jobId) async {
     _ensureUsable();
     await _synchronized(() async {
+      _removePendingMember(jobId);
       final rows = await _db.jobsNow();
       final row = _findJob(rows, jobId);
       if (row == null) throw StateError('Unknown job $jobId');
       if (row.state != JobState.queued.index) {
         throw StateError('Only a queued job can be prioritized.');
       }
-      final payload = _decodePayload(row.payload)
-          .copyWith(priority: _nextPriority(rows));
+      final payload =
+          _decodePayload(row.payload).copyWith(priority: _nextPriority(rows));
       await _db.updateJob(
         row.copyWith(
           payload: jsonEncode(payload.toJson()),
@@ -538,6 +816,10 @@ class TransferQueue {
       return;
     }
     _disposed = true;
+    for (final timer in _bundleIdleTimers.values) {
+      timer.cancel();
+    }
+    _bundleIdleTimers.clear();
     _cancelSleepTimers();
     await _pumpFuture;
   }
@@ -598,6 +880,8 @@ class TransferQueue {
         );
         continue;
       }
+      // A pending bundle member uploads with its bundle, never alone.
+      if (_bundledJobIds.contains(payload.id)) continue;
       final active = candidate.row.copyWith(
         state: JobState.active.index,
         updatedAt: _nowMillis(),
@@ -826,14 +1110,13 @@ class TransferQueue {
   Future<void> _pruneCompleteJobs() async {
     await _synchronized(() async {
       final rows = await _db.jobsNow();
-      final complete = rows
-          .where((row) => row.state == JobState.complete.index)
-          .toList()
-        ..sort((a, b) {
-          final byUpdated = b.updatedAt.compareTo(a.updatedAt);
-          if (byUpdated != 0) return byUpdated;
-          return b.id.compareTo(a.id);
-        });
+      final complete =
+          rows.where((row) => row.state == JobState.complete.index).toList()
+            ..sort((a, b) {
+              final byUpdated = b.updatedAt.compareTo(a.updatedAt);
+              if (byUpdated != 0) return byUpdated;
+              return b.id.compareTo(a.id);
+            });
       for (final row in complete.skip(maxCompletedJobs)) {
         await _db.deleteJob(row.id);
       }

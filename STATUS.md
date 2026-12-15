@@ -2,13 +2,13 @@
 
 ## Release
 
-Orbit 0.11.0 is public.
+Orbit 0.12.0 is public.
 
 - Repo. https://github.com/SachinD6/orbit
 - Site. https://sachind6.github.io/orbit/
 - Direct APK. https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk
 - APK. About 36 MB, arm64-v8a and x86_64, signed with the Orbit release key. Release packages `libtdjson.so` for arm64 only. Debug packages the x86_64 library for emulators.
-- SHA-256. `f448214f419e48c97d494447f34c3296f5f2968cdfcc3823b5f790e2140d536e`
+- SHA-256. `1a6e27d130266f3be27a7bd9ce7ce590d3f28e2be28fd2db3fed70482e4b5804`
 - Install guide. docs/INSTALL.md
 
 The 0.2.0 release build was installed on an Android 14 emulator. The welcome flow, the four tab shell, Library, Recent, image viewer, Settings, and Health were checked on device. A folder set with photos and documents imported through the Android picker, decrypted in the viewer, and passed the health scan.
@@ -42,6 +42,8 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 - Benchmarks. Desktop_v1 seeded runs at 20k, 200k, and 1M nodes with a CI gate. Root folder open and selective search pass their targets at 1M on desktop. A wide 100k folder, broad search, and recent paging still miss phone targets. Recent was rebuilt on an index after measuring seconds, now about 111 ms p95 first emission at 200k.
 - TDLib gateway. Production gateway, update router, transport, and metadata gateway implemented behind the existing interfaces. Flood parsing, caption limits, ranged downloads, history paging, and temp cleanup are tested with a scripted fake. Telegram sign-in is wired into onboarding. Credentials save only after ready. Environment selection opens TDLib gateways for telegram-backed vaults and provisions the channel. The TDLib database uses a per-install random key from secure storage. Release builds package the arm64 `libtdjson.so`. Live behavior is unproven.
 - Paging. Folder listing loads 100 rows per page through a row-value cursor on the v3 index. Deep page queries measured about 1.1 ms mean on desktop at 200k. The screen resets to page one on any nodes change.
+- Restore discovery. With no stored chat id, opening a telegram vault pages the chat list, filters Orbit Vault channels, and trial-decrypts metadata. The first channel with real vault content wins and is persisted. Only authenticated failures move to the next candidate. Sign-in no longer clears a stored chat id.
+- Bundling. Files at or under 64 KiB pack into one encrypted bundle stream up to 16 MiB. Thirty tiny files measured as one stored part instead of thirty. Snapshots carry bundle rows and entries, and a fresh restore reads bundled members byte exact.
 - UI. Production onboarding, Orbit icon, four tab shell, redesigned Library with filters and grid toggle, Recent, live Transfers, Settings, Health, immersive viewer, search polish.
 - CI. Flutter analyze, full test suite, native crypto floor, debug APK build. Java 17 pinned.
 

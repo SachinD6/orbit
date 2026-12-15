@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import '../db/database.dart';
 import '../telegram_gateway/gateway.dart';
 import '../telegram_gateway/local_gateway.dart';
+import '../telegram_gateway/tdlib_gateway.dart';
 import 'local_metadata_gateway.dart';
 import 'metadata_sync.dart';
 import 'secret_store.dart';
@@ -59,10 +60,11 @@ class VaultEnvironment {
   /// Opens the local environment by default. When [credentialStore] records
   /// the telegram backend with saved credentials and a
   /// [telegramEnvironmentOpener] is supplied, the telegram gateways open
-  /// instead. With no stored chat id the vault channel is provisioned
-  /// through the gateway and persisted before metadata opens. Any failure
-  /// closes the database and propagates, so the caller shows its failure
-  /// screen with a retry.
+  /// instead. With no stored chat id, existing vault channels are tried by
+  /// decrypting their metadata and the first match is persisted before
+  /// metadata opens. When none decrypts, a new channel is provisioned and
+  /// persisted the same way. Any failure closes the database and
+  /// propagates, so the caller shows its failure screen with a retry.
   static Future<VaultEnvironment> open({
     required Directory support,
     required VaultSession session,
@@ -98,8 +100,15 @@ class VaultEnvironment {
         gateway = bundle.gateway;
         var chatId = storedChatId;
         if (chatId == null || chatId.isEmpty) {
-          chatId = await gateway.createVaultChannel();
-          await store.saveChatId(chatId);
+          final discovered = await _discoveredVaultChatId(bundle, session);
+          if (discovered != null) {
+            chatId = discovered;
+            await store.saveChatId(chatId);
+            if (gateway is TdlibGateway) gateway.setVaultChatId(chatId);
+          } else {
+            chatId = await gateway.createVaultChannel();
+            await store.saveChatId(chatId);
+          }
         }
         metadata = bundle.buildMetadata(chatId);
       } else {
@@ -122,6 +131,46 @@ class VaultEnvironment {
       }
       await db.close();
       rethrow;
+    }
+  }
+
+  /// First existing vault channel whose metadata decrypts for [session],
+  /// or null when no candidate does. Trial loads are read only and touch
+  /// metadata documents alone, so a failed trial changes nothing.
+  static Future<String?> _discoveredVaultChatId(
+    TelegramGatewayBundle bundle,
+    VaultSession session,
+  ) async {
+    final gateway = bundle.gateway;
+    if (gateway is! TdlibGateway) return null;
+    final candidates = await gateway.listVaultChannelCandidates();
+    for (final candidate in candidates) {
+      final metadata = bundle.buildMetadata(candidate);
+      if (await _candidateDecrypts(metadata, session)) return candidate;
+    }
+    return null;
+  }
+
+  static Future<bool> _candidateDecrypts(
+    MetadataGateway metadata,
+    VaultSession session,
+  ) async {
+    final sync = MetadataSync(
+      gateway: metadata,
+      metadataKey: session.metadataKey,
+      snapshotKey: session.snapshotKey,
+      vaultId: session.vaultId,
+    );
+    try {
+      // An empty channel decrypts vacuously, so it never counts as this
+      // vault. Only authentication failures move on to the next
+      // candidate; any other failure propagates so a retry can still
+      // find the vault instead of provisioning over it.
+      final ops = await sync.loadOps();
+      if (ops.isNotEmpty) return true;
+      return await sync.loadLatestSnapshot() != null;
+    } on MetadataFormatError {
+      return false;
     }
   }
 
