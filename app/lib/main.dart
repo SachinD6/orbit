@@ -13,6 +13,7 @@ import 'core_models/models.dart';
 import 'db/database.dart';
 import 'onboarding/onboarding_screen.dart';
 import 'telegram_gateway/gateway.dart';
+import 'transfers/foreground_service.dart';
 import 'transfers/transfer_queue.dart';
 import 'ui/theme.dart';
 import 'vault/metadata_sync.dart';
@@ -94,7 +95,12 @@ final transferQueueProvider = Provider<TransferQueue>((ref) {
     session: session,
   );
   unawaited(queue.start());
-  ref.onDispose(() => unawaited(queue.dispose()));
+  final foregroundService = TransferForegroundService();
+  unawaited(foregroundService.start(queue));
+  ref.onDispose(() async {
+    await foregroundService.stop();
+    await queue.dispose();
+  });
   return queue;
 });
 

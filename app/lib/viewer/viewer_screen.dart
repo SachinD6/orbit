@@ -10,6 +10,7 @@ import '../ui/format.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 import 'media_view.dart';
+import 'pdf_view.dart';
 
 const _imageExtensions = {
   '.png',
@@ -34,6 +35,8 @@ const _textExtensions = {
 
 const int _textPreviewLimit = 1024 * 1024;
 
+bool _isPdfName(String name) => p.extension(name).toLowerCase() == '.pdf';
+
 class ViewerScreen extends ConsumerStatefulWidget {
   const ViewerScreen({super.key, required this.nodeId, required this.name});
 
@@ -56,9 +59,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   @override
   void initState() {
     super.initState();
-    _bytes = mediaContentTypeFor(widget.name) == null
-        ? ref.read(vaultServiceProvider).readFileBytes(widget.nodeId)
-        : null;
+    _bytes =
+        mediaContentTypeFor(widget.name) == null && !_isPdfName(widget.name)
+            ? ref.read(vaultServiceProvider).readFileBytes(widget.nodeId)
+            : null;
     _transform = TransformationController();
     _zoomController = AnimationController(
       vsync: this,
@@ -110,7 +114,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     return Stack(
       children: [
         Positioned.fill(
-          child: MediaView(nodeId: widget.nodeId, name: widget.name),
+          child: _isPdfName(widget.name)
+              ? PdfView(nodeId: widget.nodeId, name: widget.name)
+              : MediaView(nodeId: widget.nodeId, name: widget.name),
         ),
         _topScrim(context, null),
       ],

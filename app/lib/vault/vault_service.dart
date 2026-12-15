@@ -430,6 +430,30 @@ class VaultService {
     );
   }
 
+  /// Writes the decrypted current version to a private temp file with an
+  /// unguessable name. The caller owns the file and must delete it with
+  /// [deleteTempFile] when done.
+  Future<File> decryptToTempFile(
+    String nodeId, {
+    Directory? directory,
+  }) async {
+    final bytes = await readFileBytes(nodeId);
+    final dir = directory ?? Directory.systemTemp;
+    await dir.create(recursive: true);
+    final file = File(p.join(dir.path, '${_randomHex(16)}.pdf'));
+    await file.writeAsBytes(bytes, flush: true);
+    return file;
+  }
+
+  /// Deletes a temp file from [decryptToTempFile], ignoring failures.
+  Future<void> deleteTempFile(File file) async {
+    try {
+      if (await file.exists()) await file.delete();
+    } on Object {
+      // Best effort. A leftover temp file is swept with the system temp dir.
+    }
+  }
+
   /// Writes every live file as plaintext under [target], mirroring folder
   /// names. Existing files may be overwritten; nothing is ever deleted.
   Future<ExportManifest> exportAll(Directory target) async {

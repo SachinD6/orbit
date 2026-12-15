@@ -2,13 +2,13 @@
 
 ## Release
 
-Orbit 0.4.0 is public.
+Orbit 0.5.0 is public.
 
 - Repo. https://github.com/SachinD6/orbit
 - Site. https://sachind6.github.io/orbit/
 - Direct APK. https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk
-- APK. About 19 MB, arm64-v8a and x86_64, signed with the Orbit release key.
-- SHA-256. `bb5306334cfaa46c5f4019c844acc12dd85435521df398f6b928260b2fa0df3f`
+- APK. About 20 MB, arm64-v8a and x86_64, signed with the Orbit release key.
+- SHA-256. `2fe0ce6fd4fb9473f61bfe7953d9755ef86bd4d1cceef46fbc413e1f6a3b34b1`
 - Install guide. docs/INSTALL.md
 
 The 0.2.0 release build was installed on an Android 14 emulator. The welcome flow, the four tab shell, Library, Recent, image viewer, Settings, and Health were checked on device. A folder set with photos and documents imported through the Android picker, decrypted in the viewer, and passed the health scan.
@@ -31,6 +31,8 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 - Local demo backend. Ciphertext parts and encrypted metadata in app private storage. Import, image and text viewers, Trash, restore, purge, export, Undo, search, and Rewind.
 - Media. Streaming video and audio preview through the encrypted loopback range server. A generated H.264 and AAC file played and sought on the emulator.
 - Transfers. Streaming uploader with one part in memory, persistent one-at-a-time queue, pause, resume, retry, cancel, prioritize, exact FloodWait sleeps, crash recovery, progress pill, and part map with speed and ETA. Imports queue from the picker with no 32 MiB cap.
+- Background transfers. Android foreground service with notification permission requested at start, live name and percent text, one second update throttle, and clean stop when the queue empties. Background completion was not proven on device because the emulator OOM-killed twice under load.
+- PDF. In-app preview with page controls and pinch zoom. pdfx is pinned to 2.8.0 because 2.9 and 2.10 need a newer Flutter embedding than 3.24.5 ships.
 - UI. Production onboarding, Orbit icon, four tab shell, redesigned Library with filters and grid toggle, Recent, live Transfers, Settings, Health, immersive viewer, search polish.
 - CI. Flutter analyze, full test suite, native crypto floor, debug APK build. Java 17 pinned.
 
@@ -42,8 +44,6 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 
 ## Next units
 
-- Android foreground service for transfers in the background.
-- PDF preview.
 - Thumbnails with blurhash.
 - Local SQLCipher index. ADR-004 is open.
 - Multi-device sync, erasure parity, backup rules, Android share target.
@@ -53,8 +53,9 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 ## Known limitations
 
 - Telegram sync is not connected. Uninstalling deletes the local vault.
-- Imports stream through a persistent queue with a 4 GiB guard. Plaintext staging copies exist in app private storage for paused or failed jobs. Transfers run while Orbit is open. No Android foreground service yet.
+- Imports stream through a persistent queue with a 4 GiB guard. Plaintext staging copies exist in app private storage for paused or failed jobs. A foreground service keeps imports running in the background with a throttled notification.
+- PDF preview decrypts to a private temp file and deletes it on close. That plaintext copy exists only while the viewer is open. Rendering was not device-verified. The emulator died under memory pressure during the check. Widget tests cover page controls, errors, retry, and temp deletion with a fake renderer.
 - Local SQLite stores names and sizes in plaintext inside the app sandbox.
-- Video and audio preview work through the encrypted loopback stream. PDF preview is not ready.
+- Video and audio preview work through the encrypted loopback stream.
 - The old pre-bootstrap `orbit-demo` folder is not migrated.
 - No independent security audit.
