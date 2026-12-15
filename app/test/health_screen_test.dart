@@ -145,9 +145,15 @@ void main() {
     expect(find.text('1 part needs attention.'), findsOneWidget);
     expect(find.text('health.bin'), findsOneWidget);
     expect(find.text('Missing'), findsOneWidget);
-    expect(find.textContaining('does not store parity'), findsOneWidget);
-    expect(
-        find.textContaining('cannot be rebuilt automatically'), findsOneWidget);
+    expect(find.textContaining('Orbit stores parity'), findsOneWidget);
+    expect(find.byKey(const ValueKey('health-repair')), findsOneWidget);
+
+    // The seed has no parity rows, so repair must fail honestly.
+    await tester.ensureVisible(find.byKey(const ValueKey('health-repair')));
+    await tester.tap(find.byKey(const ValueKey('health-repair')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No parts could be repaired'), findsOneWidget);
+    expect(find.text('75%'), findsOneWidget);
   });
 
   testWidgets('an empty vault reports nothing to check', (tester) async {

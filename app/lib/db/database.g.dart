@@ -3659,6 +3659,552 @@ class SettingsCompanion extends UpdateCompanion<SettingRow> {
   }
 }
 
+class $ParitySetsTable extends ParitySets
+    with TableInfo<$ParitySetsTable, ParitySetRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ParitySetsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _versionIdMeta =
+      const VerificationMeta('versionId');
+  @override
+  late final GeneratedColumn<String> versionId = GeneratedColumn<String>(
+      'version_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _kMeta = const VerificationMeta('k');
+  @override
+  late final GeneratedColumn<int> k = GeneratedColumn<int>(
+      'k', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _parityCountMeta =
+      const VerificationMeta('parityCount');
+  @override
+  late final GeneratedColumn<int> parityCount = GeneratedColumn<int>(
+      'parity_count', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _shardSizeMeta =
+      const VerificationMeta('shardSize');
+  @override
+  late final GeneratedColumn<int> shardSize = GeneratedColumn<int>(
+      'shard_size', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _totalSizeMeta =
+      const VerificationMeta('totalSize');
+  @override
+  late final GeneratedColumn<int> totalSize = GeneratedColumn<int>(
+      'total_size', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns =>
+      [versionId, k, parityCount, shardSize, totalSize];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'parity_sets';
+  @override
+  VerificationContext validateIntegrity(Insertable<ParitySetRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('version_id')) {
+      context.handle(_versionIdMeta,
+          versionId.isAcceptableOrUnknown(data['version_id']!, _versionIdMeta));
+    } else if (isInserting) {
+      context.missing(_versionIdMeta);
+    }
+    if (data.containsKey('k')) {
+      context.handle(_kMeta, k.isAcceptableOrUnknown(data['k']!, _kMeta));
+    } else if (isInserting) {
+      context.missing(_kMeta);
+    }
+    if (data.containsKey('parity_count')) {
+      context.handle(
+          _parityCountMeta,
+          parityCount.isAcceptableOrUnknown(
+              data['parity_count']!, _parityCountMeta));
+    } else if (isInserting) {
+      context.missing(_parityCountMeta);
+    }
+    if (data.containsKey('shard_size')) {
+      context.handle(_shardSizeMeta,
+          shardSize.isAcceptableOrUnknown(data['shard_size']!, _shardSizeMeta));
+    } else if (isInserting) {
+      context.missing(_shardSizeMeta);
+    }
+    if (data.containsKey('total_size')) {
+      context.handle(_totalSizeMeta,
+          totalSize.isAcceptableOrUnknown(data['total_size']!, _totalSizeMeta));
+    } else if (isInserting) {
+      context.missing(_totalSizeMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {versionId};
+  @override
+  ParitySetRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ParitySetRow(
+      versionId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}version_id'])!,
+      k: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}k'])!,
+      parityCount: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}parity_count'])!,
+      shardSize: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}shard_size'])!,
+      totalSize: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}total_size'])!,
+    );
+  }
+
+  @override
+  $ParitySetsTable createAlias(String alias) {
+    return $ParitySetsTable(attachedDatabase, alias);
+  }
+}
+
+class ParitySetRow extends DataClass implements Insertable<ParitySetRow> {
+  final String versionId;
+  final int k;
+  final int parityCount;
+  final int shardSize;
+  final int totalSize;
+  const ParitySetRow(
+      {required this.versionId,
+      required this.k,
+      required this.parityCount,
+      required this.shardSize,
+      required this.totalSize});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['version_id'] = Variable<String>(versionId);
+    map['k'] = Variable<int>(k);
+    map['parity_count'] = Variable<int>(parityCount);
+    map['shard_size'] = Variable<int>(shardSize);
+    map['total_size'] = Variable<int>(totalSize);
+    return map;
+  }
+
+  ParitySetsCompanion toCompanion(bool nullToAbsent) {
+    return ParitySetsCompanion(
+      versionId: Value(versionId),
+      k: Value(k),
+      parityCount: Value(parityCount),
+      shardSize: Value(shardSize),
+      totalSize: Value(totalSize),
+    );
+  }
+
+  factory ParitySetRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ParitySetRow(
+      versionId: serializer.fromJson<String>(json['versionId']),
+      k: serializer.fromJson<int>(json['k']),
+      parityCount: serializer.fromJson<int>(json['parityCount']),
+      shardSize: serializer.fromJson<int>(json['shardSize']),
+      totalSize: serializer.fromJson<int>(json['totalSize']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'versionId': serializer.toJson<String>(versionId),
+      'k': serializer.toJson<int>(k),
+      'parityCount': serializer.toJson<int>(parityCount),
+      'shardSize': serializer.toJson<int>(shardSize),
+      'totalSize': serializer.toJson<int>(totalSize),
+    };
+  }
+
+  ParitySetRow copyWith(
+          {String? versionId,
+          int? k,
+          int? parityCount,
+          int? shardSize,
+          int? totalSize}) =>
+      ParitySetRow(
+        versionId: versionId ?? this.versionId,
+        k: k ?? this.k,
+        parityCount: parityCount ?? this.parityCount,
+        shardSize: shardSize ?? this.shardSize,
+        totalSize: totalSize ?? this.totalSize,
+      );
+  ParitySetRow copyWithCompanion(ParitySetsCompanion data) {
+    return ParitySetRow(
+      versionId: data.versionId.present ? data.versionId.value : this.versionId,
+      k: data.k.present ? data.k.value : this.k,
+      parityCount:
+          data.parityCount.present ? data.parityCount.value : this.parityCount,
+      shardSize: data.shardSize.present ? data.shardSize.value : this.shardSize,
+      totalSize: data.totalSize.present ? data.totalSize.value : this.totalSize,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ParitySetRow(')
+          ..write('versionId: $versionId, ')
+          ..write('k: $k, ')
+          ..write('parityCount: $parityCount, ')
+          ..write('shardSize: $shardSize, ')
+          ..write('totalSize: $totalSize')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(versionId, k, parityCount, shardSize, totalSize);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ParitySetRow &&
+          other.versionId == this.versionId &&
+          other.k == this.k &&
+          other.parityCount == this.parityCount &&
+          other.shardSize == this.shardSize &&
+          other.totalSize == this.totalSize);
+}
+
+class ParitySetsCompanion extends UpdateCompanion<ParitySetRow> {
+  final Value<String> versionId;
+  final Value<int> k;
+  final Value<int> parityCount;
+  final Value<int> shardSize;
+  final Value<int> totalSize;
+  final Value<int> rowid;
+  const ParitySetsCompanion({
+    this.versionId = const Value.absent(),
+    this.k = const Value.absent(),
+    this.parityCount = const Value.absent(),
+    this.shardSize = const Value.absent(),
+    this.totalSize = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ParitySetsCompanion.insert({
+    required String versionId,
+    required int k,
+    required int parityCount,
+    required int shardSize,
+    required int totalSize,
+    this.rowid = const Value.absent(),
+  })  : versionId = Value(versionId),
+        k = Value(k),
+        parityCount = Value(parityCount),
+        shardSize = Value(shardSize),
+        totalSize = Value(totalSize);
+  static Insertable<ParitySetRow> custom({
+    Expression<String>? versionId,
+    Expression<int>? k,
+    Expression<int>? parityCount,
+    Expression<int>? shardSize,
+    Expression<int>? totalSize,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (versionId != null) 'version_id': versionId,
+      if (k != null) 'k': k,
+      if (parityCount != null) 'parity_count': parityCount,
+      if (shardSize != null) 'shard_size': shardSize,
+      if (totalSize != null) 'total_size': totalSize,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ParitySetsCompanion copyWith(
+      {Value<String>? versionId,
+      Value<int>? k,
+      Value<int>? parityCount,
+      Value<int>? shardSize,
+      Value<int>? totalSize,
+      Value<int>? rowid}) {
+    return ParitySetsCompanion(
+      versionId: versionId ?? this.versionId,
+      k: k ?? this.k,
+      parityCount: parityCount ?? this.parityCount,
+      shardSize: shardSize ?? this.shardSize,
+      totalSize: totalSize ?? this.totalSize,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (versionId.present) {
+      map['version_id'] = Variable<String>(versionId.value);
+    }
+    if (k.present) {
+      map['k'] = Variable<int>(k.value);
+    }
+    if (parityCount.present) {
+      map['parity_count'] = Variable<int>(parityCount.value);
+    }
+    if (shardSize.present) {
+      map['shard_size'] = Variable<int>(shardSize.value);
+    }
+    if (totalSize.present) {
+      map['total_size'] = Variable<int>(totalSize.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ParitySetsCompanion(')
+          ..write('versionId: $versionId, ')
+          ..write('k: $k, ')
+          ..write('parityCount: $parityCount, ')
+          ..write('shardSize: $shardSize, ')
+          ..write('totalSize: $totalSize, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ParityShardsTable extends ParityShards
+    with TableInfo<$ParityShardsTable, ParityShardRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ParityShardsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _versionIdMeta =
+      const VerificationMeta('versionId');
+  @override
+  late final GeneratedColumn<String> versionId = GeneratedColumn<String>(
+      'version_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _shardIndexMeta =
+      const VerificationMeta('shardIndex');
+  @override
+  late final GeneratedColumn<int> shardIndex = GeneratedColumn<int>(
+      'shard_index', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _pathMeta = const VerificationMeta('path');
+  @override
+  late final GeneratedColumn<String> path = GeneratedColumn<String>(
+      'path', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [versionId, shardIndex, path];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'parity_shards';
+  @override
+  VerificationContext validateIntegrity(Insertable<ParityShardRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('version_id')) {
+      context.handle(_versionIdMeta,
+          versionId.isAcceptableOrUnknown(data['version_id']!, _versionIdMeta));
+    } else if (isInserting) {
+      context.missing(_versionIdMeta);
+    }
+    if (data.containsKey('shard_index')) {
+      context.handle(
+          _shardIndexMeta,
+          shardIndex.isAcceptableOrUnknown(
+              data['shard_index']!, _shardIndexMeta));
+    } else if (isInserting) {
+      context.missing(_shardIndexMeta);
+    }
+    if (data.containsKey('path')) {
+      context.handle(
+          _pathMeta, path.isAcceptableOrUnknown(data['path']!, _pathMeta));
+    } else if (isInserting) {
+      context.missing(_pathMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {versionId, shardIndex};
+  @override
+  ParityShardRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ParityShardRow(
+      versionId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}version_id'])!,
+      shardIndex: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}shard_index'])!,
+      path: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}path'])!,
+    );
+  }
+
+  @override
+  $ParityShardsTable createAlias(String alias) {
+    return $ParityShardsTable(attachedDatabase, alias);
+  }
+}
+
+class ParityShardRow extends DataClass implements Insertable<ParityShardRow> {
+  final String versionId;
+  final int shardIndex;
+  final String path;
+  const ParityShardRow(
+      {required this.versionId, required this.shardIndex, required this.path});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['version_id'] = Variable<String>(versionId);
+    map['shard_index'] = Variable<int>(shardIndex);
+    map['path'] = Variable<String>(path);
+    return map;
+  }
+
+  ParityShardsCompanion toCompanion(bool nullToAbsent) {
+    return ParityShardsCompanion(
+      versionId: Value(versionId),
+      shardIndex: Value(shardIndex),
+      path: Value(path),
+    );
+  }
+
+  factory ParityShardRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ParityShardRow(
+      versionId: serializer.fromJson<String>(json['versionId']),
+      shardIndex: serializer.fromJson<int>(json['shardIndex']),
+      path: serializer.fromJson<String>(json['path']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'versionId': serializer.toJson<String>(versionId),
+      'shardIndex': serializer.toJson<int>(shardIndex),
+      'path': serializer.toJson<String>(path),
+    };
+  }
+
+  ParityShardRow copyWith({String? versionId, int? shardIndex, String? path}) =>
+      ParityShardRow(
+        versionId: versionId ?? this.versionId,
+        shardIndex: shardIndex ?? this.shardIndex,
+        path: path ?? this.path,
+      );
+  ParityShardRow copyWithCompanion(ParityShardsCompanion data) {
+    return ParityShardRow(
+      versionId: data.versionId.present ? data.versionId.value : this.versionId,
+      shardIndex:
+          data.shardIndex.present ? data.shardIndex.value : this.shardIndex,
+      path: data.path.present ? data.path.value : this.path,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ParityShardRow(')
+          ..write('versionId: $versionId, ')
+          ..write('shardIndex: $shardIndex, ')
+          ..write('path: $path')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(versionId, shardIndex, path);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ParityShardRow &&
+          other.versionId == this.versionId &&
+          other.shardIndex == this.shardIndex &&
+          other.path == this.path);
+}
+
+class ParityShardsCompanion extends UpdateCompanion<ParityShardRow> {
+  final Value<String> versionId;
+  final Value<int> shardIndex;
+  final Value<String> path;
+  final Value<int> rowid;
+  const ParityShardsCompanion({
+    this.versionId = const Value.absent(),
+    this.shardIndex = const Value.absent(),
+    this.path = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ParityShardsCompanion.insert({
+    required String versionId,
+    required int shardIndex,
+    required String path,
+    this.rowid = const Value.absent(),
+  })  : versionId = Value(versionId),
+        shardIndex = Value(shardIndex),
+        path = Value(path);
+  static Insertable<ParityShardRow> custom({
+    Expression<String>? versionId,
+    Expression<int>? shardIndex,
+    Expression<String>? path,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (versionId != null) 'version_id': versionId,
+      if (shardIndex != null) 'shard_index': shardIndex,
+      if (path != null) 'path': path,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ParityShardsCompanion copyWith(
+      {Value<String>? versionId,
+      Value<int>? shardIndex,
+      Value<String>? path,
+      Value<int>? rowid}) {
+    return ParityShardsCompanion(
+      versionId: versionId ?? this.versionId,
+      shardIndex: shardIndex ?? this.shardIndex,
+      path: path ?? this.path,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (versionId.present) {
+      map['version_id'] = Variable<String>(versionId.value);
+    }
+    if (shardIndex.present) {
+      map['shard_index'] = Variable<int>(shardIndex.value);
+    }
+    if (path.present) {
+      map['path'] = Variable<String>(path.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ParityShardsCompanion(')
+          ..write('versionId: $versionId, ')
+          ..write('shardIndex: $shardIndex, ')
+          ..write('path: $path, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$OrbitDatabase extends GeneratedDatabase {
   _$OrbitDatabase(QueryExecutor e) : super(e);
   $OrbitDatabaseManager get managers => $OrbitDatabaseManager(this);
@@ -3671,6 +4217,8 @@ abstract class _$OrbitDatabase extends GeneratedDatabase {
   late final $JobsTable jobs = $JobsTable(this);
   late final $CacheBlocksTable cacheBlocks = $CacheBlocksTable(this);
   late final $SettingsTable settings = $SettingsTable(this);
+  late final $ParitySetsTable paritySets = $ParitySetsTable(this);
+  late final $ParityShardsTable parityShards = $ParityShardsTable(this);
   late final Index nodesParentId = Index(
       'nodes_parent_id', 'CREATE INDEX nodes_parent_id ON nodes (parent_id)');
   late final Index nodesName =
@@ -3689,6 +4237,8 @@ abstract class _$OrbitDatabase extends GeneratedDatabase {
         jobs,
         cacheBlocks,
         settings,
+        paritySets,
+        parityShards,
         nodesParentId,
         nodesName
       ];
@@ -5531,6 +6081,320 @@ typedef $$SettingsTableProcessedTableManager = ProcessedTableManager<
     (SettingRow, BaseReferences<_$OrbitDatabase, $SettingsTable, SettingRow>),
     SettingRow,
     PrefetchHooks Function()>;
+typedef $$ParitySetsTableCreateCompanionBuilder = ParitySetsCompanion Function({
+  required String versionId,
+  required int k,
+  required int parityCount,
+  required int shardSize,
+  required int totalSize,
+  Value<int> rowid,
+});
+typedef $$ParitySetsTableUpdateCompanionBuilder = ParitySetsCompanion Function({
+  Value<String> versionId,
+  Value<int> k,
+  Value<int> parityCount,
+  Value<int> shardSize,
+  Value<int> totalSize,
+  Value<int> rowid,
+});
+
+class $$ParitySetsTableFilterComposer
+    extends Composer<_$OrbitDatabase, $ParitySetsTable> {
+  $$ParitySetsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get versionId => $composableBuilder(
+      column: $table.versionId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get k => $composableBuilder(
+      column: $table.k, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get parityCount => $composableBuilder(
+      column: $table.parityCount, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get shardSize => $composableBuilder(
+      column: $table.shardSize, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get totalSize => $composableBuilder(
+      column: $table.totalSize, builder: (column) => ColumnFilters(column));
+}
+
+class $$ParitySetsTableOrderingComposer
+    extends Composer<_$OrbitDatabase, $ParitySetsTable> {
+  $$ParitySetsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get versionId => $composableBuilder(
+      column: $table.versionId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get k => $composableBuilder(
+      column: $table.k, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get parityCount => $composableBuilder(
+      column: $table.parityCount, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get shardSize => $composableBuilder(
+      column: $table.shardSize, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get totalSize => $composableBuilder(
+      column: $table.totalSize, builder: (column) => ColumnOrderings(column));
+}
+
+class $$ParitySetsTableAnnotationComposer
+    extends Composer<_$OrbitDatabase, $ParitySetsTable> {
+  $$ParitySetsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get versionId =>
+      $composableBuilder(column: $table.versionId, builder: (column) => column);
+
+  GeneratedColumn<int> get k =>
+      $composableBuilder(column: $table.k, builder: (column) => column);
+
+  GeneratedColumn<int> get parityCount => $composableBuilder(
+      column: $table.parityCount, builder: (column) => column);
+
+  GeneratedColumn<int> get shardSize =>
+      $composableBuilder(column: $table.shardSize, builder: (column) => column);
+
+  GeneratedColumn<int> get totalSize =>
+      $composableBuilder(column: $table.totalSize, builder: (column) => column);
+}
+
+class $$ParitySetsTableTableManager extends RootTableManager<
+    _$OrbitDatabase,
+    $ParitySetsTable,
+    ParitySetRow,
+    $$ParitySetsTableFilterComposer,
+    $$ParitySetsTableOrderingComposer,
+    $$ParitySetsTableAnnotationComposer,
+    $$ParitySetsTableCreateCompanionBuilder,
+    $$ParitySetsTableUpdateCompanionBuilder,
+    (
+      ParitySetRow,
+      BaseReferences<_$OrbitDatabase, $ParitySetsTable, ParitySetRow>
+    ),
+    ParitySetRow,
+    PrefetchHooks Function()> {
+  $$ParitySetsTableTableManager(_$OrbitDatabase db, $ParitySetsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ParitySetsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ParitySetsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ParitySetsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> versionId = const Value.absent(),
+            Value<int> k = const Value.absent(),
+            Value<int> parityCount = const Value.absent(),
+            Value<int> shardSize = const Value.absent(),
+            Value<int> totalSize = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              ParitySetsCompanion(
+            versionId: versionId,
+            k: k,
+            parityCount: parityCount,
+            shardSize: shardSize,
+            totalSize: totalSize,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String versionId,
+            required int k,
+            required int parityCount,
+            required int shardSize,
+            required int totalSize,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              ParitySetsCompanion.insert(
+            versionId: versionId,
+            k: k,
+            parityCount: parityCount,
+            shardSize: shardSize,
+            totalSize: totalSize,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$ParitySetsTableProcessedTableManager = ProcessedTableManager<
+    _$OrbitDatabase,
+    $ParitySetsTable,
+    ParitySetRow,
+    $$ParitySetsTableFilterComposer,
+    $$ParitySetsTableOrderingComposer,
+    $$ParitySetsTableAnnotationComposer,
+    $$ParitySetsTableCreateCompanionBuilder,
+    $$ParitySetsTableUpdateCompanionBuilder,
+    (
+      ParitySetRow,
+      BaseReferences<_$OrbitDatabase, $ParitySetsTable, ParitySetRow>
+    ),
+    ParitySetRow,
+    PrefetchHooks Function()>;
+typedef $$ParityShardsTableCreateCompanionBuilder = ParityShardsCompanion
+    Function({
+  required String versionId,
+  required int shardIndex,
+  required String path,
+  Value<int> rowid,
+});
+typedef $$ParityShardsTableUpdateCompanionBuilder = ParityShardsCompanion
+    Function({
+  Value<String> versionId,
+  Value<int> shardIndex,
+  Value<String> path,
+  Value<int> rowid,
+});
+
+class $$ParityShardsTableFilterComposer
+    extends Composer<_$OrbitDatabase, $ParityShardsTable> {
+  $$ParityShardsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get versionId => $composableBuilder(
+      column: $table.versionId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get shardIndex => $composableBuilder(
+      column: $table.shardIndex, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get path => $composableBuilder(
+      column: $table.path, builder: (column) => ColumnFilters(column));
+}
+
+class $$ParityShardsTableOrderingComposer
+    extends Composer<_$OrbitDatabase, $ParityShardsTable> {
+  $$ParityShardsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get versionId => $composableBuilder(
+      column: $table.versionId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get shardIndex => $composableBuilder(
+      column: $table.shardIndex, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get path => $composableBuilder(
+      column: $table.path, builder: (column) => ColumnOrderings(column));
+}
+
+class $$ParityShardsTableAnnotationComposer
+    extends Composer<_$OrbitDatabase, $ParityShardsTable> {
+  $$ParityShardsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get versionId =>
+      $composableBuilder(column: $table.versionId, builder: (column) => column);
+
+  GeneratedColumn<int> get shardIndex => $composableBuilder(
+      column: $table.shardIndex, builder: (column) => column);
+
+  GeneratedColumn<String> get path =>
+      $composableBuilder(column: $table.path, builder: (column) => column);
+}
+
+class $$ParityShardsTableTableManager extends RootTableManager<
+    _$OrbitDatabase,
+    $ParityShardsTable,
+    ParityShardRow,
+    $$ParityShardsTableFilterComposer,
+    $$ParityShardsTableOrderingComposer,
+    $$ParityShardsTableAnnotationComposer,
+    $$ParityShardsTableCreateCompanionBuilder,
+    $$ParityShardsTableUpdateCompanionBuilder,
+    (
+      ParityShardRow,
+      BaseReferences<_$OrbitDatabase, $ParityShardsTable, ParityShardRow>
+    ),
+    ParityShardRow,
+    PrefetchHooks Function()> {
+  $$ParityShardsTableTableManager(_$OrbitDatabase db, $ParityShardsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ParityShardsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ParityShardsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ParityShardsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> versionId = const Value.absent(),
+            Value<int> shardIndex = const Value.absent(),
+            Value<String> path = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              ParityShardsCompanion(
+            versionId: versionId,
+            shardIndex: shardIndex,
+            path: path,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String versionId,
+            required int shardIndex,
+            required String path,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              ParityShardsCompanion.insert(
+            versionId: versionId,
+            shardIndex: shardIndex,
+            path: path,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$ParityShardsTableProcessedTableManager = ProcessedTableManager<
+    _$OrbitDatabase,
+    $ParityShardsTable,
+    ParityShardRow,
+    $$ParityShardsTableFilterComposer,
+    $$ParityShardsTableOrderingComposer,
+    $$ParityShardsTableAnnotationComposer,
+    $$ParityShardsTableCreateCompanionBuilder,
+    $$ParityShardsTableUpdateCompanionBuilder,
+    (
+      ParityShardRow,
+      BaseReferences<_$OrbitDatabase, $ParityShardsTable, ParityShardRow>
+    ),
+    ParityShardRow,
+    PrefetchHooks Function()>;
 
 class $OrbitDatabaseManager {
   final _$OrbitDatabase _db;
@@ -5551,4 +6415,8 @@ class $OrbitDatabaseManager {
       $$CacheBlocksTableTableManager(_db, _db.cacheBlocks);
   $$SettingsTableTableManager get settings =>
       $$SettingsTableTableManager(_db, _db.settings);
+  $$ParitySetsTableTableManager get paritySets =>
+      $$ParitySetsTableTableManager(_db, _db.paritySets);
+  $$ParityShardsTableTableManager get parityShards =>
+      $$ParityShardsTableTableManager(_db, _db.parityShards);
 }

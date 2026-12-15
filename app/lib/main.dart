@@ -16,6 +16,7 @@ import 'telegram_gateway/gateway.dart';
 import 'transfers/foreground_service.dart';
 import 'transfers/transfer_queue.dart';
 import 'ui/theme.dart';
+import 'sharing/share_inbox.dart';
 import 'vault/metadata_sync.dart';
 import 'vault/secret_store.dart';
 import 'vault/vault_environment.dart';
@@ -109,6 +110,50 @@ final transferJobsProvider = StreamProvider<List<JobRow>>(
 );
 
 final selectedTabProvider = StateProvider<int>((ref) => 0);
+
+final shareInboxProvider = Provider<ShareInbox>((ref) {
+  final inbox = ShareInbox();
+  unawaited(inbox.start());
+  ref.onDispose(() => unawaited(inbox.dispose()));
+  return inbox;
+});
+
+final sharedFilesProvider = StreamProvider<SharedFile>(
+  (ref) => ref.watch(shareInboxProvider).stream,
+);
+
+final _shareScaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
+
+Future<void> _enqueueSharedFile(WidgetRef ref, SharedFile file) async {
+  final messenger = _shareScaffoldMessengerKey.currentState;
+  final source = File(file.path);
+  try {
+    await ref.read(transferQueueProvider).enqueueUpload(
+          parentId: null,
+          name: file.name,
+          source: source,
+        );
+  } on Object {
+    messenger?.showSnackBar(
+      const SnackBar(content: Text('Could not add that file.')),
+    );
+    return;
+  }
+  try {
+    if (await source.exists()) await source.delete();
+  } on FileSystemException {
+    // The cache copy is temporary. A leftover copy is harmless.
+  }
+  messenger?.showSnackBar(
+    SnackBar(
+      content: const Text('Added to Transfers'),
+      action: SnackBarAction(
+        label: 'View',
+        onPressed: () => ref.read(selectedTabProvider.notifier).state = 2,
+      ),
+    ),
+  );
+}
 
 /// Rebuilds an empty local database from the encrypted metadata store.
 /// A restart, or a fresh install over the same app data, converges here.
@@ -212,7 +257,12 @@ class OrbitApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(vaultSessionProvider);
+    ref.listen<AsyncValue<SharedFile>>(sharedFilesProvider, (_, value) {
+      final file = value.valueOrNull;
+      if (file != null) unawaited(_enqueueSharedFile(ref, file));
+    });
     return MaterialApp(
+      scaffoldMessengerKey: _shareScaffoldMessengerKey,
       title: 'Orbit',
       debugShowCheckedModeBanner: false,
       theme: theme,

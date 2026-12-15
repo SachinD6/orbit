@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../main.dart';
@@ -20,12 +22,66 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
   HealthReport? _report;
   Map<String, String> _namesByVersion = const {};
   var _scanning = true;
+  var _repairing = false;
   var _failed = false;
 
   @override
   void initState() {
     super.initState();
     _scan();
+  }
+
+  HealthScanner _scanner() {
+    final session = ref.read(vaultSessionProvider);
+    if (session == null) throw StateError('no vault session');
+    Directory? vaultRoot;
+    try {
+      final support = ref.read(appDirectoryProvider);
+      vaultRoot = Directory(
+        p.join(support.path, 'orbit', session.vaultId),
+      );
+    } on Object {
+      vaultRoot = null;
+    }
+    return HealthScanner(
+      db: ref.read(databaseProvider),
+      gateway: ref.read(telegramGatewayProvider),
+      filewrapKey: session.filewrapKey,
+      vaultRoot: vaultRoot,
+    );
+  }
+
+  Future<void> _repair() async {
+    if (_repairing || _scanning) return;
+    setState(() => _repairing = true);
+    try {
+      final reports = await _scanner().repairAll();
+      final repaired = reports.fold<int>(
+        0,
+        (sum, report) => sum + report.repairedPartNumbers.length,
+      );
+      await _scan();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            repaired == 0
+                ? 'No parts could be repaired. Parity may be missing '
+                      'or damaged.'
+                : repaired == 1
+                ? 'Repaired 1 part from parity.'
+                : 'Repaired $repaired parts from parity.',
+          ),
+        ),
+      );
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Repair could not finish. Try again.')),
+      );
+    } finally {
+      if (mounted) setState(() => _repairing = false);
+    }
   }
 
   Future<void> _scan() async {
@@ -36,14 +92,8 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
       });
     }
     try {
-      final session = ref.read(vaultSessionProvider);
-      if (session == null) throw StateError('no vault session');
       final db = ref.read(databaseProvider);
-      final report = await HealthScanner(
-        db: db,
-        gateway: ref.read(telegramGatewayProvider),
-        filewrapKey: session.filewrapKey,
-      ).scan();
+      final report = await _scanner().scan();
       final entries = await db.allVersionsWithParts();
       final nodes = await db.allNodes();
       final nodeNames = {for (final node in nodes) node.id: node.name};
@@ -191,11 +241,27 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                       color: OrbitColors.warning.withOpacity(0.25),
                     ),
                   ),
-                  child: Text(
-                    'Repair is not available yet. Orbit does not store parity, '
-                    'so a missing part cannot be rebuilt automatically. Keep '
-                    'your originals elsewhere until repair ships.',
-                    style: Theme.of(context).textTheme.bodySmall,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Orbit stores parity for multi-part files. '
+                        'Repair rebuilds a missing part from surviving '
+                        'parts and parity. If parity is missing or too '
+                        'many parts are gone, Orbit says so and changes '
+                        'nothing.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: OrbitSpacing.three),
+                      FilledButton.icon(
+                        key: const ValueKey('health-repair'),
+                        onPressed: _scanning || _repairing ? null : _repair,
+                        icon: const Icon(Icons.build_outlined, size: 18),
+                        label: Text(
+                          _repairing ? 'Repairing...' : 'Repair missing parts',
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

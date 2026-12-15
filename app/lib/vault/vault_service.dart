@@ -15,6 +15,7 @@ import '../streaming_server/stream_server.dart';
 import '../telegram_gateway/gateway.dart';
 import '../telegram_gateway/local_gateway.dart';
 import 'metadata_sync.dart';
+import 'parity.dart';
 import 'secret_store.dart';
 import 'thumbnail_cache.dart';
 
@@ -97,11 +98,13 @@ class VaultService {
     required VaultSession session,
     required HybridClock Function() clockFactory,
     Directory? appDirectory,
+    Directory? vaultRoot,
   })  : _db = db,
         _gateway = gateway,
         _session = session,
         _clock = clockFactory,
         _appDirectory = appDirectory,
+        _vaultRoot = vaultRoot ?? _vaultRootFor(session, appDirectory),
         _sync = _syncFor(session, metadataGateway),
         _thumbnailCache = _thumbnailCacheFor(session, appDirectory);
 
@@ -110,6 +113,7 @@ class VaultService {
   final VaultSession _session;
   final HybridClock Function() _clock;
   final Directory? _appDirectory;
+  final Directory? _vaultRoot;
   final MetadataSync _sync;
   final ThumbnailCache? _thumbnailCache;
   final Random _random = Random.secure();
@@ -136,6 +140,17 @@ class VaultService {
       deriveOrbitKey(session.masterKey, 'thumb'),
     );
   }
+
+  static Directory? _vaultRootFor(
+    VaultSession session,
+    Directory? appDirectory,
+  ) {
+    if (appDirectory == null) return null;
+    return Directory(p.join(appDirectory.path, 'orbit', session.vaultId));
+  }
+
+  /// Vault root holding gateway parts and parity files, when known.
+  Directory? get vaultRoot => _vaultRoot;
 
   /// Encrypted thumbnail cache under the vault folder, or null when this
   /// service has no app directory to store it in.
@@ -213,6 +228,7 @@ class VaultService {
       ),
     );
     await _db.saveVersion(upload.version, upload.parts);
+    await _generateParity(upload.version, upload.parts);
     await _appendOp(
       clock,
       OpKind.putVersion,
@@ -247,6 +263,7 @@ class VaultService {
       ),
     );
     await _db.saveVersion(version, parts);
+    await _generateParity(version, parts);
     await _appendOp(
       clock,
       OpKind.putVersion,
@@ -257,6 +274,87 @@ class VaultService {
     );
     await _saveSnapshot();
     return nodeId;
+  }
+
+  /// Writes Reed-Solomon parity for a saved version. Each part is one
+  /// data shard, padded with zeros to the largest part size, and parts
+  /// are grouped into stripes of [parityGroupSize] with
+  /// [parityShardCount] parity shards each. A lost part is then one
+  /// lost shard in its stripe. Single part versions get no parity.
+  /// Parity is local segment storage for now, under
+  /// `<vaultRoot>/parity/<versionId>/parity-<i>.bin`. Any failure is
+  /// swallowed: the import already landed, and a version without a
+  /// parity row simply reports honestly at repair time.
+  Future<void> _generateParity(FileVersion version, List<PartRef> parts) async {
+    final root = _vaultRoot;
+    if (root == null || parts.length < 2) return;
+    if (version.id.isEmpty ||
+        version.id.contains('/') ||
+        version.id.contains('\\') ||
+        version.id == '.' ||
+        version.id == '..') {
+      return;
+    }
+    try {
+      final sorted = [...parts]
+        ..sort((a, b) => a.partNumber.compareTo(b.partNumber));
+      var shardSize = 0;
+      var totalSize = 0;
+      for (final part in sorted) {
+        shardSize = max(shardSize, part.size);
+        totalSize += part.size;
+      }
+      if (shardSize <= 0) return;
+      const codec = ReedSolomon();
+      final directory = Directory(p.join(root.path, 'parity', version.id));
+      await directory.create(recursive: true);
+      final paths = <String>[];
+      var fileIndex = 0;
+      for (final stripe in parityStripes(sorted.length, parityGroupSize)) {
+        // One stripe in memory at a time, so a streamed import bounds
+        // parity memory by the stripe size, not by the file size.
+        final shards = <Uint8List>[];
+        for (final position in stripe) {
+          final part = sorted[position];
+          final bytes = await _gateway.downloadRange(
+            part.remoteFileId,
+            0,
+            part.size,
+          );
+          if (bytes.length != part.size) {
+            throw StateError('short part read');
+          }
+          shards.add(
+            bytes.length == shardSize
+                ? bytes
+                : padToShardSize(bytes, shardSize),
+          );
+        }
+        final parity = codec.encode(shards, parityShardCount);
+        for (final shard in parity) {
+          final relative = p.join(
+            'parity',
+            version.id,
+            'parity-$fileIndex.bin',
+          );
+          await File(p.join(root.path, relative))
+              .writeAsBytes(shard, flush: true);
+          paths.add(relative);
+          fileIndex++;
+        }
+      }
+      await _db.saveParitySet(
+        versionId: version.id,
+        k: parityGroupSize,
+        parityCount: parityShardCount,
+        shardSize: shardSize,
+        totalSize: totalSize,
+        shardPaths: paths,
+      );
+    } on Object {
+      // Best effort. No row was saved unless every file landed, so the
+      // version reads as unprotected instead of half protected.
+    }
   }
 
   Future<List<NodeRow>> childrenOf(String? parentId) =>
@@ -380,6 +478,12 @@ class VaultService {
         await (_db.delete(_db.parts)
               ..where((row) => row.versionId.equals(entry.version.id)))
             .go();
+        await (_db.delete(_db.parityShards)
+              ..where((row) => row.versionId.equals(entry.version.id)))
+            .go();
+        await (_db.delete(_db.paritySets)
+              ..where((row) => row.versionId.equals(entry.version.id)))
+            .go();
         await (_db.delete(_db.fileVersions)
               ..where((row) => row.id.equals(entry.version.id)))
             .go();
@@ -392,6 +496,7 @@ class VaultService {
     if (gateway is LocalGateway) {
       await gateway.deleteStoredParts(candidates.difference(stillReferenced));
     }
+    await _deleteParityFiles(purgedVersionIds);
     for (final id in subtree) {
       await _deleteThumbnail(id);
     }
@@ -519,6 +624,27 @@ class VaultService {
     } finally {
       image?.dispose();
       codec.dispose();
+    }
+  }
+
+  Future<void> _deleteParityFiles(Set<String> versionIds) async {
+    final root = _vaultRoot;
+    if (root == null) return;
+    for (final versionId in versionIds) {
+      if (versionId.contains('/') ||
+          versionId.contains('\\') ||
+          versionId == '.' ||
+          versionId == '..') {
+        continue;
+      }
+      try {
+        final directory = Directory(p.join(root.path, 'parity', versionId));
+        if (await directory.exists()) {
+          await directory.delete(recursive: true);
+        }
+      } on Object {
+        // Best effort. The version rows are already gone.
+      }
     }
   }
 

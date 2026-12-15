@@ -171,11 +171,40 @@ class Settings extends Table {
   Set<Column> get primaryKey => {key};
 }
 
+@DataClassName('ParitySetRow')
+class ParitySets extends Table {
+  TextColumn get versionId => text()();
+  IntColumn get k => integer()();
+  IntColumn get parityCount => integer()();
+  IntColumn get shardSize => integer()();
+  IntColumn get totalSize => integer()();
+
+  @override
+  Set<Column> get primaryKey => {versionId};
+}
+
+@DataClassName('ParityShardRow')
+class ParityShards extends Table {
+  TextColumn get versionId => text()();
+  IntColumn get shardIndex => integer()();
+  TextColumn get path => text()();
+
+  @override
+  Set<Column> get primaryKey => {versionId, shardIndex};
+}
+
 class VersionWithParts {
   const VersionWithParts({required this.version, required this.parts});
 
   final FileVersion version;
   final List<PartRef> parts;
+}
+
+class VersionParity {
+  const VersionParity({required this.set, required this.shardPaths});
+
+  final ParitySetRow set;
+  final List<String> shardPaths;
 }
 
 @DriftDatabase(
@@ -189,6 +218,8 @@ class VersionWithParts {
     Jobs,
     CacheBlocks,
     Settings,
+    ParitySets,
+    ParityShards,
   ],
 )
 class OrbitDatabase extends _$OrbitDatabase {
@@ -215,7 +246,7 @@ class OrbitDatabase extends _$OrbitDatabase {
   }
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -223,6 +254,12 @@ class OrbitDatabase extends _$OrbitDatabase {
           await m.createAll();
           for (final statement in _ftsStatements) {
             await customStatement(statement);
+          }
+        },
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.createTable(paritySets);
+            await m.createTable(parityShards);
           }
         },
       );
@@ -369,6 +406,59 @@ class OrbitDatabase extends _$OrbitDatabase {
           parts: await _partsForVersion(row.id),
         ),
     ];
+  }
+
+  /// Replaces the parity set and shard rows for one version. Paths are
+  /// stored relative to the vault root that holds the parity files.
+  Future<void> saveParitySet({
+    required String versionId,
+    required int k,
+    required int parityCount,
+    required int shardSize,
+    required int totalSize,
+    required List<String> shardPaths,
+  }) {
+    return transaction(() async {
+      await into(paritySets).insertOnConflictUpdate(
+        ParitySetsCompanion.insert(
+          versionId: versionId,
+          k: k,
+          parityCount: parityCount,
+          shardSize: shardSize,
+          totalSize: totalSize,
+        ),
+      );
+      await (delete(parityShards)
+            ..where((row) => row.versionId.equals(versionId)))
+          .go();
+      await batch((b) {
+        for (var i = 0; i < shardPaths.length; i++) {
+          b.insert(
+            parityShards,
+            ParityShardsCompanion.insert(
+              versionId: versionId,
+              shardIndex: i,
+              path: shardPaths[i],
+            ),
+          );
+        }
+      });
+    });
+  }
+
+  Future<VersionParity?> parityFor(String versionId) async {
+    final set = await (select(paritySets)
+          ..where((table) => table.versionId.equals(versionId)))
+        .getSingleOrNull();
+    if (set == null) return null;
+    final rows = await (select(parityShards)
+          ..where((table) => table.versionId.equals(versionId))
+          ..orderBy([(table) => OrderingTerm.asc(table.shardIndex)]))
+        .get();
+    return VersionParity(
+      set: set,
+      shardPaths: [for (final row in rows) row.path],
+    );
   }
 
   Future<List<OrbitNode>> allNodes() async =>

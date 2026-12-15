@@ -2,13 +2,13 @@
 
 ## Release
 
-Orbit 0.7.0 is public.
+Orbit 0.8.0 is public.
 
 - Repo. https://github.com/SachinD6/orbit
 - Site. https://sachind6.github.io/orbit/
 - Direct APK. https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk
-- APK. About 23 MB, arm64-v8a and x86_64, signed with the Orbit release key.
-- SHA-256. `a075907878c4a0bbcf2041e3698833282db4aa773b249aa05cdc6667aa6c2e16`
+- APK. About 24 MB, arm64-v8a and x86_64, signed with the Orbit release key.
+- SHA-256. `67c056a0e5f446b3fd36356422dd9d3f37807552fec23c5c297f590024807b4b`
 - Install guide. docs/INSTALL.md
 
 The 0.2.0 release build was installed on an Android 14 emulator. The welcome flow, the four tab shell, Library, Recent, image viewer, Settings, and Health were checked on device. A folder set with photos and documents imported through the Android picker, decrypted in the viewer, and passed the health scan.
@@ -36,6 +36,8 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 - Thumbnails. Encrypted per-vault thumbnail cache with an average-color placeholder, generated on device from images up to 16 MiB, shown in Library and Recent, deleted with the file. 270 tests.
 - Local index encryption. SQLCipher with an HKDF derived raw key, plaintext migration with verification, typed failure instead of a silent plain fallback. 273 tests.
 - Recovery CLI. Offline export from phrase file and vault data folder with manifest and typed exit codes. 6 CLI tests.
+- Share target. Android SEND and SEND_MULTIPLE copy shared streams into private staging, enqueue through the transfer queue after bootstrap, and clean up. Pending shares survive only in process memory.
+- Parity. Reed-Solomon over GF(256), two parity shards per four part stripe, generated at finalization, stored on device. Health repair rebuilds missing parts, reads them back, and updates refs. Restored databases have no parity rows until sync stores them. 310 tests.
 - UI. Production onboarding, Orbit icon, four tab shell, redesigned Library with filters and grid toggle, Recent, live Transfers, Settings, Health, immersive viewer, search polish.
 - CI. Flutter analyze, full test suite, native crypto floor, debug APK build. Java 17 pinned.
 
@@ -47,7 +49,8 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 
 ## Next units
 
-- Multi-device sync, erasure parity, backup rules, Android share target.
+- Backup rules.
+- Multi-device sync once the live channel exists.
 - Benchmark gates for the 1M node targets.
 
 ## Known limitations
