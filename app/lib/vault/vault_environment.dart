@@ -143,7 +143,7 @@ class VaultEnvironment {
   ) async {
     final gateway = bundle.gateway;
     if (gateway is! TdlibGateway) return null;
-    final candidates = await gateway.listVaultChannelCandidates();
+    final candidates = await gateway.findVaultChannelCandidates();
     for (final candidate in candidates) {
       final metadata = bundle.buildMetadata(candidate);
       if (await _candidateDecrypts(metadata, session)) return candidate;

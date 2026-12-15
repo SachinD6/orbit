@@ -119,6 +119,7 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final report = _report;
     final total = report?.parts.length ?? 0;
     final verified = report?.verified ?? 0;
@@ -146,46 +147,76 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Center(
-                    child: _HealthRing(
-                      fraction: fraction,
-                      percent: percent,
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(
+                      OrbitSpacing.four,
+                      OrbitSpacing.six,
+                      OrbitSpacing.four,
+                      OrbitSpacing.four,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: OrbitColors.heroGradient,
+                      borderRadius: BorderRadius.circular(OrbitRadii.xl),
+                      border: Border.all(color: OrbitColors.heroBorder),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: _HealthRing(
+                            fraction: fraction,
+                            percent: percent,
+                          ),
+                        ),
+                        const SizedBox(height: OrbitSpacing.four),
+                        Text(
+                          _status(report),
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: OrbitSpacing.one),
+                        Text(
+                          _lastChecked(report),
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        if (_scanning) ...[
+                          const SizedBox(height: OrbitSpacing.four),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(OrbitRadii.full),
+                            child: const LinearProgressIndicator(minHeight: 3),
+                          ),
+                        ],
+                        const SizedBox(height: OrbitSpacing.four),
+                        Center(
+                          child: OutlinedButton.icon(
+                            key: const ValueKey('health-scan'),
+                            onPressed: _scanning ? null : _scan,
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: Text(_scanning ? 'Scanning...' : 'Scan again'),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: OrbitSpacing.four),
-                  Text(
-                    _status(report),
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: OrbitSpacing.one),
-                  Text(
-                    _lastChecked(report),
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  if (_scanning) ...[
-                    const SizedBox(height: OrbitSpacing.four),
-                    const LinearProgressIndicator(minHeight: 2),
-                  ],
-                  const SizedBox(height: OrbitSpacing.four),
-                  Center(
-                    child: OutlinedButton.icon(
-                      key: const ValueKey('health-scan'),
-                      onPressed: _scanning ? null : _scan,
-                      icon: const Icon(Icons.refresh, size: 18),
-                      label: Text(_scanning ? 'Scanning...' : 'Scan again'),
-                    ),
-                  ),
-                  const SizedBox(height: OrbitSpacing.six),
                   OrbitCard(
                     child: Column(
                       children: [
-                        _CountRow(label: 'Parts checked', value: total),
+                        _CountRow(
+                          label: 'Parts checked',
+                          value: total,
+                          icon: Icons.fact_check_outlined,
+                          tint: OrbitColors.accent,
+                        ),
                         const Divider(),
                         _CountRow(
                           label: 'Missing',
                           value: report?.missing ?? 0,
+                          icon: Icons.error_outline_rounded,
+                          tint: (report?.missing ?? 0) > 0
+                              ? OrbitColors.danger
+                              : OrbitColors.textSecondary,
                           color: (report?.missing ?? 0) > 0
                               ? OrbitColors.danger
                               : null,
@@ -194,6 +225,10 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                         _CountRow(
                           label: 'Unreadable',
                           value: report?.unreadable ?? 0,
+                          icon: Icons.report_gmailerrorred_rounded,
+                          tint: (report?.unreadable ?? 0) > 0
+                              ? OrbitColors.warning
+                              : OrbitColors.textSecondary,
                           color: (report?.unreadable ?? 0) > 0
                               ? OrbitColors.warning
                               : null,
@@ -233,12 +268,12 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                   0,
                 ),
                 child: Container(
-                  padding: const EdgeInsets.all(OrbitSpacing.three),
+                  padding: const EdgeInsets.all(OrbitSpacing.four),
                   decoration: BoxDecoration(
-                    color: OrbitColors.warning.withOpacity(0.07),
-                    borderRadius: BorderRadius.circular(OrbitRadii.medium),
+                    color: OrbitColors.warning.withOpacity(0.09),
+                    borderRadius: BorderRadius.circular(OrbitRadii.large),
                     border: Border.all(
-                      color: OrbitColors.warning.withOpacity(0.25),
+                      color: OrbitColors.warning.withOpacity(0.28),
                     ),
                   ),
                   child: Column(
@@ -314,7 +349,14 @@ class _HealthRing extends StatelessWidget {
           height: 184,
           child: CustomPaint(
             key: const ValueKey('health-ring'),
-            painter: _RingPainter(fraction: fraction),
+            painter: _RingPainter(
+              fraction: fraction,
+              accent: OrbitColors.accent,
+              accentAlt: OrbitColors.accentAlt,
+              track: OrbitColors.isDark
+                  ? Colors.white.withOpacity(0.14)
+                  : Colors.white.withOpacity(0.8),
+            ),
             child: Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -339,28 +381,42 @@ class _HealthRing extends StatelessWidget {
 }
 
 class _RingPainter extends CustomPainter {
-  const _RingPainter({required this.fraction});
+  const _RingPainter({
+    required this.fraction,
+    required this.accent,
+    required this.accentAlt,
+    required this.track,
+  });
 
   final double fraction;
+  final Color accent;
+  final Color accentAlt;
+  final Color track;
 
   @override
   void paint(Canvas canvas, Size size) {
-    const stroke = 10.0;
+    const stroke = 11.0;
     final center = Offset(size.width / 2, size.height / 2);
     final radius = min(size.width, size.height) / 2 - stroke / 2;
-    final track = Paint()
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    final trackPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
-      ..color = OrbitColors.hairline;
-    canvas.drawCircle(center, radius, track);
+      ..color = track;
+    canvas.drawCircle(center, radius, trackPaint);
     if (fraction <= 0) return;
     final arc = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.round
-      ..color = OrbitColors.accent;
+      ..shader = SweepGradient(
+        startAngle: 0,
+        endAngle: 2 * pi,
+        colors: [accent, accentAlt, accent],
+        transform: const GradientRotation(-pi / 2),
+      ).createShader(rect);
     canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
+      rect,
       -pi / 2,
       2 * pi * fraction.clamp(0.0, 1.0),
       false,
@@ -370,25 +426,38 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RingPainter oldDelegate) =>
-      oldDelegate.fraction != fraction;
+      oldDelegate.fraction != fraction ||
+      oldDelegate.accent != accent ||
+      oldDelegate.accentAlt != accentAlt ||
+      oldDelegate.track != track;
 }
 
 class _CountRow extends StatelessWidget {
-  const _CountRow({required this.label, required this.value, this.color});
+  const _CountRow({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.tint,
+    this.color,
+  });
 
   final String label;
   final int value;
+  final IconData icon;
+  final Color tint;
   final Color? color;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: OrbitSpacing.four,
+        horizontal: OrbitSpacing.three,
         vertical: OrbitSpacing.three,
       ),
       child: Row(
         children: [
+          IconBadge(icon: icon, color: tint, size: 36),
+          const SizedBox(width: OrbitSpacing.three),
           Expanded(
             child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
           ),
@@ -396,7 +465,7 @@ class _CountRow extends StatelessWidget {
             '$value',
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   color: color ?? OrbitColors.textPrimary,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
                 ),
           ),
         ],
@@ -419,12 +488,16 @@ class _IssueRow extends StatelessWidget {
     final detail = issue.detail;
     return Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: OrbitSpacing.four,
+        horizontal: OrbitSpacing.three,
         vertical: OrbitSpacing.three,
       ),
       child: Row(
         children: [
-          Icon(Icons.error_outline, size: 20, color: color),
+          IconBadge(
+            icon: Icons.error_outline_rounded,
+            color: color,
+            size: 36,
+          ),
           const SizedBox(width: OrbitSpacing.three),
           Expanded(
             child: Column(

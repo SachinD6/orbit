@@ -60,23 +60,26 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     return Scaffold(
       backgroundColor: OrbitColors.background,
       appBar: AppBar(
         titleSpacing: 0,
+        backgroundColor: OrbitColors.background,
         title: Container(
-          height: 44,
+          height: 46,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            color: OrbitColors.surface,
+            color: OrbitColors.surfaceRaised,
             borderRadius: BorderRadius.circular(OrbitRadii.full),
+            border: Border.all(color: OrbitColors.hairline),
           ),
           child: Row(
             children: [
               Icon(
-                Icons.search,
+                Icons.search_rounded,
                 size: 20,
-                color: OrbitColors.textSecondary,
+                color: OrbitColors.accent,
               ),
               const SizedBox(width: OrbitSpacing.two),
               Expanded(
@@ -109,7 +112,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 _controller.clear();
                 _onChanged('');
               },
-              icon: const Icon(Icons.close),
+              icon: const Icon(Icons.close_rounded),
             ),
           const SizedBox(width: OrbitSpacing.two),
         ],
@@ -144,22 +147,29 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(
+        OrbitSpacing.four,
         OrbitSpacing.two,
-        OrbitSpacing.two,
-        OrbitSpacing.two,
+        OrbitSpacing.four,
         OrbitSpacing.six,
       ),
       itemCount: _results.length,
-      itemBuilder: (context, index) => _row(context, _results[index]),
+      itemBuilder: (context, index) => Padding(
+        padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
+        child: _row(context, _results[index]),
+      ),
     );
   }
 
   Widget _row(BuildContext context, NodeRow row) {
     final folder = row.kind == NodeKind.folder.index;
     return Material(
-      color: Colors.transparent,
+      color: OrbitColors.surfaceRaised,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: OrbitColors.hairline),
+      ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(OrbitRadii.medium),
         onTap: () {
           if (folder) {
             Navigator.of(context).pop(row);
@@ -172,11 +182,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           child: Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: OrbitSpacing.three,
-              vertical: OrbitSpacing.two,
+              vertical: OrbitSpacing.two + 2,
             ),
             child: Row(
               children: [
-                TypeTile(name: row.name, folder: folder),
+                TypeTile(name: row.name, folder: folder, size: 46),
                 const SizedBox(width: OrbitSpacing.three),
                 Expanded(
                   child: Column(
@@ -190,7 +200,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         style: Theme.of(context)
                             .textTheme
                             .bodyLarge
-                            ?.copyWith(fontWeight: FontWeight.w600),
+                            ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -202,8 +212,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
                 if (folder)
                   Icon(
-                    Icons.chevron_right,
-                    size: 20,
+                    Icons.chevron_right_rounded,
+                    size: 22,
                     color: OrbitColors.textSecondary,
                   ),
               ],

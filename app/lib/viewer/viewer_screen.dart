@@ -1,14 +1,17 @@
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path/path.dart' as p;
 
 import '../main.dart';
 import '../ui/format.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
+import 'document_preview.dart';
 import 'media_view.dart';
 import 'pdf_view.dart';
 
@@ -21,19 +24,7 @@ const _imageExtensions = {
   '.bmp',
 };
 
-const _textExtensions = {
-  '.txt',
-  '.md',
-  '.markdown',
-  '.log',
-  '.csv',
-  '.json',
-  '.yaml',
-  '.yml',
-  '.xml',
-};
-
-const int _textPreviewLimit = 1024 * 1024;
+const int _isolateThresholdBytes = 512 * 1024;
 
 bool _isPdfName(String name) => p.extension(name).toLowerCase() == '.pdf';
 
@@ -303,7 +294,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     AsyncSnapshot<Uint8List> snapshot,
   ) {
     if (snapshot.hasError) {
-      return _message(
+      return _previewMessage(
         context,
         Icons.lock_outline,
         'Could not open this file.',
@@ -322,34 +313,35 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     if (_imageExtensions.contains(extension)) {
       return _image(context, bytes);
     }
-    if (_textExtensions.contains(extension) &&
-        bytes.length < _textPreviewLimit) {
-      return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          OrbitSpacing.six,
-          108,
-          OrbitSpacing.six,
-          OrbitSpacing.eight,
-        ),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: SelectableText(
-              utf8.decode(bytes, allowMalformed: true),
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    fontSize: 15,
-                    height: 1.65,
-                  ),
-            ),
-          ),
-        ),
-      );
+    if (isSvgPreviewName(widget.name)) {
+      return _svgPreview(context, bytes);
     }
-    return _message(
-      context,
-      Icons.insert_drive_file_outlined,
-      'No preview for this file type yet',
-      detail: formatBytes(bytes.length),
+    return _DocumentBody(name: widget.name, bytes: bytes);
+  }
+
+  Widget _svgPreview(BuildContext context, Uint8List bytes) {
+    final fallback = buildDocumentPreview(widget.name, bytes);
+    if (bytes.length >= maxTextPreviewBytes) {
+      return _documentPreviewView(context, fallback);
+    }
+    final source = utf8.decode(bytes, allowMalformed: true);
+    if (!source.toLowerCase().contains('<svg')) {
+      return _documentPreviewView(context, fallback);
+    }
+    return InteractiveViewer(
+      minScale: 1,
+      maxScale: 5,
+      boundaryMargin: const EdgeInsets.all(80),
+      clipBehavior: Clip.none,
+      child: Center(
+        child: SvgPicture.string(
+          source,
+          fit: BoxFit.contain,
+          semanticsLabel: widget.name,
+          errorBuilder: (context, error, stack) =>
+              _documentPreviewView(context, fallback),
+        ),
+      ),
     );
   }
 
@@ -371,47 +363,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
               bytes,
               semanticLabel: widget.name,
               fit: BoxFit.contain,
-              errorBuilder: (context, error, stack) => _message(
+              errorBuilder: (context, error, stack) => _previewMessage(
                 context,
                 Icons.broken_image_outlined,
                 'Could not show this image.',
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _message(
-    BuildContext context,
-    IconData icon,
-    String title, {
-    String? detail,
-  }) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          OrbitSpacing.six,
-          108,
-          OrbitSpacing.six,
-          OrbitSpacing.six,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 36, color: OrbitColors.textSecondary),
-            const SizedBox(height: OrbitSpacing.three),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            if (detail != null) ...[
-              const SizedBox(height: OrbitSpacing.one),
-              Text(detail, style: Theme.of(context).textTheme.bodySmall),
-            ],
-          ],
         ),
       ),
     );
@@ -500,4 +458,215 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       );
     }
   }
+}
+
+class _DocumentBody extends StatefulWidget {
+  const _DocumentBody({required this.name, required this.bytes});
+
+  final String name;
+  final Uint8List bytes;
+
+  @override
+  State<_DocumentBody> createState() => _DocumentBodyState();
+}
+
+class _DocumentBodyState extends State<_DocumentBody> {
+  DocumentPreview? _preview;
+  Future<DocumentPreview>? _pending;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.bytes.length > _isolateThresholdBytes) {
+      final name = widget.name;
+      final bytes = widget.bytes;
+      _pending = Isolate.run(() => buildDocumentPreview(name, bytes));
+    } else {
+      _preview = buildDocumentPreview(widget.name, widget.bytes);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final preview = _preview;
+    if (preview != null) {
+      return _documentPreviewView(context, preview);
+    }
+    return FutureBuilder<DocumentPreview>(
+      future: _pending,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _previewMessage(
+            context,
+            Icons.error_outline,
+            'Could not read this file.',
+          );
+        }
+        final data = snapshot.data;
+        if (data == null) {
+          return Center(
+            child: Semantics(
+              label: 'Reading document',
+              child: const CircularProgressIndicator(),
+            ),
+          );
+        }
+        return _documentPreviewView(context, data);
+      },
+    );
+  }
+}
+
+Widget _documentPreviewView(BuildContext context, DocumentPreview preview) {
+  final theme = Theme.of(context);
+  final text = preview.text;
+  final hasText = text != null && text.isNotEmpty;
+  final textStyle = preview.monospace
+      ? theme.textTheme.bodyMedium?.copyWith(
+          fontFamily: 'monospace',
+          fontSize: 13,
+          height: 1.5,
+        )
+      : theme.textTheme.bodyLarge?.copyWith(
+          fontSize: 15,
+          height: 1.65,
+        );
+  return SingleChildScrollView(
+    key: const ValueKey('document-preview'),
+    padding: const EdgeInsets.fromLTRB(
+      OrbitSpacing.six,
+      108,
+      OrbitSpacing.six,
+      OrbitSpacing.eight,
+    ),
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 680),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              key: const ValueKey('document-preview-badge'),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: OrbitColors.accentSoft,
+                borderRadius: BorderRadius.circular(OrbitRadii.full),
+              ),
+              child: Text(
+                preview.badge,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: OrbitColors.accent,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                ),
+              ),
+            ),
+            if (preview.message != null) ...[
+              const SizedBox(height: OrbitSpacing.four),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.description_outlined,
+                    size: 22,
+                    color: OrbitColors.textSecondary,
+                  ),
+                  const SizedBox(width: OrbitSpacing.two),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          preview.message!,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        if (preview.detail != null) ...[
+                          const SizedBox(height: OrbitSpacing.one),
+                          Text(
+                            preview.detail!,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (preview.notice != null) ...[
+              const SizedBox(height: OrbitSpacing.three),
+              Container(
+                key: const ValueKey('document-preview-notice'),
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: OrbitSpacing.three,
+                  vertical: OrbitSpacing.two,
+                ),
+                decoration: BoxDecoration(
+                  color: OrbitColors.surface,
+                  borderRadius: BorderRadius.circular(OrbitRadii.small),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.info_outline,
+                      size: 16,
+                      color: OrbitColors.textSecondary,
+                    ),
+                    const SizedBox(width: OrbitSpacing.two),
+                    Expanded(
+                      child: Text(
+                        preview.notice!,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if (hasText) ...[
+              if (preview.message != null || preview.notice != null)
+                const SizedBox(height: OrbitSpacing.four),
+              SelectableText(text, style: textStyle),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+Widget _previewMessage(
+  BuildContext context,
+  IconData icon,
+  String title, {
+  String? detail,
+}) {
+  return Center(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(
+        OrbitSpacing.six,
+        108,
+        OrbitSpacing.six,
+        OrbitSpacing.six,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 36, color: OrbitColors.textSecondary),
+          const SizedBox(height: OrbitSpacing.three),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          if (detail != null) ...[
+            const SizedBox(height: OrbitSpacing.one),
+            Text(detail, style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ],
+      ),
+    ),
+  );
 }

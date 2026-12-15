@@ -86,6 +86,7 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     return Scaffold(
       backgroundColor: OrbitColors.background,
       appBar: AppBar(title: const Text('Rewind')),
@@ -124,14 +125,16 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
                 )
               : ListView.builder(
                   padding: const EdgeInsets.fromLTRB(
+                    OrbitSpacing.four,
                     OrbitSpacing.two,
-                    OrbitSpacing.one,
-                    OrbitSpacing.two,
+                    OrbitSpacing.four,
                     OrbitSpacing.two,
                   ),
                   itemCount: view.entries.length,
-                  itemBuilder: (context, index) =>
-                      _row(context, view.entries[index]),
+                  itemBuilder: (context, index) => Padding(
+                    padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
+                    child: _row(context, view.entries[index]),
+                  ),
                 ),
         ),
         _timeline(context),
@@ -172,21 +175,28 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
 
   Widget _row(BuildContext context, RewindEntry entry) {
     final folder = entry.node.kind == NodeKind.folder;
+    final theme = Theme.of(context);
+    final actions = _actions(context, entry);
     final row = Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(OrbitRadii.medium),
-        onTap: null,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 60),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: OrbitSpacing.two,
-              vertical: OrbitSpacing.two,
-            ),
-            child: Row(
+      color: OrbitColors.surfaceRaised,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: OrbitColors.hairline),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          OrbitSpacing.three,
+          OrbitSpacing.three,
+          OrbitSpacing.three,
+          OrbitSpacing.one,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
-                TypeTile(name: entry.node.name, folder: folder),
+                TypeTile(name: entry.node.name, folder: folder, size: 46),
                 const SizedBox(width: OrbitSpacing.three),
                 Expanded(
                   child: Column(
@@ -197,54 +207,70 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
                         entry.node.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyLarge,
+                        style: theme.textTheme.bodyLarge
+                            ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         folder ? 'Folder' : 'File',
-                        style: Theme.of(context).textTheme.bodySmall,
+                        style: theme.textTheme.bodySmall,
                       ),
                     ],
                   ),
                 ),
-                _actions(context, entry) ?? const SizedBox.shrink(),
               ],
             ),
-          ),
+            if (actions != null) ...[
+              const SizedBox(height: OrbitSpacing.one),
+              Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: OrbitSpacing.one,
+                children: actions,
+              ),
+            ],
+          ],
         ),
       ),
     );
-    return entry.goneNow ? Opacity(opacity: 0.55, child: row) : row;
+    return entry.goneNow ? Opacity(opacity: 0.68, child: row) : row;
   }
 
-  Widget? _actions(BuildContext context, RewindEntry entry) {
+  List<Widget>? _actions(BuildContext context, RewindEntry entry) {
     if (entry.goneNow) {
-      return Flexible(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                'Deleted',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-            TextButton(
-              onPressed: () => _restore(entry.node),
-              child: const Text('Restore'),
-            ),
-          ],
+      return [
+        Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: OrbitSpacing.three - 2,
+            vertical: 4,
+          ),
+          decoration: BoxDecoration(
+            color: OrbitColors.textSecondary.withOpacity(0.12),
+            borderRadius: BorderRadius.circular(OrbitRadii.full),
+          ),
+          child: Text(
+            'Deleted',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
         ),
-      );
+        TextButton.icon(
+          onPressed: () => _restore(entry.node),
+          icon: const Icon(Icons.restore_rounded, size: 18),
+          label: const Text('Restore'),
+        ),
+      ];
     }
     final name = entry.restoreName;
     if (name == null) return null;
-    return TextButton(
-      onPressed: () => _rename(entry.node.id, name),
-      child: const Text('Restore name'),
-    );
+    return [
+      TextButton.icon(
+        onPressed: () => _rename(entry.node.id, name),
+        icon: const Icon(Icons.history_rounded, size: 18),
+        label: const Text('Restore name'),
+      ),
+    ];
   }
 
   Widget _timeline(BuildContext context) {
@@ -255,29 +281,46 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
         OrbitSpacing.four,
         OrbitSpacing.four,
       ),
-      child: OrbitCard(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            OrbitSpacing.three,
-            OrbitSpacing.three,
-            OrbitSpacing.three,
-            OrbitSpacing.two,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                _formatTime(_millisAt(_position)),
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              Slider(
-                value: _position,
-                onChanged: (value) => setState(() => _position = value),
-                semanticFormatterCallback: (value) =>
-                    _formatTime(_millisAt(value)),
-              ),
-            ],
-          ),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(
+          OrbitSpacing.four,
+          OrbitSpacing.four,
+          OrbitSpacing.four,
+          OrbitSpacing.two,
+        ),
+        decoration: BoxDecoration(
+          gradient: OrbitColors.heroGradient,
+          borderRadius: BorderRadius.circular(OrbitRadii.large),
+          border: Border.all(color: OrbitColors.heroBorder),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconBadge(
+                  icon: Icons.history_rounded,
+                  color: OrbitColors.accent,
+                  filled: true,
+                  size: 34,
+                ),
+                const SizedBox(width: OrbitSpacing.three),
+                Flexible(
+                  child: Text(
+                    _formatTime(_millisAt(_position)),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            ),
+            Slider(
+              value: _position,
+              onChanged: (value) => setState(() => _position = value),
+              semanticFormatterCallback: (value) =>
+                  _formatTime(_millisAt(value)),
+            ),
+          ],
         ),
       ),
     );

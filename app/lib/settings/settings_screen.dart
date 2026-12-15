@@ -29,6 +29,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final mode = ref.watch(themeModeProvider).valueOrNull ?? ThemeMode.system;
     return Scaffold(
       backgroundColor: OrbitColors.background,
@@ -46,6 +47,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 _SettingsTile(
                   key: const ValueKey('settings-trash'),
                   icon: Icons.delete_outline,
+                  tint: OrbitColors.danger,
                   title: 'Trash',
                   subtitle: 'Restore items or delete them permanently.',
                   onTap: _openTrash,
@@ -53,6 +55,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 _SettingsTile(
                   key: const ValueKey('settings-transfers'),
                   icon: Icons.swap_vert,
+                  tint: OrbitColors.accent,
                   title: 'Transfers',
                   subtitle:
                       'See uploads, pause or cancel them, and check completed files.',
@@ -62,6 +65,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 _SettingsTile(
                   key: const ValueKey('settings-export'),
                   icon: Icons.download_outlined,
+                  tint: OrbitColors.success,
                   title: 'Export decrypted',
                   subtitle: _exporting
                       ? 'Writing files to the folder you chose...'
@@ -76,6 +80,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 _SettingsTile(
                   key: const ValueKey('settings-health'),
                   icon: Icons.health_and_safety_outlined,
+                  tint: OrbitColors.success,
                   title: 'Health',
                   subtitle: 'Verify that stored parts still decrypt.',
                   onTap: () => Navigator.of(context).push(
@@ -89,8 +94,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             _section(
               'About',
               children: [
-                const _SettingsTile(
+                _SettingsTile(
                   icon: Icons.info_outline,
+                  tint: OrbitColors.accentAlt,
                   title: 'Where files live',
                   subtitle: 'Local vaults stay on this phone. Signing in with '
                       'Telegram during setup stores encrypted files in your '
@@ -99,6 +105,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 _SettingsTile(
                   key: const ValueKey('settings-design-gallery'),
                   icon: Icons.palette_outlined,
+                  tint: OrbitColors.accentAlt,
                   title: 'Design gallery',
                   subtitle: 'Colour, type, buttons, chips, tiles, and states.',
                   onTap: () => Navigator.of(context).push(
@@ -109,19 +116,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 _SettingsTile(
                   icon: Icons.code,
+                  tint: OrbitColors.accent,
                   title: 'Source code',
                   subtitle: orbitSourceUrl,
                   trailingIcon: Icons.content_copy,
                   onTap: _copySource,
                 ),
-                const _SettingsTile(
+                _SettingsTile(
                   icon: Icons.balance_outlined,
+                  tint: OrbitColors.textSecondary,
                   title: 'MIT license',
                   subtitle: 'Orbit is released under the MIT license. The full '
                       'text ships in the source repository.',
                 ),
-                const _SettingsTile(
+                _SettingsTile(
                   icon: Icons.cloud_outlined,
+                  tint: OrbitColors.accentAlt,
                   title: 'Telegram API',
                   subtitle: 'Telegram sign-in uses the Telegram API. Orbit is '
                       'not affiliated with or endorsed by Telegram.',
@@ -139,7 +149,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       'Appearance',
       children: [
         Padding(
-          padding: const EdgeInsets.all(OrbitSpacing.three),
+          padding: const EdgeInsets.all(OrbitSpacing.four),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -148,20 +158,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 runSpacing: OrbitSpacing.two,
                 children: [
                   for (final option in const [
-                    (ThemeMode.system, 'System', Icons.brightness_auto),
-                    (ThemeMode.light, 'Light', Icons.light_mode_outlined),
+                    (ThemeMode.system, 'System', Icons.brightness_auto_rounded),
+                    (
+                      ThemeMode.light,
+                      'Light',
+                      Icons.light_mode_outlined,
+                    ),
                     (ThemeMode.dark, 'Dark', Icons.dark_mode_outlined),
                   ])
                     ChoiceChip(
                       key: ValueKey('theme-${option.$1.name}'),
-                      avatar: Icon(option.$3, size: 18),
+                      avatar: Icon(
+                        option.$3,
+                        size: 18,
+                        color: mode == option.$1
+                            ? OrbitColors.onAccent
+                            : OrbitColors.textSecondary,
+                      ),
                       label: Text(option.$2),
                       selected: mode == option.$1,
                       onSelected: (_) => _setThemeMode(option.$1),
                     ),
                 ],
               ),
-              const SizedBox(height: OrbitSpacing.two),
+              const SizedBox(height: OrbitSpacing.three),
               Text(
                 mode == ThemeMode.system
                     ? 'Following this phone. Choose Light or Dark to override.'
@@ -289,6 +309,7 @@ class _SecuritySection extends StatelessWidget {
                   _SettingsTile(
                     key: const ValueKey('settings-recovery-phrase'),
                     icon: Icons.key_outlined,
+                    tint: OrbitColors.accent,
                     title: 'Recovery phrase',
                     subtitle: 'Show or copy the 24 words that restore this '
                         'vault.',
@@ -299,8 +320,9 @@ class _SecuritySection extends StatelessWidget {
                     ),
                   ),
                   const Divider(),
-                  const _SettingsTile(
+                  _SettingsTile(
                     icon: Icons.lock_outline,
+                    tint: OrbitColors.success,
                     title: 'Local index',
                     subtitle: 'Names, sizes, and folders sit in an encrypted '
                         'SQLCipher database on this phone. File contents '
@@ -338,6 +360,7 @@ class _BackupSection extends ConsumerWidget {
                   _BackupSwitchTile(
                     switchKey: const ValueKey('backup-wifi-only'),
                     icon: Icons.wifi_outlined,
+                    tint: OrbitColors.accent,
                     title: 'Wi-Fi only',
                     subtitle: 'Upload only while connected to Wi-Fi.',
                     semanticsLabel: 'Wi-Fi only uploads',
@@ -348,6 +371,7 @@ class _BackupSection extends ConsumerWidget {
                   _BackupSwitchTile(
                     switchKey: const ValueKey('backup-charging-only'),
                     icon: Icons.battery_charging_full_outlined,
+                    tint: OrbitColors.success,
                     title: 'Charging only',
                     subtitle: 'Upload only while charging.',
                     semanticsLabel: 'Charging only uploads',
@@ -358,6 +382,7 @@ class _BackupSection extends ConsumerWidget {
                   _SettingsTile(
                     key: const ValueKey('backup-camera-folder'),
                     icon: Icons.photo_library_outlined,
+                    tint: OrbitColors.accentAlt,
                     title: 'Camera folder',
                     subtitle: cameraPath ?? 'Not set',
                     trailingIcon:
@@ -441,6 +466,7 @@ class _BackupSwitchTile extends StatelessWidget {
   const _BackupSwitchTile({
     required this.switchKey,
     required this.icon,
+    required this.tint,
     required this.title,
     required this.subtitle,
     required this.semanticsLabel,
@@ -450,6 +476,7 @@ class _BackupSwitchTile extends StatelessWidget {
 
   final Key switchKey;
   final IconData icon;
+  final Color tint;
   final String title;
   final String subtitle;
   final String semanticsLabel;
@@ -462,7 +489,7 @@ class _BackupSwitchTile extends StatelessWidget {
     return InkWell(
       onTap: () => onChanged(!value),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
+        constraints: const BoxConstraints(minHeight: 64),
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: OrbitSpacing.four,
@@ -470,19 +497,14 @@ class _BackupSwitchTile extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(icon, size: 22, color: OrbitColors.textSecondary),
+              IconBadge(icon: icon, color: tint, size: 40),
               const SizedBox(width: OrbitSpacing.three),
               Expanded(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      title,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    Text(title, style: theme.textTheme.titleSmall),
                     const SizedBox(height: 2),
                     Text(subtitle, style: theme.textTheme.bodySmall),
                   ],
@@ -517,14 +539,16 @@ class _SettingsTile extends StatelessWidget {
   const _SettingsTile({
     super.key,
     required this.icon,
+    this.tint,
     required this.title,
     required this.subtitle,
-    this.trailingIcon = Icons.chevron_right,
+    this.trailingIcon = Icons.chevron_right_rounded,
     this.trailing,
     this.onTap,
   });
 
   final IconData icon;
+  final Color? tint;
   final String title;
   final String subtitle;
   final IconData? trailingIcon;
@@ -535,7 +559,7 @@ class _SettingsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final content = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 56),
+      constraints: const BoxConstraints(minHeight: 64),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: OrbitSpacing.four,
@@ -543,24 +567,16 @@ class _SettingsTile extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(icon, size: 22, color: OrbitColors.textSecondary),
+            IconBadge(icon: icon, color: tint ?? OrbitColors.accent, size: 40),
             const SizedBox(width: OrbitSpacing.three),
             Expanded(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                  Text(title, style: theme.textTheme.titleSmall),
                   const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: theme.textTheme.bodySmall,
-                  ),
+                  Text(subtitle, style: theme.textTheme.bodySmall),
                 ],
               ),
             ),
@@ -569,10 +585,10 @@ class _SettingsTile extends StatelessWidget {
               trailing!,
             ],
             if (onTap != null && trailingIcon != null) ...[
-              const SizedBox(width: OrbitSpacing.two),
+              const SizedBox(width: OrbitSpacing.one),
               Icon(
                 trailingIcon,
-                size: 18,
+                size: 20,
                 color: OrbitColors.textSecondary,
               ),
             ],

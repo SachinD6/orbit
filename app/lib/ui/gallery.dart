@@ -35,6 +35,7 @@ class DesignGalleryScreen extends StatelessWidget {
                       _Swatch('Raised', OrbitColors.surfaceRaised),
                       _Swatch('Accent', OrbitColors.accent),
                       _Swatch('Soft accent', OrbitColors.accentSoft),
+                      _Swatch('Accent alt', OrbitColors.accentAlt),
                       _Swatch('Danger', OrbitColors.danger),
                       _Swatch('Success', OrbitColors.success),
                       _Swatch('Warning', OrbitColors.warning),
@@ -42,6 +43,11 @@ class DesignGalleryScreen extends StatelessWidget {
                   ),
                 ),
               ),
+            ),
+            const SectionHeading('Hero surface'),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
+              child: _HeroPreview(),
             ),
             const SectionHeading('Typography'),
             Padding(
@@ -102,7 +108,7 @@ class DesignGalleryScreen extends StatelessWidget {
                           IconButton(
                             tooltip: 'Add',
                             onPressed: () {},
-                            icon: const Icon(Icons.add),
+                            icon: const Icon(Icons.add_rounded),
                           ),
                         ],
                       ),
@@ -122,6 +128,10 @@ class DesignGalleryScreen extends StatelessWidget {
                             onSelected: (_) {},
                           ),
                           ChoiceChip(
+                            avatar: const Icon(
+                              Icons.dark_mode_outlined,
+                              size: 18,
+                            ),
                             label: const Text('Dark'),
                             selected: true,
                             onSelected: (_) {},
@@ -134,22 +144,57 @@ class DesignGalleryScreen extends StatelessWidget {
               ),
             ),
             const SectionHeading('File tiles'),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: OrbitSpacing.four,
+              ),
               child: OrbitCard(
                 child: Padding(
-                  padding: EdgeInsets.all(OrbitSpacing.four),
-                  child: Wrap(
-                    spacing: OrbitSpacing.four,
-                    runSpacing: OrbitSpacing.three,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+                  padding: const EdgeInsets.all(OrbitSpacing.four),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      TypeTile(name: 'Folder', folder: true),
-                      TypeTile(name: 'photo.png'),
-                      TypeTile(name: 'clip.mp4'),
-                      TypeTile(name: 'song.mp3'),
-                      TypeTile(name: 'notes.txt'),
-                      TypeTile(name: 'data.bin'),
+                      const Wrap(
+                        spacing: OrbitSpacing.four,
+                        runSpacing: OrbitSpacing.three,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          TypeTile(name: 'Folder', folder: true),
+                          TypeTile(name: 'photo.png'),
+                          TypeTile(name: 'clip.mp4'),
+                          TypeTile(name: 'song.mp3'),
+                          TypeTile(name: 'notes.txt'),
+                          TypeTile(name: 'data.bin'),
+                        ],
+                      ),
+                      const SizedBox(height: OrbitSpacing.four),
+                      Wrap(
+                        spacing: OrbitSpacing.three,
+                        runSpacing: OrbitSpacing.three,
+                        children: [
+                          IconBadge(
+                            icon: Icons.lock_rounded,
+                            color: OrbitColors.accent,
+                            filled: true,
+                            size: 44,
+                          ),
+                          IconBadge(
+                            icon: Icons.photo_outlined,
+                            color: OrbitColors.success,
+                            size: 44,
+                          ),
+                          IconBadge(
+                            icon: Icons.movie_outlined,
+                            color: OrbitColors.warning,
+                            size: 44,
+                          ),
+                          IconBadge(
+                            icon: Icons.music_note_outlined,
+                            color: OrbitColors.accentAlt,
+                            size: 44,
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -206,6 +251,66 @@ class DesignGalleryScreen extends StatelessWidget {
   }
 }
 
+class _HeroPreview extends StatelessWidget {
+  const _HeroPreview();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(OrbitSpacing.four),
+      decoration: BoxDecoration(
+        gradient: OrbitColors.heroGradient,
+        borderRadius: BorderRadius.circular(OrbitRadii.xl),
+        border: Border.all(color: OrbitColors.heroBorder),
+      ),
+      child: Row(
+        children: [
+          IconBadge(
+            icon: Icons.lock_rounded,
+            color: OrbitColors.accent,
+            filled: true,
+            size: 48,
+          ),
+          const SizedBox(width: OrbitSpacing.three),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Encrypted on this phone',
+                  style: theme.textTheme.titleSmall,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '12 files · 3 folders',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: OrbitColors.surfaceRaised.withOpacity(0.7),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: OrbitColors.surfaceRaised.withOpacity(0.8),
+              ),
+            ),
+            child: Icon(
+              Icons.chevron_right_rounded,
+              color: OrbitColors.accent,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Swatch extends StatelessWidget {
   const _Swatch(this.label, this.color);
 
@@ -214,29 +319,32 @@ class _Swatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final darkText =
-        ThemeData.estimateBrightnessForColor(color) == Brightness.dark;
+    final onColor =
+        ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+            ? Colors.white
+            : const Color(0xFF131528);
     return SizedBox(
       width: 88,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            height: 44,
+            height: 46,
             decoration: BoxDecoration(
               color: color,
-              borderRadius: BorderRadius.circular(OrbitRadii.small),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: OrbitColors.hairline),
             ),
             alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: darkText ? Colors.white : OrbitColors.textPrimary,
+                fontWeight: FontWeight.w700,
+                color: onColor,
               ),
             ),
           ),

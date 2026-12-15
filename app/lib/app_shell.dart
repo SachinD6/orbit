@@ -31,6 +31,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final index = ref.watch(selectedTabProvider);
     final path = ref.watch(libraryPathProvider);
     final transfersOpen = ref.watch(transfersOpenProvider);
@@ -49,56 +50,69 @@ class _AppShellState extends ConsumerState<AppShell> {
       NavigationDestination(
         key: ValueKey('tab-library'),
         icon: Icon(Icons.folder_outlined),
-        selectedIcon: Icon(Icons.folder),
+        selectedIcon: Icon(Icons.folder_rounded),
         label: 'Library',
       ),
       NavigationDestination(
         key: ValueKey('tab-recent'),
         icon: Icon(Icons.schedule_outlined),
-        selectedIcon: Icon(Icons.schedule),
+        selectedIcon: Icon(Icons.schedule_rounded),
         label: 'Recent',
       ),
       NavigationDestination(
         key: ValueKey('tab-settings'),
         icon: Icon(Icons.settings_outlined),
-        selectedIcon: Icon(Icons.settings),
+        selectedIcon: Icon(Icons.settings_rounded),
         label: 'Settings',
       ),
     ];
     final body = wide
         ? Row(
             children: [
-              NavigationRail(
-                selectedIndex: index,
-                onDestinationSelected: _select,
-                labelType: NavigationRailLabelType.all,
-                backgroundColor: OrbitColors.background,
-                indicatorColor: OrbitColors.accent.withOpacity(0.12),
-                destinations: const [
-                  NavigationRailDestination(
-                    icon: Icon(Icons.folder_outlined,
-                        key: ValueKey('rail-library')),
-                    selectedIcon: Icon(Icons.folder),
-                    label: Text('Library'),
+              SafeArea(
+                right: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: OrbitColors.surfaceRaised,
+                      borderRadius: BorderRadius.circular(OrbitRadii.xl),
+                      border: Border.all(color: OrbitColors.hairline),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(OrbitRadii.xl - 1),
+                      child: NavigationRail(
+                        selectedIndex: index,
+                        onDestinationSelected: _select,
+                        labelType: NavigationRailLabelType.all,
+                        leading: const Padding(
+                          padding: EdgeInsets.fromLTRB(0, 14, 0, 8),
+                          child: _OrbitMark(),
+                        ),
+                        destinations: const [
+                          NavigationRailDestination(
+                            icon: Icon(Icons.folder_outlined,
+                                key: ValueKey('rail-library')),
+                            selectedIcon: Icon(Icons.folder_rounded),
+                            label: Text('Library'),
+                          ),
+                          NavigationRailDestination(
+                            icon: Icon(Icons.schedule_outlined,
+                                key: ValueKey('rail-recent')),
+                            selectedIcon: Icon(Icons.schedule_rounded),
+                            label: Text('Recent'),
+                          ),
+                          NavigationRailDestination(
+                            icon: Icon(Icons.settings_outlined,
+                                key: ValueKey('rail-settings')),
+                            selectedIcon: Icon(Icons.settings_rounded),
+                            label: Text('Settings'),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                  NavigationRailDestination(
-                    icon: Icon(Icons.schedule_outlined,
-                        key: ValueKey('rail-recent')),
-                    selectedIcon: Icon(Icons.schedule),
-                    label: Text('Recent'),
-                  ),
-                  NavigationRailDestination(
-                    icon: Icon(Icons.settings_outlined,
-                        key: ValueKey('rail-settings')),
-                    selectedIcon: Icon(Icons.settings),
-                    label: Text('Settings'),
-                  ),
-                ],
-              ),
-              VerticalDivider(
-                width: 1,
-                thickness: 1,
-                color: OrbitColors.hairline,
+                ),
               ),
               Expanded(
                 child: Center(
@@ -133,24 +147,45 @@ class _AppShellState extends ConsumerState<AppShell> {
           : body,
       bottomNavigationBar: wide
           ? null
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (!transfersOpen) const _TransferPill(),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: OrbitColors.background,
-                    border: Border(
-                      top: BorderSide(color: OrbitColors.hairline),
+          : ColoredBox(
+              color: OrbitColors.background,
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!transfersOpen) const _TransferPill(),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: OrbitColors.surfaceRaised,
+                          borderRadius: BorderRadius.circular(OrbitRadii.xl),
+                          border: Border.all(color: OrbitColors.hairline),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(
+                                OrbitColors.isDark ? 0.3 : 0.06,
+                              ),
+                              blurRadius: 16,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius:
+                              BorderRadius.circular(OrbitRadii.xl - 1),
+                          child: NavigationBar(
+                            selectedIndex: index,
+                            onDestinationSelected: _select,
+                            destinations: destinations,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                  child: NavigationBar(
-                    selectedIndex: index,
-                    onDestinationSelected: _select,
-                    destinations: destinations,
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
     );
     return PopScope(
@@ -166,6 +201,36 @@ class _AppShellState extends ConsumerState<AppShell> {
             path.sublist(0, path.length - 1);
       },
       child: scaffold,
+    );
+  }
+}
+
+class _OrbitMark extends StatelessWidget {
+  const _OrbitMark();
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          gradient: OrbitColors.accentGradient,
+          borderRadius: BorderRadius.circular(OrbitRadii.medium),
+          boxShadow: [
+            BoxShadow(
+              color: OrbitColors.accent.withOpacity(0.28),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Icon(
+          Icons.lock_rounded,
+          size: 22,
+          color: OrbitColors.onAccent,
+        ),
+      ),
     );
   }
 }
@@ -206,7 +271,7 @@ class _TransferPill extends ConsumerWidget {
             clipBehavior: Clip.antiAlias,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(OrbitRadii.large),
-              side: BorderSide(color: OrbitColors.accent.withOpacity(0.28)),
+              side: BorderSide(color: OrbitColors.accent.withOpacity(0.3)),
             ),
             child: InkWell(
               key: const ValueKey('transfer-pill'),
@@ -218,20 +283,21 @@ class _TransferPill extends ConsumerWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 9, 14, 9),
+                      padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
                       child: Row(
                         children: [
                           Container(
-                            width: 28,
-                            height: 28,
+                            width: 32,
+                            height: 32,
                             decoration: BoxDecoration(
-                              color: OrbitColors.accentSoft,
-                              shape: BoxShape.circle,
+                              gradient: OrbitColors.accentGradient,
+                              borderRadius:
+                                  BorderRadius.circular(OrbitRadii.small + 2),
                             ),
                             child: Icon(
-                              Icons.upload_file,
-                              size: 16,
-                              color: OrbitColors.accent,
+                              Icons.upload_file_rounded,
+                              size: 17,
+                              color: OrbitColors.onAccent,
                             ),
                           ),
                           const SizedBox(width: OrbitSpacing.three),
@@ -247,18 +313,21 @@ class _TransferPill extends ConsumerWidget {
                             ),
                           ),
                           Icon(
-                            Icons.chevron_right,
-                            size: 18,
+                            Icons.chevron_right_rounded,
+                            size: 20,
                             color: OrbitColors.textSecondary,
                           ),
                         ],
                       ),
                     ),
-                    LinearProgressIndicator(
-                      value: info.progress,
-                      minHeight: 3,
-                      backgroundColor: OrbitColors.hairline,
-                      color: OrbitColors.accent,
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(OrbitRadii.full),
+                      child: LinearProgressIndicator(
+                        value: info.progress,
+                        minHeight: 3,
+                        backgroundColor: OrbitColors.hairline,
+                        color: OrbitColors.accent,
+                      ),
                     ),
                   ],
                 ),

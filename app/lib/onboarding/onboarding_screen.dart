@@ -199,49 +199,54 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           },
           child: Scaffold(
             backgroundColor: OrbitColors.background,
-            body: SafeArea(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    child: AnimatedSwitcher(
-                      duration: reduceMotion
-                          ? Duration.zero
-                          : const Duration(milliseconds: 180),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      layoutBuilder: (current, previous) => Stack(
-                        alignment: Alignment.topCenter,
-                        children: [
-                          ...previous,
-                          if (current != null) current,
-                        ],
-                      ),
-                      transitionBuilder: (child, animation) {
-                        if (reduceMotion) return child;
-                        return FadeTransition(
-                          opacity: animation,
-                          child: SlideTransition(
-                            position: Tween<Offset>(
-                              begin: const Offset(0, 0.02),
-                              end: Offset.zero,
-                            ).animate(animation),
-                            child: child,
+            body: Stack(
+              children: [
+                const Positioned.fill(child: _OnboardingBackdrop()),
+                SafeArea(
+                  child: SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 520),
+                        child: AnimatedSwitcher(
+                          duration: reduceMotion
+                              ? Duration.zero
+                              : const Duration(milliseconds: 180),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          layoutBuilder: (current, previous) => Stack(
+                            alignment: Alignment.topCenter,
+                            children: [
+                              ...previous,
+                              if (current != null) current,
+                            ],
                           ),
-                        );
-                      },
-                      child: KeyedSubtree(
-                        key: ValueKey(_step),
-                        child: _buildStep(),
+                          transitionBuilder: (child, animation) {
+                            if (reduceMotion) return child;
+                            return FadeTransition(
+                              opacity: animation,
+                              child: SlideTransition(
+                                position: Tween<Offset>(
+                                  begin: const Offset(0, 0.02),
+                                  end: Offset.zero,
+                                ).animate(animation),
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: KeyedSubtree(
+                            key: ValueKey(_step),
+                            child: _buildStep(),
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
+              ],
             ),
           ),
         ),
@@ -267,4 +272,58 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             onTelegramSignIn: _connectTelegramForRestore,
           ),
       };
+}
+
+/// Soft tonal light pools behind the onboarding steps. No blur, just two
+/// radial gradients painted once.
+class _OnboardingBackdrop extends StatelessWidget {
+  const _OnboardingBackdrop();
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = OrbitColors.isDark;
+    return IgnorePointer(
+      child: Stack(
+        children: [
+          Positioned(
+            top: -120,
+            right: -100,
+            child: _Glow(
+              size: 320,
+              color: OrbitColors.accent.withOpacity(dark ? 0.26 : 0.14),
+            ),
+          ),
+          Positioned(
+            top: 260,
+            left: -130,
+            child: _Glow(
+              size: 260,
+              color: OrbitColors.accentAlt.withOpacity(dark ? 0.18 : 0.1),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Glow extends StatelessWidget {
+  const _Glow({required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          colors: [color, color.withOpacity(0)],
+        ),
+      ),
+    );
+  }
 }

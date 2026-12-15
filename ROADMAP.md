@@ -54,6 +54,8 @@ Done.
 - Concurrent imports (3 jobs, 2 parallel parts each), multi-file picker, fresh-upload channel lookup skip.
 - Rich file row menu: Rename, Details, Save a copy, Delete. Immersive image viewer with zoom pill; polished video and audio controls.
 - Design gallery with light golden baseline and dark 200 percent text widget test.
+- Modern indigo and violet visual refresh across theme, shell, library, onboarding, settings, health, transfers, and media chrome.
+- Offline previews for DOCX, XLSX, PPTX, ODT, ODS, ODP, RTF, EPUB, SVG, code/text formats, legacy Office best-effort text, and hex fallback.
 - PDF rendering and background transfer completion proven on an x86_64 emulator.
 - Health screen with verified ring and an honest issue list.
 - Immersive viewer with zoom and Undo.
@@ -80,7 +82,7 @@ Done.
 - Two device conflict simulation tests.
 - Encrypted part header envelope.
 - TDLib auth state machine, production gateway, and Telegram sign-in in onboarding.
-- Restore discovery by trial decryption. Chat list scan and channel creation ran live; existing-vault discovery tested with fakes.
+- Restore discovery by trial decryption. Title search plus chat-list fallback. Chat list scan and channel creation ran live; existing-vault discovery tested with fakes.
 - Snapshot compaction. Snapshots record applied op ids; old ops and snapshots prune after 64 ops on local, in-memory, and TDLib gateways.
 - Parity backed Repair. Reed-Solomon, two shards per four part stripe, stored on device.
 - Backup rules. Wi-Fi only, charging only, camera folder scan.

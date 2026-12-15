@@ -26,6 +26,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final jobs = ref.watch(transferJobsProvider);
     return ScaffoldMessenger(
       key: _messengerKey,
@@ -48,25 +49,32 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(
-            OrbitSpacing.one,
+            OrbitSpacing.two,
             OrbitSpacing.two,
             OrbitSpacing.four,
-            OrbitSpacing.two,
+            OrbitSpacing.three,
           ),
           child: Row(
             children: [
-              IconButton(
-                key: const ValueKey('transfers-back'),
-                tooltip: 'Back',
-                onPressed: () =>
-                    ref.read(transfersOpenProvider.notifier).state = false,
-                icon: const Icon(Icons.arrow_back),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: OrbitColors.surfaceRaised,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: OrbitColors.hairline),
+                ),
+                child: IconButton(
+                  key: const ValueKey('transfers-back'),
+                  tooltip: 'Back',
+                  onPressed: () =>
+                      ref.read(transfersOpenProvider.notifier).state = false,
+                  icon: const Icon(Icons.arrow_back_rounded),
+                ),
               ),
-              const SizedBox(width: OrbitSpacing.one),
+              const SizedBox(width: OrbitSpacing.two),
               Expanded(
                 child: Text(
                   'Transfers',
-                  style: theme.textTheme.headlineSmall?.copyWith(fontSize: 24),
+                  style: theme.textTheme.headlineSmall,
                 ),
               ),
               if (active.isNotEmpty)
@@ -78,12 +86,15 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                   decoration: BoxDecoration(
                     color: OrbitColors.accentSoft,
                     borderRadius: BorderRadius.circular(OrbitRadii.full),
+                    border: Border.all(
+                      color: OrbitColors.accent.withOpacity(0.22),
+                    ),
                   ),
                   child: Text(
                     active.length == 1 ? '1 active' : '${active.length} active',
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: OrbitColors.accent,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
@@ -320,7 +331,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
           children: [
             Row(
               children: [
-                TypeTile(name: job.name),
+                TypeTile(name: job.name, size: 46),
                 const SizedBox(width: OrbitSpacing.three),
                 Expanded(
                   child: Column(
@@ -332,12 +343,24 @@ class _TransferJobCardState extends State<_TransferJobCard> {
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleSmall,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        _stateLabel(view.state),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: color,
-                          fontWeight: FontWeight.w600,
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: OrbitSpacing.two + 2,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: color.withOpacity(0.12),
+                          borderRadius:
+                              BorderRadius.circular(OrbitRadii.full),
+                          border: Border.all(color: color.withOpacity(0.24)),
+                        ),
+                        child: Text(
+                          _stateLabel(view.state),
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: color,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ],
@@ -362,7 +385,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
               borderRadius: BorderRadius.circular(OrbitRadii.full),
               child: LinearProgressIndicator(
                 value: progress,
-                minHeight: 7,
+                minHeight: 8,
                 backgroundColor: OrbitColors.surface,
                 color: color,
               ),
@@ -534,12 +557,22 @@ class _TransferJobCardState extends State<_TransferJobCard> {
         ? TextButton.icon(
             key: key,
             onPressed: onPressed,
+            style: TextButton.styleFrom(
+              foregroundColor: OrbitColors.textSecondary,
+            ),
             icon: Icon(icon, size: 18),
             label: Text(label),
           )
         : OutlinedButton.icon(
             key: key,
             onPressed: onPressed,
+            style: OutlinedButton.styleFrom(
+              backgroundColor: OrbitColors.accentSoft,
+              foregroundColor: OrbitColors.accent,
+              disabledBackgroundColor: OrbitColors.surface,
+              disabledForegroundColor: OrbitColors.textSecondary,
+              side: BorderSide(color: OrbitColors.accent.withOpacity(0.32)),
+            ),
             icon: Icon(icon, size: 18),
             label: Text(label),
           );

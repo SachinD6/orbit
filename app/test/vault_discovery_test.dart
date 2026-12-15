@@ -87,9 +87,11 @@ class _Script {
     Map<int, Map<String, dynamic>>? chats,
     List<List<int>>? chatPages,
     Map<int, List<Uint8List>>? metadataByChat,
+    List<int>? searchChatIds,
     this.createdChatId = 999,
     this.failGetChats = false,
   })  : chats = chats ?? const {},
+        searchChatIds = searchChatIds ?? const [],
         chatPages = [
           for (final page in chatPages ?? const []) [...page]
         ],
@@ -107,6 +109,7 @@ class _Script {
   final Map<int, Map<String, dynamic>> chats;
   final List<List<int>> chatPages;
   final Map<int, List<Uint8List>> metadataByChat;
+  final List<int> searchChatIds;
   final int createdChatId;
   final bool failGetChats;
   final Map<String, int> localIdByChatMessage = {};
@@ -114,6 +117,15 @@ class _Script {
 
   List<Map<String, dynamic>> respond(Map<String, dynamic> request) {
     switch (request['@type']) {
+      case 'searchChats':
+      case 'searchChatsOnServer':
+        return [
+          {
+            '@type': 'chats',
+            'total_count': searchChatIds.length,
+            'chat_ids': searchChatIds,
+          },
+        ];
       case 'getChats':
         return _chatsPage();
       case 'getChat':
@@ -398,6 +410,54 @@ void main() {
         harness.gatewayFor(_session(7)).listVaultChannelCandidates(),
         throwsA(isA<GatewayFailure>()),
       );
+    });
+
+    test('findVaultChannelCandidates uses title search before scanning',
+        () async {
+      final harness = _Harness.make(
+        _Script(
+          chats: {
+            555: _chatJson(id: 555, order: 100),
+            556: _chatJson(id: 556, order: 99, title: 'Other Vault'),
+          },
+          searchChatIds: const [555, 556],
+        ),
+      );
+      addTearDown(harness.dispose);
+
+      final ids =
+          await harness.gatewayFor(_session(11)).findVaultChannelCandidates();
+
+      expect(ids, ['555']);
+      expect(harness.transport.requestsOfType('searchChats'), hasLength(1));
+      expect(
+        harness.transport.requestsOfType('searchChatsOnServer'),
+        isEmpty,
+      );
+      expect(harness.transport.requestsOfType('getChats'), isEmpty);
+    });
+
+    test('findVaultChannelCandidates falls back to main list scan', () async {
+      final harness = _Harness.make(
+        _Script(
+          chats: {777: _chatJson(id: 777, order: 100)},
+          chatPages: const [
+            [777],
+          ],
+        ),
+      );
+      addTearDown(harness.dispose);
+
+      final ids =
+          await harness.gatewayFor(_session(12)).findVaultChannelCandidates();
+
+      expect(ids, ['777']);
+      expect(harness.transport.requestsOfType('searchChats'), hasLength(1));
+      expect(
+        harness.transport.requestsOfType('searchChatsOnServer'),
+        hasLength(1),
+      );
+      expect(harness.transport.requestsOfType('getChats'), hasLength(1));
     });
   });
 

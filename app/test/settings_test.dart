@@ -24,6 +24,8 @@ void main() {
     expect(find.text('Export decrypted'), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-health')), findsOneWidget);
     expect(find.text('Where files live'), findsOneWidget);
+    expect(find.text('Design gallery'), findsOneWidget);
+    expect(find.text('Telegram API'), findsOneWidget);
     expect(find.text('Source code'), findsOneWidget);
     expect(find.text('MIT license'), findsOneWidget);
 

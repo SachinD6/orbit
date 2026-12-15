@@ -245,12 +245,21 @@ class _PdfViewState extends ConsumerState<PdfView> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.picture_as_pdf_outlined,
-              size: 36,
-              color: OrbitColors.textSecondary,
+            Container(
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                gradient: OrbitColors.heroGradient,
+                shape: BoxShape.circle,
+                border: Border.all(color: OrbitColors.heroBorder),
+              ),
+              child: Icon(
+                Icons.picture_as_pdf_outlined,
+                size: 32,
+                color: OrbitColors.textSecondary,
+              ),
             ),
-            const SizedBox(height: OrbitSpacing.three),
+            const SizedBox(height: OrbitSpacing.four),
             Text(
               'Could not open this PDF.',
               key: const ValueKey('pdf-error'),
@@ -313,47 +322,71 @@ class _PdfViewState extends ConsumerState<PdfView> {
   }
 
   Widget _controls(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: OrbitColors.background.withOpacity(0.92),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SizedBox(
-              width: 48,
-              height: 48,
-              child: IconButton(
-                key: const ValueKey('pdf-prev'),
-                tooltip: 'Previous page',
-                onPressed: _page > 1 && !_loadingPage
-                    ? () => _goToPage(_page - 1)
-                    : null,
-                icon: const Icon(Icons.chevron_left),
-              ),
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          OrbitSpacing.four,
+          0,
+          OrbitSpacing.four,
+          OrbitSpacing.three,
+        ),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: OrbitSpacing.two,
+              vertical: OrbitSpacing.one,
             ),
-            Text(
-              'Page $_page of $_pagesCount',
-              key: const ValueKey('pdf-page-indicator'),
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: OrbitColors.textPrimary,
+            decoration: BoxDecoration(
+              color: OrbitColors.surfaceRaised,
+              borderRadius: BorderRadius.circular(OrbitRadii.full),
+              border: Border.all(color: OrbitColors.hairline),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(
+                    OrbitColors.isDark ? 0.32 : 0.08,
                   ),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
-            SizedBox(
-              width: 48,
-              height: 48,
-              child: IconButton(
-                key: const ValueKey('pdf-next'),
-                tooltip: 'Next page',
-                onPressed: _page < _pagesCount && !_loadingPage
-                    ? () => _goToPage(_page + 1)
-                    : null,
-                icon: const Icon(Icons.chevron_right),
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  key: const ValueKey('pdf-prev'),
+                  tooltip: 'Previous page',
+                  onPressed: _page > 1 && !_loadingPage
+                      ? () => _goToPage(_page - 1)
+                      : null,
+                  icon: const Icon(Icons.chevron_left_rounded),
+                ),
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: OrbitSpacing.two,
+                    ),
+                    child: Text(
+                      'Page $_page of $_pagesCount',
+                      key: const ValueKey('pdf-page-indicator'),
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                            color: OrbitColors.textPrimary,
+                          ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('pdf-next'),
+                  tooltip: 'Next page',
+                  onPressed: _page < _pagesCount && !_loadingPage
+                      ? () => _goToPage(_page + 1)
+                      : null,
+                  icon: const Icon(Icons.chevron_right_rounded),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

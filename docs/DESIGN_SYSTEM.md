@@ -6,13 +6,13 @@ Calm, tactile, familiar. Light file-manager surface inspired by Files by Google.
 
 Spacing follows a 4 point grid. `space1=4, space2=8, space3=12, space4=16, space6=24, space8=32, space12=48`.
 
-Radii. `rSmall=8, rMedium=14, rLarge=20, rFull=999`.
+Radii. `rSmall=10, rMedium=16, rLarge=24, rFull=999`.
 
 Type. Inter variable if bundled, else the platform variable font. Sizes `label 12, body 14, title 16, headline 22, display 28`. Line heights 1.3 to 1.5. Dynamic type must work to 200 percent.
 
-Colour light. Background `#FFFFFF`. Surface `#F6F6F8`. Surface raised `#FFFFFF`. Hairline `#E4E4EA`. Text primary `#111114`. Text secondary `#5C5C66`. Accent `#3D5AFE` with white content and tinted containers. Danger `#C5221F`. Success `#1B7F3B`. Warning `#8A5300`.
+Colour light. Background `#F3F5FC`. Surface `#E9EDF8`. Surface raised `#FFFFFF`. Hairline `#DDE2F0`. Text primary `#131528`. Text secondary `#5A6079`. Accent `#4F46E5` with white content. Soft accent `#E7E7FF`. Alt accent `#8B5CF6`. Hero gradient `#E4E7FF` to `#F2E7FF` with border `#D1D6FF`. Danger `#C81E3A`. Success `#0C875F`. Warning `#9A5B00`.
 
-Colour dark. Background `#0F1115`. Surface `#171A20`. Surface raised `#1D2129`. Hairline `#2C313B`. Text primary `#F1F3F6`. Text secondary `#A4AAB6`. Accent `#8AB4F8` with dark content. Soft accent `#1A2740`. Danger `#F28B82`. Success `#81C995`. Warning `#FDD663`. Settings > Appearance switches System, Light, and Dark and persists the choice in the local database.
+Colour dark. Background `#0A0C15`. Surface `#151929`. Surface raised `#1C2133`. Hairline `#2B3249`. Text primary `#F2F4FB`. Text secondary `#A7AFC8`. Accent `#9CA8FF` with dark content. Soft accent `#232B55`. Alt accent `#C8B6FF`. Hero gradient `#1B2350` to `#2A2154` with border `#39417A`. Danger `#FF8F86`. Success `#6BE3AE`. Warning `#FCD34D`. Settings > Appearance switches System, Light, and Dark and persists the choice in the local database.
 
 Contrast. Body text meets WCAG AA on both themes. Accent is never the only carrier of meaning.
 

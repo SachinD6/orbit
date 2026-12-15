@@ -159,6 +159,48 @@ class TdlibGateway implements TelegramGateway {
     }
   }
 
+  /// Finds `Orbit Vault` channel candidates. It first asks TDLib to search
+  /// known chats and then the server by title, which is quick and works
+  /// before the full main chat list has synced. If search returns nothing
+  /// it falls back to paging the main chat list.
+  Future<List<String>> findVaultChannelCandidates({int limit = 50}) async {
+    if (limit <= 0) {
+      throw ArgumentError.value(limit, 'limit');
+    }
+    final found = <String>[];
+    final seen = <String>{};
+    for (final type in const ['searchChats', 'searchChatsOnServer']) {
+      final Map<String, dynamic> response;
+      try {
+        response = await _router.sendRequest({
+          '@type': type,
+          'query': orbitVaultChannelTitle,
+          'type_filter': {'@type': 'searchChatTypeFilterChannel'},
+          'limit': limit,
+        });
+      } on FloodWaitException {
+        rethrow;
+      } on Object {
+        continue;
+      }
+      final ids = _chatListIds(response).take(limit);
+      for (final chatId in ids) {
+        if (chatId == 0 || !seen.add('$chatId')) continue;
+        final Map<String, dynamic> chat;
+        try {
+          chat = await _getChat(chatId);
+        } on FloodWaitException {
+          rethrow;
+        } on Object {
+          continue;
+        }
+        if (_isVaultChannel(chat)) found.add('$chatId');
+      }
+      if (found.isNotEmpty) return found;
+    }
+    return listVaultChannelCandidates();
+  }
+
   Future<
       ({
         List<Map<String, dynamic>> chats,

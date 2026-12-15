@@ -11,9 +11,13 @@ class _OrbitPalette {
     required this.accent,
     required this.onAccent,
     required this.accentSoft,
+    required this.accentAlt,
     required this.danger,
     required this.success,
     required this.warning,
+    required this.heroStart,
+    required this.heroEnd,
+    required this.heroBorder,
   });
 
   final Color background;
@@ -25,39 +29,51 @@ class _OrbitPalette {
   final Color accent;
   final Color onAccent;
   final Color accentSoft;
+  final Color accentAlt;
   final Color danger;
   final Color success;
   final Color warning;
+  final Color heroStart;
+  final Color heroEnd;
+  final Color heroBorder;
 }
 
 const _lightPalette = _OrbitPalette(
-  background: Color(0xFFFFFFFF),
-  surface: Color(0xFFF6F6F8),
+  background: Color(0xFFF3F5FC),
+  surface: Color(0xFFE9EDF8),
   surfaceRaised: Color(0xFFFFFFFF),
-  hairline: Color(0xFFE4E4EA),
-  textPrimary: Color(0xFF111114),
-  textSecondary: Color(0xFF5C5C66),
-  accent: Color(0xFF3D5AFE),
+  hairline: Color(0xFFDDE2F0),
+  textPrimary: Color(0xFF131528),
+  textSecondary: Color(0xFF5A6079),
+  accent: Color(0xFF4F46E5),
   onAccent: Color(0xFFFFFFFF),
-  accentSoft: Color(0xFFEEF1FF),
-  danger: Color(0xFFC5221F),
-  success: Color(0xFF1B7F3B),
-  warning: Color(0xFF8A5300),
+  accentSoft: Color(0xFFE7E7FF),
+  accentAlt: Color(0xFF8B5CF6),
+  danger: Color(0xFFC81E3A),
+  success: Color(0xFF0C875F),
+  warning: Color(0xFF9A5B00),
+  heroStart: Color(0xFFE4E7FF),
+  heroEnd: Color(0xFFF2E7FF),
+  heroBorder: Color(0xFFD1D6FF),
 );
 
 const _darkPalette = _OrbitPalette(
-  background: Color(0xFF0F1115),
-  surface: Color(0xFF171A20),
-  surfaceRaised: Color(0xFF1D2129),
-  hairline: Color(0xFF2C313B),
-  textPrimary: Color(0xFFF1F3F6),
-  textSecondary: Color(0xFFA4AAB6),
-  accent: Color(0xFF8AB4F8),
-  onAccent: Color(0xFF0B1A33),
-  accentSoft: Color(0xFF1A2740),
-  danger: Color(0xFFF28B82),
-  success: Color(0xFF81C995),
-  warning: Color(0xFFFDD663),
+  background: Color(0xFF0A0C15),
+  surface: Color(0xFF151929),
+  surfaceRaised: Color(0xFF1C2133),
+  hairline: Color(0xFF2B3249),
+  textPrimary: Color(0xFFF2F4FB),
+  textSecondary: Color(0xFFA7AFC8),
+  accent: Color(0xFF9CA8FF),
+  onAccent: Color(0xFF0A0F2E),
+  accentSoft: Color(0xFF232B55),
+  accentAlt: Color(0xFFC8B6FF),
+  danger: Color(0xFFFF8F86),
+  success: Color(0xFF6BE3AE),
+  warning: Color(0xFFFCD34D),
+  heroStart: Color(0xFF1B2350),
+  heroEnd: Color(0xFF2A2154),
+  heroBorder: Color(0xFF39417A),
 );
 
 bool _orbitDark = false;
@@ -84,15 +100,34 @@ abstract final class OrbitColors {
   static Color get accent => _p.accent;
   static Color get onAccent => _p.onAccent;
   static Color get accentSoft => _p.accentSoft;
+  static Color get accentAlt => _p.accentAlt;
   static Color get danger => _p.danger;
   static Color get success => _p.success;
   static Color get warning => _p.warning;
+  static Color get heroStart => _p.heroStart;
+  static Color get heroEnd => _p.heroEnd;
+  static Color get heroBorder => _p.heroBorder;
+
+  /// Brand gradient used for primary badges and accents.
+  static LinearGradient get accentGradient => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [accent, accentAlt],
+      );
+
+  /// Quiet tinted gradient behind hero surfaces.
+  static LinearGradient get heroGradient => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [heroStart, heroEnd],
+      );
 }
 
 abstract final class OrbitRadii {
-  static const small = 8.0;
-  static const medium = 14.0;
-  static const large = 20.0;
+  static const small = 10.0;
+  static const medium = 16.0;
+  static const large = 24.0;
+  static const xl = 30.0;
   static const full = 999.0;
 }
 

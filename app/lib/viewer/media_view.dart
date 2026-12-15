@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
 
 import '../main.dart';
-import '../ui/components.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 
@@ -291,12 +290,21 @@ class _MediaViewState extends ConsumerState<MediaView>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.play_disabled_outlined,
-              size: 36,
-              color: OrbitColors.textSecondary,
+            Container(
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                gradient: OrbitColors.heroGradient,
+                shape: BoxShape.circle,
+                border: Border.all(color: OrbitColors.heroBorder),
+              ),
+              child: Icon(
+                Icons.play_disabled_rounded,
+                size: 32,
+                color: OrbitColors.textSecondary,
+              ),
             ),
-            const SizedBox(height: OrbitSpacing.three),
+            const SizedBox(height: OrbitSpacing.four),
             Text(
               'This phone cannot play this file.',
               key: const ValueKey('media-error'),
@@ -349,16 +357,26 @@ class _MediaViewState extends ConsumerState<MediaView>
                       opacity: controller.value.isPlaying ? 0 : 1,
                       duration: orbitFade(context),
                       child: Container(
-                        width: 64,
-                        height: 64,
+                        width: 68,
+                        height: 68,
                         decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.48),
+                          gradient: OrbitColors.accentGradient,
                           shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white.withOpacity(0.24),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.35),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.play_arrow_rounded,
-                          color: Colors.white,
-                          size: 40,
+                          color: OrbitColors.onAccent,
+                          size: 42,
                         ),
                       ),
                     ),
@@ -394,7 +412,7 @@ class _MediaViewState extends ConsumerState<MediaView>
             begin: Alignment.bottomCenter,
             end: Alignment.topCenter,
             colors: [
-              Colors.black.withOpacity(0.9),
+              Colors.black.withOpacity(0.88),
               Colors.black.withOpacity(0),
             ],
           ),
@@ -403,61 +421,102 @@ class _MediaViewState extends ConsumerState<MediaView>
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
-              OrbitSpacing.two,
+              OrbitSpacing.three,
               OrbitSpacing.eight,
-              OrbitSpacing.two,
-              OrbitSpacing.two,
+              OrbitSpacing.three,
+              OrbitSpacing.three,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    activeTrackColor: chrome,
-                    inactiveTrackColor: Colors.white30,
-                    thumbColor: chrome,
-                    overlayColor: Colors.white12,
-                    valueIndicatorColor: Colors.white,
-                    valueIndicatorTextStyle: const TextStyle(
-                      color: Color(0xFF111114),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(
+                OrbitSpacing.two,
+                OrbitSpacing.one,
+                OrbitSpacing.two,
+                OrbitSpacing.two,
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0B0D18).withOpacity(0.86),
+                borderRadius: BorderRadius.circular(OrbitRadii.large + 2),
+                border: Border.all(color: Colors.white.withOpacity(0.12)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      activeTrackColor: chrome,
+                      inactiveTrackColor: Colors.white30,
+                      thumbColor: chrome,
+                      overlayColor: Colors.white12,
+                      valueIndicatorColor: chrome,
+                      valueIndicatorTextStyle: const TextStyle(
+                        color: Color(0xFF111114),
+                      ),
                     ),
+                    child: _seekBar(value),
                   ),
-                  child: _seekBar(value),
-                ),
-                Row(
-                  children: [
-                    IconButton(
-                      tooltip: value.isPlaying ? 'Pause' : 'Play',
-                      color: chrome,
-                      onPressed: _togglePlay,
-                      icon: Icon(
-                        value.isPlaying ? Icons.pause : Icons.play_arrow,
-                        color: chrome,
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: value.isPlaying ? 'Pause' : 'Play',
+                        style: IconButton.styleFrom(
+                          backgroundColor: OrbitColors.accent,
+                          foregroundColor: OrbitColors.onAccent,
+                          shape: const CircleBorder(),
+                        ),
+                        onPressed: _togglePlay,
+                        icon: Icon(
+                          value.isPlaying
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                          color: OrbitColors.onAccent,
+                        ),
                       ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        '${_formatMediaTime(position)} / '
-                        '${_formatMediaTime(value.duration)}',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: chrome,
-                              fontWeight: FontWeight.w600,
+                      Expanded(
+                        child: Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: OrbitSpacing.three,
+                              vertical: 5,
                             ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.1),
+                              borderRadius:
+                                  BorderRadius.circular(OrbitRadii.full),
+                            ),
+                            child: Text(
+                              '${_formatMediaTime(position)} / '
+                              '${_formatMediaTime(value.duration)}',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: chrome,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: _muted ? 'Unmute' : 'Mute',
-                      color: chrome,
-                      onPressed: _toggleMute,
-                      icon: Icon(
-                        _muted ? Icons.volume_off : Icons.volume_up,
-                        color: chrome,
+                      IconButton(
+                        tooltip: _muted ? 'Unmute' : 'Mute',
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.white.withOpacity(0.12),
+                          foregroundColor: chrome,
+                          shape: const CircleBorder(),
+                        ),
+                        onPressed: _toggleMute,
+                        icon: Icon(
+                          _muted
+                              ? Icons.volume_off_rounded
+                              : Icons.volume_up_rounded,
+                          color: chrome,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -482,108 +541,148 @@ class _MediaViewState extends ConsumerState<MediaView>
           ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
-            child: OrbitCard(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  OrbitSpacing.six,
-                  OrbitSpacing.eight,
-                  OrbitSpacing.six,
-                  OrbitSpacing.six,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 104,
-                      height: 104,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(
+                OrbitSpacing.six,
+                OrbitSpacing.eight,
+                OrbitSpacing.six,
+                OrbitSpacing.six,
+              ),
+              decoration: BoxDecoration(
+                color: OrbitColors.surfaceRaised,
+                borderRadius: BorderRadius.circular(OrbitRadii.xl),
+                border: Border.all(color: OrbitColors.hairline),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 112,
+                    height: 112,
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: OrbitColors.surface,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: OrbitColors.hairline),
+                    ),
+                    child: Container(
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            OrbitColors.accent,
-                            OrbitColors.accent.withOpacity(0.68),
-                          ],
-                        ),
+                        gradient: OrbitColors.accentGradient,
                         shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: OrbitColors.accent.withOpacity(0.28),
+                            blurRadius: 18,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.music_note,
                         size: 46,
-                        color: Colors.white,
+                        color: OrbitColors.onAccent,
                       ),
                     ),
-                    const SizedBox(height: OrbitSpacing.four),
-                    Text(
-                      widget.name,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: OrbitSpacing.four),
+                  Text(
+                    widget.name,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: OrbitSpacing.three,
+                      vertical: 4,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
+                    decoration: BoxDecoration(
+                      color: OrbitColors.accentSoft,
+                      borderRadius: BorderRadius.circular(OrbitRadii.full),
+                    ),
+                    child: Text(
                       'Encrypted audio',
-                      style: theme.textTheme.bodySmall,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: OrbitColors.accent,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                    const SizedBox(height: OrbitSpacing.six),
-                    SliderTheme(
-                      data: SliderTheme.of(context).copyWith(
-                        trackHeight: 4,
-                        thumbShape: const RoundSliderThumbShape(
-                          enabledThumbRadius: 7,
+                  ),
+                  const SizedBox(height: OrbitSpacing.six),
+                  SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: 4,
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 7,
+                      ),
+                    ),
+                    child: _seekBar(value),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _formatMediaTime(position),
+                          style: theme.textTheme.bodySmall,
                         ),
                       ),
-                      child: _seekBar(value),
-                    ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _formatMediaTime(position),
-                            style: theme.textTheme.bodySmall,
-                          ),
+                      Expanded(
+                        child: Text(
+                          _formatMediaTime(value.duration),
+                          textAlign: TextAlign.end,
+                          style: theme.textTheme.bodySmall,
                         ),
-                        Expanded(
-                          child: Text(
-                            _formatMediaTime(value.duration),
-                            textAlign: TextAlign.end,
-                            style: theme.textTheme.bodySmall,
-                          ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: OrbitSpacing.four),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: OrbitSpacing.two,
+                    runSpacing: OrbitSpacing.two,
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: OrbitColors.surface,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: OrbitColors.hairline),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: OrbitSpacing.four),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: OrbitSpacing.two,
-                      runSpacing: OrbitSpacing.two,
-                      children: [
-                        IconButton(
+                        child: IconButton(
                           tooltip: 'Back 10 seconds',
                           onPressed: () => _skipBy(
                             const Duration(seconds: -10),
                           ),
-                          icon: const Icon(Icons.replay_10),
+                          icon: const Icon(Icons.replay_10_rounded),
                         ),
-                        FilledButton.icon(
-                          key: const ValueKey('media-play'),
-                          onPressed: _togglePlay,
-                          icon: Icon(
-                            value.isPlaying ? Icons.pause : Icons.play_arrow,
-                          ),
-                          label: Text(value.isPlaying ? 'Pause' : 'Play'),
+                      ),
+                      FilledButton.icon(
+                        key: const ValueKey('media-play'),
+                        onPressed: _togglePlay,
+                        icon: Icon(
+                          value.isPlaying
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
                         ),
-                        IconButton(
+                        label: Text(value.isPlaying ? 'Pause' : 'Play'),
+                      ),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: OrbitColors.surface,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: OrbitColors.hairline),
+                        ),
+                        child: IconButton(
                           tooltip: 'Forward 10 seconds',
                           onPressed: () => _skipBy(const Duration(seconds: 10)),
-                          icon: const Icon(Icons.forward_10),
+                          icon: const Icon(Icons.forward_10_rounded),
                         ),
-                      ],
-                    ),
-                  ],
-                ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),

@@ -4,6 +4,59 @@ import '../vault/thumbnail_cache.dart';
 import 'format.dart';
 import 'tokens.dart';
 
+/// Rounded tonal icon badge used in cards, lists, and settings rows.
+class IconBadge extends StatelessWidget {
+  const IconBadge({
+    super.key,
+    required this.icon,
+    required this.color,
+    this.size = 40,
+    this.iconSize,
+    this.filled = false,
+  });
+
+  final IconData icon;
+  final Color color;
+  final double size;
+  final double? iconSize;
+
+  /// Paints a full accent gradient instead of a soft tonal tint.
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(size * 0.32);
+    return ExcludeSemantics(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: filled ? null : color.withOpacity(0.13),
+          gradient: filled
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    color,
+                    Color.lerp(color, OrbitColors.accentAlt, 0.45)!,
+                  ],
+                )
+              : null,
+          borderRadius: radius,
+          border: filled
+              ? null
+              : Border.all(color: color.withOpacity(0.18)),
+        ),
+        child: Icon(
+          icon,
+          size: iconSize ?? size * 0.5,
+          color: filled ? OrbitColors.onAccent : color,
+        ),
+      ),
+    );
+  }
+}
+
 /// 44dp tinted tile used before file and folder names.
 class TypeTile extends StatelessWidget {
   const TypeTile({
@@ -21,13 +74,22 @@ class TypeTile extends StatelessWidget {
   Widget build(BuildContext context) {
     Theme.of(context);
     final visual = fileVisual(name, folder: folder);
+    final radius = BorderRadius.circular(size * 0.32);
     return ExcludeSemantics(
       child: Container(
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: visual.tint.withOpacity(0.13),
-          borderRadius: BorderRadius.circular(OrbitRadii.medium),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              visual.tint.withOpacity(0.24),
+              visual.tint.withOpacity(0.09),
+            ],
+          ),
+          borderRadius: radius,
+          border: Border.all(color: visual.tint.withOpacity(0.18)),
         ),
         child: Icon(visual.icon, size: size * 0.5, color: visual.tint),
       ),
@@ -110,23 +172,26 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
   Widget _entryTile(BuildContext context, ThumbnailEntry entry) {
     final cacheWidth =
         (widget.size * MediaQuery.devicePixelRatioOf(context)).round();
+    final radius = BorderRadius.circular(widget.size * 0.32);
     return Container(
       width: widget.size,
       height: widget.size,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: _averageColor(entry.color),
-        borderRadius: BorderRadius.circular(OrbitRadii.medium),
+        borderRadius: radius,
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(OrbitRadii.medium),
-        child: Image.memory(
-          entry.jpegBytes,
-          width: widget.size,
-          height: widget.size,
-          cacheWidth: cacheWidth > 0 ? cacheWidth : null,
-          fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) => _placeholder(),
-        ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: radius,
+        border: Border.all(color: OrbitColors.hairline.withOpacity(0.7)),
+      ),
+      child: Image.memory(
+        entry.jpegBytes,
+        width: widget.size,
+        height: widget.size,
+        cacheWidth: cacheWidth > 0 ? cacheWidth : null,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => _placeholder(),
       ),
     );
   }
@@ -156,7 +221,7 @@ class OrbitCard extends StatelessWidget {
       color: OrbitColors.surfaceRaised,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(OrbitRadii.medium),
+        borderRadius: BorderRadius.circular(OrbitRadii.large),
         side: BorderSide(color: OrbitColors.hairline),
       ),
       child: child,
@@ -173,17 +238,32 @@ class SectionHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        OrbitSpacing.four,
+        OrbitSpacing.four + OrbitSpacing.one,
         OrbitSpacing.six,
         OrbitSpacing.four,
-        OrbitSpacing.two,
+        OrbitSpacing.two + OrbitSpacing.one,
       ),
-      child: Text(
-        label.toUpperCase(),
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              letterSpacing: 1.2,
-              fontWeight: FontWeight.w600,
+      child: Row(
+        children: [
+          Container(
+            width: 4,
+            height: 14,
+            decoration: BoxDecoration(
+              gradient: OrbitColors.accentGradient,
+              borderRadius: BorderRadius.circular(OrbitRadii.full),
             ),
+          ),
+          const SizedBox(width: OrbitSpacing.two),
+          Flexible(
+            child: Text(
+              label.toUpperCase(),
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    letterSpacing: 1.3,
+                    fontWeight: FontWeight.w800,
+                  ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -198,10 +278,10 @@ class PageTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        OrbitSpacing.four,
+        OrbitSpacing.four + OrbitSpacing.one,
         OrbitSpacing.six,
         OrbitSpacing.four,
-        OrbitSpacing.two,
+        OrbitSpacing.three,
       ),
       child: Text(title, style: Theme.of(context).textTheme.displaySmall),
     );
@@ -242,13 +322,24 @@ class OrbitEmptyState extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 72,
-            height: 72,
+            width: 88,
+            height: 88,
             decoration: BoxDecoration(
-              color: OrbitColors.accent.withOpacity(0.12),
+              gradient: OrbitColors.heroGradient,
               shape: BoxShape.circle,
+              border: Border.all(color: OrbitColors.heroBorder),
             ),
-            child: Icon(icon, size: 30, color: OrbitColors.accent),
+            child: Center(
+              child: Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: OrbitColors.accent.withOpacity(0.16),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 28, color: OrbitColors.accent),
+              ),
+            ),
           ),
           const SizedBox(height: OrbitSpacing.six),
           Text(

@@ -53,6 +53,7 @@ class RecentScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    Theme.of(context);
     final files = ref.watch(recentFilesProvider);
     final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
     return Scaffold(
@@ -75,8 +76,9 @@ class RecentScreen extends ConsumerWidget {
               title: Text(
                 'Recent',
                 style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
                   color: OrbitColors.textPrimary,
                 ),
               ),
@@ -134,30 +136,44 @@ class RecentScreen extends ConsumerWidget {
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
-              OrbitSpacing.four + OrbitSpacing.two,
+              OrbitSpacing.four + OrbitSpacing.one,
               OrbitSpacing.four,
               OrbitSpacing.four,
-              OrbitSpacing.one,
+              OrbitSpacing.two,
             ),
-            child: Text(
-              group.title,
-              key: ValueKey('recent-group-${group.title}'),
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: OrbitColors.textPrimary,
+            child: Row(
+              children: [
+                Container(
+                  width: 4,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    gradient: OrbitColors.accentGradient,
+                    borderRadius: BorderRadius.circular(OrbitRadii.full),
                   ),
+                ),
+                const SizedBox(width: OrbitSpacing.two),
+                Expanded(
+                  child: Text(
+                    group.title,
+                    key: ValueKey('recent-group-${group.title}'),
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: OrbitColors.textPrimary,
+                        ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.two),
+          padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
           sliver: SliverList(
             delegate: SliverChildBuilderDelegate(
               (context, index) => _row(
                 context,
                 group.rows[index],
                 loadThumbnail,
-                last: index == group.rows.length - 1,
               ),
               childCount: group.rows.length,
             ),
@@ -170,20 +186,24 @@ class RecentScreen extends ConsumerWidget {
   Widget _row(
     BuildContext context,
     NodeRow row,
-    ThumbnailLoader loadThumbnail, {
-    required bool last,
-  }) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: last
-            ? null
-            : Border(bottom: BorderSide(color: OrbitColors.hairline)),
+    ThumbnailLoader loadThumbnail,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        OrbitSpacing.four,
+        0,
+        OrbitSpacing.four,
+        OrbitSpacing.two,
       ),
       child: Material(
-        color: Colors.transparent,
+        color: OrbitColors.surfaceRaised,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: OrbitColors.hairline),
+        ),
         child: InkWell(
           key: ValueKey('recent-file-${row.id}'),
-          borderRadius: BorderRadius.circular(OrbitRadii.medium),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute(
               builder: (context) =>
@@ -191,11 +211,11 @@ class RecentScreen extends ConsumerWidget {
             ),
           ),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 68),
+            constraints: const BoxConstraints(minHeight: 72),
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: OrbitSpacing.three,
-                vertical: OrbitSpacing.two,
+                vertical: OrbitSpacing.three - 2,
               ),
               child: Row(
                 children: [
@@ -203,11 +223,11 @@ class RecentScreen extends ConsumerWidget {
                     ThumbnailImage(
                       nodeId: row.id,
                       name: row.name,
-                      size: 44,
+                      size: 46,
                       loadThumbnail: loadThumbnail,
                     )
                   else
-                    TypeTile(name: row.name),
+                    TypeTile(name: row.name, size: 46),
                   const SizedBox(width: OrbitSpacing.three),
                   Expanded(
                     child: Column(
@@ -221,7 +241,10 @@ class RecentScreen extends ConsumerWidget {
                           style: Theme.of(context)
                               .textTheme
                               .bodyLarge
-                              ?.copyWith(fontWeight: FontWeight.w600),
+                              ?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                height: 1.3,
+                              ),
                         ),
                         const SizedBox(height: 2),
                         Text(

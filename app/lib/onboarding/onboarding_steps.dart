@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../ui/components.dart';
 import 'onboarding_theme.dart';
 
 class WelcomeStep extends StatelessWidget {
@@ -24,20 +25,8 @@ class WelcomeStep extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 24),
-        Center(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(OrbitRadii.large),
-            child: Image.asset(
-              'assets/img/logo.png',
-              key: const ValueKey('welcome-logo'),
-              width: 96,
-              height: 96,
-              fit: BoxFit.cover,
-              excludeFromSemantics: true,
-            ),
-          ),
-        ),
+        const SizedBox(height: 12),
+        const Center(child: _LogoFrame()),
         const SizedBox(height: 24),
         Semantics(
           header: true,
@@ -45,37 +34,57 @@ class WelcomeStep extends StatelessWidget {
             'Orbit',
             key: const ValueKey('welcome-wordmark'),
             textAlign: TextAlign.center,
-            style: textTheme.displaySmall,
+            style: textTheme.displaySmall?.copyWith(
+              fontSize: 38,
+              letterSpacing: -0.9,
+            ),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         Text(
           'Your private files, encrypted on your phone.',
           textAlign: TextAlign.center,
-          style:
-              textTheme.bodyLarge?.copyWith(color: OrbitColors.textSecondary),
+          style: textTheme.bodyLarge?.copyWith(
+            color: OrbitColors.textSecondary,
+            fontSize: 16,
+          ),
         ),
-        const SizedBox(height: 12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            ExcludeSemantics(
-              child: Icon(
-                Icons.lock_outline,
-                size: 16,
-                color: OrbitColors.textSecondary,
+        const SizedBox(height: 16),
+        Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: OrbitColors.accentSoft,
+              borderRadius: BorderRadius.circular(OrbitRadii.full),
+              border: Border.all(
+                color: OrbitColors.accent.withOpacity(0.2),
               ),
             ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                'No account. No server.',
-                style: textTheme.labelMedium,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ExcludeSemantics(
+                  child: Icon(
+                    Icons.lock_rounded,
+                    size: 15,
+                    color: OrbitColors.accent,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    'No account. No server.',
+                    style: textTheme.labelMedium?.copyWith(
+                      color: OrbitColors.accent,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
-        const SizedBox(height: 40),
+        const SizedBox(height: 32),
         _PrimaryButton(
           key: const ValueKey('create-vault'),
           label: 'Create vault',
@@ -93,11 +102,12 @@ class WelcomeStep extends StatelessWidget {
           ),
         ),
         if (onTelegramSignIn != null) ...[
-          const SizedBox(height: 4),
-          TextButton(
+          const SizedBox(height: 6),
+          TextButton.icon(
             key: const ValueKey('telegram-sign-in'),
             onPressed: saving ? null : onTelegramSignIn,
-            child: const Text('Sign in with Telegram'),
+            icon: const Icon(Icons.send_rounded, size: 18),
+            label: const Text('Sign in with Telegram'),
           ),
         ],
         if (error != null) ...[
@@ -107,15 +117,70 @@ class WelcomeStep extends StatelessWidget {
             text: error!,
           ),
         ],
-        const SizedBox(height: 20),
-        Text(
-          'Create vault stores files on this phone. Sign in with Telegram '
-          'to store them in your own channel. Your recovery phrase is '
-          'always available in Settings.',
-          textAlign: TextAlign.center,
-          style: textTheme.labelMedium,
+        const SizedBox(height: 24),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: OrbitColors.surface.withOpacity(0.75),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: OrbitColors.hairline.withOpacity(0.7),
+            ),
+          ),
+          child: Text(
+            'Create vault stores files on this phone. Sign in with Telegram '
+            'to store them in your own channel. Your recovery phrase is '
+            'always available in Settings.',
+            textAlign: TextAlign.center,
+            style: textTheme.labelMedium?.copyWith(
+              height: 1.45,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
         ),
       ],
+    );
+  }
+}
+
+class _LogoFrame extends StatelessWidget {
+  const _LogoFrame();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 120,
+      height: 120,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        gradient: OrbitColors.accentGradient,
+        borderRadius: BorderRadius.circular(36),
+        boxShadow: [
+          BoxShadow(
+            color: OrbitColors.accent.withOpacity(0.26),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: OrbitColors.surfaceRaised,
+          borderRadius: BorderRadius.circular(32),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: Image.asset(
+            'assets/img/logo.png',
+            key: const ValueKey('welcome-logo'),
+            width: 96,
+            height: 96,
+            fit: BoxFit.cover,
+            excludeFromSemantics: true,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -148,15 +213,22 @@ class RestoreStep extends StatelessWidget {
       children: [
         Row(
           children: [
-            IconButton(
-              key: const ValueKey('restore-back'),
-              onPressed: saving ? null : onBack,
-              tooltip: 'Back to welcome',
-              icon: const Icon(Icons.arrow_back),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: OrbitColors.surfaceRaised,
+                shape: BoxShape.circle,
+                border: Border.all(color: OrbitColors.hairline),
+              ),
+              child: IconButton(
+                key: const ValueKey('restore-back'),
+                onPressed: saving ? null : onBack,
+                tooltip: 'Back to welcome',
+                icon: const Icon(Icons.arrow_back_rounded),
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         Semantics(
           header: true,
           child: Text(
@@ -173,19 +245,27 @@ class RestoreStep extends StatelessWidget {
               textTheme.bodyLarge?.copyWith(color: OrbitColors.textSecondary),
         ),
         const SizedBox(height: 20),
-        TextField(
-          key: const ValueKey('restore-phrase'),
-          controller: controller,
-          autofocus: true,
-          minLines: 4,
-          maxLines: 8,
-          keyboardType: TextInputType.multiline,
-          textCapitalization: TextCapitalization.none,
-          autocorrect: false,
-          enableSuggestions: false,
-          decoration: const InputDecoration(
-            labelText: 'Recovery phrase',
-            helperText: '24 words, separated by spaces.',
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: OrbitColors.surfaceRaised,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: OrbitColors.hairline),
+          ),
+          child: TextField(
+            key: const ValueKey('restore-phrase'),
+            controller: controller,
+            autofocus: true,
+            minLines: 4,
+            maxLines: 8,
+            keyboardType: TextInputType.multiline,
+            textCapitalization: TextCapitalization.none,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: const InputDecoration(
+              labelText: 'Recovery phrase',
+              helperText: '24 words, separated by spaces.',
+            ),
           ),
         ),
         if (error != null) ...[
@@ -195,7 +275,7 @@ class RestoreStep extends StatelessWidget {
             text: error!,
           ),
         ],
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
         _PrimaryButton(
           key: const ValueKey('restore-vault-submit'),
           label: 'Restore vault',
@@ -209,29 +289,53 @@ class RestoreStep extends StatelessWidget {
           child: const Text('Back'),
         ),
         if (onTelegramSignIn != null) ...[
-          const SizedBox(height: 24),
-          const Divider(),
-          const SizedBox(height: 16),
-          Text(
-            telegramConnected
-                ? 'Telegram account connected. Restore to open your vault.'
-                : 'Saved in a Telegram channel? Connect the same account '
-                    'first, then enter your phrase.',
-            textAlign: TextAlign.center,
-            style: textTheme.bodySmall,
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            key: const ValueKey('restore-telegram-sign-in'),
-            onPressed: saving ? null : onTelegramSignIn,
-            icon: Icon(
-              telegramConnected ? Icons.check_circle : Icons.send_outlined,
-              size: 18,
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.all(OrbitSpacing.four),
+            decoration: BoxDecoration(
+              gradient: OrbitColors.heroGradient,
+              borderRadius: BorderRadius.circular(OrbitRadii.large),
+              border: Border.all(color: OrbitColors.heroBorder),
             ),
-            label: Text(
-              telegramConnected
-                  ? 'Telegram connected'
-                  : 'Connect Telegram account',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: IconBadge(
+                    icon: telegramConnected
+                        ? Icons.check_rounded
+                        : Icons.send_rounded,
+                    color: OrbitColors.accent,
+                    filled: true,
+                    size: 44,
+                  ),
+                ),
+                const SizedBox(height: OrbitSpacing.three),
+                Text(
+                  telegramConnected
+                      ? 'Telegram account connected. Restore to open your vault.'
+                      : 'Saved in a Telegram channel? Connect the same account '
+                          'first, then enter your phrase.',
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodySmall,
+                ),
+                const SizedBox(height: OrbitSpacing.three),
+                OutlinedButton.icon(
+                  key: const ValueKey('restore-telegram-sign-in'),
+                  onPressed: saving ? null : onTelegramSignIn,
+                  icon: Icon(
+                    telegramConnected
+                        ? Icons.check_circle_rounded
+                        : Icons.send_rounded,
+                    size: 18,
+                  ),
+                  label: Text(
+                    telegramConnected
+                        ? 'Telegram connected'
+                        : 'Connect Telegram account',
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -250,27 +354,35 @@ class _InlineError extends StatelessWidget {
     return Semantics(
       container: true,
       liveRegion: true,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ExcludeSemantics(
-            child: Icon(
-              Icons.error_outline,
-              size: 18,
-              color: OrbitColors.danger,
+      child: Container(
+        padding: const EdgeInsets.all(OrbitSpacing.three),
+        decoration: BoxDecoration(
+          color: OrbitColors.danger.withOpacity(0.09),
+          borderRadius: BorderRadius.circular(OrbitRadii.medium),
+          border: Border.all(color: OrbitColors.danger.withOpacity(0.28)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(
+              child: Icon(
+                Icons.error_outline_rounded,
+                size: 18,
+                color: OrbitColors.danger,
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodyMedium
-                  ?.copyWith(color: OrbitColors.danger),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                text,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodyMedium
+                    ?.copyWith(color: OrbitColors.danger),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -300,10 +412,13 @@ class _PrimaryButton extends StatelessWidget {
             ? Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const SizedBox(
+                  SizedBox(
                     width: 16,
                     height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: OrbitColors.accent,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Flexible(

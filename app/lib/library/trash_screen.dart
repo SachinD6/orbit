@@ -31,6 +31,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     return Scaffold(
       backgroundColor: OrbitColors.background,
       appBar: AppBar(title: const Text('Trash')),
@@ -53,13 +54,16 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
             }
             return ListView.builder(
               padding: const EdgeInsets.fromLTRB(
+                OrbitSpacing.four,
                 OrbitSpacing.two,
-                OrbitSpacing.two,
-                OrbitSpacing.two,
+                OrbitSpacing.four,
                 OrbitSpacing.six,
               ),
               itemCount: items.length,
-              itemBuilder: (context, index) => _row(context, items[index]),
+              itemBuilder: (context, index) => Padding(
+                padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
+                child: _row(context, items[index]),
+              ),
             );
           },
         ),
@@ -68,40 +72,64 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
   }
 
   Widget _row(BuildContext context, OrbitNode node) {
+    final theme = Theme.of(context);
     return Material(
-      color: Colors.transparent,
+      color: OrbitColors.surfaceRaised,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: OrbitColors.hairline),
+      ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: OrbitSpacing.two,
-          vertical: OrbitSpacing.one,
+        padding: const EdgeInsets.fromLTRB(
+          OrbitSpacing.three,
+          OrbitSpacing.three,
+          OrbitSpacing.three,
+          OrbitSpacing.one,
         ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
-          child: Row(
-            children: [
-              TypeTile(
-                name: node.name,
-                folder: node.kind == NodeKind.folder,
-              ),
-              const SizedBox(width: OrbitSpacing.three),
-              Expanded(
-                child: Text(
-                  node.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyLarge,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                TypeTile(
+                  name: node.name,
+                  folder: node.kind == NodeKind.folder,
+                  size: 46,
                 ),
-              ),
-              TextButton(
-                onPressed: () => _restore(node),
-                child: const Text('Restore'),
-              ),
-              TextButton(
-                onPressed: () => _purge(node),
-                child: const Text('Purge'),
-              ),
-            ],
-          ),
+                const SizedBox(width: OrbitSpacing.three),
+                Expanded(
+                  child: Text(
+                    node.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyLarge
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: OrbitSpacing.one),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: OrbitSpacing.one,
+              children: [
+                TextButton.icon(
+                  onPressed: () => _restore(node),
+                  icon: const Icon(Icons.restore_rounded, size: 18),
+                  label: const Text('Restore'),
+                ),
+                TextButton.icon(
+                  onPressed: () => _purge(node),
+                  style: TextButton.styleFrom(
+                    foregroundColor: OrbitColors.danger,
+                  ),
+                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                  label: const Text('Purge'),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
