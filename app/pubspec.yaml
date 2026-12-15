@@ -38,7 +38,7 @@ dependencies:
   cryptography: ^2.9.0
   bip39: ^1.0.6
   drift: ^2.20.0
-  sqlite3_flutter_libs: ^0.5.42
+  sqlite3: ^2.9.4
   path_provider: ^2.1.5
   path: ^1.9.0
   flutter_riverpod: ^2.5.1
@@ -49,6 +49,7 @@ dependencies:
   pdfx: 2.8.0
   flutter_foreground_task: ^8.17.0
   image: ^4.2.0
+  sqlcipher_flutter_libs: ^0.6.8
 
 dev_dependencies:
   flutter_test:

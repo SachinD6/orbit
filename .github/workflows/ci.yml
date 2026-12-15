@@ -23,7 +23,7 @@ jobs:
           channel: stable
           cache: true
       - name: Install libsodium for the native crypto floor test
-        run: sudo apt-get update && sudo apt-get install -y libsodium23
+        run: sudo apt-get update && sudo apt-get install -y libsodium23 libsqlcipher0
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test --concurrency=1

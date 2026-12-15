@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_models/models.dart';
 import 'package:orbit/db/database.dart';
 
+import 'sqlcipher_host.dart';
+
 int _sequence = 0;
 
 HybridClock _clock() {
@@ -34,6 +36,7 @@ OrbitNode _node(
 }
 
 void main() {
+  ensureHostSqlCipherForTests();
   late OrbitDatabase db;
 
   setUp(() {
@@ -151,13 +154,15 @@ void main() {
   test('a file database keeps its FTS index across close and reopen', () async {
     final dir = await Directory.systemTemp.createTemp('orbit-db-test');
     final file = File('${dir.path}/orbit.sqlite');
+    final keyHex =
+        databaseKeyFor(Uint8List.fromList(List.generate(32, (i) => i + 1)));
     try {
-      final first = OrbitDatabase.at(file);
+      final first = OrbitDatabase.at(file, databaseKeyHex: keyHex);
       await first.saveNode(_node('photos', 'Photos'));
       expect(await first.searchByName('pho'), hasLength(1));
       await first.close();
 
-      final reopened = OrbitDatabase.at(file);
+      final reopened = OrbitDatabase.at(file, databaseKeyHex: keyHex);
       final rows = await reopened.searchByName('pho');
       expect(rows.map((row) => row.name), ['Photos']);
       expect(
@@ -166,5 +171,5 @@ void main() {
     } finally {
       await dir.delete(recursive: true);
     }
-  });
+  }, skip: hostSqlCipherSkipReason);
 }

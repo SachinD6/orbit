@@ -7,7 +7,10 @@ import 'package:orbit/vault/recovery_phrase.dart';
 import 'package:orbit/vault/secret_store.dart';
 import 'package:orbit/vault/vault_environment.dart';
 
+import 'sqlcipher_host.dart';
+
 void main() {
+  ensureHostSqlCipherForTests();
   test('two phrases never share a database or local gateway', () async {
     final support = await Directory.systemTemp.createTemp('orbit-env');
     addTearDown(() => support.delete(recursive: true));
@@ -55,5 +58,5 @@ void main() {
     );
     addTearDown(reopened.close);
     expect((await reopened.db.allNodes()).single.name, 'Only in A');
-  });
+  }, skip: hostSqlCipherSkipReason);
 }

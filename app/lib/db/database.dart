@@ -2,10 +2,44 @@ import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
+import 'package:sqlcipher_flutter_libs/sqlcipher_flutter_libs.dart'
+    show openCipherOnAndroid;
+import 'package:sqlite3/open.dart' show OperatingSystem, open;
+import 'package:sqlite3/sqlite3.dart' show Database, sqlite3;
 
+import '../core_crypto/block_crypto.dart';
 import '../core_models/models.dart';
 
 part 'database.g.dart';
+
+/// Opening or converting the local database failed in a way the bootstrap
+/// failure screen can show. Messages never contain key material.
+class DatabaseEncryptionError implements Exception {
+  const DatabaseEncryptionError(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'DatabaseEncryptionError: $message';
+}
+
+/// The SQLCipher key for [masterKey], as 64 lowercase hex characters.
+///
+/// Derivation is [deriveOrbitKey] with the label `database`, so the database
+/// key differs from the master key and from every other derived key.
+/// SQLCipher accepts a passphrase, which it stretches with PBKDF2, or a raw
+/// key written as a hex blob literal, `x'<hex>'`. The raw form is used (see
+/// [_keySetup]) because the derived bytes already are a full entropy 32 byte
+/// key, which removes passphrase and PBKDF2 ambiguity between platforms.
+/// Only this derived hex reaches the cipher. The master key itself is never
+/// written to disk or logs.
+String databaseKeyFor(List<int> masterKey) {
+  if (masterKey.length != 32) {
+    throw ArgumentError.value(masterKey.length, 'masterKey');
+  }
+  final derived = deriveOrbitKey(masterKey, 'database');
+  return derived.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+}
 
 @DataClassName('NodeRow')
 @TableIndex(name: 'nodes_parent_id', columns: {#parentId})
@@ -160,9 +194,25 @@ class VersionWithParts {
 class OrbitDatabase extends _$OrbitDatabase {
   OrbitDatabase(super.executor);
 
-  factory OrbitDatabase.memory() => OrbitDatabase(NativeDatabase.memory());
+  factory OrbitDatabase.memory() {
+    _ensureCipherLoader();
+    return OrbitDatabase(NativeDatabase.memory());
+  }
 
-  factory OrbitDatabase.at(File file) => OrbitDatabase(NativeDatabase(file));
+  /// Opens [file] encrypted with SQLCipher under [databaseKeyHex].
+  ///
+  /// A plaintext file left by an older build is converted in place first
+  /// (see [_migratePlaintext]). A file that is neither empty, plaintext
+  /// SQLite, nor a readable SQLCipher database fails through the cipher on
+  /// first use.
+  factory OrbitDatabase.at(File file, {required String databaseKeyHex}) {
+    _checkDatabaseKeyHex(databaseKeyHex);
+    _ensureCipherLoader();
+    _migratePlaintextFileIfNeeded(file, databaseKeyHex);
+    return OrbitDatabase(
+      NativeDatabase(file, setup: _keySetup(databaseKeyHex)),
+    );
+  }
 
   @override
   int get schemaVersion => 1;
@@ -486,3 +536,303 @@ const _ftsStatements = <String>[
       "VALUES ('delete', old.rowid, old.name); "
       'INSERT INTO nodes_fts(rowid, name) VALUES (new.rowid, new.name); END',
 ];
+
+final _databaseKeyHexPattern = RegExp(r'^[0-9a-f]+$');
+
+void _checkDatabaseKeyHex(String databaseKeyHex) {
+  if (databaseKeyHex.length != 64 ||
+      !_databaseKeyHexPattern.hasMatch(databaseKeyHex)) {
+    throw ArgumentError('databaseKeyHex must be 64 lowercase hex characters');
+  }
+}
+
+bool _cipherLoaderInstalled = false;
+
+/// Points the sqlite3 loader at SQLCipher on Android, where the default
+/// `libsqlite3.so` name does not exist in an APK built with
+/// `sqlcipher_flutter_libs`. Other platforms load the bundled cipher through
+/// the sqlite3 package defaults. Runs before any database is opened here,
+/// and drift opens lazily, so the override always lands first.
+void _ensureCipherLoader() {
+  if (_cipherLoaderInstalled) return;
+  _cipherLoaderInstalled = true;
+  if (Platform.isAndroid) {
+    open.overrideFor(OperatingSystem.android, openCipherOnAndroid);
+  }
+}
+
+/// Sets the raw SQLCipher key on every open. Throws when the loaded library
+/// has no cipher at all, because plain SQLite silently ignores `PRAGMA key`
+/// and would otherwise leave a readable database behind.
+DatabaseSetup _keySetup(String databaseKeyHex) {
+  return (db) {
+    db.execute('PRAGMA key = "x\'$databaseKeyHex\'"');
+    if (db.select('PRAGMA cipher_version').isEmpty) {
+      throw const DatabaseEncryptionError(
+        'SQLCipher is not available on this device',
+      );
+    }
+  };
+}
+
+void _migratePlaintextFileIfNeeded(File file, String databaseKeyHex) {
+  if (!file.existsSync()) return;
+  final length = file.lengthSync();
+  if (length == 0) return;
+  if (length < 16) {
+    throw const DatabaseEncryptionError('The local database file is damaged');
+  }
+  final raf = file.openSync();
+  final List<int> header;
+  try {
+    header = raf.readSync(16);
+  } finally {
+    raf.closeSync();
+  }
+  if (!_isPlaintextSqliteHeader(header)) return;
+  _migratePlaintext(file, databaseKeyHex);
+}
+
+bool _isPlaintextSqliteHeader(List<int> header) {
+  const magic = 'SQLite format 3';
+  if (header.length < magic.length) return false;
+  for (var i = 0; i < magic.length; i++) {
+    if (header[i] != magic.codeUnitAt(i)) return false;
+  }
+  return true;
+}
+
+class _PlainSchema {
+  const _PlainSchema({
+    required this.tables,
+    required this.indexes,
+    required this.virtualTables,
+    required this.triggers,
+    required this.columnsByTable,
+    required this.rowidByTable,
+    required this.countsByTable,
+    required this.userVersion,
+  });
+
+  final List<({String name, String sql})> tables;
+  final List<({String name, String sql})> indexes;
+  final List<({String name, String sql})> virtualTables;
+  final List<({String name, String sql})> triggers;
+  final Map<String, List<String>> columnsByTable;
+  final Map<String, bool> rowidByTable;
+  final Map<String, int> countsByTable;
+  final int userVersion;
+}
+
+_PlainSchema _readPlainSchema(String path) {
+  final db = sqlite3.open(path);
+  try {
+    final virtualNames = <String>{};
+    final tables = <({String name, String sql})>[];
+    final indexes = <({String name, String sql})>[];
+    final virtualTables = <({String name, String sql})>[];
+    final triggers = <({String name, String sql})>[];
+    final rows = db.select(
+      'SELECT type, name, sql FROM sqlite_master '
+      'WHERE sql IS NOT NULL ORDER BY rowid',
+    );
+    for (final row in rows) {
+      final entry = (name: row['name'] as String, sql: row['sql'] as String);
+      final type = row['type'] as String;
+      if (entry.sql.toUpperCase().startsWith('CREATE VIRTUAL TABLE')) {
+        virtualTables.add(entry);
+        virtualNames.add(entry.name);
+      } else if (type == 'table') {
+        tables.add(entry);
+      } else if (type == 'index') {
+        indexes.add(entry);
+      } else if (type == 'trigger') {
+        triggers.add(entry);
+      }
+    }
+    bool isShadow(String name) =>
+        virtualNames.any((v) => name != v && name.startsWith('${v}_'));
+    final regular = [
+      for (final table in tables)
+        if (!isShadow(table.name)) table,
+    ];
+    final withoutRowid = {
+      for (final row in db.select('PRAGMA table_list'))
+        if (row['wr'] == 1) row['name'] as String,
+    };
+    final columnsByTable = <String, List<String>>{};
+    final rowidByTable = <String, bool>{};
+    final countsByTable = <String, int>{};
+    for (final table in regular) {
+      columnsByTable[table.name] = [
+        for (final row in db.select(
+          'PRAGMA table_info(${_quoteLiteral(table.name)})',
+        ))
+          row['name'] as String,
+      ];
+      rowidByTable[table.name] = !withoutRowid.contains(table.name);
+      countsByTable[table.name] = db
+          .select('SELECT COUNT(*) AS c FROM ${_quoteIdent(table.name)}')
+          .single
+          .values
+          .first as int;
+    }
+    final userVersion =
+        db.select('PRAGMA user_version').single.values.first as int;
+    return _PlainSchema(
+      tables: regular,
+      indexes: indexes,
+      virtualTables: virtualTables,
+      triggers: triggers,
+      columnsByTable: columnsByTable,
+      rowidByTable: rowidByTable,
+      countsByTable: countsByTable,
+      userVersion: userVersion,
+    );
+  } finally {
+    db.dispose();
+  }
+}
+
+/// Converts a plaintext database to SQLCipher in place.
+///
+/// The plaintext file is attached as `plain_db` (with an empty key, so the
+/// cipher does not try to decrypt it with the main key) to a fresh encrypted
+/// file, every regular table is copied with its rowids, indexes, FTS virtual
+/// tables, and triggers are recreated, and FTS indexes are rebuilt from
+/// their content tables. Shadow tables of virtual tables are never copied,
+/// since creating the virtual table recreates them. The encrypted file is
+/// verified by row count, then replaces the original. Zeroing the plaintext
+/// file before the rename is best effort only. On any failure the original
+/// file is left untouched and a [DatabaseEncryptionError] is thrown.
+void _migratePlaintext(File file, String databaseKeyHex) {
+  final tempFile = File('${file.path}.migrating');
+  _deleteDatabaseFiles(tempFile);
+  Database? encDb;
+  try {
+    final schema = _readPlainSchema(file.path);
+    encDb = sqlite3.open(tempFile.path);
+    encDb.execute('PRAGMA key = "x\'$databaseKeyHex\'"');
+    if (encDb.select('PRAGMA cipher_version').isEmpty) {
+      throw const DatabaseEncryptionError(
+        'SQLCipher is not available on this device',
+      );
+    }
+    encDb.execute(
+      'ATTACH DATABASE ${_quoteLiteral(file.path)} AS plain_db KEY \'\'',
+    );
+    for (final table in schema.tables) {
+      encDb.execute(table.sql);
+    }
+    for (final table in schema.tables) {
+      encDb.execute(
+        _copyStatement(
+          table.name,
+          schema.columnsByTable[table.name]!,
+          schema.rowidByTable[table.name]!,
+        ),
+      );
+    }
+    for (final virtual in schema.virtualTables) {
+      encDb.execute(virtual.sql);
+      if (_isExternalContentFts(virtual.sql)) {
+        encDb.execute(
+          "INSERT INTO ${_quoteIdent(virtual.name)}"
+          "(${_quoteIdent(virtual.name)}) VALUES('rebuild')",
+        );
+      }
+    }
+    for (final index in schema.indexes) {
+      encDb.execute(index.sql);
+    }
+    for (final trigger in schema.triggers) {
+      encDb.execute(trigger.sql);
+    }
+    encDb.execute('PRAGMA user_version = ${schema.userVersion}');
+    for (final entry in schema.countsByTable.entries) {
+      final count = encDb
+          .select('SELECT COUNT(*) AS c FROM ${_quoteIdent(entry.key)}')
+          .single
+          .values
+          .first as int;
+      if (count != entry.value) {
+        throw const DatabaseEncryptionError(
+          'The local database could not be encrypted',
+        );
+      }
+    }
+    encDb.execute('DETACH DATABASE plain_db');
+    encDb.dispose();
+    encDb = null;
+    _overwriteWithZeros(file);
+    _deleteSidecars(file);
+    tempFile.renameSync(file.path);
+    _deleteSidecars(tempFile);
+  } on Object catch (error) {
+    encDb?.dispose();
+    _deleteDatabaseFiles(tempFile);
+    if (error is DatabaseEncryptionError) rethrow;
+    throw const DatabaseEncryptionError(
+      'The local database could not be encrypted',
+    );
+  }
+}
+
+String _copyStatement(String table, List<String> columns, bool withRowid) {
+  final names = [
+    if (withRowid) 'rowid',
+    ...columns.map(_quoteIdent),
+  ].join(', ');
+  final selected = [
+    if (withRowid) 'rowid',
+    ...columns.map(_quoteIdent),
+  ].join(', ');
+  return 'INSERT INTO main.${_quoteIdent(table)}($names) '
+      'SELECT $selected FROM plain_db.${_quoteIdent(table)}';
+}
+
+bool _isExternalContentFts(String sql) {
+  final upper = sql.toUpperCase();
+  return upper.contains('FTS5') && upper.contains('CONTENT=');
+}
+
+String _quoteIdent(String name) => '"${name.replaceAll('"', '""')}"';
+
+String _quoteLiteral(String value) => "'${value.replaceAll("'", "''")}'";
+
+const _sidecarSuffixes = ['-journal', '-wal', '-shm'];
+
+void _deleteSidecars(File file) {
+  for (final suffix in _sidecarSuffixes) {
+    final sidecar = File('${file.path}$suffix');
+    if (sidecar.existsSync()) sidecar.deleteSync();
+  }
+}
+
+void _deleteDatabaseFiles(File file) {
+  _deleteSidecars(file);
+  if (file.existsSync()) file.deleteSync();
+}
+
+/// Best effort scrub of a plaintext database about to be replaced.
+void _overwriteWithZeros(File file) {
+  try {
+    final length = file.lengthSync();
+    if (length == 0) return;
+    final zeros = List<int>.filled(8192, 0);
+    final raf = file.openSync(mode: FileMode.write);
+    try {
+      var remaining = length;
+      while (remaining > 0) {
+        final chunk = remaining > zeros.length ? zeros.length : remaining;
+        raf.writeFromSync(zeros, 0, chunk);
+        remaining -= chunk;
+      }
+      raf.flushSync();
+    } finally {
+      raf.closeSync();
+    }
+  } on Object {
+    // Best effort only. The rename below replaces the file either way.
+  }
+}

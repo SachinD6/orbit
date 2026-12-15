@@ -37,6 +37,7 @@ class VaultEnvironment {
     await root.create(recursive: true);
     final db = OrbitDatabase.at(
       File(p.join(root.path, 'orbit.sqlite')),
+      databaseKeyHex: databaseKeyFor(session.masterKey),
     );
     final gateway = await LocalGateway.open(root);
     final metadata = LocalMetadataGateway(root);

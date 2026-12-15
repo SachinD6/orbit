@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/main.dart';
 import 'package:orbit/vault/secret_store.dart';
 import 'package:orbit/vault/vault_environment.dart';
+
+import 'sqlcipher_host.dart';
 import 'package:orbit/vault/vault_service.dart';
 
 /// Runs the real [VaultEnvironment.open] in the test's real async zone.
@@ -29,6 +31,7 @@ class TestVaultOpener {
   }
 
   Future<void> openIfPending(WidgetTester tester) async {
+    ensureHostSqlCipherForTests();
     final completer = _completer;
     final support = _support;
     final session = _session;
@@ -70,6 +73,7 @@ Future<TestVaultOpener> pumpBootstrap(
   required Directory support,
   BootstrapStart? start,
 }) async {
+  ensureHostSqlCipherForTests();
   tester.view.physicalSize = const Size(600, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);

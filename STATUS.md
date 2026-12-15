@@ -45,7 +45,6 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 
 ## Next units
 
-- Local SQLCipher index. ADR-004 is open.
 - Multi-device sync, erasure parity, backup rules, Android share target.
 - Recovery CLI.
 - Benchmark gates for the 1M node targets.
@@ -55,7 +54,7 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 - Telegram sync is not connected. Uninstalling deletes the local vault.
 - Imports stream through a persistent queue with a 4 GiB guard. Plaintext staging copies exist in app private storage for paused or failed jobs. A foreground service keeps imports running in the background with a throttled notification.
 - PDF preview decrypts to a private temp file and deletes it on close. That plaintext copy exists only while the viewer is open. Rendering was not device-verified. The emulator died under memory pressure during the check. Widget tests cover page controls, errors, retry, and temp deletion with a fake renderer.
-- Local SQLite stores names and sizes in plaintext inside the app sandbox.
+- The local index is encrypted with SQLCipher using a key derived from the master key. Migration from plaintext databases preserves rows and removes the plaintext copy best effort. On-device Android open was not run in the implementing pass.
 - Video and audio preview work through the encrypted loopback stream.
 - The old pre-bootstrap `orbit-demo` folder is not migrated.
 - No independent security audit.
