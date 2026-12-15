@@ -10,4 +10,5 @@ app/android/key.properties
 *.keystore
 app/work/
 app/android/app/src/main/jniLibs/**/libtdjson.so
+app/android/app/src/debug/**/libtdjson.so
 .DS_Store

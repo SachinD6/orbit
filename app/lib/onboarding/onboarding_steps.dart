@@ -7,10 +7,12 @@ class WelcomeStep extends StatelessWidget {
     super.key,
     required this.onCreateVault,
     required this.onRestore,
+    this.onTelegramSignIn,
   });
 
   final VoidCallback onCreateVault;
   final VoidCallback onRestore;
+  final VoidCallback? onTelegramSignIn;
 
   @override
   Widget build(BuildContext context) {
@@ -79,6 +81,12 @@ class WelcomeStep extends StatelessWidget {
           onPressed: onRestore,
           child: const Text('I already have a recovery phrase'),
         ),
+        if (onTelegramSignIn != null)
+          TextButton(
+            key: const ValueKey('telegram-sign-in'),
+            onPressed: onTelegramSignIn,
+            child: const Text('Sign in with Telegram'),
+          ),
         const SizedBox(height: 8),
         Text(
           'No account. No server.',

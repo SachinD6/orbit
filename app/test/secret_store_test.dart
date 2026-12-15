@@ -66,6 +66,19 @@ void main() {
     expect(() => session.dedupKey, throwsA(isA<VaultLockedError>()));
   });
 
+  test('tdlib database key is generated once and stays stable', () async {
+    final store = InMemoryTelegramCredentialStore();
+    final first = await store.readOrCreateTdlibDatabaseKeyHex();
+    final second = await store.readOrCreateTdlibDatabaseKeyHex();
+    expect(first, hasLength(64));
+    expect(second, first);
+    expect(store.values[telegramTdlibDbKeyStorageKey], first);
+
+    // clear() keeps the database key so the TDLib database can reopen.
+    await store.clear();
+    expect(await store.readOrCreateTdlibDatabaseKeyHex(), first);
+  });
+
   test('rejects a master key of the wrong length', () {
     expect(
       () => VaultSession.fromMasterKey([1, 2, 3]),

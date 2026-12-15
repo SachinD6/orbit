@@ -2,13 +2,13 @@
 
 ## Release
 
-Orbit 0.10.0 is public.
+Orbit 0.11.0 is public.
 
 - Repo. https://github.com/SachinD6/orbit
 - Site. https://sachind6.github.io/orbit/
 - Direct APK. https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk
-- APK. About 24 MB, arm64-v8a and x86_64, signed with the Orbit release key.
-- SHA-256. `09c75871c0a39e2f92b14e4789cbef71ce8bfc9f85bddb70b40806b01ac4b66d`
+- APK. About 36 MB, arm64-v8a and x86_64, signed with the Orbit release key. Release packages `libtdjson.so` for arm64 only. Debug packages the x86_64 library for emulators.
+- SHA-256. `f448214f419e48c97d494447f34c3296f5f2968cdfcc3823b5f790e2140d536e`
 - Install guide. docs/INSTALL.md
 
 The 0.2.0 release build was installed on an Android 14 emulator. The welcome flow, the four tab shell, Library, Recent, image viewer, Settings, and Health were checked on device. A folder set with photos and documents imported through the Android picker, decrypted in the viewer, and passed the health scan.
@@ -40,7 +40,7 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 - Parity. Reed-Solomon over GF(256), two parity shards per four part stripe, generated at finalization, stored on device. Health repair rebuilds missing parts, reads them back, and updates refs. Restored databases have no parity rows until sync stores them. 310 tests.
 - Backup rules. Wi-Fi only and charging only gates inside the queue with persisted wait reasons, plus a camera folder scanner that enqueues new media on open and resume. Device scoped storage behavior is untested.
 - Benchmarks. Desktop_v1 seeded runs at 20k, 200k, and 1M nodes with a CI gate. Root folder open and selective search pass their targets at 1M on desktop. A wide 100k folder, broad search, and recent paging still miss phone targets. Recent was rebuilt on an index after measuring seconds, now about 111 ms p95 first emission at 200k.
-- TDLib gateway. Production gateway, update router, transport, and metadata gateway implemented behind the existing interfaces. Flood parsing, caption limits, ranged downloads, history paging, and temp cleanup are tested with a scripted fake. Not wired into onboarding yet. Live behavior is unproven.
+- TDLib gateway. Production gateway, update router, transport, and metadata gateway implemented behind the existing interfaces. Flood parsing, caption limits, ranged downloads, history paging, and temp cleanup are tested with a scripted fake. Telegram sign-in is wired into onboarding. Credentials save only after ready. Environment selection opens TDLib gateways for telegram-backed vaults and provisions the channel. The TDLib database uses a per-install random key from secure storage. Release builds package the arm64 `libtdjson.so`. Live behavior is unproven.
 - Paging. Folder listing loads 100 rows per page through a row-value cursor on the v3 index. Deep page queries measured about 1.1 ms mean on desktop at 200k. The screen resets to page one on any nodes change.
 - UI. Production onboarding, Orbit icon, four tab shell, redesigned Library with filters and grid toggle, Recent, live Transfers, Settings, Health, immersive viewer, search polish.
 - CI. Flutter analyze, full test suite, native crypto floor, debug APK build. Java 17 pinned.

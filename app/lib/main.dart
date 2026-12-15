@@ -11,11 +11,18 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'app_shell.dart';
+import 'core_crypto/block_crypto.dart' show cipherBlockOverhead;
 import 'core_models/models.dart';
 import 'db/database.dart';
 import 'settings/backup_rules.dart';
 import 'onboarding/onboarding_screen.dart';
+import 'onboarding/telegram_signin_screen.dart';
+import 'tdlib_spike/tdlib_ffi.dart';
 import 'telegram_gateway/gateway.dart';
+import 'telegram_gateway/metadata_gateway_tdlib.dart';
+import 'telegram_gateway/tdlib_auth.dart';
+import 'telegram_gateway/tdlib_gateway.dart';
+import 'telegram_gateway/tdlib_transport.dart';
 import 'transfers/foreground_service.dart';
 import 'transfers/transfer_queue.dart';
 import 'ui/theme.dart';
@@ -370,6 +377,7 @@ Future<void> main() async {
       secretStore: store,
       supportDirectory: support,
       start: start,
+      telegramCredentialStore: TelegramCredentialStore(),
     ),
   );
 }
@@ -483,6 +491,125 @@ typedef VaultEnvironmentOpener = Future<VaultEnvironment> Function(
   VaultSession session,
 );
 
+/// Default [TelegramEnvironmentOpener]. Builds the production TDLib
+/// transport, waits for the stored Telegram session to become ready, and
+/// returns gateways sharing its router. [VaultEnvironment.open] provisions
+/// and persists the vault channel when [chatId] is missing. Live Telegram
+/// behaviour is unproven until a real account signs in on a device.
+Future<TelegramGatewayBundle> buildTelegramEnvironment({
+  required Directory support,
+  required VaultSession session,
+  required Directory root,
+  required TelegramAppCredentials credentials,
+  required String? chatId,
+  TelegramCredentialStore? credentialStore,
+}) async {
+  final store = credentialStore ?? TelegramCredentialStore();
+  final keyHex = await store.readOrCreateTdlibDatabaseKeyHex();
+  final parameters = telegramTdlibParameters(
+    apiId: credentials.apiId,
+    apiHash: credentials.apiHash,
+    supportDirectory: support,
+    databaseEncryptionKeyBase64: hexToBase64(keyHex),
+  );
+  Directory(parameters.databaseDirectory).createSync(recursive: true);
+  Directory(parameters.filesDirectory).createSync(recursive: true);
+  final tempDirectory = Directory(p.join(root.path, 'telegram-tmp'))
+    ..createSync(recursive: true);
+  TdlibAuth? auth;
+  UpdateRouter? router;
+  StreamSubscription<Map<String, dynamic>>? subscription;
+  try {
+    final transport = TdJsonTransport(client: TdJsonClient());
+    final openedAuth = TdlibAuth(transport: transport, parameters: parameters);
+    auth = openedAuth;
+    final openedRouter = UpdateRouter.fromTransport(transport);
+    router = openedRouter;
+    subscription = openedRouter.updates.listen(openedAuth.handleUpdate);
+    await _awaitTelegramReady(openedAuth);
+  } catch (_) {
+    await subscription?.cancel();
+    await router?.close();
+    await auth?.dispose();
+    throw const GatewayFailure('telegram vault could not be opened');
+  }
+  final openedAuth = auth;
+  final openedRouter = router;
+  Future<void> closeAll() async {
+    await subscription?.cancel();
+    await openedRouter.close();
+    await openedAuth.dispose();
+  }
+
+  final gateway = TdlibGateway(
+    router: openedRouter,
+    vaultId: session.vaultId,
+    metadataKey: session.metadataKey,
+    tempDirectory: tempDirectory,
+    blockInfoFor: _telegramBlockInfoFor,
+    vaultChatId: chatId,
+  );
+  return TelegramGatewayBundle(
+    gateway: gateway,
+    buildMetadata: (resolvedChatId) => TdlibMetadataGateway(
+      router: openedRouter,
+      vaultChatId: resolvedChatId,
+      tempDirectory: tempDirectory,
+    ),
+    onClose: closeAll,
+  );
+}
+
+Future<void> _awaitTelegramReady(TdlibAuth auth) async {
+  if (auth.isAuthenticated) return;
+  final completer = Completer<void>();
+  void fail() {
+    if (!completer.isCompleted) {
+      completer.completeError(
+        const GatewayFailure('telegram session is not ready'),
+      );
+    }
+  }
+
+  final subscription = auth.stateChanges.listen((state) {
+    if (state is AuthReady) {
+      if (!completer.isCompleted) completer.complete();
+    } else if (state is AuthWaitTdlibParameters) {
+      try {
+        auth.startTdlib();
+      } on Object {
+        fail();
+      }
+    } else if (state is AuthWaitPhoneNumber ||
+        state is AuthWaitCode ||
+        state is AuthWaitPassword ||
+        state is AuthWaitRegistration ||
+        state is AuthWaitOtherDeviceConfirmation ||
+        state is AuthLoggingOut ||
+        state is AuthClosing ||
+        state is AuthClosed) {
+      fail();
+    }
+  });
+  if (auth.isAuthenticated && !completer.isCompleted) completer.complete();
+  try {
+    await completer.future.timeout(const Duration(seconds: 30));
+  } finally {
+    await subscription.cancel();
+  }
+}
+
+({int blockSize, int blockCount}) _telegramBlockInfoFor({
+  required int partNumber,
+  required int partCount,
+  required int partSize,
+}) {
+  const cipherBlockSize = importBlockSize + cipherBlockOverhead;
+  final blockCount =
+      partSize <= 0 ? 1 : (partSize + cipherBlockSize - 1) ~/ cipherBlockSize;
+  return (blockSize: importBlockSize, blockCount: blockCount);
+}
+
 /// Opens at most one [VaultEnvironment], only after a session exists, and
 /// builds the provider scope that the library reads only once it is ready.
 class Bootstrap extends StatefulWidget {
@@ -492,6 +619,10 @@ class Bootstrap extends StatefulWidget {
     required this.supportDirectory,
     this.start,
     this.openEnvironment,
+    this.telegramCredentialStore,
+    this.openTelegramEnvironment,
+    this.telegramAuthFactory,
+    this.telegramTransportFactory,
   });
 
   final SecretStore secretStore;
@@ -500,6 +631,17 @@ class Bootstrap extends StatefulWidget {
 
   @visibleForTesting
   final VaultEnvironmentOpener? openEnvironment;
+
+  final TelegramCredentialStore? telegramCredentialStore;
+
+  @visibleForTesting
+  final TelegramEnvironmentOpener? openTelegramEnvironment;
+
+  @visibleForTesting
+  final TelegramAuthFactory? telegramAuthFactory;
+
+  @visibleForTesting
+  final TelegramTransportFactory? telegramTransportFactory;
 
   @override
   State<Bootstrap> createState() => _BootstrapState();
@@ -581,6 +723,10 @@ class _BootstrapState extends State<Bootstrap> {
           ? await VaultEnvironment.open(
               support: widget.supportDirectory,
               session: session,
+              credentialStore:
+                  widget.telegramCredentialStore ?? TelegramCredentialStore(),
+              telegramEnvironmentOpener:
+                  widget.openTelegramEnvironment ?? buildTelegramEnvironment,
             )
           : await opener(widget.supportDirectory, session);
       if (!mounted || generation != _generation) {
@@ -634,6 +780,8 @@ class _BootstrapState extends State<Bootstrap> {
       // With no known vault, never guess which directories to delete.
       // Removing the key is enough to reach onboarding again.
       await widget.secretStore.deleteMasterKey();
+      final telegramStore = widget.telegramCredentialStore;
+      if (telegramStore != null) await telegramStore.clear();
     } on Object {
       if (!mounted) return;
       _setState(
@@ -686,6 +834,10 @@ class _BootstrapState extends State<Bootstrap> {
         BootstrapNeedsVault() => OnboardingScreen(
             secretStore: widget.secretStore,
             onVaultCreated: _handleVaultCreated,
+            telegramCredentialStore: widget.telegramCredentialStore,
+            telegramAuthFactory: widget.telegramAuthFactory,
+            telegramTransportFactory: widget.telegramTransportFactory,
+            supportDirectory: widget.supportDirectory,
           ),
         BootstrapFailure(:final message) => _BootstrapFailureScreen(
             message: message,
@@ -706,8 +858,9 @@ class _BootstrapState extends State<Bootstrap> {
 
 String _failureMessage(Object error) => switch (error) {
       SecretStoreError() => 'The saved vault key could not be read.',
-      GatewayFailure() => 'The local vault files could not be read.',
-      _ => 'Something went wrong while opening the local vault.',
+      GatewayFailure() => 'The vault files could not be read. Try again.',
+      TdlibAuthException() => 'Telegram is not ready. Try again.',
+      _ => 'Something went wrong while opening the vault.',
     };
 
 class _BootstrapLoadingScreen extends StatelessWidget {

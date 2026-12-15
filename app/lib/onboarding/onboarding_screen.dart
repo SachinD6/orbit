@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -7,16 +8,25 @@ import '../vault/recovery_phrase.dart';
 import '../vault/secret_store.dart';
 import 'onboarding_steps.dart';
 import 'onboarding_theme.dart';
+import 'telegram_signin_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
     required this.secretStore,
     required this.onVaultCreated,
+    this.telegramCredentialStore,
+    this.telegramAuthFactory,
+    this.telegramTransportFactory,
+    this.supportDirectory,
   });
 
   final SecretStore secretStore;
   final ValueChanged<VaultSession> onVaultCreated;
+  final TelegramCredentialStore? telegramCredentialStore;
+  final TelegramAuthFactory? telegramAuthFactory;
+  final TelegramTransportFactory? telegramTransportFactory;
+  final Directory? supportDirectory;
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -27,6 +37,7 @@ enum OnboardingStep { welcome, phrase, confirm, restore }
 class _OnboardingScreenState extends State<OnboardingScreen> {
   Uint8List? _masterKey;
   String? _phrase;
+  TelegramSignInResult? _pendingTelegram;
   List<int> _positions = const <int>[];
   final List<TextEditingController> _answers = List.generate(
     3,
@@ -68,8 +79,34 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     setState(() {
       _step = next;
       _error = null;
-      if (next == OnboardingStep.welcome) _copied = false;
+      if (next == OnboardingStep.welcome) {
+        _copied = false;
+        _pendingTelegram = null;
+      }
     });
+  }
+
+  void _startLocalCreate() {
+    _pendingTelegram = null;
+    _startCreate();
+  }
+
+  Future<void> _openTelegramSignIn() async {
+    if (_saving) return;
+    final result = await Navigator.of(context).push<TelegramSignInResult>(
+      MaterialPageRoute<TelegramSignInResult>(
+        builder: (_) => TelegramSignInScreen(
+          credentialStore:
+              widget.telegramCredentialStore ?? TelegramCredentialStore(),
+          authFactory: widget.telegramAuthFactory,
+          transportFactory: widget.telegramTransportFactory,
+          supportDirectory: widget.supportDirectory,
+        ),
+      ),
+    );
+    if (!mounted || result == null) return;
+    _pendingTelegram = result;
+    _startCreate();
   }
 
   void _back() {
@@ -149,6 +186,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     });
     try {
       await widget.secretStore.writeMasterKey(masterKey);
+      await _saveBackendForCreatedVault();
       if (!mounted) return;
       widget.onVaultCreated(VaultSession.fromMasterKey(masterKey));
     } on Object {
@@ -157,6 +195,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _saving = false;
         _error = 'Could not save the vault key. Try again.';
       });
+    }
+  }
+
+  Future<void> _saveBackendForCreatedVault() async {
+    final telegram = _pendingTelegram;
+    final store = widget.telegramCredentialStore;
+    if (telegram != null) {
+      await (store ?? TelegramCredentialStore()).saveCredentials(
+        apiId: telegram.apiId,
+        apiHash: telegram.apiHash,
+        chatId: telegram.chatId,
+        backend: vaultBackendTelegram,
+      );
+    } else if (store != null) {
+      await store.saveBackend(vaultBackendLocal);
     }
   }
 
@@ -221,8 +274,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Widget _buildStep() => switch (_step) {
         OnboardingStep.welcome => WelcomeStep(
-            onCreateVault: _startCreate,
+            onCreateVault: _startLocalCreate,
             onRestore: () => _goTo(OnboardingStep.restore, forward: true),
+            onTelegramSignIn: _openTelegramSignIn,
           ),
         OnboardingStep.phrase => PhraseStep(
             words: (_phrase ?? '').split(' '),
