@@ -53,6 +53,8 @@ Done.
 - Light and dark themes with persisted Appearance setting; redesigned Transfers screen and three-tab bottom bar.
 - Concurrent imports (3 jobs, 2 parallel parts each), multi-file picker, fresh-upload channel lookup skip.
 - Rich file row menu: Rename, Details, Save a copy, Delete. Immersive image viewer with zoom pill; polished video and audio controls.
+- Design gallery with light golden baseline and dark 200 percent text widget test.
+- PDF rendering and background transfer completion proven on an x86_64 emulator.
 - Health screen with verified ring and an honest issue list.
 - Immersive viewer with zoom and Undo.
 - Persistent transfer job engine with part map, pause, resume, prioritize.
@@ -66,9 +68,7 @@ Done.
 Remaining.
 
 - Phone benchmark gates for the 1M node targets. Desktop gates exist and pass for root open and selective search.
-- Full design system gallery with golden tests.
-- Background transfer completion proven on a real device.
-- PDF rendering proven on a real device.
+- Physical arm64 phone proof. PDF rendering and background transfer completion now pass on an x86_64 emulator.
 
 ## Phase 3. Signature features. Complete except live proof.
 
@@ -93,9 +93,14 @@ Remaining.
 - Optional Resilient mode with erasure coded parity in a separate channel.
 - Live proof for multi-GB uploads, resume after process kill, FloodWait, and second-device restore.
 
-## Phase 4. Extras. Not started.
+## Phase 4. Extras. In progress.
 
-- Tablet and desktop layouts.
+Done.
+
+- Adaptive wide layouts with a NavigationRail from 720 px width.
+
+Remaining.
+
 - Localization.
 - On device OCR and tagging.
 - Optional open folders readable inside Telegram.
@@ -103,4 +108,4 @@ Remaining.
 ## Hard blockers
 
 - Physical arm64 hardware is needed to prove the packaged `libtdjson.so`, PDF rendering, background transfer completion, and phone benchmarks. Live Telegram ran on an x86_64 emulator debug build.
-- Terms risk is unread. See ADR-005. Clauses 1.3 and 3.3 need a definitive reading before recommending the Telegram backend.
+- Terms risk reviewed in ADR-005 against official API terms. Clauses 1.3 and 3.3 still need a written answer from Telegram before promoting the storage backend broadly.

@@ -548,8 +548,8 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     final textTheme = Theme.of(context).textTheme;
     return _stepShell(
       title: 'Sign in with Telegram',
-      subtitle: 'Use your own Telegram app so Orbit can store your '
-          'encrypted vault in a channel you own.',
+      subtitle: 'Orbit uses the Telegram API to store an encrypted vault in '
+          'a channel you own. Orbit is not affiliated with Telegram.',
       children: [
         SizedBox(
           width: double.infinity,

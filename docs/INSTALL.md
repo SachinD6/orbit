@@ -47,6 +47,6 @@ The recovery phrase is sensitive. Anyone with it can read your vault. Do not sto
 - Local vaults stay on this phone. Uninstalling Orbit deletes them. Keep the originals elsewhere.
 - Telegram sign-in, channel setup, single-file upload, and read-back were live-tested on an emulator. Large multi-GB transfers, resume after a process kill, and restore on a second phone are not proven on a real account yet.
 - Imports stream through the transfer queue and can be paused or cancelled. Files over 4 GiB are not accepted yet.
-- Transfers use an Android foreground service while they run. Background completion has not been proven on a physical phone.
-- Photo, text, markdown, video, audio, and PDF previews are available. Image, video, and text previews ran on an emulator; PDF rendering still needs a physical device check.
+- Transfers use an Android foreground service while they run. Background completion was verified on an x86_64 emulator with a 120 MB local import; a physical phone is still pending.
+- Photo, text, markdown, video, audio, and PDF previews are available. Image, text, video, and PDF previews ran on an emulator; physical arm64 phone checks are still pending.
 - This is a self-signed build, not a Play Store release.

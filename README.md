@@ -33,7 +33,7 @@
 </p>
 
 > [!NOTE]
-> Orbit is an early preview. Version 0.14.0 adds a light and dark Files-style UI, concurrent multi-file imports, a redesigned Transfers screen, richer file actions and viewer controls, metadata compaction, and a browser shortcut with clipboard fill for Telegram credentials. Live Telegram proof still covers single-part upload and read-back on an emulator. Large transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Do not use this build as the only copy of anything important.
+> Orbit is an early preview. Version 0.15.0 adds a wide-screen NavigationRail layout, a design gallery with a golden baseline, in-app Telegram API disclosures, and refreshed terms review. PDF rendering and background transfer completion were verified on an x86_64 emulator. Live Telegram proof still covers single-part upload and read-back on an emulator. Large transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Do not use this build as the only copy of anything important.
 
 ## Why Orbit
 
@@ -54,6 +54,8 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | Multi-file picker that queues every selected file together | Available |
 | File actions: Rename, Details, Save a copy, Delete | Available |
 | Compacted encrypted metadata snapshots | Available |
+| Wide-screen NavigationRail layout for tablets and foldables | Available |
+| Design gallery with a light golden baseline | Available |
 | Import from the Android picker | Available |
 | Image, text, and markdown preview | Available |
 | Encrypted image thumbnails with average-color placeholder | Available |
@@ -76,8 +78,8 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | Transfer queue with up to 3 concurrent jobs, parallel parts, pause, resume, prioritize, and part map | Available |
 | Prompt pause and cancel during large imports | Available |
 | Fresh uploads skip channel history lookup; bundles upload parts in parallel | Available |
-| Android foreground service with live notification | Available |
-| PDF preview with pinch zoom | Available |
+| Android foreground service with live notification | Available. Background completion verified on an x86_64 emulator with a 120 MB import |
+| PDF preview with pinch zoom | Available. Rendered on an x86_64 emulator |
 | Telegram channel sync | Live-tested single-part upload and read-back. Multi-GB, resume, FloodWait unproven |
 | Multi-device sync over Telegram | Core tested with fakes. Second-device restore unproven live |
 
@@ -131,6 +133,7 @@ Known limits.
 
 - The local index is sealed with SQLCipher. Plaintext databases from older builds migrate in place on first open.
 - Metadata snapshots record the exact op ids they applied, so compaction only deletes those ops and older snapshots.
+- Telegram API Terms review and residual clauses 1.3 and 3.3 risk are recorded in [docs/adr/ADR-005-telegram-terms-risk.md](docs/adr/ADR-005-telegram-terms-risk.md). Orbit is not affiliated with or endorsed by Telegram.
 - Telegram sees ciphertext sizes, part counts, and timing.
 - This code has not had an independent security audit.
 - Transfers run under a foreground service with a notification. Android may still stop long jobs under battery pressure.
@@ -155,7 +158,7 @@ Release builds use the keystore configured in `app/android/key.properties`, whic
 
 ## Testing
 
-CI runs the analyzer, the full test suite, a native crypto performance floor, and a debug APK build on every push. The suite covers tamper cases, upload resume after a kill, prompt pause and cancel during blocked or large transfers, concurrent jobs and parallel parts, fresh-install restore, metadata compaction, snapshot replay, two-device conflicts, FTS search, Rewind, trash and purge, export, health reports, onboarding without a visible seed, dark mode persistence, file actions, multi-file import, and vault isolation between phrases. The current suite is 394 passing tests with 2 skipped by design.
+CI runs the analyzer, the full test suite, a native crypto performance floor, and a debug APK build on every push. The suite covers tamper cases, upload resume after a kill, prompt pause and cancel during blocked or large transfers, concurrent jobs and parallel parts, fresh-install restore, metadata compaction, snapshot replay, two-device conflicts, FTS search, Rewind, trash and purge, export, health reports, onboarding without a visible seed, dark mode persistence, file actions, multi-file import, and vault isolation between phrases. The current suite is 397 passing tests with 2 skipped by design. The README screenshot table and docs images stay current.
 
 Measured on this desktop. XChaCha20-Poly1305 through libsodium runs at 257 to 298 MB/s encrypt and 366 to 443 MB/s decrypt, 15 to 26 times the pure Dart backend. The native floor test fails CI if the app silently falls back. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 

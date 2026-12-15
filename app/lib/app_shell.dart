@@ -34,6 +34,125 @@ class _AppShellState extends ConsumerState<AppShell> {
     final index = ref.watch(selectedTabProvider);
     final path = ref.watch(libraryPathProvider);
     final transfersOpen = ref.watch(transfersOpenProvider);
+    final wide = MediaQuery.sizeOf(context).width >= 720;
+    final screen = transfersOpen
+        ? const TransfersScreen()
+        : IndexedStack(
+            index: index,
+            children: [
+              const LibraryScreen(),
+              RecentScreen(onBrowseLibrary: () => _select(0)),
+              const SettingsScreen(),
+            ],
+          );
+    const destinations = [
+      NavigationDestination(
+        key: ValueKey('tab-library'),
+        icon: Icon(Icons.folder_outlined),
+        selectedIcon: Icon(Icons.folder),
+        label: 'Library',
+      ),
+      NavigationDestination(
+        key: ValueKey('tab-recent'),
+        icon: Icon(Icons.schedule_outlined),
+        selectedIcon: Icon(Icons.schedule),
+        label: 'Recent',
+      ),
+      NavigationDestination(
+        key: ValueKey('tab-settings'),
+        icon: Icon(Icons.settings_outlined),
+        selectedIcon: Icon(Icons.settings),
+        label: 'Settings',
+      ),
+    ];
+    final body = wide
+        ? Row(
+            children: [
+              NavigationRail(
+                selectedIndex: index,
+                onDestinationSelected: _select,
+                labelType: NavigationRailLabelType.all,
+                backgroundColor: OrbitColors.background,
+                indicatorColor: OrbitColors.accent.withOpacity(0.12),
+                destinations: const [
+                  NavigationRailDestination(
+                    icon: Icon(Icons.folder_outlined,
+                        key: ValueKey('rail-library')),
+                    selectedIcon: Icon(Icons.folder),
+                    label: Text('Library'),
+                  ),
+                  NavigationRailDestination(
+                    icon: Icon(Icons.schedule_outlined,
+                        key: ValueKey('rail-recent')),
+                    selectedIcon: Icon(Icons.schedule),
+                    label: Text('Recent'),
+                  ),
+                  NavigationRailDestination(
+                    icon: Icon(Icons.settings_outlined,
+                        key: ValueKey('rail-settings')),
+                    selectedIcon: Icon(Icons.settings),
+                    label: Text('Settings'),
+                  ),
+                ],
+              ),
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: OrbitColors.hairline,
+              ),
+              Expanded(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 960),
+                    child: screen,
+                  ),
+                ),
+              ),
+            ],
+          )
+        : screen;
+    final scaffold = Scaffold(
+      backgroundColor: OrbitColors.background,
+      body: wide
+          ? SafeArea(
+              top: false,
+              bottom: false,
+              child: Column(
+                children: [
+                  Expanded(child: body),
+                  if (!transfersOpen)
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 760),
+                        child: const _TransferPill(),
+                      ),
+                    ),
+                ],
+              ),
+            )
+          : body,
+      bottomNavigationBar: wide
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!transfersOpen) const _TransferPill(),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: OrbitColors.background,
+                    border: Border(
+                      top: BorderSide(color: OrbitColors.hairline),
+                    ),
+                  ),
+                  child: NavigationBar(
+                    selectedIndex: index,
+                    onDestinationSelected: _select,
+                    destinations: destinations,
+                  ),
+                ),
+              ],
+            ),
+    );
     return PopScope(
       canPop: !transfersOpen && (index != 0 || path.isEmpty),
       onPopInvokedWithResult: (didPop, _) {
@@ -46,55 +165,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         ref.read(libraryPathProvider.notifier).state =
             path.sublist(0, path.length - 1);
       },
-      child: Scaffold(
-        backgroundColor: OrbitColors.background,
-        body: transfersOpen
-            ? const TransfersScreen()
-            : IndexedStack(
-                index: index,
-                children: [
-                  const LibraryScreen(),
-                  RecentScreen(onBrowseLibrary: () => _select(0)),
-                  const SettingsScreen(),
-                ],
-              ),
-        bottomNavigationBar: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!transfersOpen) const _TransferPill(),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: OrbitColors.background,
-                border: Border(top: BorderSide(color: OrbitColors.hairline)),
-              ),
-              child: NavigationBar(
-                selectedIndex: index,
-                onDestinationSelected: _select,
-                destinations: const [
-                  NavigationDestination(
-                    key: ValueKey('tab-library'),
-                    icon: Icon(Icons.folder_outlined),
-                    selectedIcon: Icon(Icons.folder),
-                    label: 'Library',
-                  ),
-                  NavigationDestination(
-                    key: ValueKey('tab-recent'),
-                    icon: Icon(Icons.schedule_outlined),
-                    selectedIcon: Icon(Icons.schedule),
-                    label: 'Recent',
-                  ),
-                  NavigationDestination(
-                    key: ValueKey('tab-settings'),
-                    icon: Icon(Icons.settings_outlined),
-                    selectedIcon: Icon(Icons.settings),
-                    label: 'Settings',
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+      child: scaffold,
     );
   }
 }

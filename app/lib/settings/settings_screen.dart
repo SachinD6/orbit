@@ -9,6 +9,7 @@ import '../health/health_screen.dart';
 import '../library/trash_screen.dart';
 import '../main.dart';
 import '../ui/components.dart';
+import '../ui/gallery.dart';
 import 'backup_rules.dart';
 import 'recovery_phrase_screen.dart';
 import '../ui/tokens.dart';
@@ -96,6 +97,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       'own channel.',
                 ),
                 _SettingsTile(
+                  key: const ValueKey('settings-design-gallery'),
+                  icon: Icons.palette_outlined,
+                  title: 'Design gallery',
+                  subtitle: 'Colour, type, buttons, chips, tiles, and states.',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (context) => const DesignGalleryScreen(),
+                    ),
+                  ),
+                ),
+                _SettingsTile(
                   icon: Icons.code,
                   title: 'Source code',
                   subtitle: orbitSourceUrl,
@@ -107,6 +119,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   title: 'MIT license',
                   subtitle: 'Orbit is released under the MIT license. The full '
                       'text ships in the source repository.',
+                ),
+                const _SettingsTile(
+                  icon: Icons.cloud_outlined,
+                  title: 'Telegram API',
+                  subtitle: 'Telegram sign-in uses the Telegram API. Orbit is '
+                      'not affiliated with or endorsed by Telegram.',
                 ),
               ],
             ),

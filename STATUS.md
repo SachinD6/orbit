@@ -2,14 +2,16 @@
 
 ## Release
 
-Orbit 0.14.0 is public.
+Orbit 0.15.0 is public.
 
 - Repo. https://github.com/SachinD6/orbit
 - Site. https://sachind6.github.io/orbit/
 - Direct APK. https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk
 - APK. About 36 MB, arm64-v8a and x86_64, signed with the Orbit release key. Release packages `libtdjson.so` for arm64 only. Debug packages the x86_64 library for emulators.
-- SHA-256. `2c63afa021b1356f9ea85b4c7b08be9ffcd44d2f7241d5ca1e9f129e794fdfbc`
+- SHA-256. `c9dc8f7deb55701c4309c7f675b2f932bb00bfc00f40c2c2c1ad2d5f95ced73b`
 - Install guide. docs/INSTALL.md
+
+0.15.0 proofs on Android 14 x86_64 emulator debug build. PDF proof: imported demo.pdf through the Android picker, opened it in the viewer, and saw the rendered page with the PDF text and circle plus Page 1 of 1. Background transfer proof: imported a 120 MB bin, pressed Home within 2 seconds, observed the foreground service and Orbit is transferring notification at 5 and 10 seconds, saw both clear by 15 seconds while the process stayed alive, then reopened Orbit and saw 5 files including bg-big.bin at 120.0 MB. Terms ADR-005 refreshed against the official Telegram API Terms and Sponsored Messages pages, in-app Telegram API disclosures added. Wide layout uses a NavigationRail tested at 900 px. Design gallery with light golden test added. 397 tests passed, 2 skipped by design.
 
 0.14.0 UI verified on Android 14 x86_64 emulator debug build. Local vault with 3 selected files imported through the Android picker in one action, encrypted and listed with thumbnails. Dark mode switched in Settings, persisted across relaunch, and checked on Library and Settings. Transfers opened from the top bar with completed cards. Image viewer opened, decoded, double-tap zoomed to 250 percent, and showed zoom reset. `flutter analyze` clean. 394 tests passed, 2 skipped by design.
 
@@ -44,8 +46,8 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 - Local demo backend. Ciphertext parts and encrypted metadata in app private storage. Import, image and text viewers, Trash, restore, purge, export, Undo, search, and Rewind.
 - Media. Streaming video and audio preview through the encrypted loopback range server. A generated H.264 and AAC file played and sought on the emulator.
 - Transfers. Streaming uploader with one part in memory, persistent one-at-a-time queue, pause, resume, retry, cancel, prioritize, exact FloodWait sleeps, crash recovery, progress pill, and part map with speed and ETA. Imports queue from the picker with no 32 MiB cap.
-- Background transfers. Android foreground service with notification permission requested at start, live name and percent text, one second update throttle, and clean stop when the queue empties. Background completion was not proven on device because the emulator OOM-killed twice under load.
-- PDF. In-app preview with page controls and pinch zoom. pdfx is pinned to 2.8.0 because 2.9 and 2.10 need a newer Flutter embedding than 3.24.5 ships.
+- Background transfers. Android foreground service with notification permission requested at start, live name and percent text, one second update throttle, and clean stop when the queue empties. Background completion proven on an x86_64 emulator in 0.15.0 with a 120 MB local import while the app was in the background.
+- PDF. In-app preview with page controls and pinch zoom. pdfx is pinned to 2.8.0 because 2.9 and 2.10 need a newer Flutter embedding than 3.24.5 ships. Rendering proven on an x86_64 emulator in 0.15.0. Physical arm64 still unproven.
 - Thumbnails. Encrypted per-vault thumbnail cache with an average-color placeholder, generated on device from images up to 16 MiB, shown in Library and Recent, deleted with the file. 270 tests.
 - Local index encryption. SQLCipher with an HKDF derived raw key, plaintext migration with verification, typed failure instead of a silent plain fallback. 273 tests.
 - Recovery CLI. Offline export from phrase file and vault data folder with manifest and typed exit codes. 6 CLI tests.
@@ -57,7 +59,10 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 - Paging. Folder listing loads 100 rows per page through a row-value cursor on the v3 index. Deep page queries measured about 1.1 ms mean on desktop at 200k. The screen resets to page one on any nodes change.
 - Restore discovery. With no stored chat id, opening a telegram vault pages the chat list, filters Orbit Vault channels, and trial-decrypts metadata. The first channel with real vault content wins and is persisted. Only authenticated failures move to the next candidate. Sign-in no longer clears a stored chat id. The chat list scan and channel creation ran live on an emulator. Finding an existing channel on a fresh device is covered by scripted tests only.
 - Bundling. Files at or under 64 KiB pack into one encrypted bundle stream up to 16 MiB. Thirty tiny files measured as one stored part instead of thirty. Snapshots carry bundle rows and entries, and a fresh restore reads bundled members byte exact.
-- CI. Flutter analyze, full test suite, native crypto floor, debug APK build. Java 17 pinned. Latest suite: 394 passed, 2 skipped.
+- Responsive layout. Screens 720 px wide and up use a NavigationRail with constrained content instead of the bottom NavigationBar. Narrow layouts keep the three-tab bar.
+- Design gallery. Settings > Design gallery shows colour swatches, typography, buttons, chips, file tiles, progress, and empty state. Tested at 200 percent text in dark mode and covered by a light golden baseline.
+- Terms review. ADR-005 updated from the official Telegram API Terms of Service and Sponsored Messages pages. Clauses 1.3 and 3.3 remain an open risk for a storage-only client. In-app Telegram API and no-affiliation disclosures added to onboarding and Settings. Recommendation: keep Telegram as early preview until Telegram answers in writing.
+- CI. Flutter analyze, full test suite, native crypto floor, debug APK build. Java 17 pinned. Latest suite: 397 passed, 2 skipped.
 
 ## Blocked
 
@@ -67,17 +72,18 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 
 ## Next units
 
-- Device proof for PDF rendering and background transfer completion.
 - Phone benchmark gates for the 1M node targets. Desktop gates exist.
-- Terms reading for ADR-005.
+- Phase 4 extras: localization, on-device OCR and tagging, optional open folders readable inside Telegram, optional Resilient mode in a separate channel.
+- Independent security audit.
+- Live Telegram written answer on clauses 1.3 and 3.3.
 
 ## Known limitations
 
 - Local vaults live on this phone only. Uninstalling deletes them. Telegram-backed vaults upload to the user's own channel; live proof covers single-part files, not multi-GB or interrupted transfers yet.
 - Imports stream through a persistent queue with up to 3 concurrent jobs and a 4 GiB guard. Parallel parts and jobs use more memory and upload connections than the old one-at-a-time queue. Plaintext staging copies exist in app private storage for paused or failed jobs. A foreground service keeps imports running in the background with a throttled notification.
 - Metadata compaction keeps ops applied by the latest snapshot and removes older snapshots. A device that adopts remote ops without applying them to its local database could include unseen ids in a snapshot; live multi-device reconciliation is not wired yet.
-- PDF preview decrypts to a private temp file and deletes it on close. That plaintext copy exists only while the viewer is open. Rendering was not device-verified. The emulator died under memory pressure during the check. Widget tests cover page controls, errors, retry, and temp deletion with a fake renderer.
+- PDF preview decrypts to a private temp file and deletes it on close. That plaintext copy exists only while the viewer is open. Rendering verified on an x86_64 emulator; physical arm64 phone still untested. Widget tests cover page controls, errors, retry, and temp deletion with a fake renderer.
 - The local index is encrypted with SQLCipher using a key derived from the master key. Migration from plaintext databases preserves rows and removes the plaintext copy best effort. SQLCipher open ran on the emulator debug build in 0.13.0.
 - Video and audio preview work through the encrypted loopback stream.
-- The old pre-bootstrap `orbit-demo` folder is not migrated.
+- The pre-bootstrap `orbit-demo` prototype folder is not migrated. It existed only in unreleased development builds; 0.1.0 already used vault-scoped storage.
 - No independent security audit.
