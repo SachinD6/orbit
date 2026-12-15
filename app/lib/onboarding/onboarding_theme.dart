@@ -5,7 +5,9 @@ import '../ui/tokens.dart';
 export '../ui/tokens.dart' show OrbitColors, OrbitRadii, OrbitSpacing;
 
 ThemeData orbitOnboardingTheme() {
-  const scheme = ColorScheme.light(
+  final dark = OrbitColors.isDark;
+  final scheme = ColorScheme(
+    brightness: dark ? Brightness.dark : Brightness.light,
     primary: OrbitColors.accent,
     onPrimary: OrbitColors.onAccent,
     secondary: OrbitColors.accent,
@@ -20,11 +22,11 @@ ThemeData orbitOnboardingTheme() {
 
   return ThemeData(
     useMaterial3: true,
-    brightness: Brightness.light,
+    brightness: dark ? Brightness.dark : Brightness.light,
     colorScheme: scheme,
     scaffoldBackgroundColor: OrbitColors.background,
     canvasColor: OrbitColors.background,
-    textTheme: const TextTheme(
+    textTheme: TextTheme(
       displaySmall: TextStyle(
         fontSize: 28,
         height: 1.25,
@@ -88,7 +90,7 @@ ThemeData orbitOnboardingTheme() {
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(0, 48),
         foregroundColor: OrbitColors.textPrimary,
-        side: const BorderSide(color: OrbitColors.hairline),
+        side: BorderSide(color: OrbitColors.hairline),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         shape: RoundedRectangleBorder(
@@ -111,31 +113,31 @@ ThemeData orbitOnboardingTheme() {
       filled: true,
       fillColor: OrbitColors.surface,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      labelStyle: const TextStyle(color: OrbitColors.textSecondary),
-      helperStyle: const TextStyle(color: OrbitColors.textSecondary),
+      labelStyle: TextStyle(color: OrbitColors.textSecondary),
+      helperStyle: TextStyle(color: OrbitColors.textSecondary),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(OrbitRadii.medium),
-        borderSide: const BorderSide(color: OrbitColors.hairline),
+        borderSide: BorderSide(color: OrbitColors.hairline),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(OrbitRadii.medium),
-        borderSide: const BorderSide(color: OrbitColors.accent, width: 1.5),
+        borderSide: BorderSide(color: OrbitColors.accent, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(OrbitRadii.medium),
-        borderSide: const BorderSide(color: OrbitColors.danger),
+        borderSide: BorderSide(color: OrbitColors.danger),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(OrbitRadii.medium),
-        borderSide: const BorderSide(color: OrbitColors.danger, width: 1.5),
+        borderSide: BorderSide(color: OrbitColors.danger, width: 1.5),
       ),
     ),
-    textSelectionTheme: const TextSelectionThemeData(
+    textSelectionTheme: TextSelectionThemeData(
       cursorColor: OrbitColors.accent,
-      selectionColor: Color(0x333D5AFE),
+      selectionColor: OrbitColors.accent.withOpacity(0.2),
       selectionHandleColor: OrbitColors.accent,
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(
+    progressIndicatorTheme: ProgressIndicatorThemeData(
       color: OrbitColors.accent,
       linearTrackColor: OrbitColors.hairline,
     ),

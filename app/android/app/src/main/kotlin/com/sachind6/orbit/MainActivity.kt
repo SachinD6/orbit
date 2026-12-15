@@ -48,6 +48,18 @@ class MainActivity : FlutterActivity() {
                 val drained = pendingShares.toList()
                 pendingShares.clear()
                 result.success(drained)
+            } else if (call.method == "openUrl") {
+                val url = call.argument<String>("url")
+                if (url.isNullOrBlank()) {
+                    result.success(false)
+                    return@setMethodCallHandler
+                }
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    result.success(true)
+                } catch (_: Exception) {
+                    result.success(false)
+                }
             } else {
                 result.notImplemented()
             }

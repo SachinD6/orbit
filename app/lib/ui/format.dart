@@ -82,8 +82,10 @@ bool matchesFileFilter(String name, FileFilter filter) {
   };
 }
 
-const Color _videoTint = Color(0xFFB45309);
-const Color _audioTint = Color(0xFF7434C9);
+Color get _videoTint =>
+    OrbitColors.isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+Color get _audioTint =>
+    OrbitColors.isDark ? const Color(0xFFD0A8FF) : const Color(0xFF7434C9);
 
 class FileVisual {
   const FileVisual(this.icon, this.tint);
@@ -94,25 +96,25 @@ class FileVisual {
 
 FileVisual fileVisual(String name, {bool folder = false}) {
   if (folder) {
-    return const FileVisual(Icons.folder_rounded, OrbitColors.accent);
+    return FileVisual(Icons.folder_rounded, OrbitColors.accent);
   }
   final extension = p.extension(name).toLowerCase();
   if (photoExtensions.contains(extension)) {
-    return const FileVisual(Icons.image_outlined, OrbitColors.success);
+    return FileVisual(Icons.image_outlined, OrbitColors.success);
   }
   if (videoExtensions.contains(extension)) {
-    return const FileVisual(Icons.movie_outlined, _videoTint);
+    return FileVisual(Icons.movie_outlined, _videoTint);
   }
   if (audioExtensions.contains(extension)) {
-    return const FileVisual(Icons.music_note_outlined, _audioTint);
+    return FileVisual(Icons.music_note_outlined, _audioTint);
   }
   if (documentExtensions.contains(extension)) {
-    return const FileVisual(
+    return FileVisual(
       Icons.description_outlined,
       OrbitColors.accent,
     );
   }
-  return const FileVisual(
+  return FileVisual(
     Icons.insert_drive_file_outlined,
     OrbitColors.textSecondary,
   );
@@ -176,6 +178,14 @@ String relativeDate(int millis, {DateTime? now}) {
 String formatClock(DateTime time) {
   final minute = time.minute.toString().padLeft(2, '0');
   return '${time.hour}:$minute';
+}
+
+/// Full local date and time for details sheets.
+String formatFullDate(int millis) {
+  final time = DateTime.fromMillisecondsSinceEpoch(millis);
+  final minute = time.minute.toString().padLeft(2, '0');
+  return '${time.day} ${_months[time.month - 1]} ${time.year}, '
+      '${time.hour}:$minute';
 }
 
 String formatCheckedAt(DateTime time, {DateTime? now}) {

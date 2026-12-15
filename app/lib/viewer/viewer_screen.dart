@@ -55,6 +55,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   Animation<Matrix4>? _zoom;
   Offset _doubleTapPosition = Offset.zero;
   var _deleting = false;
+  var _controlsVisible = true;
+
+  bool get _isImage =>
+      _imageExtensions.contains(p.extension(widget.name).toLowerCase());
 
   @override
   void initState() {
@@ -82,14 +86,22 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
 
   @override
   Widget build(BuildContext context) {
+    final darkChrome = _isImage;
+    final iconBrightness =
+        darkChrome || OrbitColors.isDark ? Brightness.light : Brightness.dark;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
+      value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-        systemNavigationBarColor: OrbitColors.background,
+        statusBarIconBrightness: iconBrightness,
+        statusBarBrightness:
+            OrbitColors.isDark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor:
+            darkChrome ? const Color(0xFF0A0B0D) : OrbitColors.background,
+        systemNavigationBarIconBrightness: iconBrightness,
       ),
       child: Scaffold(
-        backgroundColor: OrbitColors.background,
+        backgroundColor:
+            _isImage ? const Color(0xFF0A0B0D) : OrbitColors.background,
         body: _bytes == null ? _media(context) : _preview(context, _bytes),
       ),
     );
@@ -103,10 +115,77 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
         return Stack(
           children: [
             Positioned.fill(child: _content(context, snapshot)),
+            if (_isImage && data != null) _zoomControls(context),
             _topScrim(context, data?.length),
           ],
         );
       },
+    );
+  }
+
+  Widget _zoomControls(BuildContext context) {
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: OrbitSpacing.six,
+      child: SafeArea(
+        top: false,
+        child: Center(
+          child: ValueListenableBuilder<Matrix4>(
+            valueListenable: _transform,
+            builder: (context, matrix, child) {
+              final scale = matrix.getMaxScaleOnAxis();
+              final zoomed = scale > 1.02;
+              return AnimatedOpacity(
+                opacity: _controlsVisible ? 1 : 0,
+                duration: orbitFade(context),
+                child: IgnorePointer(
+                  ignoring: !_controlsVisible,
+                  child: Material(
+                    color: Colors.black.withOpacity(0.62),
+                    borderRadius: BorderRadius.circular(OrbitRadii.full),
+                    clipBehavior: Clip.antiAlias,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: OrbitSpacing.three,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            zoomed
+                                ? '${(scale * 100).round()}%'
+                                : 'Double tap to zoom',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelMedium
+                                ?.copyWith(color: Colors.white),
+                          ),
+                          if (zoomed) ...[
+                            const SizedBox(width: OrbitSpacing.one),
+                            IconButton(
+                              key: const ValueKey('viewer-reset-zoom'),
+                              tooltip: 'Reset zoom',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: _resetZoom,
+                              icon: const Icon(
+                                Icons.center_focus_strong_outlined,
+                                color: Colors.white,
+                                size: 20,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
     );
   }
 
@@ -124,71 +203,94 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   }
 
   Widget _topScrim(BuildContext context, int? byteCount) {
+    final darkChrome = _isImage;
+    final chrome = darkChrome ? Colors.white : OrbitColors.textPrimary;
+    final scrim = darkChrome ? const Color(0xFF000000) : OrbitColors.background;
     return Positioned(
       top: 0,
       left: 0,
       right: 0,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              OrbitColors.background.withOpacity(0.92),
-              OrbitColors.background.withOpacity(0),
-            ],
-          ),
-        ),
-        child: SafeArea(
-          bottom: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              OrbitSpacing.one,
-              OrbitSpacing.one,
-              OrbitSpacing.two,
-              OrbitSpacing.six,
+      child: IgnorePointer(
+        ignoring: !_controlsVisible,
+        child: AnimatedOpacity(
+          opacity: _controlsVisible ? 1 : 0,
+          duration: orbitFade(context),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  scrim.withOpacity(0.92),
+                  scrim.withOpacity(0),
+                ],
+              ),
             ),
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: 'Back',
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: const Icon(Icons.arrow_back),
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  OrbitSpacing.one,
+                  OrbitSpacing.two,
+                  OrbitSpacing.two,
+                  OrbitSpacing.six,
                 ),
-                const SizedBox(width: OrbitSpacing.one),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        widget.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall,
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Back',
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      icon: Icon(Icons.arrow_back, color: chrome),
+                    ),
+                    const SizedBox(width: OrbitSpacing.one),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            widget.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleSmall
+                                ?.copyWith(color: chrome),
+                          ),
+                          if (byteCount != null) ...[
+                            const SizedBox(height: 1),
+                            Text(
+                              formatBytes(byteCount),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: darkChrome
+                                        ? Colors.white70
+                                        : OrbitColors.textSecondary,
+                                  ),
+                            ),
+                          ],
+                        ],
                       ),
-                      if (byteCount != null) ...[
-                        const SizedBox(height: 1),
-                        Text(
-                          formatBytes(byteCount),
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ],
-                  ),
+                    ),
+                    IconButton(
+                      tooltip: 'Delete',
+                      onPressed: _deleting ? null : _delete,
+                      icon: _deleting
+                          ? SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: chrome,
+                              ),
+                            )
+                          : Icon(Icons.delete_outline, color: chrome),
+                    ),
+                  ],
                 ),
-                IconButton(
-                  tooltip: 'Delete',
-                  onPressed: _deleting ? null : _delete,
-                  icon: _deleting
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.delete_outline),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -254,21 +356,26 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   Widget _image(BuildContext context, Uint8List bytes) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() => _controlsVisible = !_controlsVisible),
       onDoubleTapDown: (details) => _doubleTapPosition = details.localPosition,
       onDoubleTap: _toggleZoom,
       child: InteractiveViewer(
         transformationController: _transform,
         minScale: 1,
         maxScale: 5,
+        boundaryMargin: const EdgeInsets.all(80),
+        clipBehavior: Clip.none,
         child: Center(
-          child: Image.memory(
-            bytes,
-            semanticLabel: widget.name,
-            fit: BoxFit.contain,
-            errorBuilder: (context, error, stack) => _message(
-              context,
-              Icons.broken_image_outlined,
-              'Could not show this image.',
+          child: RepaintBoundary(
+            child: Image.memory(
+              bytes,
+              semanticLabel: widget.name,
+              fit: BoxFit.contain,
+              errorBuilder: (context, error, stack) => _message(
+                context,
+                Icons.broken_image_outlined,
+                'Could not show this image.',
+              ),
             ),
           ),
         ),
@@ -312,6 +419,11 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
 
   bool get _isZoomed => _transform.value.getMaxScaleOnAxis() > 1.01;
 
+  void _resetZoom() {
+    if (!_isZoomed) return;
+    _animateZoom(Matrix4.identity());
+  }
+
   void _toggleZoom() {
     final zoomed = _isZoomed;
     final target = zoomed
@@ -322,6 +434,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
             -_doubleTapPosition.dy * 1.5,
           )
           ..scale(2.5));
+    _animateZoom(target);
+  }
+
+  void _animateZoom(Matrix4 target) {
     final fade = orbitFade(context);
     if (fade == Duration.zero) {
       _transform.value = target;

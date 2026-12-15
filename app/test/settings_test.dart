@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/ui/theme_store.dart';
+import 'package:orbit/ui/tokens.dart';
 
 import 'ui_harness.dart';
 
@@ -40,6 +42,32 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('settings-export')), findsOneWidget);
+    await stopUi(tester);
+  });
+
+  testWidgets('appearance switches dark and light and persists',
+      (tester) async {
+    addTearDown(() => setOrbitDarkMode(false));
+    final app = await startUi(tester);
+    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pumpAndSettle();
+    expect(find.text('APPEARANCE'), findsOneWidget);
+    expect(OrbitColors.isDark, isFalse);
+    expect(await ThemeModeStore(app.db).load(), ThemeMode.system);
+
+    await tester.tap(find.byKey(const ValueKey('theme-dark')));
+    await tester.pumpAndSettle();
+    expect(OrbitColors.isDark, isTrue);
+    expect(await ThemeModeStore(app.db).load(), ThemeMode.dark);
+    final settingsContext = tester.element(find.byType(Scaffold).first);
+    expect(Theme.of(settingsContext).brightness, Brightness.dark);
+
+    await tester.tap(find.byKey(const ValueKey('theme-light')));
+    await tester.pumpAndSettle();
+    expect(OrbitColors.isDark, isFalse);
+    expect(await ThemeModeStore(app.db).load(), ThemeMode.light);
+    final lightContext = tester.element(find.byType(Scaffold).first);
+    expect(Theme.of(lightContext).brightness, Brightness.light);
     await stopUi(tester);
   });
 }

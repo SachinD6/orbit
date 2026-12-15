@@ -125,6 +125,8 @@ Future<_Ui> _createUi(WidgetTester tester) async {
     stagingRoot: stagingRoot,
     session: session,
     clockFactory: clock,
+    maxConcurrentJobs: 1,
+    partConcurrency: 1,
   );
   await tester.runAsync(() async {
     await queue.start();
@@ -281,7 +283,7 @@ void main() {
     final bytes = _patternBytes(32 * 1024, 3);
     final jobId = await _enqueue(tester, ui, 'movie.bin', bytes);
     await _pumpUi(tester, ui);
-    await tester.tap(find.byKey(const ValueKey('tab-transfers')));
+    await tester.tap(find.byKey(const ValueKey('open-transfers')));
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
@@ -354,7 +356,7 @@ void main() {
     final bytes = _patternBytes(32 * 1024, 5);
     final jobId = await _enqueue(tester, ui, 'pause.bin', bytes);
     await _pumpUi(tester, ui);
-    await tester.tap(find.byKey(const ValueKey('tab-transfers')));
+    await tester.tap(find.byKey(const ValueKey('open-transfers')));
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
@@ -377,7 +379,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('tab-library')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('transfer-pill')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('tab-transfers')));
+    await tester.tap(find.byKey(const ValueKey('open-transfers')));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(ValueKey('transfer-resume-$jobId')));
@@ -411,7 +413,7 @@ void main() {
       _patternBytes(32 * 1024, 21),
     );
     await _pumpUi(tester, ui);
-    await tester.tap(find.byKey(const ValueKey('tab-transfers')));
+    await tester.tap(find.byKey(const ValueKey('open-transfers')));
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
@@ -455,7 +457,7 @@ void main() {
       _patternBytes(32 * 1024, 23),
     );
     await _pumpUi(tester, ui);
-    await tester.tap(find.byKey(const ValueKey('tab-transfers')));
+    await tester.tap(find.byKey(const ValueKey('open-transfers')));
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
@@ -496,7 +498,7 @@ void main() {
     final bytes = _patternBytes(32 * 1024, 7);
     final jobId = await _enqueue(tester, ui, 'retry.bin', bytes);
     await _pumpUi(tester, ui);
-    await tester.tap(find.byKey(const ValueKey('tab-transfers')));
+    await tester.tap(find.byKey(const ValueKey('open-transfers')));
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
@@ -550,7 +552,7 @@ void main() {
       _patternBytes(32 * 1024, 9),
     );
     await _pumpUi(tester, ui);
-    await tester.tap(find.byKey(const ValueKey('tab-transfers')));
+    await tester.tap(find.byKey(const ValueKey('open-transfers')));
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
@@ -590,7 +592,7 @@ void main() {
         await _enqueue(tester, ui, 'c.bin', _patternBytes(8 * 1024, 15));
     await _pumpUi(tester, ui);
 
-    await tester.tap(find.byKey(const ValueKey('tab-transfers')));
+    await tester.tap(find.byKey(const ValueKey('open-transfers')));
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
@@ -668,7 +670,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      2,
+      0,
     );
     expect(find.byKey(const ValueKey('transfer-pill')), findsNothing);
     expect(find.text('one.bin'), findsOneWidget);
@@ -701,7 +703,7 @@ void main() {
   testWidgets('empty transfers state browses the library', (tester) async {
     final ui = await _createUi(tester);
     await _pumpUi(tester, ui);
-    await tester.tap(find.byKey(const ValueKey('tab-transfers')));
+    await tester.tap(find.byKey(const ValueKey('open-transfers')));
     await tester.pumpAndSettle();
     expect(find.text('Nothing in transit'), findsOneWidget);
     expect(find.text('Browse library'), findsOneWidget);

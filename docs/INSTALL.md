@@ -21,11 +21,12 @@ If Play Protect says the app is unknown, tap More details, then Install anyway. 
 ## First run
 
 1. Tap **Create vault**. Orbit creates an encrypted vault on this phone and opens your Library. No seed words are shown.
-2. Tap **Import** and choose a file. It appears in your Library and uploads through Transfers.
-3. Tap a file to preview it. The three-dot menu on a row moves it to Trash. Trash can restore it or delete it permanently.
-4. Your 24 word recovery phrase is kept in **Settings > Recovery phrase**. Tap Show recovery phrase and write it down on paper when you are ready. It is the only way to restore your vault on another phone.
+2. Tap **Import** and choose one or more files. They appear in your Library and upload together through Transfers. Open Transfers from the top-bar arrows, the progress pill, or Settings > Transfers.
+3. Tap a file to preview it. The three-dot menu has Rename, Details, Save a copy, and Delete. Delete moves it to Trash; Trash can restore it or remove it permanently.
+4. Open **Settings > Appearance** to pick System, Light, or Dark. The choice is remembered.
+5. Your 24 word recovery phrase is kept in **Settings > Recovery phrase**. Tap Show recovery phrase and write it down on paper when you are ready. It is the only way to restore your vault on another phone.
 
-To keep files in your own Telegram channel instead of only on this phone, tap **Sign in with Telegram** on the welcome screen. You need your own free API ID and API hash from my.telegram.org. Restoring a Telegram vault on a new phone: open Restore vault, enter your 24 words, and use **Connect Telegram account** first.
+To keep files in your own Telegram channel instead of only on this phone, tap **Sign in with Telegram** on the welcome screen. You need your own free API ID and API hash from my.telegram.org. Tap **Open my.telegram.org**, sign in and create an app, copy the API ID and API hash, then return: Orbit fills the boxes from the clipboard. Restoring a Telegram vault on a new phone: open Restore vault, enter your 24 words, and use **Connect Telegram account** first.
 
 The recovery phrase is sensitive. Anyone with it can read your vault. Do not store it in a photo or a plain note.
 

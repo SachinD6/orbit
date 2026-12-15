@@ -678,9 +678,15 @@ void main() {
     test('metadata round trip returns messages in posted order', () async {
       final stored = <Uint8List>[];
       final localIds = <int>[];
+      final deleteRequests = <Map<String, dynamic>>[];
       var nextLocalId = 500;
       final harness = _Harness.make((request) {
         switch (request['@type']) {
+          case 'deleteMessages':
+            deleteRequests.add(request);
+            return [
+              {'@type': 'ok'},
+            ];
           case 'sendMessage':
             final path = _requestPath(request);
             final bytes = Uint8List.fromList(File(path).readAsBytesSync());
@@ -745,6 +751,14 @@ void main() {
         [1, 2, 3],
         [9, 8],
       ]);
+
+      final refs = await metadata.loadStoredMessages();
+      expect(refs.map((message) => message.id), ['6001', '6002']);
+      await metadata.deleteMessages(['6001', '6002']);
+      expect(deleteRequests, hasLength(1));
+      expect(deleteRequests.single['chat_id'], _chatId);
+      expect(deleteRequests.single['message_ids'], [6001, 6002]);
+      expect(deleteRequests.single['revoke'], isTrue);
     });
   });
 }

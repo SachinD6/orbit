@@ -237,6 +237,23 @@ class _MediaViewState extends ConsumerState<MediaView>
     }
   }
 
+  Future<void> _skipBy(Duration delta) async {
+    final controller = _controller;
+    if (controller == null) return;
+    final value = controller.value;
+    var target = value.position + delta;
+    if (target < Duration.zero) target = Duration.zero;
+    if (value.duration > Duration.zero && target > value.duration) {
+      target = value.duration;
+    }
+    try {
+      await controller.seekTo(target);
+      if (mounted) setState(() {});
+    } on Object {
+      // A skip beyond a stream boundary leaves the current position.
+    }
+  }
+
   void _toggleControls() =>
       setState(() => _controlsVisible = !_controlsVisible);
 
@@ -274,7 +291,7 @@ class _MediaViewState extends ConsumerState<MediaView>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.play_disabled_outlined,
               size: 36,
               color: OrbitColors.textSecondary,
@@ -324,6 +341,34 @@ class _MediaViewState extends ConsumerState<MediaView>
               Positioned(
                 left: 0,
                 right: 0,
+                top: 0,
+                bottom: 0,
+                child: IgnorePointer(
+                  child: Center(
+                    child: AnimatedOpacity(
+                      opacity: controller.value.isPlaying ? 0 : 1,
+                      duration: orbitFade(context),
+                      child: Container(
+                        width: 64,
+                        height: 64,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.48),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.play_arrow_rounded,
+                          color: Colors.white,
+                          size: 40,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (_controlsVisible)
+              Positioned(
+                left: 0,
+                right: 0,
                 bottom: 0,
                 child: _videoControls(context, controller),
               ),
@@ -339,6 +384,7 @@ class _MediaViewState extends ConsumerState<MediaView>
   ) {
     final value = controller.value;
     final position = _seekPosition(value);
+    const chrome = Colors.white;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {},
@@ -348,8 +394,8 @@ class _MediaViewState extends ConsumerState<MediaView>
             begin: Alignment.bottomCenter,
             end: Alignment.topCenter,
             colors: [
-              OrbitColors.background.withOpacity(0.88),
-              OrbitColors.background.withOpacity(0),
+              Colors.black.withOpacity(0.9),
+              Colors.black.withOpacity(0),
             ],
           ),
         ),
@@ -357,22 +403,36 @@ class _MediaViewState extends ConsumerState<MediaView>
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
-              OrbitSpacing.one,
-              OrbitSpacing.six,
-              OrbitSpacing.one,
-              OrbitSpacing.one,
+              OrbitSpacing.two,
+              OrbitSpacing.eight,
+              OrbitSpacing.two,
+              OrbitSpacing.two,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _seekBar(value),
+                SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    activeTrackColor: chrome,
+                    inactiveTrackColor: Colors.white30,
+                    thumbColor: chrome,
+                    overlayColor: Colors.white12,
+                    valueIndicatorColor: Colors.white,
+                    valueIndicatorTextStyle: const TextStyle(
+                      color: Color(0xFF111114),
+                    ),
+                  ),
+                  child: _seekBar(value),
+                ),
                 Row(
                   children: [
                     IconButton(
                       tooltip: value.isPlaying ? 'Pause' : 'Play',
+                      color: chrome,
                       onPressed: _togglePlay,
                       icon: Icon(
                         value.isPlaying ? Icons.pause : Icons.play_arrow,
+                        color: chrome,
                       ),
                     ),
                     Expanded(
@@ -381,15 +441,18 @@ class _MediaViewState extends ConsumerState<MediaView>
                         '${_formatMediaTime(value.duration)}',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: OrbitColors.textPrimary,
+                              color: chrome,
+                              fontWeight: FontWeight.w600,
                             ),
                       ),
                     ),
                     IconButton(
                       tooltip: _muted ? 'Unmute' : 'Mute',
+                      color: chrome,
                       onPressed: _toggleMute,
                       icon: Icon(
                         _muted ? Icons.volume_off : Icons.volume_up,
+                        color: chrome,
                       ),
                     ),
                   ],
@@ -406,6 +469,7 @@ class _MediaViewState extends ConsumerState<MediaView>
     final controller = _controller!;
     final value = controller.value;
     final position = _seekPosition(value);
+    final theme = Theme.of(context);
     return SafeArea(
       top: false,
       child: Center(
@@ -420,56 +484,103 @@ class _MediaViewState extends ConsumerState<MediaView>
             constraints: const BoxConstraints(maxWidth: 420),
             child: OrbitCard(
               child: Padding(
-                padding: const EdgeInsets.all(OrbitSpacing.six),
+                padding: const EdgeInsets.fromLTRB(
+                  OrbitSpacing.six,
+                  OrbitSpacing.eight,
+                  OrbitSpacing.six,
+                  OrbitSpacing.six,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      width: 72,
-                      height: 72,
+                      width: 104,
+                      height: 104,
                       decoration: BoxDecoration(
-                        color: OrbitColors.accent.withOpacity(0.12),
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            OrbitColors.accent,
+                            OrbitColors.accent.withOpacity(0.68),
+                          ],
+                        ),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
                         Icons.music_note,
-                        size: 34,
-                        color: OrbitColors.accent,
+                        size: 46,
+                        color: Colors.white,
                       ),
                     ),
                     const SizedBox(height: OrbitSpacing.four),
                     Text(
                       widget.name,
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleMedium,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium,
                     ),
-                    const SizedBox(height: OrbitSpacing.four),
-                    _seekBar(value),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Encrypted audio',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: OrbitSpacing.six),
+                    SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: 4,
+                        thumbShape: const RoundSliderThumbShape(
+                          enabledThumbRadius: 7,
+                        ),
+                      ),
+                      child: _seekBar(value),
+                    ),
                     Row(
                       children: [
                         Expanded(
                           child: Text(
                             _formatMediaTime(position),
-                            style: Theme.of(context).textTheme.bodySmall,
+                            style: theme.textTheme.bodySmall,
                           ),
                         ),
                         Expanded(
                           child: Text(
                             _formatMediaTime(value.duration),
                             textAlign: TextAlign.end,
-                            style: Theme.of(context).textTheme.bodySmall,
+                            style: theme.textTheme.bodySmall,
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: OrbitSpacing.four),
-                    FilledButton.icon(
-                      key: const ValueKey('media-play'),
-                      onPressed: _togglePlay,
-                      icon: Icon(
-                        value.isPlaying ? Icons.pause : Icons.play_arrow,
-                      ),
-                      label: Text(value.isPlaying ? 'Pause' : 'Play'),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: OrbitSpacing.two,
+                      runSpacing: OrbitSpacing.two,
+                      children: [
+                        IconButton(
+                          tooltip: 'Back 10 seconds',
+                          onPressed: () => _skipBy(
+                            const Duration(seconds: -10),
+                          ),
+                          icon: const Icon(Icons.replay_10),
+                        ),
+                        FilledButton.icon(
+                          key: const ValueKey('media-play'),
+                          onPressed: _togglePlay,
+                          icon: Icon(
+                            value.isPlaying ? Icons.pause : Icons.play_arrow,
+                          ),
+                          label: Text(value.isPlaying ? 'Pause' : 'Play'),
+                        ),
+                        IconButton(
+                          tooltip: 'Forward 10 seconds',
+                          onPressed: () => _skipBy(const Duration(seconds: 10)),
+                          icon: const Icon(Icons.forward_10),
+                        ),
+                      ],
                     ),
                   ],
                 ),

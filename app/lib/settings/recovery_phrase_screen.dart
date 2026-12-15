@@ -169,7 +169,7 @@ class _RevealWarning extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const ExcludeSemantics(
+            ExcludeSemantics(
               child: Icon(
                 Icons.warning_amber_rounded,
                 size: 20,
@@ -293,7 +293,7 @@ class _InlineError extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const ExcludeSemantics(
+          ExcludeSemantics(
             child: Icon(
               Icons.error_outline,
               size: 18,

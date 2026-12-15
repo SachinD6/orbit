@@ -165,6 +165,10 @@ Future<UploadResult> _upload({
   bool Function()? shouldPause,
   bool Function()? shouldCancel,
   HybridClock Function()? clockFactory,
+  int partConcurrency = 1,
+  bool skipPartLookupIfFresh = false,
+  FutureOr<void> Function(String)? onDedupHash,
+  String? dedupHash,
 }) {
   return uploadFileStreaming(
     file: file,
@@ -181,6 +185,10 @@ Future<UploadResult> _upload({
     onProgress: onProgress,
     shouldPause: shouldPause,
     shouldCancel: shouldCancel,
+    partConcurrency: partConcurrency,
+    skipPartLookupIfFresh: skipPartLookupIfFresh,
+    onDedupHash: onDedupHash,
+    dedupHash: dedupHash,
   );
 }
 
@@ -201,6 +209,87 @@ Uint8List _cipherPart(
         encryptBlock(_fileKey, block, totalBlocks, plain.sublist(start, end)));
   }
   return builder.takeBytes();
+}
+
+class _OverlapGateway implements TelegramGateway {
+  _OverlapGateway(this.inner);
+
+  final TelegramGateway inner;
+  final Completer<void> _overlap = Completer<void>();
+  int started = 0;
+  int active = 0;
+  int maxActive = 0;
+
+  @override
+  Future<String> createVaultChannel() => inner.createVaultChannel();
+
+  @override
+  Future<int> captionLengthMax() => inner.captionLengthMax();
+
+  @override
+  Future<List<PartRef>> listPartRefs(String uploadId) =>
+      inner.listPartRefs(uploadId);
+
+  @override
+  Future<Uint8List> downloadRange(String remoteFileId, int offset, int limit) =>
+      inner.downloadRange(remoteFileId, offset, limit);
+
+  @override
+  Future<PartRef> sendPart(
+    String uploadId,
+    int partNumber,
+    int partCount,
+    List<int> bytes,
+  ) async {
+    started++;
+    active++;
+    if (active > maxActive) maxActive = active;
+    try {
+      if (started == 1) {
+        // A serial uploader would wait here forever. The second concurrent
+        // part releases both.
+        await _overlap.future;
+      } else {
+        if (!_overlap.isCompleted) _overlap.complete();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      return await inner.sendPart(uploadId, partNumber, partCount, bytes);
+    } finally {
+      active--;
+    }
+  }
+}
+
+class _CountingListGateway implements TelegramGateway {
+  _CountingListGateway(this.inner);
+
+  final TelegramGateway inner;
+  int listCalls = 0;
+
+  @override
+  Future<String> createVaultChannel() => inner.createVaultChannel();
+
+  @override
+  Future<int> captionLengthMax() => inner.captionLengthMax();
+
+  @override
+  Future<List<PartRef>> listPartRefs(String uploadId) {
+    listCalls++;
+    return inner.listPartRefs(uploadId);
+  }
+
+  @override
+  Future<Uint8List> downloadRange(String remoteFileId, int offset, int limit) =>
+      inner.downloadRange(remoteFileId, offset, limit);
+
+  @override
+  Future<PartRef> sendPart(
+    String uploadId,
+    int partNumber,
+    int partCount,
+    List<int> bytes,
+  ) =>
+      inner.sendPart(uploadId, partNumber, partCount, bytes);
 }
 
 void main() {
@@ -595,5 +684,74 @@ void main() {
     );
     expect(gateway.sentParts, isEmpty);
     expect(await gateway.listPartRefs('up-bad'), isEmpty);
+  });
+
+  test('parallel parts overlap and reassemble byte exact', () async {
+    final harness = await _harness();
+    final plain = _patternBytes(400, 5);
+    final file = _writeSource(harness.root, plain);
+    final gateway = _OverlapGateway(harness.gateway);
+
+    final result = await _upload(
+      file: file,
+      size: plain.length,
+      gateway: gateway,
+      uploadId: 'up-parallel-parts',
+      blockSize: 16,
+      partBlockCount: 2,
+      partConcurrency: 3,
+    ).timeout(const Duration(seconds: 3));
+
+    expect(gateway.maxActive, greaterThan(1));
+    expect(result.parts, hasLength(13));
+    expect(result.parts.map((p) => p.partNumber),
+        [for (var i = 1; i <= 13; i++) i]);
+    expect(
+      result.parts.map((p) => p.offset),
+      [for (var i = 0; i < 13; i++) i * 2 * (16 + cipherBlockOverhead)],
+    );
+    final back = await reassemble(
+      parts: result.parts,
+      version: result.version,
+      fileKey: _fileKey,
+      gateway: harness.gateway,
+    );
+    expect(back, plain);
+  });
+
+  test('fresh upload skips part lookup and resume lists existing parts',
+      () async {
+    final harness = await _harness();
+    final plain = _patternBytes(120, 9);
+    final file = _writeSource(harness.root, plain);
+    final gateway = _CountingListGateway(harness.gateway);
+    String? reported;
+    final fresh = await _upload(
+      file: file,
+      size: plain.length,
+      gateway: gateway,
+      uploadId: 'up-fresh-skip',
+      blockSize: 16,
+      partBlockCount: 2,
+      skipPartLookupIfFresh: true,
+      onDedupHash: (hash) async => reported = hash,
+    );
+    expect(reported, fresh.version.dedupHash);
+    expect(gateway.listCalls, 0);
+
+    final resumed = await _upload(
+      file: file,
+      size: plain.length,
+      gateway: gateway,
+      uploadId: 'up-fresh-skip',
+      blockSize: 16,
+      partBlockCount: 2,
+      dedupHash: fresh.version.dedupHash,
+      skipPartLookupIfFresh: true,
+    );
+    expect(gateway.listCalls, 1);
+    expect(resumed.parts, hasLength(fresh.parts.length));
+    expect(resumed.parts.map((p) => p.remoteFileId),
+        fresh.parts.map((p) => p.remoteFileId));
   });
 }

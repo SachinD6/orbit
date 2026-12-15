@@ -106,6 +106,8 @@ class _Harness {
     TelegramGateway gatewayOverride, {
     Random? random,
     HybridClock Function()? clockFactory,
+    int maxConcurrentJobs = 1,
+    int partConcurrency = 1,
   }) {
     return TransferQueue(
       db: db,
@@ -118,6 +120,8 @@ class _Harness {
         sleeps.add(duration);
       },
       clockFactory: clockFactory ?? clock,
+      maxConcurrentJobs: maxConcurrentJobs,
+      partConcurrency: partConcurrency,
     );
   }
 }
@@ -758,5 +762,66 @@ void main() {
     expect(nodes.single.name, 'spaced.bin');
     expect(
         await harness.vault.readFileBytes(payload.nodeId), _patternBytes(1024));
+  });
+
+  test('imports upload concurrently up to the worker cap', () async {
+    final harness = await _openHarness();
+    final gateway = _ControlGateway(harness.gateway);
+    final gate = Completer<void>();
+    gateway.beforeSend = (attempt) async {
+      if (attempt <= 2) await gate.future;
+    };
+    final queue = harness.queue(
+      gateway,
+      maxConcurrentJobs: 2,
+      partConcurrency: 1,
+    );
+    addTearDown(queue.dispose);
+
+    final contents = <String, Uint8List>{};
+    final ids = <String>[];
+    for (var i = 0; i < 3; i++) {
+      final name = 'parallel-$i.bin';
+      final bytes = _patternBytes(96 * 1024, i + 1);
+      contents[name] = bytes;
+      ids.add(await queue.enqueueUpload(
+        name: name,
+        source: _writeSource(harness, name, bytes),
+      ));
+    }
+
+    for (var i = 0; i < 100 && gateway.sendAttempts < 2; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(gateway.sendAttempts, 2);
+    final whileWaiting = await harness.db.jobsNow();
+    final activeIds = [
+      for (final row in whileWaiting)
+        if (row.state == JobState.active.index) row.id,
+    ];
+    final queuedIds = [
+      for (final row in whileWaiting)
+        if (row.state == JobState.queued.index) row.id,
+    ];
+    expect(activeIds, hasLength(2));
+    expect(queuedIds, hasLength(1));
+
+    gate.complete();
+    for (final id in ids) {
+      final done = await _waitForJob(
+        harness.db,
+        id,
+        (row) => row.state == JobState.complete.index,
+      );
+      expect(done.state, JobState.complete.index);
+    }
+    final jobs = await harness.db.jobsNow();
+    for (final row in jobs) {
+      final payload = _payload(row);
+      expect(
+        await harness.vault.readFileBytes(payload.nodeId),
+        contents[payload.name],
+      );
+    }
   });
 }

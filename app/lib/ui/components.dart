@@ -19,6 +19,7 @@ class TypeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final visual = fileVisual(name, folder: folder);
     return ExcludeSemantics(
       child: Container(
@@ -150,12 +151,13 @@ class OrbitCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     return Material(
       color: OrbitColors.surfaceRaised,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(OrbitRadii.medium),
-        side: const BorderSide(color: OrbitColors.hairline),
+        side: BorderSide(color: OrbitColors.hairline),
       ),
       child: child,
     );

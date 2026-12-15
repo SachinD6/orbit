@@ -245,7 +245,7 @@ class _PdfViewState extends ConsumerState<PdfView> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.picture_as_pdf_outlined,
               size: 36,
               color: OrbitColors.textSecondary,

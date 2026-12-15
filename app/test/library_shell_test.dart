@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +10,39 @@ import 'ui_harness.dart';
 
 const _png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
     '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+class _MultiPicker extends FilePicker {
+  _MultiPicker(this.paths);
+
+  final List<String> paths;
+  bool? lastAllowMultiple;
+
+  @override
+  Future<FilePickerResult?> pickFiles({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    bool allowCompression = true,
+    int compressionQuality = 30,
+    bool allowMultiple = false,
+    bool withData = false,
+    bool withReadStream = false,
+    bool lockParentWindow = false,
+    bool readSequential = false,
+  }) async {
+    lastAllowMultiple = allowMultiple;
+    return FilePickerResult([
+      for (final path in paths)
+        PlatformFile(
+          path: path,
+          name: path.split(Platform.pathSeparator).last,
+          size: File(path).lengthSync(),
+        ),
+    ]);
+  }
+}
 
 void main() {
   testWidgets('bottom navigation keeps the open library folder',
@@ -204,7 +240,7 @@ void main() {
   testWidgets('transfers tab shows an honest empty queue', (tester) async {
     await startUi(tester);
 
-    await tester.tap(find.byKey(const ValueKey('tab-transfers')));
+    await tester.tap(find.byKey(const ValueKey('open-transfers')));
     await tester.pumpAndSettle();
     expect(find.text('Nothing in transit'), findsOneWidget);
     expect(
@@ -265,6 +301,100 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.value.getMaxScaleOnAxis(), greaterThan(1));
 
+    await stopUi(tester);
+  });
+
+  testWidgets('file row menu offers rename, details, save copy, and delete',
+      (tester) async {
+    final app = await startUi(tester);
+    final note = await app.service.importFile(
+      null,
+      'notes.txt',
+      utf8.encode('hello'),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(ValueKey('menu-$note')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('menu-rename-$note')), findsOneWidget);
+    expect(find.byKey(ValueKey('menu-details-$note')), findsOneWidget);
+    expect(find.byKey(ValueKey('menu-save-copy-$note')), findsOneWidget);
+    expect(find.byKey(ValueKey('menu-delete-$note')), findsOneWidget);
+
+    await tester.tap(find.byKey(ValueKey('menu-rename-$note')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const ValueKey('rename-field')), 'renamed.txt');
+    await tester.tap(find.byKey(const ValueKey('rename-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('renamed.txt'), findsOneWidget);
+    expect(find.text('notes.txt'), findsNothing);
+
+    await tester.tap(find.byKey(ValueKey('menu-$note')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('menu-details-$note')));
+    await tester.pumpAndSettle();
+    expect(find.text('Details'), findsWidgets);
+    expect(find.text('Location'), findsOneWidget);
+    expect(find.text('Modified'), findsOneWidget);
+    expect(find.text('renamed.txt'), findsWidgets);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(ValueKey('menu-$note')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('menu-delete-$note')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('row-$note')), findsNothing);
+    await stopUi(tester);
+  });
+
+  testWidgets('importing multiple files queues every pick at once',
+      (tester) async {
+    final app = await startUi(tester);
+    final dir = Directory.systemTemp.createTempSync('orbit-multi-pick-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final first = File('${dir.path}/first.bin')
+      ..writeAsBytesSync(List<int>.generate(80 * 1024, (i) => i % 251));
+    final second = File('${dir.path}/second.bin')
+      ..writeAsBytesSync(List<int>.generate(90 * 1024, (i) => (i * 3) % 253));
+    final picker = _MultiPicker([first.path, second.path]);
+    addTearDown(() => FilePicker.platform = _MultiPicker(const []));
+    FilePicker.platform = picker;
+
+    await tester.tap(find.byKey(const ValueKey('import-fab')));
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+      if (find.text('Added 2 files to Transfers').evaluate().isNotEmpty) break;
+    }
+    expect(picker.lastAllowMultiple, isTrue);
+    expect(find.text('Added 2 files to Transfers'), findsOneWidget);
+
+    for (var i = 0; i < 100; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+      final now = await tester.runAsync(() => app.db.jobsNow());
+      if (now != null &&
+          now.length == 2 &&
+          now.every((row) => row.state == 4)) {
+        break;
+      }
+    }
+    final jobs = await tester.runAsync(() => app.db.jobsNow());
+    expect(jobs, hasLength(2));
+    expect(jobs!.every((row) => row.state == 4), isTrue);
+    final children = await tester.runAsync(() => app.service.childrenOf(null));
+    expect(
+      children!.map((row) => row.name).toSet(),
+      {'first.bin', 'second.bin'},
+    );
+    await tester.pumpAndSettle();
     await stopUi(tester);
   });
 }

@@ -73,7 +73,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
           child: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.search,
                 size: 20,
                 color: OrbitColors.textSecondary,
@@ -201,7 +201,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   ),
                 ),
                 if (folder)
-                  const Icon(
+                  Icon(
                     Icons.chevron_right,
                     size: 20,
                     color: OrbitColors.textSecondary,

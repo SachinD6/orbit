@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/onboarding/onboarding_screen.dart';
 import 'package:orbit/onboarding/telegram_signin_screen.dart';
@@ -236,6 +237,104 @@ void main() {
     });
   });
 
+  test('clipboard parser accepts id and hash shapes and ignores phone', () {
+    final both = parseTelegramCredentialsFromClipboard(
+      'App api_id: 23610882\nApp api_hash: '
+      'F1113E302E9E15FC9FE56108F9D9DF3E',
+    );
+    expect(both.apiId, 23610882);
+    expect(both.apiHash, 'f1113e302e9e15fc9fe56108f9d9df3e');
+
+    final idOnly = parseTelegramCredentialsFromClipboard(' 23610882 ');
+    expect(idOnly.apiId, 23610882);
+    expect(idOnly.apiHash, isNull);
+
+    final hashOnly = parseTelegramCredentialsFromClipboard(
+      'f1113e302e9e15fc9fe56108f9d9df3e',
+    );
+    expect(hashOnly.apiId, isNull);
+    expect(hashOnly.apiHash, 'f1113e302e9e15fc9fe56108f9d9df3e');
+
+    expect(parseTelegramCredentialsFromClipboard('+919350925635').apiId, isNull);
+    expect(parseTelegramCredentialsFromClipboard('hello').apiHash, isNull);
+  });
+
+  testWidgets('open API page button opens my.telegram.org/apps',
+      (tester) async {
+    final credentials = InMemoryTelegramCredentialStore();
+    Uri? opened;
+    tester.view.physicalSize = const Size(600, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TelegramSignInScreen(
+          credentialStore: credentials,
+          openUrl: (uri) async {
+            opened = uri;
+            return true;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final button = find.byKey(const ValueKey('telegram-open-api-page'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump();
+    expect(opened.toString(), telegramAppsPageUrl);
+  });
+
+  testWidgets('returning from the browser fills copied credentials',
+      (tester) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.getData') {
+        return <String, dynamic>{
+          'text': 'App api_id: 23610882\n'
+              'App api_hash: f1113e302e9e15fc9fe56108f9d9df3e',
+        };
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    tester.view.physicalSize = const Size(600, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TelegramSignInScreen(
+          credentialStore: InMemoryTelegramCredentialStore(),
+          openUrl: (_) async => true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Filled from clipboard.'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('telegram-api-id')))
+          .controller!
+          .text,
+      '23610882',
+    );
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('telegram-api-hash')))
+          .controller!
+          .text,
+      'f1113e302e9e15fc9fe56108f9d9df3e',
+    );
+  });
+
   testWidgets('scripted sign-in saves credentials only after ready',
       (tester) async {
     final credentials = InMemoryTelegramCredentialStore();
@@ -244,6 +343,10 @@ void main() {
 
     expect(
       find.text('Get these free at my.telegram.org for your own app'),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('telegram-open-api-page')),
       findsOneWidget,
     );
     expect(

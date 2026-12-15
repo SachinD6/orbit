@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../ui/theme.dart';
 import '../vault/recovery_phrase.dart';
 import '../vault/secret_store.dart';
 import 'onboarding_steps.dart';
@@ -188,13 +189,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.of(context).disableAnimations;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-        statusBarBrightness: Brightness.light,
-        systemNavigationBarColor: OrbitColors.background,
-        systemNavigationBarIconBrightness: Brightness.dark,
-      ),
+      value: orbitOverlayStyle(dark: OrbitColors.isDark),
       child: Theme(
         data: orbitOnboardingTheme(),
         child: PopScope<Object?>(

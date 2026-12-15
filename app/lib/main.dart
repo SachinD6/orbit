@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:battery_plus/battery_plus.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -26,6 +26,7 @@ import 'telegram_gateway/tdlib_transport.dart';
 import 'transfers/foreground_service.dart';
 import 'transfers/transfer_queue.dart';
 import 'ui/theme.dart';
+import 'ui/theme_store.dart';
 import 'sharing/share_inbox.dart';
 import 'vault/metadata_sync.dart';
 import 'vault/secret_store.dart';
@@ -41,6 +42,14 @@ final databaseProvider = Provider<OrbitDatabase>(
 );
 
 final vaultSessionProvider = StateProvider<VaultSession?>((ref) => null);
+
+final themeModeStoreProvider = Provider<ThemeModeStore>(
+  (ref) => ThemeModeStore(ref.watch(databaseProvider)),
+);
+
+final themeModeProvider = StreamProvider<ThemeMode>(
+  (ref) => ref.watch(themeModeStoreProvider).watch(),
+);
 
 final telegramGatewayProvider = Provider<TelegramGateway>(
   (ref) => throw StateError('telegramGatewayProvider must be overridden'),
@@ -243,6 +252,8 @@ final transferJobsProvider = StreamProvider<List<JobRow>>(
 
 final selectedTabProvider = StateProvider<int>((ref) => 0);
 
+final transfersOpenProvider = StateProvider<bool>((ref) => false);
+
 final shareInboxProvider = Provider<ShareInbox>((ref) {
   final inbox = ShareInbox();
   unawaited(inbox.start());
@@ -281,7 +292,7 @@ Future<void> _enqueueSharedFile(WidgetRef ref, SharedFile file) async {
       content: const Text('Added to Transfers'),
       action: SnackBarAction(
         label: 'View',
-        onPressed: () => ref.read(selectedTabProvider.notifier).state = 2,
+        onPressed: () => ref.read(transfersOpenProvider.notifier).state = true,
       ),
     ),
   );
@@ -385,8 +396,6 @@ Future<void> main() async {
 class OrbitApp extends ConsumerStatefulWidget {
   const OrbitApp({super.key});
 
-  static final ThemeData theme = orbitTheme();
-
   @override
   ConsumerState<OrbitApp> createState() => _OrbitAppState();
 }
@@ -415,6 +424,11 @@ class _OrbitAppState extends ConsumerState<OrbitApp>
     }
   }
 
+  @override
+  void didChangePlatformBrightness() {
+    if (mounted) setState(() {});
+  }
+
   Future<void> _scanCameraFolder() async {
     try {
       final path =
@@ -433,13 +447,22 @@ class _OrbitAppState extends ConsumerState<OrbitApp>
       final file = value.valueOrNull;
       if (file != null) unawaited(_enqueueSharedFile(ref, file));
     });
+    final mode = ref.watch(themeModeProvider).valueOrNull ?? ThemeMode.system;
+    final platformDark =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+            Brightness.dark;
+    final dark =
+        mode == ThemeMode.dark || (mode == ThemeMode.system && platformDark);
     return MaterialApp(
       scaffoldMessengerKey: _shareScaffoldMessengerKey,
       title: 'Orbit',
       debugShowCheckedModeBanner: false,
-      theme: OrbitApp.theme,
-      darkTheme: OrbitApp.theme,
-      themeMode: ThemeMode.dark,
+      theme: orbitTheme(dark: dark),
+      themeMode: ThemeMode.light,
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: orbitOverlayStyle(dark: dark),
+        child: child ?? const SizedBox.shrink(),
+      ),
       home: session == null
           ? OnboardingScreen(
               secretStore: ref.watch(secretStoreProvider),
@@ -824,13 +847,19 @@ class _BootstrapState extends State<Bootstrap> {
         child: const OrbitApp(),
       );
     }
+    final bootstrapDark =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+            Brightness.dark;
     return MaterialApp(
       key: ValueKey(state),
       title: 'Orbit',
       debugShowCheckedModeBanner: false,
-      theme: OrbitApp.theme,
-      darkTheme: OrbitApp.theme,
-      themeMode: ThemeMode.dark,
+      theme: orbitTheme(dark: bootstrapDark),
+      themeMode: ThemeMode.light,
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: orbitOverlayStyle(dark: bootstrapDark),
+        child: child ?? const SizedBox.shrink(),
+      ),
       home: switch (state) {
         BootstrapLoading() => const _BootstrapLoadingScreen(),
         BootstrapNeedsVault() => OnboardingScreen(

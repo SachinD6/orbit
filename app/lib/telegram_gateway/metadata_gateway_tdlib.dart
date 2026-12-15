@@ -13,7 +13,7 @@ import 'tdlib_transport.dart';
 /// [MetadataGateway] over the vault chat. Metadata messages are documents
 /// with no part caption, so part documents in the same chat are separable:
 /// their captions start with the part header marker and are skipped here.
-class TdlibMetadataGateway implements MetadataGateway {
+class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
   TdlibMetadataGateway({
     required UpdateRouter router,
     required String vaultChatId,
@@ -53,7 +53,12 @@ class TdlibMetadataGateway implements MetadataGateway {
   }
 
   @override
-  Future<List<Uint8List>> loadMessages() async {
+  Future<List<Uint8List>> loadMessages() async => [
+        for (final message in await loadStoredMessages()) message.bytes,
+      ];
+
+  @override
+  Future<List<StoredMetadataMessage>> loadStoredMessages() async {
     final messages = await fetchTdlibChatHistory(
       router: _router,
       chatId: _requireChatId(),
@@ -64,8 +69,27 @@ class TdlibMetadataGateway implements MetadataGateway {
     ];
     final oldestFirst = documents.reversed.toList();
     return [
-      for (final message in oldestFirst) await _downloadDocument(message),
+      for (final message in oldestFirst)
+        StoredMetadataMessage(
+          id: '${tdlibAsInt(message['id'])}',
+          bytes: await _downloadDocument(message),
+        ),
     ];
+  }
+
+  @override
+  Future<void> deleteMessages(Iterable<String> ids) async {
+    final messageIds = [
+      for (final id in ids)
+        if (int.tryParse(id) case final parsed? when parsed > 0) parsed,
+    ];
+    if (messageIds.isEmpty) return;
+    await _router.sendRequest({
+      '@type': 'deleteMessages',
+      'chat_id': _requireChatId(),
+      'message_ids': messageIds,
+      'revoke': true,
+    });
   }
 
   bool _isMetadataDocument(Map<String, dynamic> message) {

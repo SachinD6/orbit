@@ -28,6 +28,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final mode = ref.watch(themeModeProvider).valueOrNull ?? ThemeMode.system;
     return Scaffold(
       backgroundColor: OrbitColors.background,
       body: SafeArea(
@@ -35,6 +36,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           padding: const EdgeInsets.only(bottom: OrbitSpacing.six),
           children: [
             const PageTitle('Settings'),
+            _appearanceSection(mode),
             const _SecuritySection(),
             const _BackupSection(),
             _section(
@@ -46,6 +48,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   title: 'Trash',
                   subtitle: 'Restore items or delete them permanently.',
                   onTap: _openTrash,
+                ),
+                _SettingsTile(
+                  key: const ValueKey('settings-transfers'),
+                  icon: Icons.swap_vert,
+                  title: 'Transfers',
+                  subtitle:
+                      'See uploads, pause or cancel them, and check completed files.',
+                  onTap: () =>
+                      ref.read(transfersOpenProvider.notifier).state = true,
                 ),
                 _SettingsTile(
                   key: const ValueKey('settings-export'),
@@ -103,6 +114,60 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  Widget _appearanceSection(ThemeMode mode) {
+    return _section(
+      'Appearance',
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(OrbitSpacing.three),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: OrbitSpacing.two,
+                runSpacing: OrbitSpacing.two,
+                children: [
+                  for (final option in const [
+                    (ThemeMode.system, 'System', Icons.brightness_auto),
+                    (ThemeMode.light, 'Light', Icons.light_mode_outlined),
+                    (ThemeMode.dark, 'Dark', Icons.dark_mode_outlined),
+                  ])
+                    ChoiceChip(
+                      key: ValueKey('theme-${option.$1.name}'),
+                      avatar: Icon(option.$3, size: 18),
+                      label: Text(option.$2),
+                      selected: mode == option.$1,
+                      onSelected: (_) => _setThemeMode(option.$1),
+                    ),
+                ],
+              ),
+              const SizedBox(height: OrbitSpacing.two),
+              Text(
+                mode == ThemeMode.system
+                    ? 'Following this phone. Choose Light or Dark to override.'
+                    : mode == ThemeMode.dark
+                        ? 'Dark colors are on for Orbit.'
+                        : 'Light colors are on for Orbit.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _setThemeMode(ThemeMode mode) async {
+    try {
+      await ref.read(themeModeStoreProvider).save(mode);
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save the appearance.')),
+      );
+    }
   }
 
   Widget _section(String title, {required List<Widget> children}) {
@@ -191,6 +256,7 @@ class _SecuritySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
       child: Column(

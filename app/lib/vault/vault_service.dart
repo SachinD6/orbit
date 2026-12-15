@@ -100,6 +100,7 @@ class VaultService {
     required HybridClock Function() clockFactory,
     Directory? appDirectory,
     Directory? vaultRoot,
+    int metadataCompactionThreshold = 64,
   })  : _db = db,
         _gateway = gateway,
         _session = session,
@@ -107,7 +108,15 @@ class VaultService {
         _appDirectory = appDirectory,
         _vaultRoot = vaultRoot ?? _vaultRootFor(session, appDirectory),
         _sync = _syncFor(session, metadataGateway),
-        _thumbnailCache = _thumbnailCacheFor(session, appDirectory);
+        _thumbnailCache = _thumbnailCacheFor(session, appDirectory),
+        _metadataCompactionThreshold = metadataCompactionThreshold {
+    if (metadataCompactionThreshold < 0) {
+      throw ArgumentError.value(
+        metadataCompactionThreshold,
+        'metadataCompactionThreshold',
+      );
+    }
+  }
 
   final OrbitDatabase _db;
   final TelegramGateway _gateway;
@@ -117,8 +126,10 @@ class VaultService {
   final Directory? _vaultRoot;
   final MetadataSync _sync;
   final ThumbnailCache? _thumbnailCache;
+  final int _metadataCompactionThreshold;
   final Random _random = Random.secure();
   int? _knownOpCount;
+  Set<String>? _knownOpIds;
 
   static MetadataSync _syncFor(
     VaultSession session,
@@ -410,6 +421,8 @@ class VaultService {
         nodeId: '',
         versionId: bundleVersionIdFor(bundleUploadId),
         gateway: gateway,
+        partConcurrency: 2,
+        skipPartLookupIfFresh: true,
         clockFactory: () => bundleClock,
       );
     } finally {
@@ -1029,9 +1042,10 @@ class VaultService {
     String? parentId,
     String? versionId,
   }) async {
+    final id = _randomHex(16);
     await _sync.appendOp(
       OrbitOp(
-        id: _randomHex(16),
+        id: id,
         clock: clock,
         deviceId: clock.deviceId,
         kind: kind,
@@ -1041,20 +1055,36 @@ class VaultService {
         versionId: versionId,
       ),
     );
+    _knownOpIds?.add(id);
     final known = _knownOpCount;
     if (known != null) _knownOpCount = known + 1;
   }
 
   Future<void> _saveSnapshot() async {
+    final opCount = await _opCount();
     await _sync.saveSnapshot(
       VaultSnapshot(
         nodes: await _db.allNodes(),
         versions: await _db.allVersionsWithParts(),
-        opCount: await _opCount(),
+        opCount: opCount,
         bundles: await _db.allBundles(),
         entries: await _db.allBundleEntries(),
+        appliedOpIds: List<String>.unmodifiable(
+          _knownOpIds ?? const <String>{},
+        ),
       ),
     );
+    if (_metadataCompactionThreshold > 0 &&
+        opCount >= _metadataCompactionThreshold) {
+      try {
+        await _sync.compact();
+      } on Object {
+        // Compaction is maintenance. A later snapshot retries it.
+      }
+      // Reload op ids from what remains in the channel next time.
+      _knownOpCount = null;
+      _knownOpIds = null;
+    }
   }
 
   /// Counting ops means decrypting every metadata message. Do it once per
@@ -1062,9 +1092,10 @@ class VaultService {
   Future<int> _opCount() async {
     final known = _knownOpCount;
     if (known != null) return known;
-    final count = (await _sync.loadOps()).length;
-    _knownOpCount = count;
-    return count;
+    final ops = await _sync.loadOps();
+    _knownOpIds = {for (final op in ops) op.id};
+    _knownOpCount = ops.length;
+    return ops.length;
   }
 
   OrbitNode? _nearestAncestor(OrbitNode node, Map<String, OrbitNode> byId) {

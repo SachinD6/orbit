@@ -32,19 +32,58 @@ abstract class MetadataGateway {
   Future<List<Uint8List>> loadMessages();
 }
 
-class InMemoryMetadataGateway implements MetadataGateway {
-  final List<Uint8List> _messages = [];
+/// One stored metadata message with an opaque gateway id that can be
+/// passed back to [MutableMetadataGateway.deleteMessages].
+class StoredMetadataMessage {
+  const StoredMetadataMessage({required this.id, required this.bytes});
+
+  final String? id;
+  final Uint8List bytes;
+}
+
+/// A [MetadataGateway] that can list stable ids and delete messages, which
+/// lets [MetadataSync.compact] prune logs after a snapshot.
+abstract interface class MutableMetadataGateway implements MetadataGateway {
+  Future<List<StoredMetadataMessage>> loadStoredMessages();
+
+  Future<void> deleteMessages(Iterable<String> ids);
+}
+
+class InMemoryMetadataGateway
+    implements MetadataGateway, MutableMetadataGateway {
+  final List<StoredMetadataMessage> _messages = [];
+  var _nextId = 0;
 
   int get messageCount => _messages.length;
 
   @override
   Future<void> postMessage(List<int> bytes) async {
-    _messages.add(Uint8List.fromList(bytes));
+    _messages.add(
+      StoredMetadataMessage(
+        id: 'memory-${_nextId++}',
+        bytes: Uint8List.fromList(bytes),
+      ),
+    );
   }
 
   @override
   Future<List<Uint8List>> loadMessages() async =>
-      [for (final message in _messages) Uint8List.fromList(message)];
+      [for (final message in _messages) Uint8List.fromList(message.bytes)];
+
+  @override
+  Future<List<StoredMetadataMessage>> loadStoredMessages() async => [
+        for (final message in _messages)
+          StoredMetadataMessage(
+            id: message.id,
+            bytes: Uint8List.fromList(message.bytes),
+          ),
+      ];
+
+  @override
+  Future<void> deleteMessages(Iterable<String> ids) async {
+    final remove = ids.toSet();
+    _messages.removeWhere((message) => remove.contains(message.id));
+  }
 }
 
 class VaultSnapshot {
@@ -54,6 +93,7 @@ class VaultSnapshot {
     required this.opCount,
     this.bundles = const <BundleRow>[],
     this.entries = const <BundleEntryRow>[],
+    this.appliedOpIds = const <String>[],
   });
 
   final List<OrbitNode> nodes;
@@ -64,6 +104,11 @@ class VaultSnapshot {
   /// before bundling shipped, and parsed as empty for those files.
   final List<BundleRow> bundles;
   final List<BundleEntryRow> entries;
+
+  /// Op ids reflected in this snapshot. Compaction deletes exactly these
+  /// ops from a mutable gateway, never a concurrent op it might not have
+  /// seen.
+  final List<String> appliedOpIds;
 }
 
 class RestoreResult {
@@ -126,6 +171,50 @@ class MetadataSync {
   Future<VaultSnapshot?> loadLatestSnapshot() async =>
       (await _loadAll()).latestSnapshot;
 
+  /// Deletes ops listed in the latest snapshot and every older snapshot.
+  /// Returns the number of stored messages removed. Gateways without stable
+  /// message ids are left untouched.
+  Future<int> compact() async {
+    final gateway = _gateway;
+    if (gateway is! MutableMetadataGateway) return 0;
+    final stored = await gateway.loadStoredMessages();
+    final ops = <({StoredMetadataMessage message, OrbitOp op})>[];
+    final snapshots = <({StoredMetadataMessage message, VaultSnapshot snap})>[];
+    for (final message in stored) {
+      final metadata = _tryDecrypt(message.bytes, _metadataKey);
+      if (metadata != null) {
+        if (metadata['t'] != 'op') {
+          throw const MetadataFormatError('metadata key carried a non-op');
+        }
+        ops.add((message: message, op: _opFromJson(metadata)));
+        continue;
+      }
+      final snapshot = _tryDecrypt(message.bytes, _snapshotKey);
+      if (snapshot == null) {
+        throw const MetadataFormatError('message failed authentication');
+      }
+      if (snapshot['t'] != 'snapshot') {
+        throw const MetadataFormatError('snapshot key carried a non-snapshot');
+      }
+      snapshots.add((message: message, snap: _snapshotFromJson(snapshot)));
+    }
+    if (snapshots.isEmpty) return 0;
+    final latest = snapshots.last;
+    final applied = latest.snap.appliedOpIds.toSet();
+    final remove = <String>{
+      for (final entry in ops)
+        if (applied.contains(entry.op.id) && entry.message.id != null)
+          entry.message.id!,
+      for (final entry in snapshots)
+        if (!identical(entry.message, latest.message) &&
+            entry.message.id != null)
+          entry.message.id!,
+    };
+    if (remove.isEmpty) return 0;
+    await gateway.deleteMessages(remove);
+    return remove.length;
+  }
+
   /// Writes the latest snapshot and then replays the whole op log through
   /// [OpReducer]. The full log is still on the channel in Phase 1, so replaying
   /// from the start keeps field clocks correct without compacting history.
@@ -176,13 +265,13 @@ class MetadataSync {
       }
       snapshots.add(_snapshotFromJson(snapshot));
     }
-    VaultSnapshot? latest;
-    for (final snapshot in snapshots) {
-      if (latest == null || snapshot.opCount >= latest.opCount) {
-        latest = snapshot;
-      }
-    }
-    return _LoadedMetadata(ops: ops, latestSnapshot: latest);
+    // Gateways return messages oldest first, so the last posted snapshot is
+    // the newest even after compaction resets opCount to the smaller
+    // remaining-log length.
+    return _LoadedMetadata(
+      ops: ops,
+      latestSnapshot: snapshots.isEmpty ? null : snapshots.last,
+    );
   }
 
   Uint8List _encrypt(Map<String, Object?> payload, Uint8List key) {
@@ -273,9 +362,12 @@ Map<String, Object?> _snapshotToJson(VaultSnapshot snapshot) => {
         for (final entry in snapshot.versions) _versionToJson(entry),
       ],
       if (snapshot.bundles.isNotEmpty)
-        'bundles': [for (final bundle in snapshot.bundles) _bundleToJson(bundle)],
+        'bundles': [
+          for (final bundle in snapshot.bundles) _bundleToJson(bundle)
+        ],
       if (snapshot.entries.isNotEmpty)
         'entries': [for (final entry in snapshot.entries) _entryToJson(entry)],
+      if (snapshot.appliedOpIds.isNotEmpty) 'appliedOps': snapshot.appliedOpIds,
     };
 
 VaultSnapshot _snapshotFromJson(Map<String, Object?> json) => VaultSnapshot(
@@ -295,6 +387,12 @@ VaultSnapshot _snapshotFromJson(Map<String, Object?> json) => VaultSnapshot(
       entries: [
         for (final raw in _optionalList(json, 'entries'))
           _entryFromJson(_object(raw, 'entry')),
+      ],
+      appliedOpIds: [
+        for (final raw in _optionalList(json, 'appliedOps'))
+          raw is String
+              ? raw
+              : throw const MetadataFormatError('applied op id is not text'),
       ],
     );
 

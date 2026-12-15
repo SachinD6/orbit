@@ -2,14 +2,16 @@
 
 ## Release
 
-Orbit 0.13.0 is public.
+Orbit 0.14.0 is public.
 
 - Repo. https://github.com/SachinD6/orbit
 - Site. https://sachind6.github.io/orbit/
 - Direct APK. https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk
 - APK. About 36 MB, arm64-v8a and x86_64, signed with the Orbit release key. Release packages `libtdjson.so` for arm64 only. Debug packages the x86_64 library for emulators.
-- SHA-256. `7d2d5d320a4763653856ddf66e954b0afe2f98583d504feb916f87a33e032fa3`
+- SHA-256. `2c63afa021b1356f9ea85b4c7b08be9ffcd44d2f7241d5ca1e9f129e794fdfbc`
 - Install guide. docs/INSTALL.md
+
+0.14.0 UI verified on Android 14 x86_64 emulator debug build. Local vault with 3 selected files imported through the Android picker in one action, encrypted and listed with thumbnails. Dark mode switched in Settings, persisted across relaunch, and checked on Library and Settings. Transfers opened from the top bar with completed cards. Image viewer opened, decoded, double-tap zoomed to 250 percent, and showed zoom reset. `flutter analyze` clean. 394 tests passed, 2 skipped by design.
 
 Live Telegram proof on 0.13.0 debug build, Android 14 x86_64 emulator with a throwaway account. Signed in with a real code and password, saved credentials only after ready, scanned the main chat list through `getChats` and `getChat`, provisioned an `Orbit Vault` channel with `createNewSupergroupChat`, imported `orbit-live.txt` (128 KiB) as one encrypted part, synced encrypted metadata, then opened the file in the viewer and read the decrypted text back. Imported `sunset.jpg` the same way; the encrypted thumbnail was generated and the full image decrypted from Telegram in the viewer. Health verified 2 parts at 100 percent. Three live bugs were found and fixed: TDLib FFI response truncation at 8 KiB that hung chat discovery, `inputDocument.document` field shape, and `messageDocument.document.document` response nesting in TDLib 1.8.72. Still not live-proven: multi-GB file, resume after process kill, FloodWait, new-device trial discovery finding an existing vault, and background completion.
 
@@ -21,7 +23,13 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 
 - Android first with Flutter. Source is MIT licensed.
 - Onboarding. One tap creates a vault. The 24 word recovery phrase is not shown during onboarding. Restore accepts the phrase and can connect a Telegram account first for Telegram-backed vaults. The phrase is available in Settings behind an explicit reveal with copy support.
-- UI and UX. Light Material 3 theme close to Files by Google. Library home has a rounded search bar, encrypted-on-this-phone summary card that opens Health, tappable category tiles with real live counts, compact filters, grid/list toggle, clear rows with thumbnails, breadcrumb and back arrow. Recent, Transfers, Settings, Health, Search, Trash, Rewind, and Viewer use the same light language. Onboarding has a light theme with explicit status and navigation bar colors.
+- UI and UX. Light and dark Material 3 themes backed by one token set, following the system by default with a persisted Settings > Appearance choice. Library home has a rounded search bar, encrypted-on-this-phone summary card that opens Health, tappable category tiles in an adaptive wrap with real live counts, compact filters, grid/list toggle, clear rows with thumbnails, breadcrumb and back arrow. Bottom bar keeps three useful tabs: Library, Recent, Settings. Transfers opens over the current tab from the top-bar arrow, progress pill, import snackbar, or Settings tile with a back button. Recent, Transfers, Settings, Health, Search, Trash, Rewind, and Viewer share the palette. 200 percent text layout covered.
+- Transfers redesign. Active and completed cards show type tile, state color, rounded progress bar, part map for multi-part files, parts and byte counts, live speed and ETA, and icon action buttons. Completed files group under COMPLETED. Empty state explains the queue and offers Browse library.
+- File actions. Three-dot row menu offers Rename, Details, Save a copy, and Delete. Details is a bottom sheet with type, size or item count, location, modified date, and encryption note. Save a copy writes decrypted plaintext to a chosen folder without overwriting an existing file.
+- Import throughput. Multi-file picker queues every selected file. Transfer queue runs up to 3 jobs at once with 2 parallel part encrypt-and-send workers per job (bundle uploads use 2 workers). Fresh uploads skip the channel history part lookup; retries and resumes list existing parts. Dedup hash reports asynchronously and persists before the first part so crash recovery stays duplicate free. Larger 256 KiB copy and dedup chunks. Tests prove two imports overlap while a third waits at the cap and parallel parts overlap and reassemble byte exact.
+- Telegram credential helper. Onboarding Telegram step has Open my.telegram.org through an Android VIEW intent, inline three-step guide, and clipboard parsing on resume that fills API ID and 32-hex API hash without pasting. Parses labeled or standalone values and ignores phone numbers. Own-credential fields remain; bundled Orbit credentials are not shipped.
+- Viewer and player. Image viewer uses an immersive dark canvas with white chrome, tap to hide or show controls, double-tap zoom, pinch zoom, live zoom percent pill, and reset zoom. Video controls use white-on-black gradient with custom slider, mute, and paused indicator. Audio player uses a gradient artwork circle, card, seek slider, play/pause, and 10 second skip controls. Existing playback, range streaming, lifecycle pause, and error retry tests still pass.
+- Metadata compaction. Snapshots record applied op ids. After 64 ops, saving a snapshot compacts applied ops and older snapshots through MutableMetadataGateway on local files, in-memory tests, and TDLib deleteMessages. Newer snapshot selection follows message order so restore is correct after compaction resets counts. Compaction tests prove old entries are removed and fresh restore still reads file bytes and later deletes.
 - Import responsiveness. Pause and cancel acknowledge in the UI immediately, persist the new state after a 150 ms grace when a part send is blocked, delete staging on cancel, and stop before the next block. Dedup hashing checks stop flags between chunks and yields the event loop each MiB. Progress writes are coalesced into one DB write. Resume reuses the persisted dedup hash and already-uploaded parts.
 - Recovery phrase. 24 BIP39 words derived from the stored key. The key is generated only when the user chooses to create a vault.
 - Keys. Platform keystore wrapper, zeroizing in-memory session keys, HKDF derivation for metadata, snapshot, file wrapping, dedup, and vault id.
@@ -49,8 +57,7 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 - Paging. Folder listing loads 100 rows per page through a row-value cursor on the v3 index. Deep page queries measured about 1.1 ms mean on desktop at 200k. The screen resets to page one on any nodes change.
 - Restore discovery. With no stored chat id, opening a telegram vault pages the chat list, filters Orbit Vault channels, and trial-decrypts metadata. The first channel with real vault content wins and is persisted. Only authenticated failures move to the next candidate. Sign-in no longer clears a stored chat id. The chat list scan and channel creation ran live on an emulator. Finding an existing channel on a fresh device is covered by scripted tests only.
 - Bundling. Files at or under 64 KiB pack into one encrypted bundle stream up to 16 MiB. Thirty tiny files measured as one stored part instead of thirty. Snapshots carry bundle rows and entries, and a fresh restore reads bundled members byte exact.
-- UI. Light receiver across the app, Files-style Library home with summary card and category tiles, compact headers, refreshed screenshots, updated Settings copy for SQLCipher and Telegram storage, recovery phrase screen, restore Telegram connect.
-- CI. Flutter analyze, full test suite, native crypto floor, debug APK build. Java 17 pinned. Latest suite: 383 passed, 2 skipped.
+- CI. Flutter analyze, full test suite, native crypto floor, debug APK build. Java 17 pinned. Latest suite: 394 passed, 2 skipped.
 
 ## Blocked
 
@@ -60,7 +67,6 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 
 ## Next units
 
-- Snapshot compaction. Snapshots are written, but old ops stay in the log.
 - Device proof for PDF rendering and background transfer completion.
 - Phone benchmark gates for the 1M node targets. Desktop gates exist.
 - Terms reading for ADR-005.
@@ -68,7 +74,8 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 ## Known limitations
 
 - Local vaults live on this phone only. Uninstalling deletes them. Telegram-backed vaults upload to the user's own channel; live proof covers single-part files, not multi-GB or interrupted transfers yet.
-- Imports stream through a persistent queue with a 4 GiB guard. Plaintext staging copies exist in app private storage for paused or failed jobs. A foreground service keeps imports running in the background with a throttled notification.
+- Imports stream through a persistent queue with up to 3 concurrent jobs and a 4 GiB guard. Parallel parts and jobs use more memory and upload connections than the old one-at-a-time queue. Plaintext staging copies exist in app private storage for paused or failed jobs. A foreground service keeps imports running in the background with a throttled notification.
+- Metadata compaction keeps ops applied by the latest snapshot and removes older snapshots. A device that adopts remote ops without applying them to its local database could include unseen ids in a snapshot; live multi-device reconciliation is not wired yet.
 - PDF preview decrypts to a private temp file and deletes it on close. That plaintext copy exists only while the viewer is open. Rendering was not device-verified. The emulator died under memory pressure during the check. Widget tests cover page controls, errors, retry, and temp deletion with a fake renderer.
 - The local index is encrypted with SQLCipher using a key derived from the master key. Migration from plaintext databases preserves rows and removes the plaintext copy best effort. SQLCipher open ran on the emulator debug build in 0.13.0.
 - Video and audio preview work through the encrypted loopback stream.

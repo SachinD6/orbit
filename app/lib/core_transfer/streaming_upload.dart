@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -8,7 +9,7 @@ import '../core_models/models.dart';
 import '../telegram_gateway/gateway.dart';
 import 'transfer.dart';
 
-const int _dedupChunkBytes = 64 * 1024;
+const int _dedupChunkBytes = 256 * 1024;
 
 class TransferPaused implements Exception {
   const TransferPaused();
@@ -67,7 +68,9 @@ Future<UploadResult> uploadFileStreaming({
   required String nodeId,
   String? versionId,
   String? dedupHash,
-  void Function(String dedupHash)? onDedupHash,
+  FutureOr<void> Function(String dedupHash)? onDedupHash,
+  int partConcurrency = 1,
+  bool skipPartLookupIfFresh = false,
   required TelegramGateway gateway,
   required HybridClock Function() clockFactory,
   void Function(UploadProgress)? onProgress,
@@ -78,6 +81,9 @@ Future<UploadResult> uploadFileStreaming({
     throw ArgumentError.value(versionId, 'versionId', 'must not be empty');
   }
   _validateRequest(size: size, partBlockCount: partBlockCount);
+  if (partConcurrency <= 0) {
+    throw ArgumentError.value(partConcurrency, 'partConcurrency');
+  }
   _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
   final actualLength = await file.length();
   if (actualLength != size) {
@@ -91,6 +97,7 @@ Future<UploadResult> uploadFileStreaming({
   final partCount = (totalBlocks + partBlockCount - 1) ~/ partBlockCount;
   final effectiveVersionId = versionId ?? 'version-$uploadId';
   final bytesTotal = size + totalBlocks * cipherBlockOverhead;
+  final freshLookupSkipped = skipPartLookupIfFresh && dedupHash == null;
   var dedup = dedupHash;
   if (dedup == null) {
     dedup = await _streamingDedupHash(
@@ -99,38 +106,35 @@ Future<UploadResult> uploadFileStreaming({
       shouldPause: shouldPause,
       shouldCancel: shouldCancel,
     );
-    onDedupHash?.call(dedup);
+    final reportDedup = onDedupHash;
+    if (reportDedup != null) await reportDedup(dedup);
   }
   _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
-  final existing = await gateway.listPartRefs(uploadId);
+  final existing = freshLookupSkipped
+      ? const <PartRef>[]
+      : await gateway.listPartRefs(uploadId);
   _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
   final existingByNumber = {
     for (final ref in existing) ref.partNumber: ref,
   };
-  final parts = <PartRef>[];
-  final raf = await file.open();
-  try {
-    await _uploadParts(
-      raf: raf,
-      fileKey: fileKey,
-      blockSize: blockSize,
-      partBlockCount: partBlockCount,
-      size: size,
-      totalBlocks: totalBlocks,
-      partCount: partCount,
-      bytesTotal: bytesTotal,
-      versionId: effectiveVersionId,
-      uploadId: uploadId,
-      gateway: gateway,
-      existingByNumber: existingByNumber,
-      parts: parts,
-      onProgress: onProgress,
-      shouldPause: shouldPause,
-      shouldCancel: shouldCancel,
-    );
-  } finally {
-    await raf.close();
-  }
+  final parts = await _uploadParts(
+    file: file,
+    fileKey: fileKey,
+    blockSize: blockSize,
+    partBlockCount: partBlockCount,
+    size: size,
+    totalBlocks: totalBlocks,
+    partCount: partCount,
+    bytesTotal: bytesTotal,
+    versionId: effectiveVersionId,
+    uploadId: uploadId,
+    gateway: gateway,
+    existingByNumber: existingByNumber,
+    onProgress: onProgress,
+    shouldPause: shouldPause,
+    shouldCancel: shouldCancel,
+    partConcurrency: partConcurrency,
+  );
   final version = FileVersion(
     id: effectiveVersionId,
     nodeId: nodeId,
@@ -165,8 +169,8 @@ void _validateRequest({
   }
 }
 
-Future<void> _uploadParts({
-  required RandomAccessFile raf,
+Future<List<PartRef>> _uploadParts({
+  required File file,
   required List<int> fileKey,
   required int blockSize,
   required int partBlockCount,
@@ -178,69 +182,120 @@ Future<void> _uploadParts({
   required String uploadId,
   required TelegramGateway gateway,
   required Map<int, PartRef> existingByNumber,
-  required List<PartRef> parts,
   required void Function(UploadProgress)? onProgress,
   required bool Function()? shouldPause,
   required bool Function()? shouldCancel,
+  required int partConcurrency,
 }) async {
+  final metrics = <({
+    int firstBlock,
+    int blockCount,
+    int partNumber,
+    int partLength,
+    int offset,
+  })>[];
   var offset = 0;
   for (var partIndex = 0; partIndex < partCount; partIndex++) {
-    _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
     final firstBlock = partIndex * partBlockCount;
     final remainingBlocks = totalBlocks - firstBlock;
     final blockCount =
         remainingBlocks < partBlockCount ? remainingBlocks : partBlockCount;
-    final partNumber = partIndex + 1;
     final partLength = _partCipherLength(
       size: size,
       blockSize: blockSize,
       firstBlock: firstBlock,
       blockCount: blockCount,
     );
-    final existingRef = existingByNumber[partNumber];
-    final source = existingRef ??
-        await _sendEncryptedPart(
-          raf: raf,
-          fileKey: fileKey,
-          blockSize: blockSize,
-          size: size,
-          totalBlocks: totalBlocks,
-          firstBlock: firstBlock,
-          blockCount: blockCount,
-          uploadId: uploadId,
-          partNumber: partNumber,
-          partCount: partCount,
-          gateway: gateway,
-          shouldPause: shouldPause,
-          shouldCancel: shouldCancel,
-        );
-    parts.add(
-      PartRef(
-        versionId: versionId,
-        partNumber: partNumber,
-        chatId: source.chatId,
-        messageId: source.messageId,
-        remoteFileId: source.remoteFileId,
-        remoteUniqueId: source.remoteUniqueId,
-        offset: offset,
-        size: partLength,
-        blockCount: blockCount,
-      ),
-    );
+    metrics.add((
+      firstBlock: firstBlock,
+      blockCount: blockCount,
+      partNumber: partIndex + 1,
+      partLength: partLength,
+      offset: offset,
+    ));
     offset += partLength;
-    onProgress?.call(
-      UploadProgress(
-        partsDone: partIndex + 1,
-        partCount: partCount,
-        bytesDone: offset,
-        bytesTotal: bytesTotal,
-      ),
-    );
   }
+  final byNumber = <int, PartRef>{};
+  final workers = partConcurrency < partCount ? partConcurrency : partCount;
+  var next = 0;
+  var completed = 0;
+  var bytesDone = 0;
+  var aborted = false;
+  Object? firstError;
+  StackTrace? firstStack;
+
+  Future<void> worker() async {
+    while (true) {
+      if (aborted) return;
+      _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
+      if (next >= metrics.length) return;
+      final metric = metrics[next++];
+      final partNumber = metric.partNumber;
+      try {
+        final existingRef = existingByNumber[partNumber];
+        final PartRef? source;
+        if (existingRef != null) {
+          source = null;
+        } else {
+          source = await _sendEncryptedPart(
+            file: file,
+            fileKey: fileKey,
+            blockSize: blockSize,
+            size: size,
+            totalBlocks: totalBlocks,
+            firstBlock: metric.firstBlock,
+            blockCount: metric.blockCount,
+            uploadId: uploadId,
+            partNumber: partNumber,
+            partCount: partCount,
+            gateway: gateway,
+            shouldPause: shouldPause,
+            shouldCancel: shouldCancel,
+          );
+        }
+        final ref = PartRef(
+          versionId: versionId,
+          partNumber: partNumber,
+          chatId: (source ?? existingRef)!.chatId,
+          messageId: source?.messageId ?? existingRef!.messageId,
+          remoteFileId: source?.remoteFileId ?? existingRef!.remoteFileId,
+          remoteUniqueId: source?.remoteUniqueId ?? existingRef!.remoteUniqueId,
+          offset: metric.offset,
+          size: metric.partLength,
+          blockCount: metric.blockCount,
+        );
+        byNumber[partNumber] = ref;
+        completed++;
+        bytesDone += metric.partLength;
+        onProgress?.call(
+          UploadProgress(
+            partsDone: completed,
+            partCount: partCount,
+            bytesDone: bytesDone,
+            bytesTotal: bytesTotal,
+          ),
+        );
+      } on Object catch (error, stack) {
+        if (!aborted) {
+          aborted = true;
+          firstError = error;
+          firstStack = stack;
+        }
+        return;
+      }
+    }
+  }
+
+  await Future.wait([for (var i = 0; i < workers; i++) worker()]);
+  if (firstError != null) {
+    Error.throwWithStackTrace(firstError!, firstStack!);
+  }
+  _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
+  return [for (var n = 1; n <= partCount; n++) byNumber[n]!];
 }
 
 Future<PartRef> _sendEncryptedPart({
-  required RandomAccessFile raf,
+  required File file,
   required List<int> fileKey,
   required int blockSize,
   required int size,
@@ -255,22 +310,27 @@ Future<PartRef> _sendEncryptedPart({
   required bool Function()? shouldCancel,
 }) async {
   final builder = BytesBuilder(copy: false);
-  for (var block = firstBlock; block < firstBlock + blockCount; block++) {
-    _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
-    final plainLength = _plainBlockLength(size, blockSize, block);
-    final Uint8List plain;
-    if (plainLength == 0) {
-      plain = Uint8List(0);
-    } else {
-      await raf.setPosition(block * blockSize);
-      plain = await raf.read(plainLength);
-      if (plain.length != plainLength) {
-        throw StateError('file ended before block $block');
+  final raf = await file.open();
+  try {
+    for (var block = firstBlock; block < firstBlock + blockCount; block++) {
+      _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
+      final plainLength = _plainBlockLength(size, blockSize, block);
+      final Uint8List plain;
+      if (plainLength == 0) {
+        plain = Uint8List(0);
+      } else {
+        await raf.setPosition(block * blockSize);
+        plain = await raf.read(plainLength);
+        if (plain.length != plainLength) {
+          throw StateError('file ended before block $block');
+        }
       }
+      final encrypted = encryptBlock(fileKey, block, totalBlocks, plain);
+      _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
+      builder.add(encrypted);
     }
-    final encrypted = encryptBlock(fileKey, block, totalBlocks, plain);
-    _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
-    builder.add(encrypted);
+  } finally {
+    await raf.close();
   }
   _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
   final partBytes = builder.takeBytes();
@@ -318,7 +378,7 @@ Future<String> _streamingDedupHash(
       chunks++;
       // File reads yield, but a cached read can complete without a frame.
       // Give the event loop a turn at least once per MiB of hashing.
-      if (chunks % 16 == 0) {
+      if (chunks % 4 == 0) {
         await Future<void>.delayed(Duration.zero);
       }
     }

@@ -10,7 +10,7 @@ const int _sequenceDigits = 12;
 
 /// Local stand-in for the vault metadata channel. Each message is one
 /// encrypted op or snapshot, written as `metadata/<seq>.bin`.
-class LocalMetadataGateway implements MetadataGateway {
+class LocalMetadataGateway implements MetadataGateway, MutableMetadataGateway {
   LocalMetadataGateway(this.root);
 
   final Directory root;
@@ -34,14 +34,30 @@ class LocalMetadataGateway implements MetadataGateway {
   }
 
   @override
-  Future<List<Uint8List>> loadMessages() async {
+  Future<List<Uint8List>> loadMessages() async => [
+        for (final message in await loadStoredMessages()) message.bytes,
+      ];
+
+  @override
+  Future<List<StoredMetadataMessage>> loadStoredMessages() async {
     if (!_directory.existsSync()) return [];
     final names = _messageFiles().map((file) => p.basename(file.path)).toList()
       ..sort();
     return [
       for (final name in names)
-        File(p.join(_directory.path, name)).readAsBytesSync(),
+        StoredMetadataMessage(
+          id: name,
+          bytes: File(p.join(_directory.path, name)).readAsBytesSync(),
+        ),
     ];
+  }
+
+  @override
+  Future<void> deleteMessages(Iterable<String> ids) async {
+    for (final id in ids) {
+      if (p.basename(id) != id || _sequenceOf(id) == null) continue;
+      _deleteQuietly(File(p.join(_directory.path, id)));
+    }
   }
 
   int _nextSequence() {

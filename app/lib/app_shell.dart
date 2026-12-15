@@ -10,8 +10,9 @@ import 'settings/settings_screen.dart';
 import 'transfers/transfer_ui.dart';
 import 'ui/tokens.dart';
 
-/// Four tabs, one IndexedStack, so folder depth and scroll position survive
-/// a trip to Settings and back.
+/// Three bottom tabs: Files, Recent, Settings. Transfers opens over the
+/// current tab from the top bar or the progress pill so it stays one tap
+/// away without taking a permanent bottom bar seat.
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
 
@@ -21,8 +22,10 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   void _select(int index) {
-    if (ref.read(selectedTabProvider) == index) return;
+    final transfersOpen = ref.read(transfersOpenProvider);
+    if (!transfersOpen && ref.read(selectedTabProvider) == index) return;
     HapticFeedback.selectionClick();
+    if (transfersOpen) ref.read(transfersOpenProvider.notifier).state = false;
     ref.read(selectedTabProvider.notifier).state = index;
   }
 
@@ -30,30 +33,37 @@ class _AppShellState extends ConsumerState<AppShell> {
   Widget build(BuildContext context) {
     final index = ref.watch(selectedTabProvider);
     final path = ref.watch(libraryPathProvider);
+    final transfersOpen = ref.watch(transfersOpenProvider);
     return PopScope(
-      canPop: index != 0 || path.isEmpty,
+      canPop: !transfersOpen && (index != 0 || path.isEmpty),
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop || index != 0 || path.isEmpty) return;
+        if (didPop) return;
+        if (transfersOpen) {
+          ref.read(transfersOpenProvider.notifier).state = false;
+          return;
+        }
+        if (index != 0 || path.isEmpty) return;
         ref.read(libraryPathProvider.notifier).state =
             path.sublist(0, path.length - 1);
       },
       child: Scaffold(
         backgroundColor: OrbitColors.background,
-        body: IndexedStack(
-          index: index,
-          children: [
-            const LibraryScreen(),
-            RecentScreen(onBrowseLibrary: () => _select(0)),
-            const TransfersScreen(),
-            const SettingsScreen(),
-          ],
-        ),
+        body: transfersOpen
+            ? const TransfersScreen()
+            : IndexedStack(
+                index: index,
+                children: [
+                  const LibraryScreen(),
+                  RecentScreen(onBrowseLibrary: () => _select(0)),
+                  const SettingsScreen(),
+                ],
+              ),
         bottomNavigationBar: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (index != 2) const _TransferPill(),
+            if (!transfersOpen) const _TransferPill(),
             DecoratedBox(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: OrbitColors.background,
                 border: Border(top: BorderSide(color: OrbitColors.hairline)),
               ),
@@ -72,12 +82,6 @@ class _AppShellState extends ConsumerState<AppShell> {
                     icon: Icon(Icons.schedule_outlined),
                     selectedIcon: Icon(Icons.schedule),
                     label: 'Recent',
-                  ),
-                  NavigationDestination(
-                    key: ValueKey('tab-transfers'),
-                    icon: Icon(Icons.swap_vert_outlined),
-                    selectedIcon: Icon(Icons.swap_vert),
-                    label: 'Transfers',
                   ),
                   NavigationDestination(
                     key: ValueKey('tab-settings'),
@@ -105,6 +109,10 @@ class _TransferPill extends ConsumerWidget {
     final info = transferPillInfo(rows);
     if (info == null) return const SizedBox.shrink();
     final label = info.label;
+    void open() {
+      ref.read(transfersOpenProvider.notifier).state = true;
+    }
+
     return SafeArea(
       top: false,
       bottom: false,
@@ -121,19 +129,17 @@ class _TransferPill extends ConsumerWidget {
           label: label,
           hint: 'Opens Transfers',
           excludeSemantics: true,
-          onTap: () => ref.read(selectedTabProvider.notifier).state = 2,
+          onTap: open,
           child: Material(
             color: OrbitColors.surfaceRaised,
             clipBehavior: Clip.antiAlias,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(OrbitRadii.full),
-              side: const BorderSide(color: OrbitColors.hairline),
+              borderRadius: BorderRadius.circular(OrbitRadii.large),
+              side: BorderSide(color: OrbitColors.accent.withOpacity(0.28)),
             ),
             child: InkWell(
               key: const ValueKey('transfer-pill'),
-              onTap: () {
-                ref.read(selectedTabProvider.notifier).state = 2;
-              },
+              onTap: open,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
                 child: Column(
@@ -141,15 +147,23 @@ class _TransferPill extends ConsumerWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                      padding: const EdgeInsets.fromLTRB(12, 9, 14, 9),
                       child: Row(
                         children: [
-                          const Icon(
-                            Icons.upload_file,
-                            size: 16,
-                            color: OrbitColors.accent,
+                          Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: OrbitColors.accentSoft,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.upload_file,
+                              size: 16,
+                              color: OrbitColors.accent,
+                            ),
                           ),
-                          const SizedBox(width: OrbitSpacing.two),
+                          const SizedBox(width: OrbitSpacing.three),
                           Expanded(
                             child: Text(
                               label,
@@ -160,6 +174,11 @@ class _TransferPill extends ConsumerWidget {
                                   .labelLarge
                                   ?.copyWith(fontSize: 13),
                             ),
+                          ),
+                          Icon(
+                            Icons.chevron_right,
+                            size: 18,
+                            color: OrbitColors.textSecondary,
                           ),
                         ],
                       ),

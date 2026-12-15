@@ -5,11 +5,13 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 
 import '../core_models/models.dart';
 import '../db/database.dart';
 import '../health/health_screen.dart';
 import '../main.dart';
+import '../transfers/transfers_button.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/tokens.dart';
@@ -21,7 +23,7 @@ import 'search_screen.dart';
 
 enum _LibraryAction { newFolder, rewind }
 
-enum _RowAction { delete }
+enum _RowAction { rename, details, saveCopy, delete }
 
 const _pageSize = 100;
 const _prefetchRows = 20;
@@ -379,9 +381,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               icon: const Icon(Icons.arrow_back),
             ),
       titleSpacing: path.isEmpty ? OrbitSpacing.four : 0,
-      title: const Text(
+      title: Text(
         'Library',
-        key: ValueKey('library-title'),
+        key: const ValueKey('library-title'),
         style: TextStyle(
           fontSize: 24,
           fontWeight: FontWeight.w700,
@@ -389,6 +391,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ),
       ),
       actions: [
+        const TransfersButton(),
         PopupMenuButton<_LibraryAction>(
           key: const ValueKey('library-more'),
           tooltip: 'Library options',
@@ -465,7 +468,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               child: Row(
                 children: [
                   const SizedBox(width: OrbitSpacing.four),
-                  const Icon(
+                  Icon(
                     Icons.search,
                     size: 22,
                     color: OrbitColors.textSecondary,
@@ -501,8 +504,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Widget _summaryCard(BuildContext context, LibrarySummary summary) {
-    final filesLabel =
-        summary.files == 1 ? '1 file' : '${summary.files} files';
+    final filesLabel = summary.files == 1 ? '1 file' : '${summary.files} files';
     final foldersLabel =
         summary.folders == 1 ? '1 folder' : '${summary.folders} folders';
     return Padding(
@@ -513,7 +515,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         OrbitSpacing.one,
       ),
       child: Material(
-        color: const Color(0xFFEEF1FF),
+        color: OrbitColors.accentSoft,
         borderRadius: BorderRadius.circular(OrbitRadii.large),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -532,7 +534,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     color: OrbitColors.accent.withOpacity(0.14),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.lock_outline,
                     color: OrbitColors.accent,
                     size: 22,
@@ -557,7 +559,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     ],
                   ),
                 ),
-                const Icon(
+                Icon(
                   Icons.chevron_right,
                   color: OrbitColors.textSecondary,
                 ),
@@ -585,90 +587,94 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           FileFilter.documents => summary.documents,
           FileFilter.other => summary.other,
         };
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final tileHeight = 108.0 + (textScale - 1).clamp(0.0, 3.0) * 48.0;
-    return Padding(
-      padding: const EdgeInsets.only(
-        top: OrbitSpacing.two,
-        bottom: OrbitSpacing.two,
-      ),
-      child: SizedBox(
-        height: tileHeight,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
-          itemCount: filters.length,
-          separatorBuilder: (context, index) =>
-              const SizedBox(width: OrbitSpacing.three),
-          itemBuilder: (context, index) {
-            final filter = filters[index];
-            final selected = _filter == filter;
-            final tint = filterTint(filter);
-            return SizedBox(
-              width: 100,
-              child: Material(
-                color: selected
-                    ? tint.withOpacity(0.08)
-                    : OrbitColors.surface,
-                clipBehavior: Clip.antiAlias,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(OrbitRadii.medium),
-                  side: BorderSide(
-                    color: selected ? tint : Colors.transparent,
-                    width: 1.5,
-                  ),
-                ),
-                child: InkWell(
-                  key: ValueKey('category-${filter.name}'),
-                  onTap: () => _setFilter(
-                    _filter == filter ? FileFilter.all : filter,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: OrbitSpacing.two,
-                      vertical: OrbitSpacing.three,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = OrbitSpacing.two;
+        final available = constraints.maxWidth - OrbitSpacing.four * 2;
+        final columns = available >= 552 ? 5 : 3;
+        final tileWidth = (available - gap * (columns - 1)) / columns;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(
+            OrbitSpacing.four,
+            OrbitSpacing.two,
+            OrbitSpacing.four,
+            OrbitSpacing.one,
+          ),
+          child: Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            children: [
+              for (final filter in filters)
+                SizedBox(
+                  width: tileWidth,
+                  child: Material(
+                    color: _filter == filter
+                        ? filterTint(filter).withOpacity(0.1)
+                        : OrbitColors.surface,
+                    clipBehavior: Clip.antiAlias,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(OrbitRadii.medium),
+                      side: BorderSide(
+                        color: _filter == filter
+                            ? filterTint(filter)
+                            : Colors.transparent,
+                        width: 1.5,
+                      ),
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: tint.withOpacity(0.14),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            filterIcon(filter),
-                            size: 20,
-                            color: tint,
-                          ),
+                    child: InkWell(
+                      key: ValueKey('category-${filter.name}'),
+                      onTap: () => _setFilter(
+                        _filter == filter ? FileFilter.all : filter,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: OrbitSpacing.two,
+                          vertical: OrbitSpacing.three,
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          filter.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.labelLarge?.copyWith(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: filterTint(filter).withOpacity(0.14),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                filterIcon(filter),
+                                size: 20,
+                                color: filterTint(filter),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              filter.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelLarge
+                                  ?.copyWith(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,
                                   ),
+                            ),
+                            const SizedBox(height: 1),
+                            Text(
+                              '${countFor(filter)}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 1),
-                        Text(
-                          '${countFor(filter)}',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            );
-          },
-        ),
-      ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -680,7 +686,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
         itemCount: path.length + 1,
-        separatorBuilder: (context, index) => const Icon(
+        separatorBuilder: (context, index) => Icon(
           Icons.chevron_right,
           size: 16,
           color: OrbitColors.textSecondary,
@@ -929,7 +935,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       decoration: BoxDecoration(
         border: last
             ? null
-            : const Border(bottom: BorderSide(color: OrbitColors.hairline)),
+            : Border(bottom: BorderSide(color: OrbitColors.hairline)),
       ),
       child: Material(
         color: _menuRowId == row.id
@@ -976,7 +982,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                   _rowMenu(row),
                   if (folder)
-                    const Icon(
+                    Icon(
                       Icons.chevron_right,
                       size: 20,
                       color: OrbitColors.textSecondary,
@@ -1002,7 +1008,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(OrbitRadii.large),
-        side: const BorderSide(color: OrbitColors.hairline),
+        side: BorderSide(color: OrbitColors.hairline),
       ),
       child: InkWell(
         key: ValueKey('grid-${row.id}'),
@@ -1064,21 +1070,165 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       },
       onSelected: (action) {
         setState(() => _menuRowId = null);
-        if (action == _RowAction.delete) _delete(row);
+        switch (action) {
+          case _RowAction.rename:
+            _rename(row);
+          case _RowAction.details:
+            _showDetails(row);
+          case _RowAction.saveCopy:
+            _saveCopy(row);
+          case _RowAction.delete:
+            _delete(row);
+        }
       },
-      itemBuilder: (context) => const [
+      itemBuilder: (context) => [
         PopupMenuItem(
+          key: ValueKey('menu-rename-${row.id}'),
+          value: _RowAction.rename,
+          child: const Row(
+            children: [
+              Icon(Icons.edit_outlined, size: 20),
+              SizedBox(width: 12),
+              Text('Rename'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          key: ValueKey('menu-details-${row.id}'),
+          value: _RowAction.details,
+          child: const Row(
+            children: [
+              Icon(Icons.info_outline, size: 20),
+              SizedBox(width: 12),
+              Text('Details'),
+            ],
+          ),
+        ),
+        if (row.kind == NodeKind.fileNode.index)
+          PopupMenuItem(
+            key: ValueKey('menu-save-copy-${row.id}'),
+            value: _RowAction.saveCopy,
+            child: const Row(
+              children: [
+                Icon(Icons.download_outlined, size: 20),
+                SizedBox(width: 12),
+                Text('Save a copy'),
+              ],
+            ),
+          ),
+        const PopupMenuDivider(),
+        PopupMenuItem(
+          key: ValueKey('menu-delete-${row.id}'),
           value: _RowAction.delete,
           child: Row(
             children: [
-              Icon(Icons.delete_outline, size: 20),
-              SizedBox(width: 12),
-              Text('Delete'),
+              Icon(Icons.delete_outline, size: 20, color: OrbitColors.danger),
+              const SizedBox(width: 12),
+              Text('Delete', style: TextStyle(color: OrbitColors.danger)),
             ],
           ),
         ),
       ],
     );
+  }
+
+  Future<void> _rename(NodeRow row) async {
+    var edited = row.name;
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rename'),
+        content: TextFormField(
+          key: const ValueKey('rename-field'),
+          initialValue: row.name,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          decoration: const InputDecoration(labelText: 'Name'),
+          onChanged: (value) => edited = value,
+          onFieldSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const ValueKey('rename-save'),
+            onPressed: () => Navigator.of(dialogContext).pop(edited),
+            child: const Text('Rename'),
+          ),
+        ],
+      ),
+    );
+    if (name == null || name.trim().isEmpty || !mounted) return;
+    final messenger = _messenger;
+    try {
+      await ref.read(vaultServiceProvider).rename(row.id, name);
+      messenger.showSnackBar(const SnackBar(content: Text('Renamed.')));
+    } on VaultServiceException catch (error) {
+      messenger.showSnackBar(_importFailed(error.message));
+    } on Object {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not rename that item.')),
+      );
+    }
+  }
+
+  void _showDetails(NodeRow row) {
+    final path = ref.read(libraryPathProvider);
+    final location = path.isEmpty
+        ? 'Library'
+        : 'Library / ${path.map((crumb) => crumb.name).join(' / ')}';
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => _DetailsSheet(
+        row: row,
+        size: _sizes[row.id],
+        itemCount: _counts[row.id],
+        location: location,
+      ),
+    );
+  }
+
+  Future<void> _saveCopy(NodeRow row) async {
+    String? target;
+    try {
+      target = await FilePicker.platform.getDirectoryPath(
+        dialogTitle: 'Save a copy to',
+      );
+    } on Object {
+      if (mounted) {
+        _messenger.showSnackBar(
+          const SnackBar(content: Text('Could not open the folder picker.')),
+        );
+      }
+      return;
+    }
+    if (target == null || target.isEmpty || !mounted) return;
+    final messenger = _messenger;
+    try {
+      final bytes = await ref.read(vaultServiceProvider).readFileBytes(row.id);
+      final safeName = p.basename(row.name);
+      var destination = File(p.join(target, safeName));
+      var suffix = 1;
+      while (await destination.exists()) {
+        final stem = p.basenameWithoutExtension(safeName);
+        final ext = p.extension(safeName);
+        destination = File(p.join(target, '$stem ($suffix)$ext'));
+        suffix++;
+      }
+      await destination.writeAsBytes(bytes, flush: true);
+      messenger.showSnackBar(
+        SnackBar(content: Text('Saved ${p.basename(destination.path)}.')),
+      );
+    } on VaultServiceException catch (error) {
+      messenger.showSnackBar(_importFailed(error.message));
+    } on Object {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not save that file.')),
+      );
+    }
   }
 
   String _subtitle(
@@ -1153,7 +1303,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     if (_staging) return;
     FilePickerResult? result;
     try {
-      result = await FilePicker.platform.pickFiles(withData: false);
+      result = await FilePicker.platform.pickFiles(
+        withData: false,
+        allowMultiple: true,
+      );
     } on Object {
       if (mounted) {
         _messenger.showSnackBar(
@@ -1162,43 +1315,68 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       }
       return;
     }
-    if (result == null || result.files.isEmpty || !mounted) return;
-    final picked = result.files.single;
-    final sourcePath = picked.path;
-    if (sourcePath == null) {
-      _messenger.showSnackBar(
-        const SnackBar(content: Text('Could not read that file.')),
-      );
+    final picked = [
+      for (final file in result?.files ?? const <PlatformFile>[])
+        if (file.path != null) file,
+    ];
+    if (picked.isEmpty || !mounted) {
+      if (result != null && result.files.isNotEmpty && mounted) {
+        _messenger.showSnackBar(
+          const SnackBar(content: Text('Could not read that file.')),
+        );
+      }
       return;
     }
     final path = ref.read(libraryPathProvider);
     final parentId = path.isEmpty ? null : path.last.id;
     final messenger = _messenger;
     setState(() => _staging = true);
+    var added = 0;
+    String? firstFailure;
     try {
-      await ref.read(transferQueueProvider).enqueueUpload(
+      final queue = ref.read(transferQueueProvider);
+      for (final file in picked) {
+        try {
+          await queue.enqueueUpload(
             parentId: parentId,
-            name: picked.name,
-            source: File(sourcePath),
+            name: file.name,
+            source: File(file.path!),
           );
+          added++;
+        } on VaultServiceException catch (error) {
+          firstFailure ??= error.message;
+        } on StateError catch (error) {
+          firstFailure ??= error.message.toString();
+        } on Object {
+          firstFailure ??= 'Could not add that file.';
+        }
+      }
+      if (!mounted) return;
+      if (added == 0) {
+        messenger.showSnackBar(
+          _importFailed(firstFailure ?? 'Could not add that file.'),
+        );
+        return;
+      }
+      final message = added == 1
+          ? 'Added to Transfers'
+          : added == picked.length
+              ? 'Added $added files to Transfers'
+              : 'Added $added of ${picked.length} files to Transfers';
       messenger.showSnackBar(
         SnackBar(
-          content: const Text('Added to Transfers'),
+          content: Text(message),
           action: SnackBarAction(
             label: 'View',
             onPressed: () {
-              if (!mounted) return;
-              ref.read(selectedTabProvider.notifier).state = 2;
+              ref.read(transfersOpenProvider.notifier).state = true;
             },
           ),
         ),
       );
-    } on VaultServiceException catch (error) {
-      messenger.showSnackBar(_importFailed(error.message));
-    } on StateError catch (error) {
-      messenger.showSnackBar(_importFailed(error.message.toString()));
-    } on Object {
-      messenger.showSnackBar(_importFailed('Could not add that file.'));
+      if (firstFailure != null && mounted) {
+        messenger.showSnackBar(_importFailed(firstFailure));
+      }
     } finally {
       if (mounted) setState(() => _staging = false);
     }
@@ -1290,5 +1468,114 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         const SnackBar(content: Text('Could not restore that item.')),
       );
     }
+  }
+}
+
+class _DetailsSheet extends StatelessWidget {
+  const _DetailsSheet({
+    required this.row,
+    required this.size,
+    required this.itemCount,
+    required this.location,
+  });
+
+  final NodeRow row;
+  final int? size;
+  final int? itemCount;
+  final String location;
+
+  @override
+  Widget build(BuildContext context) {
+    final folder = row.kind == NodeKind.folder.index;
+    final theme = Theme.of(context);
+    final rows = <(IconData, String, String)>[
+      (
+        folder ? Icons.folder_outlined : Icons.insert_drive_file_outlined,
+        'Type',
+        folder ? 'Folder' : _fileTypeLabel(row.name),
+      ),
+      (
+        Icons.saved_search_outlined,
+        'Size',
+        folder
+            ? (itemCount == null
+                ? '—'
+                : itemCount == 1
+                    ? '1 item'
+                    : '$itemCount items')
+            : (size == null ? '—' : formatBytes(size!)),
+      ),
+      (Icons.folder_outlined, 'Location', location),
+      (
+        Icons.schedule_outlined,
+        'Modified',
+        formatFullDate(row.updatedPhysical),
+      ),
+      (Icons.lock_outline, 'Stored', 'Encrypted before storage'),
+    ];
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          OrbitSpacing.four,
+          0,
+          OrbitSpacing.four,
+          OrbitSpacing.six,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Details', style: theme.textTheme.titleLarge),
+            const SizedBox(height: OrbitSpacing.four),
+            Row(
+              children: [
+                TypeTile(name: row.name, folder: folder, size: 48),
+                const SizedBox(width: OrbitSpacing.three),
+                Expanded(
+                  child: Text(
+                    row.name,
+                    style: theme.textTheme.titleMedium,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: OrbitSpacing.four),
+            for (final entry in rows)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: OrbitSpacing.two),
+                child: Row(
+                  children: [
+                    Icon(entry.$1, size: 20, color: OrbitColors.textSecondary),
+                    const SizedBox(width: OrbitSpacing.three),
+                    Text(
+                      entry.$2,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: OrbitColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: OrbitSpacing.four),
+                    Expanded(
+                      child: Text(
+                        entry.$3,
+                        textAlign: TextAlign.end,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _fileTypeLabel(String name) {
+    final ext = p.extension(name).replaceFirst('.', '').toLowerCase();
+    if (ext.isEmpty) return 'File';
+    return '${ext.toUpperCase()} file';
   }
 }

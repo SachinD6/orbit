@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../db/database.dart';
 import '../main.dart';
+import '../transfers/transfers_button.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/tokens.dart';
@@ -60,13 +61,17 @@ class RecentScreen extends ConsumerWidget {
         top: false,
         child: CustomScrollView(
           slivers: [
-            const SliverAppBar(
+            SliverAppBar(
               pinned: true,
               toolbarHeight: 60,
               backgroundColor: OrbitColors.background,
               surfaceTintColor: Colors.transparent,
               scrolledUnderElevation: 0,
               titleSpacing: OrbitSpacing.four,
+              actions: const [
+                TransfersButton(),
+                SizedBox(width: OrbitSpacing.one),
+              ],
               title: Text(
                 'Recent',
                 style: TextStyle(
@@ -172,7 +177,7 @@ class RecentScreen extends ConsumerWidget {
       decoration: BoxDecoration(
         border: last
             ? null
-            : const Border(bottom: BorderSide(color: OrbitColors.hairline)),
+            : Border(bottom: BorderSide(color: OrbitColors.hairline)),
       ),
       child: Material(
         color: Colors.transparent,

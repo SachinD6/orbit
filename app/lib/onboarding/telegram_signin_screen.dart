@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../tdlib_spike/tdlib_ffi.dart';
+import '../ui/theme.dart';
 import '../telegram_gateway/tdlib_auth.dart';
 import '../telegram_gateway/tdlib_transport.dart';
 import '../vault/secret_store.dart';
@@ -78,6 +79,42 @@ class TelegramSignInResult {
       'apiHash: <redacted>, chatId: $chatId)';
 }
 
+const String telegramAppsPageUrl = 'https://my.telegram.org/apps';
+
+/// Extracts an API ID and 32 hex API hash from text the user copied out of
+/// my.telegram.org. Returns nulls for values that are not present.
+({int? apiId, String? apiHash}) parseTelegramCredentialsFromClipboard(
+  String text,
+) {
+  int? apiId;
+  final labeledId = RegExp(
+    r'api[_ -]?id[^0-9]{0,12}(\d{5,12})',
+    caseSensitive: false,
+  ).firstMatch(text);
+  if (labeledId != null) apiId = int.tryParse(labeledId.group(1)!);
+  if (apiId == null) {
+    final trimmed = text.trim();
+    // Avoid mistaking a 10+ digit phone number for an API ID.
+    if (RegExp(r'^\d{6,9}$').hasMatch(trimmed)) {
+      apiId = int.tryParse(trimmed);
+    }
+  }
+  final hashMatch = RegExp(
+    r'(?:^|[^0-9a-fA-F])([0-9a-fA-F]{32})(?![0-9a-fA-F])',
+  ).firstMatch(text);
+  return (apiId: apiId, apiHash: hashMatch?.group(1)?.toLowerCase());
+}
+
+Future<bool> _defaultOpenUrl(Uri uri) async {
+  try {
+    final opened = await const MethodChannel('orbit/share_inbox')
+        .invokeMethod<bool>('openUrl', {'url': uri.toString()});
+    return opened ?? false;
+  } on Object {
+    return false;
+  }
+}
+
 /// Signs the user in to Telegram with their own app credentials, one
 /// auth-state step at a time. Credentials are saved only after the state
 /// reaches ready. Backing out at any earlier step saves nothing.
@@ -88,23 +125,27 @@ class TelegramSignInScreen extends StatefulWidget {
     this.authFactory,
     this.transportFactory,
     this.supportDirectory,
+    this.openUrl,
   });
 
   final TelegramCredentialStore credentialStore;
   final TelegramAuthFactory? authFactory;
   final TelegramTransportFactory? transportFactory;
   final Directory? supportDirectory;
+  final Future<bool> Function(Uri uri)? openUrl;
 
   @override
   State<TelegramSignInScreen> createState() => _TelegramSignInScreenState();
 }
 
-class _TelegramSignInScreenState extends State<TelegramSignInScreen> {
+class _TelegramSignInScreenState extends State<TelegramSignInScreen>
+    with WidgetsBindingObserver {
   final TextEditingController _apiIdController = TextEditingController();
   final TextEditingController _apiHashController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _codeController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+  String? _autofillNote;
 
   StreamSubscription<AuthState>? _authSubscription;
   StreamSubscription<Map<String, dynamic>>? _routerSubscription;
@@ -124,7 +165,56 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen> {
       widget.authFactory != null || widget.transportFactory != null;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_fillFromClipboard());
+  }
+
+  Future<void> _fillFromClipboard() async {
+    if (!mounted || _auth != null) return;
+    String? text;
+    try {
+      text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    } on Object {
+      return;
+    }
+    if (text == null || text.trim().isEmpty) return;
+    final parsed = parseTelegramCredentialsFromClipboard(text);
+    if (!mounted) return;
+    var filled = false;
+    if (parsed.apiId != null && _apiIdController.text.trim().isEmpty) {
+      _apiIdController.text = '${parsed.apiId}';
+      filled = true;
+    }
+    if (parsed.apiHash != null && _apiHashController.text.trim().isEmpty) {
+      _apiHashController.text = parsed.apiHash!;
+      filled = true;
+    }
+    if (filled) {
+      setState(() => _autofillNote = 'Filled from clipboard.');
+    }
+  }
+
+  Future<void> _openApiPage() async {
+    final launcher = widget.openUrl ?? _defaultOpenUrl;
+    var opened = false;
+    try {
+      opened = await launcher(Uri.parse(telegramAppsPageUrl));
+    } on Object {
+      opened = false;
+    }
+    if (!mounted || opened) return;
+    _setError('Could not open a browser. Visit my.telegram.org/apps');
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pollTimer?.cancel();
     unawaited(_disposeAuth());
     _apiIdController.dispose();
@@ -388,13 +478,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen> {
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-        statusBarBrightness: Brightness.light,
-        systemNavigationBarColor: OrbitColors.background,
-        systemNavigationBarIconBrightness: Brightness.dark,
-      ),
+      value: orbitOverlayStyle(dark: OrbitColors.isDark),
       child: Theme(
         data: orbitOnboardingTheme(),
         child: Scaffold(
@@ -461,11 +545,30 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen> {
   }
 
   Widget _credentialsStep() {
+    final textTheme = Theme.of(context).textTheme;
     return _stepShell(
       title: 'Sign in with Telegram',
       subtitle: 'Use your own Telegram app so Orbit can store your '
           'encrypted vault in a channel you own.',
       children: [
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            key: const ValueKey('telegram-open-api-page'),
+            onPressed: _creatingAuth ? null : _openApiPage,
+            icon: const Icon(Icons.open_in_browser, size: 18),
+            label: const Text('Open my.telegram.org'),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          '1. Sign in in the browser.\n'
+          '2. Open API development tools and create an app.\n'
+          '3. Copy the API ID, then the API hash. Orbit fills the boxes '
+          'when you return.',
+          style: textTheme.bodySmall,
+        ),
+        const SizedBox(height: 16),
         _field(
           key: const ValueKey('telegram-api-id'),
           controller: _apiIdController,
@@ -480,7 +583,15 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen> {
           obscure: true,
         ),
         const SizedBox(height: 8),
-        const Text('Get these free at my.telegram.org for your own app'),
+        Text(
+          _autofillNote ?? 'Get these free at my.telegram.org for your own app',
+          key: const ValueKey('telegram-autofill-note'),
+          style: textTheme.bodySmall?.copyWith(
+            color: _autofillNote == null
+                ? OrbitColors.textSecondary
+                : OrbitColors.success,
+          ),
+        ),
       ],
       primaryKey: const ValueKey('telegram-credentials-submit'),
       primaryLabel: 'Continue',

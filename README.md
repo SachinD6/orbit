@@ -33,7 +33,7 @@
 </p>
 
 > [!NOTE]
-> Orbit is an early preview. Version 0.13.0 creates a local encrypted vault in one tap, or stores encrypted files in your own Telegram channel when you sign in with your own API credentials. Telegram sign-in, channel setup, upload, and read-back were live-tested on an emulator with a single 128 KiB file. Large transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Do not use this build as the only copy of anything important.
+> Orbit is an early preview. Version 0.14.0 adds a light and dark Files-style UI, concurrent multi-file imports, a redesigned Transfers screen, richer file actions and viewer controls, metadata compaction, and a browser shortcut with clipboard fill for Telegram credentials. Live Telegram proof still covers single-part upload and read-back on an emulator. Large transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Do not use this build as the only copy of anything important.
 
 ## Why Orbit
 
@@ -50,7 +50,10 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | --- | --- |
 | Encrypted vault, recovery phrase, keystore storage | Available |
 | One-tap onboarding with the recovery phrase hidden until opened in Settings | Available |
-| Light file-manager home with search, storage summary, and category tiles | Available |
+| Light and dark themes following the system, with a Files-style home, search, summary, and category tiles | Available |
+| Multi-file picker that queues every selected file together | Available |
+| File actions: Rename, Details, Save a copy, Delete | Available |
+| Compacted encrypted metadata snapshots | Available |
 | Import from the Android picker | Available |
 | Image, text, and markdown preview | Available |
 | Encrypted image thumbnails with average-color placeholder | Available |
@@ -60,7 +63,7 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | Backup rules. Wi-Fi only, charging only, camera folder import | Available |
 | Erasure parity with automatic repair of a lost part | Available |
 | Paged folder listing for very wide folders | Available |
-| Telegram sign-in in onboarding with your own api_id and api_hash | Live-tested on an emulator with a throwaway account |
+| Telegram sign-in in onboarding with your own api_id and api_hash | Live-tested on an emulator. Browser shortcut and clipboard fill added |
 | Restore discovery on a new device by trial decryption | Channel scan live-tested; finding an existing vault unproven live |
 | Encrypted bundling for small files | Available |
 | Search as you type with FTS5 | Available |
@@ -70,8 +73,9 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | Health screen with verified ring and honest issue list | Available |
 | Video and audio preview with encrypted range streaming | Available |
 | Native libsodium crypto | Available |
-| Streaming transfer queue with pause, resume, prioritize, and part map | Available |
+| Transfer queue with up to 3 concurrent jobs, parallel parts, pause, resume, prioritize, and part map | Available |
 | Prompt pause and cancel during large imports | Available |
+| Fresh uploads skip channel history lookup; bundles upload parts in parallel | Available |
 | Android foreground service with live notification | Available |
 | PDF preview with pinch zoom | Available |
 | Telegram channel sync | Live-tested single-part upload and read-back. Multi-GB, resume, FloodWait unproven |
@@ -91,9 +95,11 @@ Android 8 or newer, 64-bit phone. The APK is self-signed, so Android may ask you
 
 | Recent | Transfers | Health |
 | --- | --- | --- |
-| <img src="docs/img/recent.png" width="220" alt="Recent files grouped by day"> | <img src="docs/img/transfers.png" width="220" alt="Completed transfer with part progress"> | <img src="docs/img/health.png" width="220" alt="Health scan with verified ring"> |
-| **Settings** | **Library folder** | **Welcome** |
-| <img src="docs/img/settings.png" width="220" alt="Settings with Trash, Export, Health, About"> | <img src="docs/img/library.png" width="220" alt="Library with folders"> | <img src="docs/img/welcome.png" width="220" alt="Orbit welcome screen"> |
+| <img src="docs/img/recent.png" width="220" alt="Recent files grouped by day"> | <img src="docs/img/transfers.png" width="220" alt="Completed transfer with progress"> | <img src="docs/img/health.png" width="220" alt="Health scan with verified ring"> |
+| **Settings** | **Library** | **Welcome** |
+| <img src="docs/img/settings.png" width="220" alt="Settings with Appearance, Trash, Export, Health, About"> | <img src="docs/img/library.png" width="220" alt="Library with categories and files"> | <img src="docs/img/welcome.png" width="220" alt="Orbit welcome screen"> |
+| **Library dark** | **Settings dark** | **Image viewer** |
+| <img src="docs/img/library-dark.png" width="220" alt="Orbit library in dark mode"> | <img src="docs/img/settings-dark.png" width="220" alt="Orbit settings in dark mode"> | <img src="docs/img/viewer.png" width="220" alt="Orbit image viewer with zoom controls"> |
 
 ## How it works
 
@@ -124,6 +130,7 @@ The local database is a cache. The encrypted metadata log and content parts are 
 Known limits.
 
 - The local index is sealed with SQLCipher. Plaintext databases from older builds migrate in place on first open.
+- Metadata snapshots record the exact op ids they applied, so compaction only deletes those ops and older snapshots.
 - Telegram sees ciphertext sizes, part counts, and timing.
 - This code has not had an independent security audit.
 - Transfers run under a foreground service with a notification. Android may still stop long jobs under battery pressure.
@@ -148,7 +155,7 @@ Release builds use the keystore configured in `app/android/key.properties`, whic
 
 ## Testing
 
-CI runs the analyzer, the full test suite, a native crypto performance floor, and a debug APK build on every push. The suite covers tamper cases, upload resume after a kill, prompt pause and cancel during blocked or large transfers, fresh-install restore, snapshot replay, two-device conflicts, FTS search, Rewind, trash and purge, export, health reports, onboarding without a visible seed, and vault isolation between phrases. The current suite is 383 passing tests with 2 skipped by design.
+CI runs the analyzer, the full test suite, a native crypto performance floor, and a debug APK build on every push. The suite covers tamper cases, upload resume after a kill, prompt pause and cancel during blocked or large transfers, concurrent jobs and parallel parts, fresh-install restore, metadata compaction, snapshot replay, two-device conflicts, FTS search, Rewind, trash and purge, export, health reports, onboarding without a visible seed, dark mode persistence, file actions, multi-file import, and vault isolation between phrases. The current suite is 394 passing tests with 2 skipped by design.
 
 Measured on this desktop. XChaCha20-Poly1305 through libsodium runs at 257 to 298 MB/s encrypt and 366 to 443 MB/s decrypt, 15 to 26 times the pure Dart backend. The native floor test fails CI if the app silently falls back. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 

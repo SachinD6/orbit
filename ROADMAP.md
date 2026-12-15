@@ -48,8 +48,11 @@ Done.
 - CI with a native crypto floor.
 - One-tap onboarding with hidden recovery phrase and brand icon.
 - Light Files-style UI. Library home with search bar, encrypted summary card, category tiles with real counts, filters, grid toggle, folder counts, and relative dates.
-- Four tab shell. Library, Recent, Transfers, Settings.
+- Three-tab shell. Library, Recent, Settings. Transfers opens from the top bar and progress pill.
 - Prompt pause and cancel during imports, coalesced progress writes, non-blocking TDLib receive loop, sized thumbnail decoding.
+- Light and dark themes with persisted Appearance setting; redesigned Transfers screen and three-tab bottom bar.
+- Concurrent imports (3 jobs, 2 parallel parts each), multi-file picker, fresh-upload channel lookup skip.
+- Rich file row menu: Rename, Details, Save a copy, Delete. Immersive image viewer with zoom pill; polished video and audio controls.
 - Health screen with verified ring and an honest issue list.
 - Immersive viewer with zoom and Undo.
 - Persistent transfer job engine with part map, pause, resume, prioritize.
@@ -63,7 +66,7 @@ Done.
 Remaining.
 
 - Phone benchmark gates for the 1M node targets. Desktop gates exist and pass for root open and selective search.
-- Full design system and gallery with golden tests.
+- Full design system gallery with golden tests.
 - Background transfer completion proven on a real device.
 - PDF rendering proven on a real device.
 
@@ -78,6 +81,7 @@ Done.
 - Encrypted part header envelope.
 - TDLib auth state machine, production gateway, and Telegram sign-in in onboarding.
 - Restore discovery by trial decryption. Chat list scan and channel creation ran live; existing-vault discovery tested with fakes.
+- Snapshot compaction. Snapshots record applied op ids; old ops and snapshots prune after 64 ops on local, in-memory, and TDLib gateways.
 - Parity backed Repair. Reed-Solomon, two shards per four part stripe, stored on device.
 - Backup rules. Wi-Fi only, charging only, camera folder scan.
 - Android share target.
@@ -86,7 +90,6 @@ Done.
 
 Remaining.
 
-- Snapshot compaction. Snapshots are written but old ops are not pruned from the log yet.
 - Optional Resilient mode with erasure coded parity in a separate channel.
 - Live proof for multi-GB uploads, resume after process kill, FloodWait, and second-device restore.
 

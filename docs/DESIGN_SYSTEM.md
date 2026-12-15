@@ -10,7 +10,9 @@ Radii. `rSmall=8, rMedium=14, rLarge=20, rFull=999`.
 
 Type. Inter variable if bundled, else the platform variable font. Sizes `label 12, body 14, title 16, headline 22, display 28`. Line heights 1.3 to 1.5. Dynamic type must work to 200 percent.
 
-Colour. Background `#FFFFFF`. Surface `#F6F6F8`. Surface raised `#FFFFFF`. Hairline `#E4E4EA`. Text primary `#111114`. Text secondary `#5C5C66`. Accent `#3D5AFE` with white content and tinted containers. Danger `#C5221F`. Success `#1B7F3B`. Warning `#8A5300`.
+Colour light. Background `#FFFFFF`. Surface `#F6F6F8`. Surface raised `#FFFFFF`. Hairline `#E4E4EA`. Text primary `#111114`. Text secondary `#5C5C66`. Accent `#3D5AFE` with white content and tinted containers. Danger `#C5221F`. Success `#1B7F3B`. Warning `#8A5300`.
+
+Colour dark. Background `#0F1115`. Surface `#171A20`. Surface raised `#1D2129`. Hairline `#2C313B`. Text primary `#F1F3F6`. Text secondary `#A4AAB6`. Accent `#8AB4F8` with dark content. Soft accent `#1A2740`. Danger `#F28B82`. Success `#81C995`. Warning `#FDD663`. Settings > Appearance switches System, Light, and Dark and persists the choice in the local database.
 
 Contrast. Body text meets WCAG AA on both themes. Accent is never the only carrier of meaning.
 

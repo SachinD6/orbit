@@ -31,13 +31,21 @@ void main() {
 
     for (final key in const [
       ValueKey('tab-recent'),
-      ValueKey('tab-transfers'),
       ValueKey('tab-settings'),
     ]) {
       await tester.tap(find.byKey(key));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     }
+    await tester.tap(find.byKey(const ValueKey('tab-library')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('open-transfers')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const ValueKey('tab-library')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pumpAndSettle();
 
     final settingsList = find.descendant(
       of: find.byType(SettingsScreen),

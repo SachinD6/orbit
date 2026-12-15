@@ -33,7 +33,7 @@ const Duration backupGatePollInterval = Duration(seconds: 5);
 /// acknowledge and persist the new state themselves. One part send can block
 /// for minutes on a slow network, so the user must not wait for it.
 const Duration transferStopGrace = Duration(milliseconds: 150);
-const int _copyChunkBytes = 64 * 1024;
+const int _copyChunkBytes = 256 * 1024;
 
 const Object _unset = Object();
 
@@ -274,6 +274,8 @@ class TransferQueue {
     int? bundleThresholdBytes = 64 * 1024,
     int bundleMaxBytes = 16 * 1024 * 1024,
     Duration bundleIdleDelay = const Duration(seconds: 2),
+    int maxConcurrentJobs = 3,
+    int partConcurrency = 2,
   })  : _db = db,
         _vault = vault,
         _gateway = gateway,
@@ -286,7 +288,9 @@ class TransferQueue {
         _waitReason = waitReason,
         _bundleThresholdBytes = bundleThresholdBytes,
         _bundleMaxBytes = bundleMaxBytes,
-        _bundleIdleDelay = bundleIdleDelay {
+        _bundleIdleDelay = bundleIdleDelay,
+        _maxConcurrentJobs = maxConcurrentJobs,
+        _partConcurrency = partConcurrency {
     if (bundleThresholdBytes != null && bundleThresholdBytes < 0) {
       throw ArgumentError.value(
         bundleThresholdBytes,
@@ -300,6 +304,12 @@ class TransferQueue {
         'bundleMaxBytes',
         'must be positive',
       );
+    }
+    if (maxConcurrentJobs <= 0) {
+      throw ArgumentError.value(maxConcurrentJobs, 'maxConcurrentJobs');
+    }
+    if (partConcurrency <= 0) {
+      throw ArgumentError.value(partConcurrency, 'partConcurrency');
     }
   }
 
@@ -316,6 +326,8 @@ class TransferQueue {
   final int? _bundleThresholdBytes;
   final int _bundleMaxBytes;
   final Duration _bundleIdleDelay;
+  final int _maxConcurrentJobs;
+  final int _partConcurrency;
 
   final Map<String?, List<_PendingBundleMember>> _pendingBundles = {};
   final Map<String?, Timer> _bundleIdleTimers = {};
@@ -331,7 +343,8 @@ class TransferQueue {
   bool _disposed = false;
   bool _pumpRunning = false;
   bool _kickRequested = false;
-  _RunningJob? _running;
+  final Map<String, _RunningJob> _runningJobs = {};
+  final Set<Future<void>> _workerFutures = {};
   int _lastCreatedAt = 0;
 
   late final _FloodWaitGateway _floodGateway = _FloodWaitGateway(
@@ -713,8 +726,8 @@ class TransferQueue {
   /// so the UI never waits for the network.
   Future<void> pause(String jobId) async {
     _ensureUsable();
-    final active = _running;
-    if (active != null && active.payload.id == jobId) {
+    final active = _runningJobs[jobId];
+    if (active != null) {
       active.pauseRequested = true;
       if (await _waitForStop(active.stopped.future)) return;
       await _forcePause(active);
@@ -731,8 +744,8 @@ class TransferQueue {
   /// Requeues a paused job at the front of the queue.
   Future<void> resume(String jobId) async {
     _ensureUsable();
-    final active = _running;
-    if (active != null && active.payload.id == jobId && active.pauseRequested) {
+    final active = _runningJobs[jobId];
+    if (active != null && active.pauseRequested) {
       // A paused part may still be in flight. Wait for it before reusing the
       // upload so the same part number is never sent twice.
       await active.stopped.future;
@@ -784,8 +797,8 @@ class TransferQueue {
   Future<void> cancel(String jobId) async {
     _ensureUsable();
     _removePendingMember(jobId);
-    final active = _running;
-    if (active != null && active.payload.id == jobId) {
+    final active = _runningJobs[jobId];
+    if (active != null) {
       active.cancelRequested = true;
       if (await _waitForStop(active.stopped.future)) return;
       await _forceCancel(active);
@@ -844,8 +857,11 @@ class TransferQueue {
     return stoppedInTime;
   }
 
+  bool _isActive(_RunningJob running) =>
+      identical(_runningJobs[running.payload.id], running);
+
   Future<void> _forcePause(_RunningJob running) async {
-    if (!identical(_running, running) ||
+    if (!_isActive(running) ||
         running.stopped.isCompleted ||
         running.cancelRequested) {
       return;
@@ -857,7 +873,7 @@ class TransferQueue {
       updatedAt: _nowMillis(),
     );
     await _synchronized(() async {
-      if (!identical(_running, running) ||
+      if (!_isActive(running) ||
           running.cancelRequested ||
           running.stopped.isCompleted) {
         return;
@@ -867,7 +883,7 @@ class TransferQueue {
   }
 
   Future<void> _forceCancel(_RunningJob running) async {
-    if (!identical(_running, running) || running.stopped.isCompleted) return;
+    if (!_isActive(running) || running.stopped.isCompleted) return;
     running.row = running.row.copyWith(
       state: JobState.cancelled.index,
       payload: jsonEncode(running.payload.toJson()),
@@ -875,7 +891,7 @@ class TransferQueue {
     );
     await _deleteStaged(running.payload.id);
     await _synchronized(() async {
-      if (!identical(_running, running) || running.stopped.isCompleted) return;
+      if (!_isActive(running) || running.stopped.isCompleted) return;
       await _db.updateJob(running.row);
     });
   }
@@ -907,17 +923,19 @@ class TransferQueue {
   /// Stops the loop and pending waits. An active job stays active in the
   /// database so the next queue start recovers and resumes it.
   Future<void> dispose() async {
-    if (_disposed) {
-      await _pumpFuture;
-      return;
+    if (!_disposed) {
+      _disposed = true;
+      for (final timer in _bundleIdleTimers.values) {
+        timer.cancel();
+      }
+      _bundleIdleTimers.clear();
+      _cancelSleepTimers();
     }
-    _disposed = true;
-    for (final timer in _bundleIdleTimers.values) {
-      timer.cancel();
-    }
-    _bundleIdleTimers.clear();
-    _cancelSleepTimers();
     await _pumpFuture;
+    final workers = [..._workerFutures];
+    if (workers.isNotEmpty) {
+      await Future.wait(workers.map((future) => future.catchError((_) {})));
+    }
   }
 
   void _kick() {
@@ -937,14 +955,21 @@ class TransferQueue {
   Future<void> _pumpLoop() async {
     while (!_disposed) {
       _kickRequested = false;
-      final running = await _synchronized(_claimNextJob);
-      if (running == null) break;
-      await _processJob(running);
+      final claimed = await _synchronized(_claimNextJobs);
+      if (claimed.isEmpty) break;
+      for (final running in claimed) {
+        final future = _processJob(running);
+        _workerFutures.add(future);
+        unawaited(future.whenComplete(() => _workerFutures.remove(future)));
+      }
+      if (claimed.length < _maxConcurrentJobs) continue;
     }
   }
 
-  Future<_RunningJob?> _claimNextJob() async {
-    if (_disposed) return null;
+  Future<List<_RunningJob>> _claimNextJobs() async {
+    if (_disposed) return const [];
+    final slots = _maxConcurrentJobs - _runningJobs.length;
+    if (slots <= 0) return const [];
     final rows = await _db.jobsNow();
     final candidates = <_QueuedCandidate>[];
     for (final row in rows) {
@@ -964,7 +989,9 @@ class TransferQueue {
       if (byCreated != 0) return byCreated;
       return a.row.id.compareTo(b.row.id);
     });
+    final claimed = <_RunningJob>[];
     for (final candidate in candidates) {
+      if (claimed.length >= slots) break;
       final payload = candidate.payload;
       if (payload == null) {
         await _db.updateJob(
@@ -984,10 +1011,10 @@ class TransferQueue {
       );
       await _db.updateJob(active);
       final running = _RunningJob(row: active, payload: payload);
-      _running = running;
-      return running;
+      _runningJobs[payload.id] = running;
+      claimed.add(running);
     }
-    return null;
+    return claimed;
   }
 
   Future<void> _processJob(_RunningJob running) async {
@@ -1007,7 +1034,9 @@ class TransferQueue {
         uploadId: job.uploadId,
         nodeId: job.nodeId,
         dedupHash: job.dedupHash,
-        onDedupHash: (hash) => _recordDedupHash(running, hash),
+        onDedupHash: (hash) => _persistDedupHash(running, hash),
+        partConcurrency: _partConcurrency,
+        skipPartLookupIfFresh: true,
         gateway: _BackupGateGateway(
           _floodGateway,
           () => _waitWhileGateClosed(running),
@@ -1071,8 +1100,9 @@ class TransferQueue {
         await _markFailed(running, error);
       }
     } finally {
-      if (identical(_running, running)) _running = null;
+      if (_isActive(running)) _runningJobs.remove(running.payload.id);
       if (!running.stopped.isCompleted) running.stopped.complete();
+      if (!_disposed) _kick();
     }
   }
 
@@ -1155,10 +1185,18 @@ class TransferQueue {
     _queueProgressWrite(running);
   }
 
-  void _recordDedupHash(_RunningJob running, String hash) {
+  Future<void> _persistDedupHash(_RunningJob running, String hash) async {
     if (running.payload.dedupHash == hash) return;
     running.payload = running.payload.copyWith(dedupHash: hash);
-    _queueProgressWrite(running);
+    await _synchronized(() async {
+      if (!_isActive(running)) return;
+      final updated = running.row.copyWith(
+        payload: jsonEncode(running.payload.toJson()),
+        updatedAt: _nowMillis(),
+      );
+      running.row = updated;
+      await _db.updateJob(updated);
+    });
   }
 
   /// Coalesces progress bursts into one database write at a time. A slow
@@ -1170,11 +1208,11 @@ class TransferQueue {
     running.progressWriteQueued = true;
     running.progressWrites = running.progressWrites.then((_) async {
       try {
-        while (running.progressDirty && identical(_running, running)) {
+        while (running.progressDirty && _isActive(running)) {
           running.progressDirty = false;
           final payload = running.payload;
           await _synchronized(() async {
-            if (!identical(_running, running)) return;
+            if (!_isActive(running)) return;
             final updated = running.row.copyWith(
               payload: jsonEncode(
                 payload
