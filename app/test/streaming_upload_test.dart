@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -58,6 +59,44 @@ class _CountingGateway implements TelegramGateway {
   }
 }
 
+class _BlockingListGateway implements TelegramGateway {
+  _BlockingListGateway(this.inner);
+
+  final TelegramGateway inner;
+  final Completer<void> _release = Completer<void>();
+  int listCalls = 0;
+
+  void release() {
+    if (!_release.isCompleted) _release.complete();
+  }
+
+  @override
+  Future<String> createVaultChannel() => inner.createVaultChannel();
+
+  @override
+  Future<int> captionLengthMax() => inner.captionLengthMax();
+
+  @override
+  Future<List<PartRef>> listPartRefs(String uploadId) async {
+    listCalls++;
+    await _release.future;
+    return inner.listPartRefs(uploadId);
+  }
+
+  @override
+  Future<Uint8List> downloadRange(String remoteFileId, int offset, int limit) =>
+      inner.downloadRange(remoteFileId, offset, limit);
+
+  @override
+  Future<PartRef> sendPart(
+    String uploadId,
+    int partNumber,
+    int partCount,
+    List<int> bytes,
+  ) =>
+      inner.sendPart(uploadId, partNumber, partCount, bytes);
+}
+
 class _Harness {
   const _Harness(this.root, this.dataDirectory, this.gateway);
 
@@ -78,6 +117,23 @@ Future<_Harness> _harness() async {
 File _writeSource(Directory root, List<int> bytes) {
   final file = File(p.join(root.path, 'source.bin'));
   file.writeAsBytesSync(bytes, flush: true);
+  return file;
+}
+
+File _writeZeros(Directory root, String name, int length) {
+  final file = File(p.join(root.path, name));
+  final raf = file.openSync(mode: FileMode.write);
+  final chunk = Uint8List(64 * 1024);
+  try {
+    var remaining = length;
+    while (remaining > 0) {
+      final count = remaining < chunk.length ? remaining : chunk.length;
+      raf.writeFromSync(chunk, 0, count);
+      remaining -= count;
+    }
+  } finally {
+    raf.closeSync();
+  }
   return file;
 }
 
@@ -141,7 +197,8 @@ Uint8List _cipherPart(
     var end = start + blockSize;
     if (end > plain.length) end = plain.length;
     if (start > plain.length) end = start;
-    builder.add(encryptBlock(_fileKey, block, totalBlocks, plain.sublist(start, end)));
+    builder.add(
+        encryptBlock(_fileKey, block, totalBlocks, plain.sublist(start, end)));
   }
   return builder.takeBytes();
 }
@@ -344,9 +401,10 @@ void main() {
     expect(gateway.sentParts, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(gateway.sentParts.toSet(), hasLength(10));
     expect(await harness.gateway.listPartRefs('up-retry'), hasLength(10));
-    final partFiles = Directory(p.join(harness.dataDirectory.path, 'gateway', 'parts'))
-        .listSync()
-        .whereType<File>();
+    final partFiles =
+        Directory(p.join(harness.dataDirectory.path, 'gateway', 'parts'))
+            .listSync()
+            .whereType<File>();
     expect(partFiles, hasLength(10));
     expect(result.parts, hasLength(10));
     expect(progress.last.partsDone, 10);
@@ -442,6 +500,63 @@ void main() {
     );
     expect(gateway.sentParts, [1]);
     expect(progress.map((p) => p.partsDone), [1]);
+  });
+
+  test('cancel during the pre-upload hash stops before listing parts',
+      () async {
+    final harness = await _harness();
+    const size = 32 * 1024 * 1024;
+    final file = _writeZeros(harness.root, 'large-cancel.bin', size);
+    final gateway = _BlockingListGateway(harness.gateway);
+    addTearDown(gateway.release);
+    var cancel = false;
+    final timer = Timer(const Duration(milliseconds: 10), () => cancel = true);
+    addTearDown(timer.cancel);
+    final watch = Stopwatch()..start();
+
+    await expectLater(
+      _upload(
+        file: file,
+        size: size,
+        gateway: gateway,
+        uploadId: 'up-cancel-hash',
+        blockSize: 256 * 1024,
+        partBlockCount: 16,
+        shouldCancel: () => cancel,
+      ).timeout(const Duration(seconds: 2)),
+      throwsA(isA<TransferCancelled>()),
+    );
+
+    expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
+    expect(gateway.listCalls, 0);
+  });
+
+  test('pause during the pre-upload hash stops before listing parts', () async {
+    final harness = await _harness();
+    const size = 32 * 1024 * 1024;
+    final file = _writeZeros(harness.root, 'large-pause.bin', size);
+    final gateway = _BlockingListGateway(harness.gateway);
+    addTearDown(gateway.release);
+    var pause = false;
+    final timer = Timer(const Duration(milliseconds: 10), () => pause = true);
+    addTearDown(timer.cancel);
+    final watch = Stopwatch()..start();
+
+    await expectLater(
+      _upload(
+        file: file,
+        size: size,
+        gateway: gateway,
+        uploadId: 'up-pause-hash',
+        blockSize: 256 * 1024,
+        partBlockCount: 16,
+        shouldPause: () => pause,
+      ).timeout(const Duration(seconds: 2)),
+      throwsA(isA<TransferPaused>()),
+    );
+
+    expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
+    expect(gateway.listCalls, 0);
   });
 
   test('invalid size and block parameters are rejected before sending',

@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
 
-/// Dark tokens from docs/DESIGN_SYSTEM.md. Orbit is dark only.
+/// Light tokens from docs/DESIGN_SYSTEM.md. Orbit uses one calm light palette.
 abstract final class OrbitColors {
-  static const background = Color(0xFF000000);
-  static const surface = Color(0xFF0B0B0D);
-  static const surfaceRaised = Color(0xFF141418);
-  static const hairline = Color(0xFF1F1F25);
-  static const textPrimary = Color(0xFFF2F2F5);
-  static const textSecondary = Color(0xFF9A9AA5);
-  static const accent = Color(0xFF6C8CFF);
-  static const danger = Color(0xFFFF6B6B);
-  static const success = Color(0xFF4ADE80);
-  static const warning = Color(0xFFFBBF24);
+  static const background = Color(0xFFFFFFFF);
+  static const surface = Color(0xFFF6F6F8);
+  static const surfaceRaised = Color(0xFFFFFFFF);
+  static const hairline = Color(0xFFE4E4EA);
+  static const textPrimary = Color(0xFF111114);
+  static const textSecondary = Color(0xFF5C5C66);
+  static const accent = Color(0xFF3D5AFE);
+  static const onAccent = Color(0xFFFFFFFF);
+  static const danger = Color(0xFFC5221F);
+  static const success = Color(0xFF1B7F3B);
+  static const warning = Color(0xFF8A5300);
 }
 
 abstract final class OrbitRadii {

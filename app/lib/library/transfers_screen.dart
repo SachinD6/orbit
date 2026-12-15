@@ -146,6 +146,8 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
   }
 }
 
+enum _PendingAction { pause, resume, cancel, retry, prioritize }
+
 class _TransferJobCard extends StatefulWidget {
   const _TransferJobCard({
     super.key,
@@ -158,11 +160,11 @@ class _TransferJobCard extends StatefulWidget {
   });
 
   final TransferJobView view;
-  final VoidCallback? onPause;
-  final VoidCallback? onResume;
-  final VoidCallback? onCancel;
-  final VoidCallback? onRetry;
-  final VoidCallback? onPrioritize;
+  final Future<void> Function()? onPause;
+  final Future<void> Function()? onResume;
+  final Future<void> Function()? onCancel;
+  final Future<void> Function()? onRetry;
+  final Future<void> Function()? onPrioritize;
 
   @override
   State<_TransferJobCard> createState() => _TransferJobCardState();
@@ -172,6 +174,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
   DateTime? _sampleTime;
   int? _sampleBytes;
   double? _bytesPerSecond;
+  _PendingAction? _pending;
 
   @override
   void initState() {
@@ -202,6 +205,31 @@ class _TransferJobCardState extends State<_TransferJobCard> {
       }
     }
   }
+
+  Future<void> _run(
+    _PendingAction action,
+    Future<void> Function() callback,
+  ) async {
+    if (_pending != null) return;
+    setState(() => _pending = action);
+    try {
+      await callback();
+    } finally {
+      if (mounted) setState(() => _pending = null);
+    }
+  }
+
+  String _label(_PendingAction action, String idle) => switch (_pending) {
+        _PendingAction.pause when action == _PendingAction.pause => 'Pausing…',
+        _PendingAction.resume when action == _PendingAction.resume =>
+          'Resuming…',
+        _PendingAction.cancel when action == _PendingAction.cancel =>
+          'Cancelling…',
+        _PendingAction.retry when action == _PendingAction.retry => 'Retrying…',
+        _PendingAction.prioritize when action == _PendingAction.prioritize =>
+          'Prioritizing…',
+        _ => idle,
+      };
 
   void _startSample() {
     _sampleTime = DateTime.now();
@@ -305,20 +333,23 @@ class _TransferJobCardState extends State<_TransferJobCard> {
     final view = widget.view;
     final id = view.id;
     final name = view.job.name;
+    final busy = _pending != null;
     switch (view.state) {
       case JobState.active:
         return [
           _actionButton(
             key: ValueKey('transfer-pause-$id'),
-            label: 'Pause',
+            label: _label(_PendingAction.pause, 'Pause'),
             semanticLabel: 'Pause upload of $name',
-            onPressed: widget.onPause,
+            onPressed:
+                busy ? null : _callback(_PendingAction.pause, widget.onPause),
           ),
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
-            label: 'Cancel',
+            label: _label(_PendingAction.cancel, 'Cancel'),
             semanticLabel: 'Cancel upload of $name',
-            onPressed: widget.onCancel,
+            onPressed:
+                busy ? null : _callback(_PendingAction.cancel, widget.onCancel),
             secondary: true,
           ),
         ];
@@ -326,15 +357,18 @@ class _TransferJobCardState extends State<_TransferJobCard> {
         return [
           _actionButton(
             key: ValueKey('transfer-prioritize-$id'),
-            label: 'Prioritize',
+            label: _label(_PendingAction.prioritize, 'Prioritize'),
             semanticLabel: 'Prioritize upload of $name',
-            onPressed: widget.onPrioritize,
+            onPressed: busy
+                ? null
+                : _callback(_PendingAction.prioritize, widget.onPrioritize),
           ),
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
-            label: 'Cancel',
+            label: _label(_PendingAction.cancel, 'Cancel'),
             semanticLabel: 'Cancel upload of $name',
-            onPressed: widget.onCancel,
+            onPressed:
+                busy ? null : _callback(_PendingAction.cancel, widget.onCancel),
             secondary: true,
           ),
         ];
@@ -342,15 +376,17 @@ class _TransferJobCardState extends State<_TransferJobCard> {
         return [
           _actionButton(
             key: ValueKey('transfer-resume-$id'),
-            label: 'Resume',
+            label: _label(_PendingAction.resume, 'Resume'),
             semanticLabel: 'Resume upload of $name',
-            onPressed: widget.onResume,
+            onPressed:
+                busy ? null : _callback(_PendingAction.resume, widget.onResume),
           ),
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
-            label: 'Cancel',
+            label: _label(_PendingAction.cancel, 'Cancel'),
             semanticLabel: 'Cancel upload of $name',
-            onPressed: widget.onCancel,
+            onPressed:
+                busy ? null : _callback(_PendingAction.cancel, widget.onCancel),
             secondary: true,
           ),
         ];
@@ -358,15 +394,17 @@ class _TransferJobCardState extends State<_TransferJobCard> {
         return [
           _actionButton(
             key: ValueKey('transfer-retry-$id'),
-            label: 'Retry',
+            label: _label(_PendingAction.retry, 'Retry'),
             semanticLabel: 'Retry upload of $name',
-            onPressed: widget.onRetry,
+            onPressed:
+                busy ? null : _callback(_PendingAction.retry, widget.onRetry),
           ),
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
-            label: 'Cancel',
+            label: _label(_PendingAction.cancel, 'Cancel'),
             semanticLabel: 'Cancel upload of $name',
-            onPressed: widget.onCancel,
+            onPressed:
+                busy ? null : _callback(_PendingAction.cancel, widget.onCancel),
             secondary: true,
           ),
         ];
@@ -374,6 +412,14 @@ class _TransferJobCardState extends State<_TransferJobCard> {
       case JobState.cancelled:
         return const [];
     }
+  }
+
+  VoidCallback? _callback(
+    _PendingAction action,
+    Future<void> Function()? callback,
+  ) {
+    if (callback == null) return null;
+    return () => _run(action, callback);
   }
 
   Widget _actionButton({

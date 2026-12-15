@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core_models/models.dart';
 import '../db/database.dart';
+import '../health/health_screen.dart';
 import '../main.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
@@ -60,6 +61,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   var _firstPageGeneration = 0;
   var _countsKey = '';
   var _sizesKey = '';
+  LibrarySummary? _summary;
 
   ScaffoldMessengerState get _messenger => _messengerKey.currentState!;
 
@@ -105,9 +107,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           child: CustomScrollView(
             controller: _scrollController,
             slivers: [
-              _header(context),
-              SliverToBoxAdapter(child: _breadcrumbs(context, path)),
-              SliverToBoxAdapter(child: _filters(context)),
+              _header(context, path),
+              SliverToBoxAdapter(child: _searchBar(context)),
+              if (path.isNotEmpty)
+                SliverToBoxAdapter(child: _breadcrumbs(context, path)),
+              if (path.isEmpty && ready.hasValue) ..._homeExtras(context),
+              if (_rows.isNotEmpty || _filter != FileFilter.all)
+                SliverToBoxAdapter(child: _filters(context)),
               ..._content(context, ready: ready),
               _footerSliver(context),
               const SliverToBoxAdapter(child: SizedBox(height: 96)),
@@ -162,6 +168,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     _sizes = const {};
     _countsKey = '';
     _sizesKey = '';
+    _summary = null;
     _firstLoading = true;
     _firstError = false;
     _moreLoading = false;
@@ -180,6 +187,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       _moreError = false;
     });
     _syncCountsAndSizes();
+    if (_folderParentId == null) _loadSummary();
+  }
+
+  Future<void> _loadSummary() async {
+    final generation = _folderGeneration;
+    try {
+      final summary = await ref.read(databaseProvider).librarySummary();
+      if (!mounted ||
+          generation != _folderGeneration ||
+          _folderParentId != null) {
+        return;
+      }
+      setState(() => _summary = summary);
+    } on Object {
+      // The list stays usable when the summary query fails.
+    }
   }
 
   void _onScroll() {
@@ -341,20 +364,31 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  Widget _header(BuildContext context) {
+  Widget _header(BuildContext context, List<FolderCrumb> path) {
     return SliverAppBar(
       pinned: true,
-      expandedHeight: 126,
+      toolbarHeight: 60,
       backgroundColor: OrbitColors.background,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
-      actions: [
-        IconButton(
-          key: const ValueKey('library-search'),
-          tooltip: 'Search',
-          onPressed: _openSearch,
-          icon: const Icon(Icons.search),
+      leading: path.isEmpty
+          ? null
+          : IconButton(
+              tooltip: 'Back',
+              onPressed: () => _jumpTo(path, path.length - 1),
+              icon: const Icon(Icons.arrow_back),
+            ),
+      titleSpacing: path.isEmpty ? OrbitSpacing.four : 0,
+      title: const Text(
+        'Library',
+        key: ValueKey('library-title'),
+        style: TextStyle(
+          fontSize: 24,
+          fontWeight: FontWeight.w700,
+          color: OrbitColors.textPrimary,
         ),
+      ),
+      actions: [
         PopupMenuButton<_LibraryAction>(
           key: const ValueKey('library-more'),
           tooltip: 'Library options',
@@ -406,20 +440,233 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ),
         const SizedBox(width: 4),
       ],
-      flexibleSpace: const FlexibleSpaceBar(
-        expandedTitleScale: 1.5,
-        titlePadding: EdgeInsetsDirectional.only(
-          start: OrbitSpacing.four,
-          bottom: OrbitSpacing.three,
-        ),
-        title: Text(
-          'Library',
-          key: ValueKey('library-title'),
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
-            color: OrbitColors.textPrimary,
+    );
+  }
+
+  Widget _searchBar(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        OrbitSpacing.four,
+        OrbitSpacing.one,
+        OrbitSpacing.four,
+        OrbitSpacing.three,
+      ),
+      child: Tooltip(
+        message: 'Search',
+        child: Material(
+          color: OrbitColors.surface,
+          borderRadius: BorderRadius.circular(OrbitRadii.full),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: const ValueKey('library-search'),
+            onTap: _openSearch,
+            child: SizedBox(
+              height: 48,
+              child: Row(
+                children: [
+                  const SizedBox(width: OrbitSpacing.four),
+                  const Icon(
+                    Icons.search,
+                    size: 22,
+                    color: OrbitColors.textSecondary,
+                  ),
+                  const SizedBox(width: OrbitSpacing.three),
+                  Expanded(
+                    child: Text(
+                      'Search files',
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                            color: OrbitColors.textSecondary,
+                          ),
+                    ),
+                  ),
+                  const SizedBox(width: OrbitSpacing.four),
+                ],
+              ),
+            ),
           ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _homeExtras(BuildContext context) {
+    final summary = _summary;
+    if (summary == null || summary.files + summary.folders == 0) {
+      return const [];
+    }
+    return [
+      SliverToBoxAdapter(child: _summaryCard(context, summary)),
+      SliverToBoxAdapter(child: _categoryStrip(context, summary)),
+    ];
+  }
+
+  Widget _summaryCard(BuildContext context, LibrarySummary summary) {
+    final filesLabel =
+        summary.files == 1 ? '1 file' : '${summary.files} files';
+    final foldersLabel =
+        summary.folders == 1 ? '1 folder' : '${summary.folders} folders';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        OrbitSpacing.four,
+        0,
+        OrbitSpacing.four,
+        OrbitSpacing.one,
+      ),
+      child: Material(
+        color: const Color(0xFFEEF1FF),
+        borderRadius: BorderRadius.circular(OrbitRadii.large),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: const ValueKey('library-summary-card'),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (context) => const HealthScreen()),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(OrbitSpacing.four),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: OrbitColors.accent.withOpacity(0.14),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.lock_outline,
+                    color: OrbitColors.accent,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: OrbitSpacing.three),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Encrypted on this phone',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '$filesLabel · $foldersLabel',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right,
+                  color: OrbitColors.textSecondary,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _categoryStrip(BuildContext context, LibrarySummary summary) {
+    const filters = [
+      FileFilter.images,
+      FileFilter.videos,
+      FileFilter.audio,
+      FileFilter.documents,
+      FileFilter.other,
+    ];
+    int countFor(FileFilter filter) => switch (filter) {
+          FileFilter.all => summary.files,
+          FileFilter.images => summary.images,
+          FileFilter.videos => summary.videos,
+          FileFilter.audio => summary.audio,
+          FileFilter.documents => summary.documents,
+          FileFilter.other => summary.other,
+        };
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final tileHeight = 108.0 + (textScale - 1).clamp(0.0, 3.0) * 48.0;
+    return Padding(
+      padding: const EdgeInsets.only(
+        top: OrbitSpacing.two,
+        bottom: OrbitSpacing.two,
+      ),
+      child: SizedBox(
+        height: tileHeight,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
+          itemCount: filters.length,
+          separatorBuilder: (context, index) =>
+              const SizedBox(width: OrbitSpacing.three),
+          itemBuilder: (context, index) {
+            final filter = filters[index];
+            final selected = _filter == filter;
+            final tint = filterTint(filter);
+            return SizedBox(
+              width: 100,
+              child: Material(
+                color: selected
+                    ? tint.withOpacity(0.08)
+                    : OrbitColors.surface,
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(OrbitRadii.medium),
+                  side: BorderSide(
+                    color: selected ? tint : Colors.transparent,
+                    width: 1.5,
+                  ),
+                ),
+                child: InkWell(
+                  key: ValueKey('category-${filter.name}'),
+                  onTap: () => _setFilter(
+                    _filter == filter ? FileFilter.all : filter,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: OrbitSpacing.two,
+                      vertical: OrbitSpacing.three,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: tint.withOpacity(0.14),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            filterIcon(filter),
+                            size: 20,
+                            color: tint,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          filter.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.labelLarge?.copyWith(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          '${countFor(filter)}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -569,10 +816,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             child: OrbitEmptyState(
               icon: Icons.folder_open_outlined,
               title: 'Nothing here yet',
-              body: 'Files you import are encrypted on this phone before they '
-                  'are stored. Your folder stays private to this device.',
-              primaryLabel: 'Import',
-              onPrimary: _staging ? null : _importFile,
+              body: 'Tap Import to add files. They are encrypted on this '
+                  'phone before they are stored, so your folder stays '
+                  'private to this device.',
               secondaryLabel: 'New folder',
               onSecondary: _newFolder,
             ),
@@ -694,10 +940,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           borderRadius: BorderRadius.circular(OrbitRadii.medium),
           onTap: () => _openRow(row),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 64),
+            constraints: const BoxConstraints(minHeight: 68),
             child: Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: OrbitSpacing.two,
+                horizontal: OrbitSpacing.three,
                 vertical: OrbitSpacing.two,
               ),
               child: Row(
@@ -716,7 +962,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           style: Theme.of(context)
                               .textTheme
                               .bodyLarge
-                              ?.copyWith(fontWeight: FontWeight.w500),
+                              ?.copyWith(fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -752,10 +998,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   ) {
     final folder = row.kind == NodeKind.folder.index;
     return Material(
-      color: OrbitColors.surfaceRaised,
+      color: OrbitColors.surface,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(OrbitRadii.medium),
+        borderRadius: BorderRadius.circular(OrbitRadii.large),
         side: const BorderSide(color: OrbitColors.hairline),
       ),
       child: InkWell(
@@ -802,6 +1048,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     return ThumbnailImage(
       nodeId: row.id,
       name: row.name,
+      size: 44,
       loadThumbnail: service.thumbnailEntryFor,
     );
   }

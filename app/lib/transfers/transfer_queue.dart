@@ -28,6 +28,11 @@ const int maxUploadParts = 4000;
 const int maxConsecutiveFloodWaits = 5;
 const int maxCompletedJobs = 50;
 const Duration backupGatePollInterval = Duration(seconds: 5);
+
+/// How long pause and cancel wait for the active part to settle before they
+/// acknowledge and persist the new state themselves. One part send can block
+/// for minutes on a slow network, so the user must not wait for it.
+const Duration transferStopGrace = Duration(milliseconds: 150);
 const int _copyChunkBytes = 64 * 1024;
 
 const Object _unset = Object();
@@ -48,6 +53,7 @@ class UploadJob {
     required this.partBlockCount,
     required this.totalBlocks,
     required this.wrappedFileKey,
+    this.dedupHash,
     this.partsDone = 0,
     this.bytesDone = 0,
     this.priority = 0,
@@ -74,6 +80,7 @@ class UploadJob {
       partBlockCount: partBlockCount,
       totalBlocks: totalBlocks,
       wrappedFileKey: _jsonString(json, 'wrappedFileKey'),
+      dedupHash: _jsonOptionalString(json, 'dedupHash'),
       partsDone: _jsonOptionalInt(json, 'partsDone') ?? 0,
       bytesDone: _jsonOptionalInt(json, 'bytesDone') ?? 0,
       priority: _jsonOptionalInt(json, 'priority') ?? 0,
@@ -92,6 +99,7 @@ class UploadJob {
   final int partBlockCount;
   final int totalBlocks;
   final String wrappedFileKey;
+  final String? dedupHash;
   final int partsDone;
   final int bytesDone;
   final int priority;
@@ -106,6 +114,7 @@ class UploadJob {
     int? partsDone,
     int? bytesDone,
     int? priority,
+    Object? dedupHash = _unset,
     Object? error = _unset,
     Object? waitReason = _unset,
   }) {
@@ -120,6 +129,8 @@ class UploadJob {
       partBlockCount: partBlockCount,
       totalBlocks: totalBlocks,
       wrappedFileKey: wrappedFileKey,
+      dedupHash:
+          identical(dedupHash, _unset) ? this.dedupHash : dedupHash as String?,
       partsDone: partsDone ?? this.partsDone,
       bytesDone: bytesDone ?? this.bytesDone,
       priority: priority ?? this.priority,
@@ -141,6 +152,7 @@ class UploadJob {
         'partBlockCount': partBlockCount,
         'totalBlocks': totalBlocks,
         'wrappedFileKey': wrappedFileKey,
+        'dedupHash': dedupHash,
         'partsDone': partsDone,
         'bytesDone': bytesDone,
         'priority': priority,
@@ -188,6 +200,8 @@ class _RunningJob {
   UploadJob payload;
   bool pauseRequested = false;
   bool cancelRequested = false;
+  bool progressWriteQueued = false;
+  bool progressDirty = false;
   Future<void> progressWrites = Future<void>.value();
   Object? progressError;
   final Completer<void> stopped = Completer<void>();
@@ -307,6 +321,7 @@ class TransferQueue {
   final Map<String?, Timer> _bundleIdleTimers = {};
   final Set<String> _bundledJobIds = {};
   final Set<String> _bundleInFlight = {};
+  final Set<String> _cancelledBundleJobIds = {};
   Future<void> _bundleChain = Future<void>.value();
 
   final List<_PendingSleep> _sleepTimers = [];
@@ -583,6 +598,9 @@ class TransferQueue {
       await _waitWhileBundleGateOpen();
       final inputs = <({String? parentId, String name, List<int> bytes})>[];
       for (final member in members) {
+        // A cancel during this flush drops the member before it is read.
+        // A member already read is still uploaded but never completed.
+        if (_cancelledBundleJobIds.contains(member.jobId)) continue;
         final bytes = await _pendingFile(member.jobId).readAsBytes();
         if (bytes.length != member.size) {
           throw StateError(
@@ -593,7 +611,9 @@ class TransferQueue {
           (parentId: member.parentId, name: member.name, bytes: bytes),
         );
       }
-      await _vault.importFilesBundled(inputs, gateway: _floodGateway);
+      if (inputs.isNotEmpty) {
+        await _vault.importFilesBundled(inputs, gateway: _floodGateway);
+      }
       await _synchronized(() async {
         final rows = await _db.jobsNow();
         for (final member in members) {
@@ -614,6 +634,7 @@ class TransferQueue {
     } finally {
       _bundleInFlight.removeAll(jobIds);
       _bundledJobIds.removeAll(jobIds);
+      _cancelledBundleJobIds.removeAll(jobIds);
     }
   }
 
@@ -687,27 +708,35 @@ class TransferQueue {
     throw const TransferCancelled();
   }
 
-  /// Marks an active job paused and waits until it stops before its next part.
+  /// Marks an active job paused and waits briefly for it to stop. When a part
+  /// send is blocked, the paused state is persisted after [transferStopGrace]
+  /// so the UI never waits for the network.
   Future<void> pause(String jobId) async {
     _ensureUsable();
-    final running = await _synchronized(() async {
-      final active = _running;
-      if (active != null && active.payload.id == jobId) {
-        active.pauseRequested = true;
-        return active;
-      }
+    final active = _running;
+    if (active != null && active.payload.id == jobId) {
+      active.pauseRequested = true;
+      if (await _waitForStop(active.stopped.future)) return;
+      await _forcePause(active);
+      return;
+    }
+    await _synchronized(() async {
       final row = _findJob(await _db.jobsNow(), jobId);
       if (row == null) throw StateError('Unknown job $jobId');
-      if (row.state == JobState.paused.index) return null;
+      if (row.state == JobState.paused.index) return;
       throw StateError('Only an active job can be paused.');
     });
-    if (running == null) return;
-    await running.stopped.future;
   }
 
   /// Requeues a paused job at the front of the queue.
   Future<void> resume(String jobId) async {
     _ensureUsable();
+    final active = _running;
+    if (active != null && active.payload.id == jobId && active.pauseRequested) {
+      // A paused part may still be in flight. Wait for it before reusing the
+      // upload so the same part number is never sent twice.
+      await active.stopped.future;
+    }
     await _synchronized(() async {
       final rows = await _db.jobsNow();
       final row = _findJob(rows, jobId);
@@ -749,24 +778,31 @@ class TransferQueue {
     _kick();
   }
 
-  /// Cancels a job, waits for it to stop, and deletes its staged file.
+  /// Cancels a job, deletes its staged file, and acknowledges without waiting
+  /// for a blocked part send. A job in a bundle flush finishes that flush, but
+  /// its member is never completed and it stops being read immediately.
   Future<void> cancel(String jobId) async {
     _ensureUsable();
-    // A bundle flush already uploading this member finishes first. The
-    // job then reads as complete or failed below.
-    if (_bundleInFlight.contains(jobId)) await _bundleChain;
-    final running = await _synchronized(() async {
-      _removePendingMember(jobId);
-      final active = _running;
-      if (active != null && active.payload.id == jobId) {
-        active.cancelRequested = true;
-        return active;
-      }
+    _removePendingMember(jobId);
+    final active = _running;
+    if (active != null && active.payload.id == jobId) {
+      active.cancelRequested = true;
+      if (await _waitForStop(active.stopped.future)) return;
+      await _forceCancel(active);
+      return;
+    }
+    if (_bundleInFlight.contains(jobId)) {
+      _cancelledBundleJobIds.add(jobId);
+      await _synchronized(() => _markBundleMemberCancelled(jobId));
+      await _deleteStaged(jobId);
+      return;
+    }
+    await _synchronized(() async {
       final rows = await _db.jobsNow();
       final row = _findJob(rows, jobId);
       if (row == null) throw StateError('Unknown job $jobId');
       final state = JobState.values[row.state];
-      if (state == JobState.cancelled) return null;
+      if (state == JobState.cancelled) return;
       if (state == JobState.complete) {
         throw StateError('A completed job cannot be cancelled.');
       }
@@ -777,11 +813,71 @@ class TransferQueue {
         ),
       );
       await _deleteStaged(jobId);
-      return null;
     });
-    if (running != null) {
-      await running.stopped.future;
+  }
+
+  Future<void> _markBundleMemberCancelled(String jobId) async {
+    final row = _findJob(await _db.jobsNow(), jobId);
+    if (row == null) return;
+    final state = JobState.values[row.state];
+    if (state == JobState.cancelled || state == JobState.complete) return;
+    await _db.updateJob(
+      row.copyWith(
+        state: JobState.cancelled.index,
+        updatedAt: _nowMillis(),
+      ),
+    );
+  }
+
+  Future<bool> _waitForStop(Future<void> stopped) async {
+    final result = Completer<bool>();
+    final timer = Timer(transferStopGrace, () {
+      if (!result.isCompleted) result.complete(false);
+    });
+    final settled = stopped.then((_) {
+      if (result.isCompleted) return;
+      timer.cancel();
+      result.complete(true);
+    });
+    final stoppedInTime = await result.future;
+    unawaited(settled);
+    return stoppedInTime;
+  }
+
+  Future<void> _forcePause(_RunningJob running) async {
+    if (!identical(_running, running) ||
+        running.stopped.isCompleted ||
+        running.cancelRequested) {
+      return;
     }
+    running.payload = running.payload.copyWith(waitReason: null);
+    running.row = running.row.copyWith(
+      state: JobState.paused.index,
+      payload: jsonEncode(running.payload.toJson()),
+      updatedAt: _nowMillis(),
+    );
+    await _synchronized(() async {
+      if (!identical(_running, running) ||
+          running.cancelRequested ||
+          running.stopped.isCompleted) {
+        return;
+      }
+      await _db.updateJob(running.row);
+    });
+  }
+
+  Future<void> _forceCancel(_RunningJob running) async {
+    if (!identical(_running, running) || running.stopped.isCompleted) return;
+    running.row = running.row.copyWith(
+      state: JobState.cancelled.index,
+      payload: jsonEncode(running.payload.toJson()),
+      updatedAt: _nowMillis(),
+    );
+    await _deleteStaged(running.payload.id);
+    await _synchronized(() async {
+      if (!identical(_running, running) || running.stopped.isCompleted) return;
+      await _db.updateJob(running.row);
+    });
   }
 
   /// Moves a queued job ahead of the other queued jobs. A pending bundle
@@ -910,6 +1006,8 @@ class TransferQueue {
         partBlockCount: job.partBlockCount,
         uploadId: job.uploadId,
         nodeId: job.nodeId,
+        dedupHash: job.dedupHash,
+        onDedupHash: (hash) => _recordDedupHash(running, hash),
         gateway: _BackupGateGateway(
           _floodGateway,
           () => _waitWhileGateClosed(running),
@@ -920,17 +1018,14 @@ class TransferQueue {
         shouldCancel: () => running.cancelRequested || _disposed,
       );
       await _awaitProgress(running);
-      if (running.cancelRequested) {
-        await _deleteStaged(job.id);
-        await _markCancelled(running);
-        return;
-      }
+      _checkStop(running);
       await _vault.finalizeImport(
         parentId: job.parentId,
         name: job.name,
         version: result.version,
         parts: result.parts,
         clock: _clock(),
+        checkStop: () => _checkStop(running),
       );
       running.payload = running.payload.copyWith(
         partsDone: job.partCount,
@@ -979,6 +1074,11 @@ class TransferQueue {
       if (identical(_running, running)) _running = null;
       if (!running.stopped.isCompleted) running.stopped.complete();
     }
+  }
+
+  void _checkStop(_RunningJob running) {
+    if (running.cancelRequested || _disposed) throw const TransferCancelled();
+    if (running.pauseRequested) throw const TransferPaused();
   }
 
   Future<void> _waitWhileGateClosed(_RunningJob running) async {
@@ -1052,22 +1152,46 @@ class TransferQueue {
       partsDone: partsDone,
       bytesDone: bytesDone,
     );
-    final payload = running.payload;
+    _queueProgressWrite(running);
+  }
+
+  void _recordDedupHash(_RunningJob running, String hash) {
+    if (running.payload.dedupHash == hash) return;
+    running.payload = running.payload.copyWith(dedupHash: hash);
+    _queueProgressWrite(running);
+  }
+
+  /// Coalesces progress bursts into one database write at a time. A slow
+  /// phone writes the newest payload instead of replaying every part.
+  void _queueProgressWrite(_RunningJob running) {
+    if (running.cancelRequested) return;
+    running.progressDirty = true;
+    if (running.progressWriteQueued) return;
+    running.progressWriteQueued = true;
     running.progressWrites = running.progressWrites.then((_) async {
       try {
-        await _synchronized(() async {
-          if (!identical(_running, running)) return;
-          final updated = running.row.copyWith(
-            payload: jsonEncode(
-              payload.copyWith(waitReason: running.payload.waitReason).toJson(),
-            ),
-            updatedAt: _nowMillis(),
-          );
-          running.row = updated;
-          await _db.updateJob(updated);
-        });
+        while (running.progressDirty && identical(_running, running)) {
+          running.progressDirty = false;
+          final payload = running.payload;
+          await _synchronized(() async {
+            if (!identical(_running, running)) return;
+            final updated = running.row.copyWith(
+              payload: jsonEncode(
+                payload
+                    .copyWith(waitReason: running.payload.waitReason)
+                    .toJson(),
+              ),
+              updatedAt: _nowMillis(),
+            );
+            running.row = updated;
+            await _db.updateJob(updated);
+          });
+        }
       } on Object catch (error) {
+        running.progressDirty = false;
         running.progressError ??= error;
+      } finally {
+        running.progressWriteQueued = false;
       }
     });
   }

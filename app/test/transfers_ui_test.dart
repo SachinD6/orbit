@@ -397,6 +397,97 @@ void main() {
     await _stopUi(tester, ui);
   });
 
+  testWidgets('pause shows pending feedback before a blocked part finishes',
+      (tester) async {
+    final ui = await _createUi(tester);
+    final gate = Completer<void>();
+    ui.slow.beforeSend = (attempt) async {
+      if (attempt == 1) await gate.future;
+    };
+    final jobId = await _enqueue(
+      tester,
+      ui,
+      'pending-pause.bin',
+      _patternBytes(32 * 1024, 21),
+    );
+    await _pumpUi(tester, ui);
+    await tester.tap(find.byKey(const ValueKey('tab-transfers')));
+    await tester.pumpAndSettle();
+    await _pumpUntil(
+      tester,
+      () => find.text('Uploading').evaluate().isNotEmpty,
+    );
+
+    await tester.tap(find.byKey(ValueKey('transfer-pause-$jobId')));
+    await tester.pump();
+    expect(find.text('Pausing…'), findsOneWidget);
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.byKey(ValueKey('transfer-pause-$jobId')),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    gate.complete();
+    await _pumpUntil(
+      tester,
+      () => find.text('Paused').evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Pausing…'), findsNothing);
+    expect((await _jobNow(tester, ui.db, jobId)).state, JobState.paused.index);
+    await _stopUi(tester, ui);
+  });
+
+  testWidgets('cancel shows pending feedback before a blocked part finishes',
+      (tester) async {
+    final ui = await _createUi(tester);
+    final gate = Completer<void>();
+    ui.slow.beforeSend = (attempt) async {
+      if (attempt == 1) await gate.future;
+    };
+    final jobId = await _enqueue(
+      tester,
+      ui,
+      'pending-cancel.bin',
+      _patternBytes(32 * 1024, 23),
+    );
+    await _pumpUi(tester, ui);
+    await tester.tap(find.byKey(const ValueKey('tab-transfers')));
+    await tester.pumpAndSettle();
+    await _pumpUntil(
+      tester,
+      () => find.text('Uploading').evaluate().isNotEmpty,
+    );
+
+    await tester.tap(find.byKey(ValueKey('transfer-cancel-$jobId')));
+    await tester.pump();
+    expect(find.text('Cancelling…'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextButton>(
+            find.byKey(ValueKey('transfer-cancel-$jobId')),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    gate.complete();
+    await _pumpUntil(
+      tester,
+      () => find.text('Nothing in transit').evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Cancelling…'), findsNothing);
+    expect(
+      (await _jobNow(tester, ui.db, jobId)).state,
+      JobState.cancelled.index,
+    );
+    await _stopUi(tester, ui);
+  });
+
   testWidgets('failed job shows its error and retries through the UI',
       (tester) async {
     final semantics = tester.ensureSemantics();

@@ -14,6 +14,29 @@ const Set<String> photoExtensions = {
   '.heif',
 };
 
+const Set<String> videoExtensions = {
+  '.mp4',
+  '.mov',
+  '.mkv',
+  '.webm',
+  '.avi',
+  '.m4v',
+  '.3gp',
+  '.mpg',
+  '.mpeg',
+};
+
+const Set<String> audioExtensions = {
+  '.mp3',
+  '.m4a',
+  '.wav',
+  '.aac',
+  '.ogg',
+  '.flac',
+  '.opus',
+  '.amr',
+};
+
 const Set<String> documentExtensions = {
   '.txt',
   '.md',
@@ -29,12 +52,14 @@ const Set<String> documentExtensions = {
   '.docx',
 };
 
-enum FileFilter { all, photos, documents, other }
+enum FileFilter { all, images, videos, audio, documents, other }
 
 extension FileFilterLabel on FileFilter {
   String get label => switch (this) {
         FileFilter.all => 'All',
-        FileFilter.photos => 'Photos',
+        FileFilter.images => 'Images',
+        FileFilter.videos => 'Videos',
+        FileFilter.audio => 'Audio',
         FileFilter.documents => 'Documents',
         FileFilter.other => 'Other',
       };
@@ -46,12 +71,19 @@ bool matchesFileFilter(String name, FileFilter filter) {
   final extension = p.extension(name).toLowerCase();
   return switch (filter) {
     FileFilter.all => true,
-    FileFilter.photos => photoExtensions.contains(extension),
+    FileFilter.images => photoExtensions.contains(extension),
+    FileFilter.videos => videoExtensions.contains(extension),
+    FileFilter.audio => audioExtensions.contains(extension),
     FileFilter.documents => documentExtensions.contains(extension),
     FileFilter.other => !photoExtensions.contains(extension) &&
+        !videoExtensions.contains(extension) &&
+        !audioExtensions.contains(extension) &&
         !documentExtensions.contains(extension),
   };
 }
+
+const Color _videoTint = Color(0xFFB45309);
+const Color _audioTint = Color(0xFF7434C9);
 
 class FileVisual {
   const FileVisual(this.icon, this.tint);
@@ -62,11 +94,17 @@ class FileVisual {
 
 FileVisual fileVisual(String name, {bool folder = false}) {
   if (folder) {
-    return const FileVisual(Icons.folder_outlined, OrbitColors.accent);
+    return const FileVisual(Icons.folder_rounded, OrbitColors.accent);
   }
   final extension = p.extension(name).toLowerCase();
   if (photoExtensions.contains(extension)) {
     return const FileVisual(Icons.image_outlined, OrbitColors.success);
+  }
+  if (videoExtensions.contains(extension)) {
+    return const FileVisual(Icons.movie_outlined, _videoTint);
+  }
+  if (audioExtensions.contains(extension)) {
+    return const FileVisual(Icons.music_note_outlined, _audioTint);
   }
   if (documentExtensions.contains(extension)) {
     return const FileVisual(
@@ -76,9 +114,27 @@ FileVisual fileVisual(String name, {bool folder = false}) {
   }
   return const FileVisual(
     Icons.insert_drive_file_outlined,
-    OrbitColors.warning,
+    OrbitColors.textSecondary,
   );
 }
+
+IconData filterIcon(FileFilter filter) => switch (filter) {
+      FileFilter.all => Icons.folder_copy_outlined,
+      FileFilter.images => Icons.image_outlined,
+      FileFilter.videos => Icons.movie_outlined,
+      FileFilter.audio => Icons.music_note_outlined,
+      FileFilter.documents => Icons.description_outlined,
+      FileFilter.other => Icons.insert_drive_file_outlined,
+    };
+
+Color filterTint(FileFilter filter) => switch (filter) {
+      FileFilter.all => OrbitColors.accent,
+      FileFilter.images => OrbitColors.success,
+      FileFilter.videos => _videoTint,
+      FileFilter.audio => _audioTint,
+      FileFilter.documents => OrbitColors.accent,
+      FileFilter.other => OrbitColors.textSecondary,
+    };
 
 String formatBytes(int bytes) {
   if (bytes < 1024) return '$bytes B';

@@ -183,9 +183,13 @@ class _Script {
     required Uint8List bytes,
   }) {
     final localId = localIdByChatMessage['$chatId:$index']!;
-    final document = _file(id: localId, size: bytes.length)
-      ..['@type'] = 'document'
-      ..['file_name'] = 'metadata.bin';
+    final file = _file(id: localId, size: bytes.length);
+    final document = <String, dynamic>{
+      '@type': 'document',
+      'file_name': 'metadata.bin',
+      'mime_type': 'application/octet-stream',
+      'document': file,
+    };
     return {
       '@type': 'message',
       'id': 8000 + localId,

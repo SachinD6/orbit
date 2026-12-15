@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'tokens.dart';
 
@@ -7,18 +8,23 @@ import 'tokens.dart';
 ThemeData orbitTheme() {
   final base = ColorScheme.fromSeed(
     seedColor: OrbitColors.accent,
-    brightness: Brightness.dark,
+    brightness: Brightness.light,
   );
   final scheme = base.copyWith(
     primary: OrbitColors.accent,
-    onPrimary: OrbitColors.background,
+    onPrimary: OrbitColors.onAccent,
+    primaryContainer: const Color(0xFFDDE3FF),
+    onPrimaryContainer: const Color(0xFF001355),
     secondary: OrbitColors.accent,
-    onSecondary: OrbitColors.background,
-    surface: OrbitColors.surfaceRaised,
+    onSecondary: OrbitColors.onAccent,
+    secondaryContainer: const Color(0xFFDDE3FF),
+    onSecondaryContainer: const Color(0xFF001355),
+    surface: OrbitColors.background,
     onSurface: OrbitColors.textPrimary,
+    surfaceContainerHighest: OrbitColors.surface,
     onSurfaceVariant: OrbitColors.textSecondary,
     error: OrbitColors.danger,
-    onError: OrbitColors.background,
+    onError: OrbitColors.onAccent,
     outline: OrbitColors.hairline,
     outlineVariant: OrbitColors.hairline,
   );
@@ -80,29 +86,31 @@ ThemeData orbitTheme() {
     labelMedium: TextStyle(
       fontSize: 12,
       height: 1.3,
-      fontWeight: FontWeight.w500,
+      fontWeight: FontWeight.w600,
       color: OrbitColors.textSecondary,
     ),
     labelSmall: TextStyle(
       fontSize: 11,
       height: 1.3,
-      fontWeight: FontWeight.w600,
-      letterSpacing: 0.4,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 0.6,
       color: OrbitColors.textSecondary,
     ),
   );
 
   return ThemeData(
     useMaterial3: true,
-    brightness: Brightness.dark,
+    brightness: Brightness.light,
     colorScheme: scheme,
     textTheme: textTheme,
+    primaryColor: OrbitColors.accent,
     scaffoldBackgroundColor: OrbitColors.background,
     canvasColor: OrbitColors.background,
+    iconTheme: const IconThemeData(color: OrbitColors.textPrimary),
     splashFactory: InkRipple.splashFactory,
     splashColor: OrbitColors.accent.withOpacity(0.08),
     highlightColor: OrbitColors.accent.withOpacity(0.06),
-    hoverColor: OrbitColors.accent.withOpacity(0.06),
+    hoverColor: OrbitColors.accent.withOpacity(0.04),
     appBarTheme: const AppBarTheme(
       backgroundColor: OrbitColors.background,
       foregroundColor: OrbitColors.textPrimary,
@@ -111,6 +119,13 @@ ThemeData orbitTheme() {
       scrolledUnderElevation: 0,
       centerTitle: false,
       toolbarHeight: 60,
+      systemOverlayStyle: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+        systemNavigationBarColor: OrbitColors.background,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      ),
       titleTextStyle: TextStyle(
         fontSize: 20,
         height: 1.3,
@@ -121,12 +136,13 @@ ThemeData orbitTheme() {
     ),
     navigationBarTheme: NavigationBarThemeData(
       height: 76,
-      backgroundColor: OrbitColors.surface,
+      backgroundColor: OrbitColors.background,
       surfaceTintColor: Colors.transparent,
+      shadowColor: Colors.transparent,
       elevation: 0,
-      indicatorColor: OrbitColors.accent.withOpacity(0.16),
+      indicatorColor: OrbitColors.accent.withOpacity(0.12),
       indicatorShape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(OrbitRadii.small)),
+        borderRadius: BorderRadius.all(Radius.circular(OrbitRadii.full)),
       ),
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
@@ -134,7 +150,7 @@ ThemeData orbitTheme() {
         return TextStyle(
           fontSize: 12,
           height: 1.2,
-          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
           color: selected ? OrbitColors.accent : OrbitColors.textSecondary,
         );
       }),
@@ -158,8 +174,8 @@ ThemeData orbitTheme() {
       style: FilledButton.styleFrom(
         minimumSize: const Size(0, 48),
         backgroundColor: OrbitColors.accent,
-        foregroundColor: OrbitColors.background,
-        disabledBackgroundColor: OrbitColors.surfaceRaised,
+        foregroundColor: OrbitColors.onAccent,
+        disabledBackgroundColor: OrbitColors.surface,
         disabledForegroundColor: OrbitColors.textSecondary,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
@@ -193,7 +209,7 @@ ThemeData orbitTheme() {
     ),
     floatingActionButtonTheme: const FloatingActionButtonThemeData(
       backgroundColor: OrbitColors.accent,
-      foregroundColor: OrbitColors.background,
+      foregroundColor: OrbitColors.onAccent,
       elevation: 0,
       focusElevation: 0,
       hoverElevation: 0,
@@ -231,12 +247,12 @@ ThemeData orbitTheme() {
       minVerticalPadding: OrbitSpacing.three,
     ),
     chipTheme: ChipThemeData(
-      backgroundColor: OrbitColors.surfaceRaised,
-      selectedColor: OrbitColors.accent.withOpacity(0.18),
+      backgroundColor: OrbitColors.surface,
+      selectedColor: OrbitColors.accent.withOpacity(0.12),
       disabledColor: OrbitColors.surface,
       side: const BorderSide(color: OrbitColors.hairline),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(OrbitRadii.small),
+        borderRadius: BorderRadius.circular(OrbitRadii.full),
       ),
       labelStyle: const TextStyle(
         fontSize: 13,
@@ -247,18 +263,20 @@ ThemeData orbitTheme() {
       secondaryLabelStyle: const TextStyle(
         fontSize: 13,
         height: 1.2,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w700,
         color: OrbitColors.accent,
       ),
       checkmarkColor: OrbitColors.accent,
       showCheckmark: false,
       labelPadding: const EdgeInsets.symmetric(horizontal: 4),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      elevation: 0,
+      pressElevation: 0,
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: OrbitColors.surfaceRaised,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      fillColor: OrbitColors.surface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       hintStyle: const TextStyle(color: OrbitColors.textSecondary),
       labelStyle: const TextStyle(color: OrbitColors.textSecondary),
       helperStyle: const TextStyle(color: OrbitColors.textSecondary),
@@ -282,7 +300,7 @@ ThemeData orbitTheme() {
     popupMenuTheme: PopupMenuThemeData(
       color: OrbitColors.surfaceRaised,
       surfaceTintColor: Colors.transparent,
-      elevation: 8,
+      elevation: 2,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(OrbitRadii.medium),
         side: const BorderSide(color: OrbitColors.hairline),
@@ -292,7 +310,7 @@ ThemeData orbitTheme() {
     dialogTheme: DialogTheme(
       backgroundColor: OrbitColors.surfaceRaised,
       surfaceTintColor: Colors.transparent,
-      elevation: 8,
+      elevation: 2,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(OrbitRadii.large),
         side: const BorderSide(color: OrbitColors.hairline),
@@ -322,17 +340,16 @@ ThemeData orbitTheme() {
       ),
     ),
     snackBarTheme: SnackBarThemeData(
-      backgroundColor: OrbitColors.surfaceRaised,
+      backgroundColor: const Color(0xFF2A2A33),
       contentTextStyle: const TextStyle(
         fontSize: 14,
-        color: OrbitColors.textPrimary,
+        color: Colors.white,
       ),
-      actionTextColor: OrbitColors.accent,
+      actionTextColor: const Color(0xFFB7C4FF),
       behavior: SnackBarBehavior.floating,
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(OrbitRadii.medium),
-        side: const BorderSide(color: OrbitColors.hairline),
       ),
       insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
     ),
@@ -342,12 +359,12 @@ ThemeData orbitTheme() {
       thumbColor: OrbitColors.accent,
       overlayColor: OrbitColors.accent.withOpacity(0.12),
       trackHeight: 3,
-      valueIndicatorColor: OrbitColors.surfaceRaised,
-      valueIndicatorTextStyle: const TextStyle(color: OrbitColors.textPrimary),
+      valueIndicatorColor: OrbitColors.textPrimary,
+      valueIndicatorTextStyle: const TextStyle(color: Colors.white),
     ),
     textSelectionTheme: const TextSelectionThemeData(
       cursorColor: OrbitColors.accent,
-      selectionColor: Color(0x556C8CFF),
+      selectionColor: Color(0x333D5AFE),
       selectionHandleColor: OrbitColors.accent,
     ),
     progressIndicatorTheme: const ProgressIndicatorThemeData(

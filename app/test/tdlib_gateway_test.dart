@@ -108,16 +108,19 @@ Map<String, dynamic> _documentMessage({
   int size = 4,
   bool uploadingDone = true,
 }) {
-  final document = _file(
+  final file = _file(
     id: localId,
     remoteId: remoteId,
     uniqueId: uniqueId,
     size: size,
     uploadingDone: uploadingDone,
-  )
-    ..['@type'] = 'document'
-    ..['mime_type'] = 'application/octet-stream'
-    ..['file_name'] = 'part.bin';
+  );
+  final document = <String, dynamic>{
+    '@type': 'document',
+    'file_name': 'part.bin',
+    'mime_type': 'application/octet-stream',
+    'document': file,
+  };
   return {
     '@type': 'message',
     'id': id,
@@ -146,7 +149,7 @@ String _requestCaption(Map<String, dynamic> request) {
 String _requestPath(Map<String, dynamic> request) {
   final content = request['input_message_content'] as Map<String, dynamic>;
   final document = content['document'] as Map<String, dynamic>;
-  final file = document['id'] as Map<String, dynamic>;
+  final file = document['document'] as Map<String, dynamic>;
   return file['path'] as String;
 }
 
@@ -380,7 +383,7 @@ void main() {
       expect(content['@type'], 'inputMessageDocument');
       final document = content['document'] as Map<String, dynamic>;
       expect(document['@type'], 'inputDocument');
-      final file = document['id'] as Map<String, dynamic>;
+      final file = document['document'] as Map<String, dynamic>;
       expect(file['@type'], 'inputFileLocal');
       final path = file['path'] as String;
       expect(path, startsWith(harness.tempDir.path));

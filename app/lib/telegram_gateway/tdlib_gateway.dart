@@ -497,7 +497,9 @@ Future<TdlibSentDocument> sendTdlibDocument({
       '@type': 'inputMessageDocument',
       'document': {
         '@type': 'inputDocument',
-        'id': {'@type': 'inputFileLocal', 'path': path},
+        'document': {'@type': 'inputFileLocal', 'path': path},
+        'thumbnail': null,
+        'disable_content_type_detection': false,
       },
       'caption': {
         '@type': 'formattedText',
@@ -511,18 +513,18 @@ Future<TdlibSentDocument> sendTdlibDocument({
 }
 
 TdlibSentDocument _parseSentDocument(Map<String, dynamic> response) {
-  final document = tdlibAsMap(tdlibAsMap(response['content'])?['document']);
-  if (document == null) {
+  final file = tdlibMessageDocument(response);
+  if (file == null) {
     throw const GatewayFailure('sent message has no document');
   }
-  final remote = tdlibAsMap(document['remote']);
+  final remote = tdlibAsMap(file['remote']);
   return TdlibSentDocument(
     message: response,
     messageId: tdlibAsInt(response['id']),
-    localFileId: tdlibAsInt(document['id']),
+    localFileId: tdlibAsInt(file['id']),
     remoteId: tdlibAsString(remote?['id']),
     remoteUniqueId: tdlibAsString(remote?['unique_id']),
-    size: tdlibAsInt(document['size']),
+    size: tdlibAsInt(file['size']),
   );
 }
 
@@ -546,9 +548,7 @@ Future<TdlibSentDocument> _awaitUploadComplete(
 bool _sentAlreadyComplete(UpdateRouter router, TdlibSentDocument sent) {
   final cached = router.fileProgressFor(sent.localFileId);
   if (cached != null && _uploadDone(cached)) return true;
-  final remote = tdlibAsMap(
-    tdlibAsMap(sent.message['content'])?['document'],
-  )?['remote'];
+  final remote = tdlibAsMap(tdlibMessageDocument(sent.message)?['remote']);
   return sent.remoteId.isNotEmpty &&
       tdlibAsMap(remote)?['is_uploading_completed'] == true;
 }
@@ -784,9 +784,11 @@ String tdlibMessageCaption(Map<String, dynamic> message) {
   return tdlibAsString(caption?['text']);
 }
 
-/// Document object of a messageDocument message, or null.
+/// File object of a messageDocument message, or null. TDLib 1.8.72 nests
+/// it as content.document (Document).document (File).
 Map<String, dynamic>? tdlibMessageDocument(Map<String, dynamic> message) {
-  return tdlibAsMap(tdlibAsMap(message['content'])?['document']);
+  final document = tdlibAsMap(tdlibAsMap(message['content'])?['document']);
+  return tdlibAsMap(document?['document']);
 }
 
 Map<String, dynamic>? tdlibAsMap(Object? value) =>

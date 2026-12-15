@@ -402,7 +402,7 @@ void main() {
     await _stop(tester);
   });
 
-  testWidgets('telegram sign-in continues into the phrase ceremony',
+  testWidgets('telegram sign-in creates the vault directly without a phrase',
       (tester) async {
     final harness = _Harness();
     final credentials = harness.credentials;
@@ -454,44 +454,14 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('telegram-password-submit')));
     await tester.pump();
-    await _pumpUntil(
-      tester,
-      find.byKey(const ValueKey('saved-phrase')),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Save your recovery phrase'), findsOneWidget);
-
-    final words = [
-      for (var i = 0; i < 24; i++)
-        tester.widget<Text>(find.byKey(ValueKey('phrase-word-$i'))).data!,
-    ];
-    await tester.ensureVisible(find.byKey(const ValueKey('saved-phrase')));
-    await tester.tap(find.byKey(const ValueKey('saved-phrase')));
-    await tester.pumpAndSettle();
-    for (var i = 0; i < 3; i++) {
-      final field = tester.widget<TextField>(
-        find.byKey(ValueKey('confirm-word-$i')),
-      );
-      final position = int.parse(
-        RegExp(r'\d+').firstMatch(field.decoration!.labelText!)!.group(0)!,
-      );
-      await tester.enterText(
-        find.byKey(ValueKey('confirm-word-$i')),
-        words[position - 1],
-      );
+    for (var i = 0; i < 20 && created == null; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
     }
-    FocusManager.instance.primaryFocus?.unfocus();
-    await tester.pump();
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('create-vault-submit')),
-    );
-    await tester.tap(find.byKey(const ValueKey('create-vault-submit')));
-    // The standalone harness keeps onboarding mounted after creation, so
-    // its busy spinner never settles. Bounded pumps flush the writes.
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
 
     expect(created, isNotNull);
+    expect(find.text('Save your recovery phrase'), findsNothing);
+    expect(find.byKey(const ValueKey('saved-phrase')), findsNothing);
     expect(await secretStore.exists(), isTrue);
     expect(await credentials.readBackend(), vaultBackendTelegram);
     expect((await credentials.readCredentials())!.apiId, 424242);

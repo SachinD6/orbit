@@ -10,6 +10,7 @@ import '../library/trash_screen.dart';
 import '../main.dart';
 import '../ui/components.dart';
 import 'backup_rules.dart';
+import 'recovery_phrase_screen.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 
@@ -78,9 +79,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               children: [
                 const _SettingsTile(
                   icon: Icons.info_outline,
-                  title: 'Early preview',
-                  subtitle: 'Telegram sync is not connected yet. Imports stay '
-                      'on this phone.',
+                  title: 'Where files live',
+                  subtitle: 'Local vaults stay on this phone. Signing in with '
+                      'Telegram during setup stores encrypted files in your '
+                      'own channel.',
                 ),
                 _SettingsTile(
                   icon: Icons.code,
@@ -189,30 +191,36 @@ class _SecuritySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.only(bottom: OrbitSpacing.two),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionHeading('Security'),
+          const SectionHeading('Security'),
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
+            padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
             child: OrbitCard(
               child: Column(
                 children: [
                   _SettingsTile(
-                    icon: Icons.check_circle_outline,
-                    iconColor: OrbitColors.success,
-                    title: 'Recovery phrase saved',
-                    subtitle: 'Orbit never stores the phrase itself. Keep your '
-                        '24 words somewhere safe.',
+                    key: const ValueKey('settings-recovery-phrase'),
+                    icon: Icons.key_outlined,
+                    title: 'Recovery phrase',
+                    subtitle: 'Show or copy the 24 words that restore this '
+                        'vault.',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (context) => const RecoveryPhraseScreen(),
+                      ),
+                    ),
                   ),
-                  Divider(),
-                  _SettingsTile(
+                  const Divider(),
+                  const _SettingsTile(
                     icon: Icons.lock_outline,
-                    title: 'Local cache',
-                    subtitle: 'Names and sizes sit in a plain SQLite cache '
-                        'inside the app sandbox. File contents stay sealed.',
+                    title: 'Local index',
+                    subtitle: 'Names, sizes, and folders sit in an encrypted '
+                        'SQLCipher database on this phone. File contents '
+                        'stay sealed.',
                   ),
                 ],
               ),
@@ -427,7 +435,6 @@ class _SettingsTile extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.subtitle,
-    this.iconColor = OrbitColors.textSecondary,
     this.trailingIcon = Icons.chevron_right,
     this.trailing,
     this.onTap,
@@ -436,7 +443,6 @@ class _SettingsTile extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
-  final Color iconColor;
   final IconData? trailingIcon;
   final Widget? trailing;
   final VoidCallback? onTap;
@@ -453,7 +459,7 @@ class _SettingsTile extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(icon, size: 22, color: iconColor),
+            Icon(icon, size: 22, color: OrbitColors.textSecondary),
             const SizedBox(width: OrbitSpacing.three),
             Expanded(
               child: Column(

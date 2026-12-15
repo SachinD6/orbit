@@ -1,6 +1,6 @@
 # Orbit design system v1
 
-Calm, tactile, premium. Dark first with true black, plus a light theme. One accent that content type can tint.
+Calm, tactile, familiar. Light file-manager surface inspired by Files by Google. One blue accent that content type can tint. Low-end phones first: no blur, no heavy shadows, bounded image decode, small bursts of work between frames.
 
 ## Tokens
 
@@ -10,9 +10,7 @@ Radii. `rSmall=8, rMedium=14, rLarge=20, rFull=999`.
 
 Type. Inter variable if bundled, else the platform variable font. Sizes `label 12, body 14, title 16, headline 22, display 28`. Line heights 1.3 to 1.5. Dynamic type must work to 200 percent.
 
-Colour dark. Background true black `#000000`. Surface `#0B0B0D`. Surface raised `#141418`. Hairline `#1F1F25`. Text primary `#F2F2F5`. Text secondary `#9A9AA5`. Accent `#6C8CFF` with content tints. Danger `#FF6B6B`. Success `#4ADE80`. Warning `#FBBF24`.
-
-Colour light. Background `#FFFFFF`. Surface `#F6F6F8`. Hairline `#E4E4EA`. Text primary `#111114`. Text secondary `#5C5C66`. Accent stays legible on white, `#3D5AFE` for text use.
+Colour. Background `#FFFFFF`. Surface `#F6F6F8`. Surface raised `#FFFFFF`. Hairline `#E4E4EA`. Text primary `#111114`. Text secondary `#5C5C66`. Accent `#3D5AFE` with white content and tinted containers. Danger `#C5221F`. Success `#1B7F3B`. Warning `#8A5300`.
 
 Contrast. Body text meets WCAG AA on both themes. Accent is never the only carrier of meaning.
 
@@ -42,8 +40,8 @@ Motion. Spring based. Selection haptic light, completion haptic distinct. Reduce
 
 ## Screen order
 
-1. Onboarding. Sign in placeholder, vault creation, recovery phrase ceremony.
-2. Library. Breadcrumbs, grid and list, filters, multi select.
+1. Onboarding. Welcome, one-tap vault creation, restore, optional Telegram sign-in. Recovery phrase lives in Settings behind an explicit reveal.
+2. Library. Search bar, encrypted summary card, category tiles with real counts, breadcrumbs, grid and list, filters.
 3. Viewer. Images, video with range streaming, text and PDF.
 4. Transfers. Part map and queue.
 5. Health. One ring and a repair action.

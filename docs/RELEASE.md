@@ -49,5 +49,5 @@ The stable download link stays `https://github.com/SachinD6/orbit/releases/lates
 - Install on a real arm64 phone or emulator.
 - Create a vault, import a file, open it, delete it, restore it, restart the app.
 - Confirm the signer says `CN=Orbit`.
-- Confirm no `libtdjson.so` is packaged.
+- Confirm `libtdjson.so` is packaged for arm64-v8a only, with the x86_64 copy kept to debug builds.
 - Confirm the APK only contains arm64-v8a and x86_64.

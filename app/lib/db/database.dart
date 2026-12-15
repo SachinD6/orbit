@@ -202,6 +202,30 @@ class ParityShards extends Table {
   Set<Column> get primaryKey => {versionId, shardIndex};
 }
 
+/// Live node counts across the whole vault for the Library home.
+class LibrarySummary {
+  const LibrarySummary({
+    required this.files,
+    required this.folders,
+    required this.images,
+    required this.videos,
+    required this.audio,
+    required this.documents,
+  });
+
+  final int files;
+  final int folders;
+  final int images;
+  final int videos;
+  final int audio;
+  final int documents;
+
+  int get other {
+    final rest = files - images - videos - audio - documents;
+    return rest < 0 ? 0 : rest;
+  }
+}
+
 class VersionWithParts {
   const VersionWithParts({required this.version, required this.parts});
 
@@ -489,6 +513,42 @@ class OrbitDatabase extends _$OrbitDatabase {
           row.read<String>('node_id'): row.read<int>('size'),
       };
     });
+  }
+
+  /// One-shot live file and folder counts for the Library home. Files under
+  /// a trashed folder are excluded through the live ancestor chain.
+  Future<LibrarySummary> librarySummary() async {
+    String anyOf(String column, Iterable<String> suffixes) => suffixes
+        .map((suffix) => "lower($column) LIKE '%$suffix'")
+        .join(' OR ');
+    String countMatching(Iterable<String> suffixes) =>
+        'COALESCE(SUM(CASE WHEN kind = 1 AND (${anyOf('name', suffixes)}) '
+        'THEN 1 ELSE 0 END), 0) AS ';
+    final row = await customSelect(
+      'WITH RECURSIVE live(id) AS ('
+      'SELECT id FROM nodes WHERE parent_id IS NULL '
+      'AND deleted_physical IS NULL '
+      'UNION ALL '
+      'SELECT n.id FROM nodes n JOIN live l ON n.parent_id = l.id '
+      'WHERE n.deleted_physical IS NULL'
+      ') '
+      'SELECT '
+      'COALESCE(SUM(CASE WHEN kind = 1 THEN 1 ELSE 0 END), 0) AS files, '
+      'COALESCE(SUM(CASE WHEN kind = 0 THEN 1 ELSE 0 END), 0) AS folders, '
+      '${countMatching(const ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.heic', '.heif'])}images, '
+      '${countMatching(const ['.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v', '.3gp', '.mpg', '.mpeg'])}videos, '
+      '${countMatching(const ['.mp3', '.m4a', '.wav', '.aac', '.ogg', '.flac', '.opus', '.amr'])}audio, '
+      '${countMatching(const ['.txt', '.md', '.markdown', '.log', '.csv', '.json', '.yaml', '.yml', '.xml', '.pdf', '.doc', '.docx'])}documents '
+      'FROM nodes WHERE id IN (SELECT id FROM live)',
+    ).getSingle();
+    return LibrarySummary(
+      files: row.read<int>('files'),
+      folders: row.read<int>('folders'),
+      images: row.read<int>('images'),
+      videos: row.read<int>('videos'),
+      audio: row.read<int>('audio'),
+      documents: row.read<int>('documents'),
+    );
   }
 
   /// FTS5 prefix search. Embedded quotes are doubled so user input cannot

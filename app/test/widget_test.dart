@@ -32,9 +32,8 @@ Future<void> _createFolder(WidgetTester tester, String name) async {
 }
 
 void main() {
-  testWidgets('onboarding shows 24 words, confirms 3, then opens the library',
+  testWidgets('onboarding creates a vault in one tap without showing the seed',
       (tester) async {
-    final semantics = tester.ensureSemantics();
     final store = InMemorySecretStore();
 
     final opener = await pumpBootstrap(
@@ -47,25 +46,16 @@ void main() {
       find.text('Your private files, encrypted on your phone.'),
       findsOneWidget,
     );
-    await startCreateFlow(tester);
-    expect(find.text('Step 1 of 2'), findsOneWidget);
+    expect(find.text('Save your recovery phrase'), findsNothing);
+    expect(find.byKey(const ValueKey('phrase-word-0')), findsNothing);
 
-    final words = phraseWords(tester);
-    expect(words, hasLength(24));
-    expect(words.every((word) => word.isNotEmpty), isTrue);
-
-    final copy = find.bySemanticsLabel('Copy recovery phrase');
-    expect(copy, findsOneWidget);
-    final copySize = tester.getSize(copy);
-    expect(copySize.width, greaterThanOrEqualTo(48));
-    expect(copySize.height, greaterThanOrEqualTo(48));
-
-    await confirmAndCreate(tester, words, opener);
+    await tester.tap(find.byKey(const ValueKey('create-vault')));
+    await settleOpen(tester, opener);
 
     expect(find.text('Nothing here yet'), findsOneWidget);
     expect(await store.exists(), isTrue);
+    expect(find.text('Save your recovery phrase'), findsNothing);
 
-    semantics.dispose();
     await stopApp(tester);
   });
 

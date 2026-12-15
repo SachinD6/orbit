@@ -1,37 +1,38 @@
+import 'dart:math';
 import 'dart:ui' show SemanticsFlag;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/vault/recovery_phrase.dart';
 import 'package:orbit/vault/secret_store.dart';
 
 import 'bootstrap_harness.dart';
+import 'ui_harness.dart';
 
-Future<void> _goToConfirm(WidgetTester tester) async {
-  final saved = find.byKey(const ValueKey('saved-phrase'));
-  await tester.ensureVisible(saved);
-  await tester.tap(saved);
+Future<void> _openRestore(WidgetTester tester) async {
+  final restore = find.byKey(const ValueKey('restore-instead'));
+  await tester.ensureVisible(restore);
+  await tester.tap(restore);
+  await tester.pumpAndSettle();
+  expect(find.byKey(const ValueKey('restore-telegram-sign-in')), findsOneWidget);
+}
+
+Future<void> _enterRestorePhrase(WidgetTester tester, String phrase) async {
+  await tester.enterText(find.byKey(const ValueKey('restore-phrase')), phrase);
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pump();
+}
+
+Future<void> _submitRestore(WidgetTester tester) async {
+  final submit = find.byKey(const ValueKey('restore-vault-submit'));
+  await tester.ensureVisible(submit);
+  await tester.tap(submit);
   await tester.pumpAndSettle();
 }
 
-List<int> _positions(WidgetTester tester) => [
-      for (var i = 0; i < 3; i++)
-        int.parse(
-          RegExp(r'\d+')
-              .firstMatch(
-                tester
-                    .widget<TextField>(
-                      find.byKey(ValueKey('confirm-word-$i')),
-                    )
-                    .decoration!
-                    .labelText!,
-              )!
-              .group(0)!,
-        ),
-    ];
-
 void main() {
-  testWidgets('welcome shows the brand, promise, values and primary action',
+  testWidgets('welcome shows the brand, promise and two clear actions',
       (tester) async {
     await pumpBootstrap(
       tester,
@@ -45,11 +46,7 @@ void main() {
       find.text('Your private files, encrypted on your phone.'),
       findsOneWidget,
     );
-    expect(find.text('Local-first'), findsOneWidget);
-    expect(find.text('Encrypted'), findsOneWidget);
-    expect(find.text('Recovery phrase'), findsOneWidget);
     expect(find.text('No account. No server.'), findsOneWidget);
-    expect(find.text('Nothing here yet'), findsNothing);
     expect(find.byType(AppBar), findsNothing);
 
     final primary = find.byKey(const ValueKey('create-vault'));
@@ -65,83 +62,53 @@ void main() {
     await stopApp(tester);
   });
 
-  testWidgets('the copy control is labelled, sized and does not crash',
+  testWidgets(
+      'creating a vault takes one tap, hides the seed and opens the app',
       (tester) async {
-    final semantics = tester.ensureSemantics();
-    final clipboard = <String>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          clipboard.add((call.arguments as Map)['text'] as String);
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
-    await pumpBootstrap(
+    final support = tempSupport();
+    final store = InMemorySecretStore();
+    final opener = await pumpBootstrap(
       tester,
-      store: InMemorySecretStore(),
-      support: tempSupport(),
+      store: store,
+      support: support,
     );
-    await startCreateFlow(tester);
 
-    final copy = find.bySemanticsLabel('Copy recovery phrase');
-    expect(copy, findsOneWidget);
-    final size = tester.getSize(copy);
-    expect(size.width, greaterThanOrEqualTo(48));
-    expect(size.height, greaterThanOrEqualTo(48));
+    await tester.tap(find.byKey(const ValueKey('create-vault')));
+    await settleOpen(tester, opener);
 
-    final words = phraseWords(tester);
-    await tester.tap(find.byKey(const ValueKey('copy-phrase')));
-    await tester.pumpAndSettle();
-    expect(find.text('Copied recovery phrase'), findsOneWidget);
-    expect(clipboard, [words.join(' ')]);
+    expect(find.text('Nothing here yet'), findsOneWidget);
+    expect(await store.exists(), isTrue);
+    expect(find.byKey(const ValueKey('phrase-title')), findsNothing);
+    expect(find.byKey(const ValueKey('saved-phrase')), findsNothing);
+    expect(find.byKey(const ValueKey('confirm-word-0')), findsNothing);
+    expect(find.text('Save your recovery phrase'), findsNothing);
 
-    semantics.dispose();
+    await stopApp(tester);
+
+    // The saved key skips onboarding on the next launch.
+    await pumpBootstrap(tester, store: store, support: support);
+    expect(find.text('Nothing here yet'), findsOneWidget);
+    expect(find.byKey(const ValueKey('create-vault')), findsNothing);
+
     await stopApp(tester);
   });
 
-  testWidgets('a wrong confirmation stays on the step and announces the error',
+  testWidgets('a failed key write stays on welcome and explains the error',
       (tester) async {
     final semantics = tester.ensureSemantics();
-    final store = InMemorySecretStore();
     await pumpBootstrap(
       tester,
-      store: store,
+      store: _FailingSecretStore(),
       support: tempSupport(),
     );
-    await startCreateFlow(tester);
-    final words = phraseWords(tester);
-    await _goToConfirm(tester);
-    expect(find.text('Step 2 of 2'), findsOneWidget);
 
-    final positions = _positions(tester);
-    for (var i = 0; i < positions.length; i++) {
-      await tester.enterText(
-        find.byKey(ValueKey('confirm-word-$i')),
-        i == 0 ? 'wrongword' : words[positions[i] - 1],
-      );
-    }
-    FocusManager.instance.primaryFocus?.unfocus();
-    await tester.pump();
-    final submit = find.byKey(const ValueKey('create-vault-submit'));
-    await tester.ensureVisible(submit);
-    await tester.tap(submit);
+    await tester.tap(find.byKey(const ValueKey('create-vault')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Those words do not match. Try again.'), findsOneWidget);
-    expect(find.text('Step 2 of 2'), findsOneWidget);
-    expect(find.text('Nothing here yet'), findsNothing);
-    expect(await store.exists(), isFalse);
-
+    expect(find.text('Could not create the vault. Try again.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('create-vault')), findsOneWidget);
     final errorNode = tester.getSemantics(
-      find.byKey(const ValueKey('confirm-error')),
+      find.byKey(const ValueKey('create-error')),
     );
     expect(errorNode.hasFlag(SemanticsFlag.isLiveRegion), isTrue);
 
@@ -149,32 +116,67 @@ void main() {
     await stopApp(tester);
   });
 
-  testWidgets('leaving confirm and coming back keeps the typed answers',
+  testWidgets('restore rejects wrong counts, unknown words and bad checksums',
       (tester) async {
+    final store = InMemorySecretStore();
     await pumpBootstrap(
       tester,
-      store: InMemorySecretStore(),
+      store: store,
       support: tempSupport(),
     );
-    await startCreateFlow(tester);
-    await _goToConfirm(tester);
+    await _openRestore(tester);
+    expect(find.text('Restore a vault'), findsOneWidget);
 
-    await tester.enterText(
-      find.byKey(const ValueKey('confirm-word-0')),
-      'draftword',
+    await _enterRestorePhrase(tester, 'abandon');
+    await _submitRestore(tester);
+    expect(
+      find.text(
+          'A recovery phrase has 24 words. Check the count and try again.'),
+      findsOneWidget,
     );
-    final back = find.text('Back to phrase');
-    await tester.ensureVisible(back);
-    await tester.tap(back);
-    await tester.pumpAndSettle();
-    expect(find.text('Step 1 of 2'), findsOneWidget);
 
-    await _goToConfirm(tester);
-    expect(find.text('Step 2 of 2'), findsOneWidget);
-    final field = tester.widget<TextField>(
-      find.byKey(const ValueKey('confirm-word-0')),
+    await _enterRestorePhrase(
+      tester,
+      [...List.filled(23, 'abandon'), 'notaword'].join(' '),
     );
-    expect(field.controller!.text, 'draftword');
+    await _submitRestore(tester);
+    expect(
+      find.text('One of those words is not in the recovery word list.'),
+      findsOneWidget,
+    );
+
+    await _enterRestorePhrase(tester, List.filled(24, 'abandon').join(' '));
+    await _submitRestore(tester);
+    expect(
+      find.text('Those words do not form a valid recovery phrase.'),
+      findsOneWidget,
+    );
+    expect(await store.exists(), isFalse);
+    expect(find.text('Restore a vault'), findsOneWidget);
+
+    await stopApp(tester);
+  });
+
+  testWidgets('restore accepts a valid phrase and opens the app',
+      (tester) async {
+    final key = generateMasterKey(random: Random(9));
+    final phrase = encodePhrase(key);
+    final store = InMemorySecretStore();
+    final opener = await pumpBootstrap(
+      tester,
+      store: store,
+      support: tempSupport(),
+    );
+
+    await _openRestore(tester);
+    await _enterRestorePhrase(tester, phrase);
+    await tester.tap(find.byKey(const ValueKey('restore-vault-submit')));
+    await settleOpen(tester, opener);
+
+    expect(find.text('Nothing here yet'), findsOneWidget);
+    expect(await store.readMasterKey(), key);
+    expect(find.byKey(const ValueKey('phrase-title')), findsNothing);
+    expect(find.byKey(const ValueKey('confirm-word-0')), findsNothing);
 
     await stopApp(tester);
   });
@@ -193,33 +195,94 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
-    await startCreateFlow(tester);
-    expect(find.text('Step 1 of 2'), findsOneWidget);
+    final create = find.byKey(const ValueKey('create-vault'));
+    await tester.ensureVisible(create);
     expect(tester.takeException(), isNull);
 
-    await _goToConfirm(tester);
-    expect(find.text('Step 2 of 2'), findsOneWidget);
+    await _openRestore(tester);
+    expect(find.text('Restore a vault'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    final back = find.byKey(const ValueKey('step-back'));
+    final back = find.byKey(const ValueKey('restore-back'));
     await tester.ensureVisible(back);
     await tester.tap(back);
     await tester.pumpAndSettle();
-    expect(find.text('Step 1 of 2'), findsOneWidget);
-
-    final backToWelcome = find.byKey(const ValueKey('step-back'));
-    await tester.ensureVisible(backToWelcome);
-    await tester.tap(backToWelcome);
-    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('create-vault')), findsOneWidget);
-
-    final restore = find.byKey(const ValueKey('restore-instead'));
-    await tester.ensureVisible(restore);
-    await tester.tap(restore);
-    await tester.pumpAndSettle();
-    expect(find.text('Restore a vault'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await stopApp(tester);
   });
+
+  testWidgets('settings reveals the recovery phrase only after an explicit tap',
+      (tester) async {
+    final clipboard = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clipboard.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+
+    final ui = await startUi(tester);
+    final key = ui.session.masterKey;
+    final phrase = encodePhrase(key);
+    key.fillRange(0, key.length, 0);
+
+    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pumpAndSettle();
+    final tile = find.byKey(const ValueKey('settings-recovery-phrase'));
+    expect(tile, findsOneWidget);
+    await tester.ensureVisible(tile);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Recovery phrase'), findsWidgets);
+    expect(
+      find.text('Anyone with these 24 words can read your vault. Keep them '
+          'private and never share them.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('show-recovery-phrase')), findsOneWidget);
+    expect(find.byKey(const ValueKey('recovery-word-0')), findsNothing);
+    expect(find.text(phrase), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('show-recovery-phrase')));
+    await tester.pumpAndSettle();
+
+    final words = phrase.split(' ');
+    for (var i = 0; i < words.length; i++) {
+      expect(
+        tester.widget<Text>(find.byKey(ValueKey('recovery-word-$i'))).data,
+        words[i],
+      );
+    }
+    expect(find.byKey(const ValueKey('show-recovery-phrase')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('copy-recovery-phrase')));
+    await tester.pumpAndSettle();
+    expect(clipboard, [phrase]);
+
+    await tester.tap(find.byKey(const ValueKey('hide-recovery-phrase')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('recovery-word-0')), findsNothing);
+    expect(find.byKey(const ValueKey('show-recovery-phrase')), findsOneWidget);
+
+    await stopUi(tester);
+  });
+}
+
+class _FailingSecretStore extends InMemorySecretStore {
+  @override
+  Future<void> writeMasterKey(List<int> key) async {
+    throw const SecretStoreError('write failed');
+  }
 }

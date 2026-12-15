@@ -67,7 +67,7 @@ void main() {
     expect(find.byKey(const ValueKey('library-search')), findsOneWidget);
     expect(find.byKey(const ValueKey('library-more')), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(FilterChip, 'Photos'));
+    await tester.tap(find.widgetWithText(FilterChip, 'Images'));
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('row-$photo')), findsOneWidget);
     expect(find.byKey(ValueKey('row-$doc')), findsNothing);
@@ -79,11 +79,13 @@ void main() {
     expect(find.byKey(ValueKey('row-$doc')), findsOneWidget);
     expect(find.byKey(ValueKey('row-$other')), findsNothing);
 
+    await tester.ensureVisible(find.widgetWithText(FilterChip, 'Other'));
     await tester.tap(find.widgetWithText(FilterChip, 'Other'));
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('row-$other')), findsOneWidget);
     expect(find.byKey(ValueKey('row-$photo')), findsNothing);
 
+    await tester.ensureVisible(find.widgetWithText(FilterChip, 'All'));
     await tester.tap(find.widgetWithText(FilterChip, 'All'));
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('row-$photo')), findsOneWidget);
@@ -98,6 +100,49 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('library-view-toggle')));
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('row-$photo')), findsOneWidget);
+
+    await stopUi(tester);
+  });
+
+  testWidgets('library home shows real summary and category counts',
+      (tester) async {
+    final app = await startUi(tester);
+    final docs = await app.service.createFolder(null, 'Docs');
+    await app.service.importFile(
+      null,
+      'pixel.png',
+      base64Decode(_png),
+    );
+    await app.service.importFile(docs, 'note.txt', utf8.encode('hello'));
+    await app.service.importFile(null, 'clip.mp4', utf8.encode('video'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
+    expect(find.text('3 files · 1 folder'), findsOneWidget);
+    expect(find.text('Search files'), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-videos')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-documents')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('category-images')),
+        matching: find.text('1'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('category-documents')),
+        matching: find.text('1'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('category-videos')));
+    await tester.pumpAndSettle();
+    expect(find.text('clip.mp4'), findsOneWidget);
+    expect(find.text('note.txt'), findsNothing);
+    expect(find.text('Docs'), findsNothing);
 
     await stopUi(tester);
   });

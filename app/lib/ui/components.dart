@@ -4,13 +4,13 @@ import '../vault/thumbnail_cache.dart';
 import 'format.dart';
 import 'tokens.dart';
 
-/// 40dp tinted tile used before file and folder names.
+/// 44dp tinted tile used before file and folder names.
 class TypeTile extends StatelessWidget {
   const TypeTile({
     super.key,
     required this.name,
     this.folder = false,
-    this.size = 40,
+    this.size = 44,
   });
 
   final String name;
@@ -25,7 +25,7 @@ class TypeTile extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: visual.tint.withOpacity(0.14),
+          color: visual.tint.withOpacity(0.13),
           borderRadius: BorderRadius.circular(OrbitRadii.medium),
         ),
         child: Icon(visual.icon, size: size * 0.5, color: visual.tint),
@@ -98,7 +98,7 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
           if (snapshot.hasError) return _placeholder();
           final entry = snapshot.data;
           if (entry == null) return _placeholder();
-          return _entryTile(entry);
+          return _entryTile(context, entry);
         },
       ),
     );
@@ -106,7 +106,9 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
 
   Widget _placeholder() => TypeTile(name: widget.name, size: widget.size);
 
-  Widget _entryTile(ThumbnailEntry entry) {
+  Widget _entryTile(BuildContext context, ThumbnailEntry entry) {
+    final cacheWidth =
+        (widget.size * MediaQuery.devicePixelRatioOf(context)).round();
     return Container(
       width: widget.size,
       height: widget.size,
@@ -120,6 +122,7 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
           entry.jpegBytes,
           width: widget.size,
           height: widget.size,
+          cacheWidth: cacheWidth > 0 ? cacheWidth : null,
           fit: BoxFit.cover,
           errorBuilder: (context, error, stackTrace) => _placeholder(),
         ),

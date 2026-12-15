@@ -190,8 +190,7 @@ Future<JobRow> _waitForJob(
   bool Function(JobRow row) matches,
 ) async {
   final rows = await db.watchJobs().firstWhere(
-        (rows) =>
-            rows.any((row) => row.id == jobId && matches(row)),
+        (rows) => rows.any((row) => row.id == jobId && matches(row)),
       );
   return rows.firstWhere((row) => row.id == jobId);
 }
@@ -215,8 +214,7 @@ List<File> _stagedFiles(_Harness harness) {
 }
 
 void main() {
-  test('enqueues a 1 MiB file, completes, and reads back byte exact',
-      () async {
+  test('enqueues a 1 MiB file, completes, and reads back byte exact', () async {
     final harness = await _openHarness();
     final sourceBytes = Uint8List.fromList(
       List<int>.generate(1024 * 1024, (i) => (i * 31 + 7) & 0xff),
@@ -307,8 +305,8 @@ void main() {
     releaseSecond.complete();
     await pauseFuture;
 
-    final pausedRow = (await harness.db.jobsNow())
-        .firstWhere((row) => row.id == jobId);
+    final pausedRow =
+        (await harness.db.jobsNow()).firstWhere((row) => row.id == jobId);
     final pausedPayload = _payload(pausedRow);
     expect(pausedRow.state, JobState.paused.index);
     expect(pausedPayload.partsDone, 2);
@@ -385,8 +383,7 @@ void main() {
     expect(_stagedFiles(harness), isEmpty);
   });
 
-  test('flood wait sleeps the requested duration once then retries',
-      () async {
+  test('flood wait sleeps the requested duration once then retries', () async {
     final harness = await _openHarness();
     final sourceBytes = _patternBytes(32 * 1024, 13);
     final source = _writeSource(harness, 'flood.bin', sourceBytes);
@@ -475,13 +472,122 @@ void main() {
     releaseThird.complete();
     await cancelFuture;
 
-    final row = (await harness.db.jobsNow())
-        .firstWhere((row) => row.id == jobId);
+    final row =
+        (await harness.db.jobsNow()).firstWhere((row) => row.id == jobId);
     expect(row.state, JobState.cancelled.index);
     expect(_payload(row).partsDone, 3);
     expect(gateway.sentPartNumbers, [1, 2, 3]);
     expect(await harness.vault.childrenOf(null), isEmpty);
     expect(await harness.db.allVersionsWithParts(), isEmpty);
+    expect(_stagedFiles(harness), isEmpty);
+  });
+
+  test('cancel during a blocked part send returns promptly and deletes staging',
+      () async {
+    final harness = await _openHarness();
+    final sourceBytes = _patternBytes(64 * 1024, 21);
+    final source = _writeSource(harness, 'cancel-slow.bin', sourceBytes);
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    final gateway = _ControlGateway(harness.gateway);
+    gateway.beforeSend = (attempt) async {
+      if (attempt == 1) {
+        entered.complete();
+        await release.future;
+      }
+    };
+    final queue = harness.queue(gateway);
+    addTearDown(() {
+      if (!release.isCompleted) release.complete();
+    });
+    addTearDown(queue.dispose);
+
+    final jobId = await queue.enqueueUpload(
+      name: 'cancel-slow.bin',
+      source: source,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    await entered.future;
+    final watch = Stopwatch()..start();
+    await queue.cancel(jobId).timeout(const Duration(seconds: 2));
+    expect(watch.elapsed, lessThan(const Duration(milliseconds: 500)));
+
+    final row =
+        (await harness.db.jobsNow()).firstWhere((row) => row.id == jobId);
+    expect(row.state, JobState.cancelled.index);
+    expect(_stagedFiles(harness), isEmpty);
+    expect(await harness.vault.childrenOf(null), isEmpty);
+
+    release.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final settled =
+        (await harness.db.jobsNow()).firstWhere((row) => row.id == jobId);
+    expect(settled.state, JobState.cancelled.index);
+    expect(_stagedFiles(harness), isEmpty);
+    expect(await harness.vault.childrenOf(null), isEmpty);
+  });
+
+  test(
+      'pause during a blocked part send acknowledges and resume reuses the part',
+      () async {
+    final harness = await _openHarness();
+    final sourceBytes = _patternBytes(64 * 1024, 23);
+    final source = _writeSource(harness, 'pause-slow.bin', sourceBytes);
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    final gateway = _ControlGateway(harness.gateway);
+    gateway.beforeSend = (attempt) async {
+      if (attempt == 1) {
+        entered.complete();
+        await release.future;
+      }
+    };
+    final queue = harness.queue(gateway);
+    addTearDown(() {
+      if (!release.isCompleted) release.complete();
+    });
+    addTearDown(queue.dispose);
+
+    final jobId = await queue.enqueueUpload(
+      name: 'pause-slow.bin',
+      source: source,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    await entered.future;
+    final watch = Stopwatch()..start();
+    await queue.pause(jobId).timeout(const Duration(seconds: 2));
+    expect(watch.elapsed, lessThan(const Duration(milliseconds: 500)));
+
+    var paused =
+        (await harness.db.jobsNow()).firstWhere((row) => row.id == jobId);
+    expect(paused.state, JobState.paused.index);
+    expect(_stagedFiles(harness), hasLength(1));
+
+    release.complete();
+    paused = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) =>
+          row.state == JobState.paused.index && _payload(row).partsDone >= 1,
+    );
+    expect(_payload(paused).partsDone, 1);
+    expect(gateway.sentPartNumbers, [1]);
+
+    await queue.resume(jobId);
+    final done = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.complete.index,
+    );
+    expect(gateway.sentPartNumbers, [1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(gateway.sentPartNumbers.toSet(), hasLength(8));
+    expect(gateway.storedPartCount, 8);
+    expect(
+      await harness.vault.readFileBytes(_payload(done).nodeId),
+      sourceBytes,
+    );
     expect(_stagedFiles(harness), isEmpty);
   });
 
@@ -592,8 +698,8 @@ void main() {
     releaseSecond.complete();
     await disposeFuture;
 
-    final activeRow = (await harness.db.jobsNow())
-        .firstWhere((row) => row.id == jobId);
+    final activeRow =
+        (await harness.db.jobsNow()).firstWhere((row) => row.id == jobId);
     final activePayload = _payload(activeRow);
     expect(activeRow.state, JobState.active.index);
     expect(activePayload.partsDone, 2);
@@ -650,6 +756,7 @@ void main() {
     expect(payload.name, 'spaced.bin');
     final nodes = await harness.vault.childrenOf(null);
     expect(nodes.single.name, 'spaced.bin');
-    expect(await harness.vault.readFileBytes(payload.nodeId), _patternBytes(1024));
+    expect(
+        await harness.vault.readFileBytes(payload.nodeId), _patternBytes(1024));
   });
 }

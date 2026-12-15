@@ -49,31 +49,56 @@ class TdJsonTransport implements TdlibTransport {
 
 /// Polls [transport.receive] and emits decoded JSON objects.
 ///
-/// The polling runs on the caller's isolate and each receive blocks that
-/// isolate for up to its timeout. Run this only from the one isolate that
-/// owns receiving, per [TdJsonTransport].
+/// Receives are non-blocking so the UI isolate is never held for a receive
+/// timeout. Queued messages drain in small bursts, yielding to the event
+/// loop between bursts so a chat list sync does not starve frames. Run this
+/// only from the one isolate that owns receiving, per [TdJsonTransport].
 Stream<Map<String, dynamic>> tdlibDecodedUpdates(
   TdlibTransport transport, {
-  Duration pollInterval = const Duration(milliseconds: 50),
+  Duration pollInterval = const Duration(milliseconds: 10),
 }) {
+  const burst = 16;
   Timer? timer;
+  var cancelled = false;
+  var yieldScheduled = false;
   late final StreamController<Map<String, dynamic>> controller;
+
+  void drain() {
+    if (cancelled || yieldScheduled) return;
+    var processed = 0;
+    while (processed < burst && !cancelled) {
+      final raw = _receiveQuietly(transport);
+      if (raw == null) break;
+      final decoded = _tryDecode(raw);
+      if (decoded == null) continue;
+      processed++;
+      controller.add(decoded);
+    }
+    if (processed == burst && !cancelled) {
+      yieldScheduled = true;
+      Future<void>.delayed(Duration.zero, () {
+        yieldScheduled = false;
+        drain();
+      });
+    }
+  }
+
   controller = StreamController<Map<String, dynamic>>(
     onListen: () {
-      timer = Timer.periodic(pollInterval, (_) {
-        final raw = _receiveQuietly(transport);
-        final decoded = raw == null ? null : _tryDecode(raw);
-        if (decoded != null) controller.add(decoded);
-      });
+      timer = Timer.periodic(pollInterval, (_) => drain());
+      drain();
     },
-    onCancel: () => timer?.cancel(),
+    onCancel: () {
+      cancelled = true;
+      timer?.cancel();
+    },
   );
   return controller.stream;
 }
 
 String? _receiveQuietly(TdlibTransport transport) {
   try {
-    return transport.receive(timeoutSeconds: 0.05);
+    return transport.receive(timeoutSeconds: 0);
   } on Object {
     return null;
   }

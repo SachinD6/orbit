@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -32,44 +31,20 @@ class OnboardingScreen extends StatefulWidget {
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-enum OnboardingStep { welcome, phrase, confirm, restore }
+enum OnboardingStep { welcome, restore }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  Uint8List? _masterKey;
-  String? _phrase;
   TelegramSignInResult? _pendingTelegram;
-  List<int> _positions = const <int>[];
-  final List<TextEditingController> _answers = List.generate(
-    3,
-    (_) => TextEditingController(),
-  );
   final TextEditingController _restoreInput = TextEditingController();
 
   var _step = OnboardingStep.welcome;
   var _saving = false;
-  var _copied = false;
   String? _error;
 
   @override
   void dispose() {
-    _masterKey?.fillRange(0, _masterKey!.length, 0);
-    for (final controller in _answers) {
-      controller.dispose();
-    }
     _restoreInput.dispose();
     super.dispose();
-  }
-
-  /// Generate a key only after the user chooses to create a vault. A restore
-  /// or a browse through welcome must not leave an unused random key around.
-  void _startCreate() {
-    if (_masterKey == null) {
-      final key = generateMasterKey();
-      _masterKey = key;
-      _phrase = encodePhrase(key);
-      _positions = pickConfirmationWords(_phrase!, Random.secure());
-    }
-    _goTo(OnboardingStep.phrase, forward: true);
   }
 
   void _goTo(OnboardingStep next, {bool forward = false}) {
@@ -79,21 +54,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     setState(() {
       _step = next;
       _error = null;
-      if (next == OnboardingStep.welcome) {
-        _copied = false;
-        _pendingTelegram = null;
-      }
+      if (next == OnboardingStep.welcome) _pendingTelegram = null;
     });
   }
 
-  void _startLocalCreate() {
+  Future<void> _startLocalCreate() {
     _pendingTelegram = null;
-    _startCreate();
+    return _createVault();
   }
 
-  Future<void> _openTelegramSignIn() async {
-    if (_saving) return;
-    final result = await Navigator.of(context).push<TelegramSignInResult>(
+  Future<TelegramSignInResult?> _pushTelegramSignIn() {
+    return Navigator.of(context).push<TelegramSignInResult>(
       MaterialPageRoute<TelegramSignInResult>(
         builder: (_) => TelegramSignInScreen(
           credentialStore:
@@ -104,9 +75,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _openTelegramSignIn() async {
+    if (_saving) return;
+    final result = await _pushTelegramSignIn();
     if (!mounted || result == null) return;
     _pendingTelegram = result;
-    _startCreate();
+    await _createVault();
+  }
+
+  Future<void> _connectTelegramForRestore() async {
+    if (_saving) return;
+    final result = await _pushTelegramSignIn();
+    if (!mounted || result == null) return;
+    setState(() => _pendingTelegram = result);
   }
 
   void _back() {
@@ -114,22 +97,34 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     switch (_step) {
       case OnboardingStep.welcome:
         break;
-      case OnboardingStep.phrase:
-        _goTo(OnboardingStep.welcome);
-      case OnboardingStep.confirm:
-        _goTo(OnboardingStep.phrase);
       case OnboardingStep.restore:
         _goTo(OnboardingStep.welcome);
     }
   }
 
-  Future<void> _copyPhrase() async {
-    final phrase = _phrase;
-    if (phrase == null) return;
-    await Clipboard.setData(ClipboardData(text: phrase));
-    if (!mounted) return;
-    HapticFeedback.selectionClick();
-    setState(() => _copied = true);
+  Future<void> _createVault() async {
+    if (_saving) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final masterKey = generateMasterKey();
+    try {
+      await widget.secretStore.writeMasterKey(masterKey);
+      await _saveBackendForCreatedVault();
+      if (!mounted) return;
+      widget.onVaultCreated(VaultSession.fromMasterKey(masterKey));
+      if (mounted) setState(() => _saving = false);
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'Could not create the vault. Try again.';
+      });
+    } finally {
+      masterKey.fillRange(0, masterKey.length, 0);
+    }
   }
 
   Future<void> _restoreVault() async {
@@ -150,14 +145,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     });
     try {
       await widget.secretStore.writeMasterKey(key);
+      await _saveBackendForCreatedVault();
       if (!mounted) return;
       widget.onVaultCreated(VaultSession.fromMasterKey(key));
+      if (mounted) setState(() => _saving = false);
     } on Object {
       if (!mounted) return;
       setState(() {
         _saving = false;
         _error = 'Could not save the vault key. Try again.';
       });
+    } finally {
+      key.fillRange(0, key.length, 0);
     }
   }
 
@@ -169,34 +168,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         RecoveryPhraseErrorKind.badChecksum =>
           'Those words do not form a valid recovery phrase.',
       };
-
-  Future<void> _createVault() async {
-    if (_saving) return;
-    final masterKey = _masterKey;
-    final phrase = _phrase;
-    if (masterKey == null || phrase == null) return;
-    final answers = [for (final controller in _answers) controller.text];
-    if (!confirmWords(phrase, _positions, answers)) {
-      setState(() => _error = 'Those words do not match. Try again.');
-      return;
-    }
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    try {
-      await widget.secretStore.writeMasterKey(masterKey);
-      await _saveBackendForCreatedVault();
-      if (!mounted) return;
-      widget.onVaultCreated(VaultSession.fromMasterKey(masterKey));
-    } on Object {
-      if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _error = 'Could not save the vault key. Try again.';
-      });
-    }
-  }
 
   Future<void> _saveBackendForCreatedVault() async {
     final telegram = _pendingTelegram;
@@ -216,51 +187,62 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.of(context).disableAnimations;
-    return Theme(
-      data: orbitOnboardingTheme(),
-      child: PopScope<Object?>(
-        canPop: _step == OnboardingStep.welcome && !_saving,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _back();
-        },
-        child: Scaffold(
-          backgroundColor: OrbitColors.background,
-          body: SafeArea(
-            child: SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  child: AnimatedSwitcher(
-                    duration: reduceMotion
-                        ? Duration.zero
-                        : const Duration(milliseconds: 180),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    layoutBuilder: (current, previous) => Stack(
-                      alignment: Alignment.topCenter,
-                      children: [
-                        ...previous,
-                        if (current != null) current,
-                      ],
-                    ),
-                    transitionBuilder: (child, animation) {
-                      if (reduceMotion) return child;
-                      return FadeTransition(
-                        opacity: animation,
-                        child: SlideTransition(
-                          position: Tween<Offset>(
-                            begin: const Offset(0, 0.02),
-                            end: Offset.zero,
-                          ).animate(animation),
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: KeyedSubtree(
-                      key: ValueKey(_step),
-                      child: _buildStep(),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+        systemNavigationBarColor: OrbitColors.background,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      ),
+      child: Theme(
+        data: orbitOnboardingTheme(),
+        child: PopScope<Object?>(
+          canPop: _step == OnboardingStep.welcome && !_saving,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _back();
+          },
+          child: Scaffold(
+            backgroundColor: OrbitColors.background,
+            body: SafeArea(
+              child: SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: AnimatedSwitcher(
+                      duration: reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 180),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      layoutBuilder: (current, previous) => Stack(
+                        alignment: Alignment.topCenter,
+                        children: [
+                          ...previous,
+                          if (current != null) current,
+                        ],
+                      ),
+                      transitionBuilder: (child, animation) {
+                        if (reduceMotion) return child;
+                        return FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0, 0.02),
+                              end: Offset.zero,
+                            ).animate(animation),
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: KeyedSubtree(
+                        key: ValueKey(_step),
+                        child: _buildStep(),
+                      ),
                     ),
                   ),
                 ),
@@ -277,21 +259,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             onCreateVault: _startLocalCreate,
             onRestore: () => _goTo(OnboardingStep.restore, forward: true),
             onTelegramSignIn: _openTelegramSignIn,
-          ),
-        OnboardingStep.phrase => PhraseStep(
-            words: (_phrase ?? '').split(' '),
-            copied: _copied,
-            onCopy: _copyPhrase,
-            onBack: _back,
-            onContinue: () => _goTo(OnboardingStep.confirm, forward: true),
-          ),
-        OnboardingStep.confirm => ConfirmStep(
-            controllers: _answers,
-            positions: _positions,
             saving: _saving,
             error: _error,
-            onBack: _back,
-            onCreate: _createVault,
           ),
         OnboardingStep.restore => RestoreStep(
             controller: _restoreInput,
@@ -299,6 +268,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             error: _error,
             onBack: _back,
             onRestore: _restoreVault,
+            telegramConnected: _pendingTelegram != null,
+            onTelegramSignIn: _connectTelegramForRestore,
           ),
       };
 }

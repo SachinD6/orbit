@@ -47,9 +47,10 @@ class TdJsonClient {
     _free = libc.lookupFunction<_FreeNative, _Free>('free');
   }
 
-  /// Returned C strings longer than this are truncated. A receive loop that
-  /// trusts TDLib output without a cap can copy an unbounded string.
-  static const int _maxStringBytes = 8192;
+  /// Sanity bound on a single TDLib C string. Chat objects and chat lists
+  /// run past 8 KiB, so this must be generous. A missing terminator throws
+  /// instead of silently truncating a response and hanging its caller.
+  static const int _maxStringBytes = 64 * 1024 * 1024;
 
   late final _Create _create;
   late final _Send _send;
@@ -140,10 +141,31 @@ class TdJsonClient {
 
   String _read(Pointer<Char> pointer) {
     final bytes = pointer.cast<Uint8>();
-    var length = 0;
-    while (length < _maxStringBytes && bytes[length] != 0) {
-      length++;
-    }
+    final length = nulTerminatedLength(
+      (i) => bytes[i],
+      maxBytes: _maxStringBytes,
+      available: _maxStringBytes,
+    );
     return utf8.decode(bytes.asTypedList(length), allowMalformed: true);
   }
+}
+
+/// Length in bytes of a NUL terminated buffer, up to [maxBytes] or
+/// [available]. Throws [StateError] when no terminator is found.
+int nulTerminatedLength(
+  int Function(int index) byteAt, {
+  required int maxBytes,
+  required int available,
+}) {
+  const chunk = 4096;
+  final limit = available < maxBytes ? available : maxBytes;
+  var offset = 0;
+  while (offset < limit) {
+    final end = offset + chunk < limit ? offset + chunk : limit;
+    for (var i = offset; i < end; i++) {
+      if (byteAt(i) == 0) return i;
+    }
+    offset = end;
+  }
+  throw StateError('TDLib string has no terminator within $maxBytes bytes');
 }

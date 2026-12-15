@@ -11,9 +11,13 @@ Done.
 - Part size and block format decided; DATA_FORMAT.md written.
 - Loopback range server proven with real HTTP 206 responses.
 
-Blocked.
+Live-tested on an x86_64 emulator debug build.
 
-- Live sign in, multi-GB upload, resume after process kill, and FloodWait against a real account. Needs `api_id`, `api_hash`, and a throwaway account.
+- Sign in with a real code and password, chat list scan, `Orbit Vault` channel creation, encrypted single-part upload, metadata sync, and decrypted read-back.
+
+Still unproven live.
+
+- Multi-GB upload, resume after process kill, and FloodWait against a real account.
 
 ## Phase 1. Core vault. Demonstrable on Android with the local demo backend.
 
@@ -28,9 +32,9 @@ Done.
 
 Gaps.
 
-- Phrase restore after a real reinstall needs the live channel.
-- Local SQLite names are plaintext. ADR-004 open.
-- Import is capped at 32 MiB and memory bound. Streaming upload is Phase 2.
+- Phrase restore after a real reinstall against a live channel is not yet run end to end.
+- Local SQLite names were plaintext in 0.5.0; SQLCipher now seals the index and migrates old files.
+- Import cap was removed with streaming uploads and the persistent queue.
 
 ## Phase 2. Scale and polish. Complete except device proof.
 
@@ -42,9 +46,10 @@ Done.
 - Rewind timeline and rename restore.
 - Loopback range server and benchmark harness.
 - CI with a native crypto floor.
-- Production onboarding flow and brand icon.
+- One-tap onboarding with hidden recovery phrase and brand icon.
+- Light Files-style UI. Library home with search bar, encrypted summary card, category tiles with real counts, filters, grid toggle, folder counts, and relative dates.
 - Four tab shell. Library, Recent, Transfers, Settings.
-- Redesigned Library with filters, grid toggle, folder counts, and relative dates.
+- Prompt pause and cancel during imports, coalesced progress writes, non-blocking TDLib receive loop, sized thumbnail decoding.
 - Health screen with verified ring and an honest issue list.
 - Immersive viewer with zoom and Undo.
 - Persistent transfer job engine with part map, pause, resume, prioritize.
@@ -72,17 +77,18 @@ Done.
 - Two device conflict simulation tests.
 - Encrypted part header envelope.
 - TDLib auth state machine, production gateway, and Telegram sign-in in onboarding.
-- Restore discovery by trial decryption.
+- Restore discovery by trial decryption. Chat list scan and channel creation ran live; existing-vault discovery tested with fakes.
 - Parity backed Repair. Reed-Solomon, two shards per four part stripe, stored on device.
 - Backup rules. Wi-Fi only, charging only, camera folder scan.
 - Android share target.
 - Offline CLI that recovers a vault from a phrase file.
+- Live Telegram sign-in, channel provisioning, encrypted upload, metadata sync, and decrypted read-back on an emulator.
 
 Remaining.
 
 - Snapshot compaction. Snapshots are written but old ops are not pruned from the log yet.
 - Optional Resilient mode with erasure coded parity in a separate channel.
-- Live multi-device sync against a real account.
+- Live proof for multi-GB uploads, resume after process kill, FloodWait, and second-device restore.
 
 ## Phase 4. Extras. Not started.
 
@@ -93,6 +99,5 @@ Remaining.
 
 ## Hard blockers
 
-- Live Telegram needs an `api_id` and `api_hash` from my.telegram.org and a throwaway account. Until then sign-in, upload, resume, FloodWait, and new-device restore stay tested only against fakes.
-- Physical arm64 hardware is needed to prove the packaged `libtdjson.so`, PDF rendering, background transfer completion, SQLCipher open, and phone benchmarks.
+- Physical arm64 hardware is needed to prove the packaged `libtdjson.so`, PDF rendering, background transfer completion, and phone benchmarks. Live Telegram ran on an x86_64 emulator debug build.
 - Terms risk is unread. See ADR-005. Clauses 1.3 and 3.3 need a definitive reading before recommending the Telegram backend.

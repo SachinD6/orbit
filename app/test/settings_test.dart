@@ -11,13 +11,17 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('tab-settings')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Recovery phrase saved'), findsOneWidget);
-    expect(find.text('Local cache'), findsOneWidget);
+    expect(find.text('Recovery phrase'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('settings-recovery-phrase')),
+      findsOneWidget,
+    );
+    expect(find.text('Local index'), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-trash')), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-export')), findsOneWidget);
     expect(find.text('Export decrypted'), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-health')), findsOneWidget);
-    expect(find.text('Early preview'), findsOneWidget);
+    expect(find.text('Where files live'), findsOneWidget);
     expect(find.text('Source code'), findsOneWidget);
     expect(find.text('MIT license'), findsOneWidget);
 

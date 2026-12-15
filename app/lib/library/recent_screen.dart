@@ -62,23 +62,17 @@ class RecentScreen extends ConsumerWidget {
           slivers: [
             const SliverAppBar(
               pinned: true,
-              expandedHeight: 126,
+              toolbarHeight: 60,
               backgroundColor: OrbitColors.background,
               surfaceTintColor: Colors.transparent,
               scrolledUnderElevation: 0,
-              flexibleSpace: FlexibleSpaceBar(
-                expandedTitleScale: 1.5,
-                titlePadding: EdgeInsetsDirectional.only(
-                  start: OrbitSpacing.four,
-                  bottom: OrbitSpacing.three,
-                ),
-                title: Text(
-                  'Recent',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: OrbitColors.textPrimary,
-                  ),
+              titleSpacing: OrbitSpacing.four,
+              title: Text(
+                'Recent',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                  color: OrbitColors.textPrimary,
                 ),
               ),
             ),
@@ -143,9 +137,9 @@ class RecentScreen extends ConsumerWidget {
             child: Text(
               group.title,
               key: ValueKey('recent-group-${group.title}'),
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: OrbitColors.textSecondary,
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: OrbitColors.textPrimary,
                   ),
             ),
           ),
@@ -192,10 +186,10 @@ class RecentScreen extends ConsumerWidget {
             ),
           ),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 64),
+            constraints: const BoxConstraints(minHeight: 68),
             child: Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: OrbitSpacing.two,
+                horizontal: OrbitSpacing.three,
                 vertical: OrbitSpacing.two,
               ),
               child: Row(
@@ -204,6 +198,7 @@ class RecentScreen extends ConsumerWidget {
                     ThumbnailImage(
                       nodeId: row.id,
                       name: row.name,
+                      size: 44,
                       loadThumbnail: loadThumbnail,
                     )
                   else
@@ -221,7 +216,7 @@ class RecentScreen extends ConsumerWidget {
                           style: Theme.of(context)
                               .textTheme
                               .bodyLarge
-                              ?.copyWith(fontWeight: FontWeight.w500),
+                              ?.copyWith(fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -230,11 +225,6 @@ class RecentScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
-                  ),
-                  const Icon(
-                    Icons.chevron_right,
-                    size: 20,
-                    color: OrbitColors.textSecondary,
                   ),
                 ],
               ),

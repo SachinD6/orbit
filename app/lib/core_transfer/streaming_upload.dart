@@ -42,12 +42,16 @@ class UploadProgress {
 ///
 /// Memory stays bounded to one part: each part reads only its own plaintext
 /// blocks through a [RandomAccessFile], encrypts them, and sends them. The
-/// dedup hash is computed in one streaming HMAC pass.
+/// dedup hash is computed in one streaming HMAC pass that checks the pause
+/// and cancel flags between chunks.
 ///
 /// Resume is idempotent: parts the gateway already lists for [uploadId] are
 /// reused and never read or sent again. [onProgress] fires after every part,
 /// including reused parts. [shouldCancel] and [shouldPause] are checked before
-/// each part; they throw [TransferCancelled] and [TransferPaused].
+/// each part and between blocks; they throw [TransferCancelled] and
+/// [TransferPaused]. Pass [dedupHash] from a previous attempt to skip the
+/// whole-file hash on resume; [onDedupHash] reports the hash once it is known
+/// so callers can persist it for the next resume.
 /// [versionId] overrides the default `version-<uploadId>` id. Bundle
 /// uploads pass `bundle-<uploadId>` so the bundle stream is addressable
 /// apart from any member file version.
@@ -62,6 +66,8 @@ Future<UploadResult> uploadFileStreaming({
   required String uploadId,
   required String nodeId,
   String? versionId,
+  String? dedupHash,
+  void Function(String dedupHash)? onDedupHash,
   required TelegramGateway gateway,
   required HybridClock Function() clockFactory,
   void Function(UploadProgress)? onProgress,
@@ -72,6 +78,7 @@ Future<UploadResult> uploadFileStreaming({
     throw ArgumentError.value(versionId, 'versionId', 'must not be empty');
   }
   _validateRequest(size: size, partBlockCount: partBlockCount);
+  _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
   final actualLength = await file.length();
   if (actualLength != size) {
     throw ArgumentError.value(
@@ -84,8 +91,19 @@ Future<UploadResult> uploadFileStreaming({
   final partCount = (totalBlocks + partBlockCount - 1) ~/ partBlockCount;
   final effectiveVersionId = versionId ?? 'version-$uploadId';
   final bytesTotal = size + totalBlocks * cipherBlockOverhead;
-  final dedup = await _streamingDedupHash(file, dedupSecret);
+  var dedup = dedupHash;
+  if (dedup == null) {
+    dedup = await _streamingDedupHash(
+      file,
+      dedupSecret,
+      shouldPause: shouldPause,
+      shouldCancel: shouldCancel,
+    );
+    onDedupHash?.call(dedup);
+  }
+  _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
   final existing = await gateway.listPartRefs(uploadId);
+  _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
   final existingByNumber = {
     for (final ref in existing) ref.partNumber: ref,
   };
@@ -127,6 +145,14 @@ Future<UploadResult> uploadFileStreaming({
   return UploadResult(version: version, parts: parts);
 }
 
+void _checkStop({
+  bool Function()? shouldPause,
+  bool Function()? shouldCancel,
+}) {
+  if (shouldCancel?.call() ?? false) throw const TransferCancelled();
+  if (shouldPause?.call() ?? false) throw const TransferPaused();
+}
+
 void _validateRequest({
   required int size,
   required int partBlockCount,
@@ -159,8 +185,7 @@ Future<void> _uploadParts({
 }) async {
   var offset = 0;
   for (var partIndex = 0; partIndex < partCount; partIndex++) {
-    if (shouldCancel?.call() ?? false) throw const TransferCancelled();
-    if (shouldPause?.call() ?? false) throw const TransferPaused();
+    _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
     final firstBlock = partIndex * partBlockCount;
     final remainingBlocks = totalBlocks - firstBlock;
     final blockCount =
@@ -186,6 +211,8 @@ Future<void> _uploadParts({
           partNumber: partNumber,
           partCount: partCount,
           gateway: gateway,
+          shouldPause: shouldPause,
+          shouldCancel: shouldCancel,
         );
     parts.add(
       PartRef(
@@ -224,9 +251,12 @@ Future<PartRef> _sendEncryptedPart({
   required int partNumber,
   required int partCount,
   required TelegramGateway gateway,
+  required bool Function()? shouldPause,
+  required bool Function()? shouldCancel,
 }) async {
   final builder = BytesBuilder(copy: false);
   for (var block = firstBlock; block < firstBlock + blockCount; block++) {
+    _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
     final plainLength = _plainBlockLength(size, blockSize, block);
     final Uint8List plain;
     if (plainLength == 0) {
@@ -238,8 +268,11 @@ Future<PartRef> _sendEncryptedPart({
         throw StateError('file ended before block $block');
       }
     }
-    builder.add(encryptBlock(fileKey, block, totalBlocks, plain));
+    final encrypted = encryptBlock(fileKey, block, totalBlocks, plain);
+    _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
+    builder.add(encrypted);
   }
+  _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
   final partBytes = builder.takeBytes();
   return gateway.sendPart(uploadId, partNumber, partCount, partBytes);
 }
@@ -264,17 +297,30 @@ int _plainBlockLength(int size, int blockSize, int blockIndex) {
   return remaining > blockSize ? blockSize : remaining;
 }
 
-Future<String> _streamingDedupHash(File file, List<int> secret) async {
+Future<String> _streamingDedupHash(
+  File file,
+  List<int> secret, {
+  bool Function()? shouldPause,
+  bool Function()? shouldCancel,
+}) async {
   final hmac = crypto.Hmac(crypto.sha256, secret);
   final sink = _DigestSink();
   final input = hmac.startChunkedConversion(sink);
   final raf = await file.open();
   try {
     final buffer = Uint8List(_dedupChunkBytes);
+    var chunks = 0;
     while (true) {
+      _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
       final read = await raf.readInto(buffer);
       if (read == 0) break;
       input.add(Uint8List.sublistView(buffer, 0, read));
+      chunks++;
+      // File reads yield, but a cached read can complete without a frame.
+      // Give the event loop a turn at least once per MiB of hashing.
+      if (chunks % 16 == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
     }
   } finally {
     await raf.close();

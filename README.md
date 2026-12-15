@@ -33,7 +33,7 @@
 </p>
 
 > [!NOTE]
-> Orbit is an early preview. Version 0.12.0 runs fully on-device with a local ciphertext store. Telegram channel sync is designed and tested against fakes but is not connected to a live account yet. Do not use this build as the only copy of anything important.
+> Orbit is an early preview. Version 0.13.0 creates a local encrypted vault in one tap, or stores encrypted files in your own Telegram channel when you sign in with your own API credentials. Telegram sign-in, channel setup, upload, and read-back were live-tested on an emulator with a single 128 KiB file. Large transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Do not use this build as the only copy of anything important.
 
 ## Why Orbit
 
@@ -49,6 +49,8 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | Area | Status |
 | --- | --- |
 | Encrypted vault, recovery phrase, keystore storage | Available |
+| One-tap onboarding with the recovery phrase hidden until opened in Settings | Available |
+| Light file-manager home with search, storage summary, and category tiles | Available |
 | Import from the Android picker | Available |
 | Image, text, and markdown preview | Available |
 | Encrypted image thumbnails with average-color placeholder | Available |
@@ -58,8 +60,8 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | Backup rules. Wi-Fi only, charging only, camera folder import | Available |
 | Erasure parity with automatic repair of a lost part | Available |
 | Paged folder listing for very wide folders | Available |
-| Telegram sign-in in onboarding with your own api_id and api_hash | Implemented, tested with a fake. Live use unproven |
-| Restore discovery on a new device by trial decryption | Implemented, tested with a fake |
+| Telegram sign-in in onboarding with your own api_id and api_hash | Live-tested on an emulator with a throwaway account |
+| Restore discovery on a new device by trial decryption | Channel scan live-tested; finding an existing vault unproven live |
 | Encrypted bundling for small files | Available |
 | Search as you type with FTS5 | Available |
 | Trash, restore, and Undo | Available |
@@ -69,10 +71,11 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | Video and audio preview with encrypted range streaming | Available |
 | Native libsodium crypto | Available |
 | Streaming transfer queue with pause, resume, prioritize, and part map | Available |
+| Prompt pause and cancel during large imports | Available |
 | Android foreground service with live notification | Available |
 | PDF preview with pinch zoom | Available |
-| Telegram channel sync | Blocked on API credentials |
-| Multi-device sync over Telegram | Blocked on API credentials |
+| Telegram channel sync | Live-tested single-part upload and read-back. Multi-GB, resume, FloodWait unproven |
+| Multi-device sync over Telegram | Core tested with fakes. Second-device restore unproven live |
 
 ## Install
 
@@ -86,9 +89,9 @@ Android 8 or newer, 64-bit phone. The APK is self-signed, so Android may ask you
 
 ## Screens
 
-| Recent | Search | Health |
+| Recent | Transfers | Health |
 | --- | --- | --- |
-| <img src="docs/img/recent.png" width="220" alt="Recent files grouped by day"> | <img src="docs/img/search.png" width="220" alt="Search as you type"> | <img src="docs/img/health.png" width="220" alt="Health scan with verified ring"> |
+| <img src="docs/img/recent.png" width="220" alt="Recent files grouped by day"> | <img src="docs/img/transfers.png" width="220" alt="Completed transfer with part progress"> | <img src="docs/img/health.png" width="220" alt="Health scan with verified ring"> |
 | **Settings** | **Library folder** | **Welcome** |
 | <img src="docs/img/settings.png" width="220" alt="Settings with Trash, Export, Health, About"> | <img src="docs/img/library.png" width="220" alt="Library with folders"> | <img src="docs/img/welcome.png" width="220" alt="Orbit welcome screen"> |
 
@@ -96,13 +99,13 @@ Android 8 or newer, 64-bit phone. The APK is self-signed, so Android may ask you
 
 ```mermaid
 flowchart LR
-  UI[Flutter UI] --> DB[(Drift SQLite<br>FTS5 cache)]
+  UI[Flutter UI] --> DB[(SQLCipher index<br>with FTS5)]
   UI --> Use[Use cases]
   Use --> Crypto[libsodium<br>XChaCha20-Poly1305]
   Use --> Gateway[Telegram gateway<br>interface]
   Gateway --> Local[Local ciphertext store]
-  Gateway -.next.-> TDLib[TDLib via FFI]
-  TDLib -.-> TG[(Telegram channels)]
+  Gateway --> TDLib[TDLib via FFI]
+  TDLib --> TG[(Telegram channels)]
   Use --> Range[Loopback range server]
   Range --> Player[Video and audio]
 ```
@@ -111,7 +114,7 @@ The local database is a cache. The encrypted metadata log and content parts are 
 
 ## Security
 
-- Fresh 256-bit master key per vault, shown as a 24 word BIP39 phrase.
+- Fresh 256-bit master key per vault, recoverable as a 24 word BIP39 phrase. The phrase stays hidden during onboarding and opens in Settings behind an explicit reveal.
 - HKDF-SHA256 derives metadata, snapshot, file wrapping, dedup, and vault id keys.
 - Each file version gets a fresh key. Each block uses a nonce derived from that key and its index.
 - Associated data binds the format version, block index, total blocks, final block flag, and length. Truncation and block swapping fail authentication.
@@ -125,7 +128,7 @@ Known limits.
 - This code has not had an independent security audit.
 - Transfers run under a foreground service with a notification. Android may still stop long jobs under battery pressure.
 - Plaintext staging copies exist in app private storage for paused or failed imports until the job completes or is cancelled.
-- Uninstalling the current demo deletes the local ciphertext. Keep originals elsewhere.
+- Uninstalling deletes a local vault and its ciphertext. A Telegram-backed vault can be found again on a new device with the recovery phrase and sign-in. Keep originals elsewhere.
 
 Read [THREAT_MODEL.md](THREAT_MODEL.md), [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md), and [docs/TELEGRAM_CONSTRAINTS.md](docs/TELEGRAM_CONSTRAINTS.md).
 
@@ -145,7 +148,7 @@ Release builds use the keystore configured in `app/android/key.properties`, whic
 
 ## Testing
 
-CI runs the analyzer, the full test suite, a native crypto performance floor, and a debug APK build on every push. The suite covers tamper cases, upload resume after a kill, fresh-install restore, snapshot replay, two-device conflicts, FTS search, Rewind, trash and purge, export, health reports, and vault isolation between phrases.
+CI runs the analyzer, the full test suite, a native crypto performance floor, and a debug APK build on every push. The suite covers tamper cases, upload resume after a kill, prompt pause and cancel during blocked or large transfers, fresh-install restore, snapshot replay, two-device conflicts, FTS search, Rewind, trash and purge, export, health reports, onboarding without a visible seed, and vault isolation between phrases. The current suite is 383 passing tests with 2 skipped by design.
 
 Measured on this desktop. XChaCha20-Poly1305 through libsodium runs at 257 to 298 MB/s encrypt and 366 to 443 MB/s decrypt, 15 to 26 times the pure Dart backend. The native floor test fails CI if the app silently falls back. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 

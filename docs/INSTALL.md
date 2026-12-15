@@ -20,16 +20,18 @@ If Play Protect says the app is unknown, tap More details, then Install anyway. 
 
 ## First run
 
-1. Orbit shows 24 recovery words. Write them down on paper. They are the only way to restore a vault on a new phone.
-2. Enter the three words Orbit asks for, then tap Create vault.
-3. Tap Import and choose a file. It appears in your library.
-4. Tap a file to preview it. Delete moves it to Trash. Trash can restore it.
+1. Tap **Create vault**. Orbit creates an encrypted vault on this phone and opens your Library. No seed words are shown.
+2. Tap **Import** and choose a file. It appears in your Library and uploads through Transfers.
+3. Tap a file to preview it. The three-dot menu on a row moves it to Trash. Trash can restore it or delete it permanently.
+4. Your 24 word recovery phrase is kept in **Settings > Recovery phrase**. Tap Show recovery phrase and write it down on paper when you are ready. It is the only way to restore your vault on another phone.
 
-The recovery phrase is sensitive. Anyone with it and access to your Telegram account can read the vault once Telegram sync is enabled. Do not store it in a photo or a plain note.
+To keep files in your own Telegram channel instead of only on this phone, tap **Sign in with Telegram** on the welcome screen. You need your own free API ID and API hash from my.telegram.org. Restoring a Telegram vault on a new phone: open Restore vault, enter your 24 words, and use **Connect Telegram account** first.
+
+The recovery phrase is sensitive. Anyone with it can read your vault. Do not store it in a photo or a plain note.
 
 ## Troubleshooting
 
-**App not installed.** You may have an older Orbit build signed with a different key. Uninstall the old one first. This deletes its local demo data.
+**App not installed.** You may have an older Orbit build signed with a different key. Uninstall the old one first. This deletes its local vault data.
 
 **No install option.** Your phone is probably 32-bit, or the Android version is older than 8.
 
@@ -37,11 +39,13 @@ The recovery phrase is sensitive. Anyone with it and access to your Telegram acc
 
 **Nothing happens after opening.** Restart the phone and open Orbit from the app drawer.
 
+**Not sure where my files are.** Open Settings > Where files live. Local vaults stay on this phone. Telegram vaults store encrypted files in your own channel.
+
 ## Honest limits of this build
 
-- Telegram sync is not enabled yet. Files are encrypted and stored only on this phone.
-- Uninstalling Orbit deletes the local vault data. Keep the originals elsewhere.
-- Imports stream through the transfer queue and can be paused or resumed. Files over 4 GiB are not accepted yet.
-- Transfers run while Orbit is open. A background service is not in this build yet.
-- Photo, text, markdown, video, and audio previews work. PDF preview does not.
-- This is a demo build signed with Orbit's own key, not a Play Store release.
+- Local vaults stay on this phone. Uninstalling Orbit deletes them. Keep the originals elsewhere.
+- Telegram sign-in, channel setup, single-file upload, and read-back were live-tested on an emulator. Large multi-GB transfers, resume after a process kill, and restore on a second phone are not proven on a real account yet.
+- Imports stream through the transfer queue and can be paused or cancelled. Files over 4 GiB are not accepted yet.
+- Transfers use an Android foreground service while they run. Background completion has not been proven on a physical phone.
+- Photo, text, markdown, video, audio, and PDF previews are available. Image, video, and text previews ran on an emulator; PDF rendering still needs a physical device check.
+- This is a self-signed build, not a Play Store release.

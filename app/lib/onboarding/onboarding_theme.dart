@@ -5,22 +5,22 @@ import '../ui/tokens.dart';
 export '../ui/tokens.dart' show OrbitColors, OrbitRadii, OrbitSpacing;
 
 ThemeData orbitOnboardingTheme() {
-  const scheme = ColorScheme.dark(
+  const scheme = ColorScheme.light(
     primary: OrbitColors.accent,
-    onPrimary: OrbitColors.background,
+    onPrimary: OrbitColors.onAccent,
     secondary: OrbitColors.accent,
-    onSecondary: OrbitColors.background,
-    surface: OrbitColors.surface,
+    onSecondary: OrbitColors.onAccent,
+    surface: OrbitColors.background,
     onSurface: OrbitColors.textPrimary,
     onSurfaceVariant: OrbitColors.textSecondary,
     error: OrbitColors.danger,
-    onError: OrbitColors.background,
+    onError: OrbitColors.onAccent,
     outline: OrbitColors.hairline,
   );
 
   return ThemeData(
     useMaterial3: true,
-    brightness: Brightness.dark,
+    brightness: Brightness.light,
     colorScheme: scheme,
     scaffoldBackgroundColor: OrbitColors.background,
     canvasColor: OrbitColors.background,
@@ -74,8 +74,8 @@ ThemeData orbitOnboardingTheme() {
       style: FilledButton.styleFrom(
         minimumSize: const Size(0, 56),
         backgroundColor: OrbitColors.accent,
-        foregroundColor: OrbitColors.background,
-        disabledBackgroundColor: OrbitColors.surfaceRaised,
+        foregroundColor: OrbitColors.onAccent,
+        disabledBackgroundColor: OrbitColors.surface,
         disabledForegroundColor: OrbitColors.textSecondary,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
@@ -132,7 +132,7 @@ ThemeData orbitOnboardingTheme() {
     ),
     textSelectionTheme: const TextSelectionThemeData(
       cursorColor: OrbitColors.accent,
-      selectionColor: Color(0x556C8CFF),
+      selectionColor: Color(0x333D5AFE),
       selectionHandleColor: OrbitColors.accent,
     ),
     progressIndicatorTheme: const ProgressIndicatorThemeData(

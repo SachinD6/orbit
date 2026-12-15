@@ -21,9 +21,8 @@ void main() {
       store: store,
       support: support,
     );
-    await startCreateFlow(tester);
-    final words = phraseWords(tester);
-    await confirmAndCreate(tester, words, opener);
+    await tester.tap(find.byKey(const ValueKey('create-vault')));
+    await settleOpen(tester, opener);
     final keyA = await store.readMasterKey();
     expect(keyA, isNotNull);
     await readVaultService(tester).createFolder(null, 'Only in A');
@@ -97,7 +96,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('confirm-start-over')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Recovery phrase'), findsOneWidget);
+    expect(find.byKey(const ValueKey('create-vault')), findsOneWidget);
     expect(store.deleted, isTrue);
     // No session means no known vault. Never guess and delete other vaults.
     expect(sentinel.existsSync(), isTrue);
@@ -144,7 +143,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('confirm-start-over')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Recovery phrase'), findsOneWidget);
+    expect(find.byKey(const ValueKey('create-vault')), findsOneWidget);
     expect(await store.exists(), isFalse);
     expect(scoped.existsSync(), isFalse);
     expect(other.existsSync(), isTrue);

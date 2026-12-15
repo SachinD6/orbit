@@ -243,16 +243,22 @@ class VaultService {
   }
 
   /// Finalizes an already uploaded version as a live file node, mirroring
-  /// [importFile]'s node, version, op, and snapshot writes.
+  /// [importFile]'s node, version, op, and snapshot writes. Parity is built
+  /// before the node is saved so [checkStop] can abort a large finalization
+  /// without leaving a half imported file behind.
   Future<String> finalizeImport({
     required String? parentId,
     required String name,
     required FileVersion version,
     required List<PartRef> parts,
     required HybridClock clock,
+    void Function()? checkStop,
   }) async {
     final fileName = _checkedName(name);
     final nodeId = version.nodeId;
+    checkStop?.call();
+    await _generateParity(version, parts, checkStop: checkStop);
+    checkStop?.call();
     await _db.saveNode(
       OrbitNode(
         id: nodeId,
@@ -264,7 +270,6 @@ class VaultService {
       ),
     );
     await _db.saveVersion(version, parts);
-    await _generateParity(version, parts);
     await _appendOp(
       clock,
       OpKind.putVersion,
@@ -444,16 +449,21 @@ class VaultService {
     );
   }
 
-  /// Writes Reed-Solomon parity for a saved version. Each part is one
+  /// Writes Reed-Solomon parity for an uploaded version. Each part is one
   /// data shard, padded with zeros to the largest part size, and parts
   /// are grouped into stripes of [parityGroupSize] with
   /// [parityShardCount] parity shards each. A lost part is then one
   /// lost shard in its stripe. Single part versions get no parity.
   /// Parity is local segment storage for now, under
-  /// `<vaultRoot>/parity/<versionId>/parity-<i>.bin`. Any failure is
-  /// swallowed: the import already landed, and a version without a
-  /// parity row simply reports honestly at repair time.
-  Future<void> _generateParity(FileVersion version, List<PartRef> parts) async {
+  /// `<vaultRoot>/parity/<versionId>/parity-<i>.bin`.
+  /// [checkStop] aborts a pause or cancel: the partial folder is deleted and
+  /// the stop is rethrown. Other failures are swallowed, and a version
+  /// without a parity row simply reports honestly at repair time.
+  Future<void> _generateParity(
+    FileVersion version,
+    List<PartRef> parts, {
+    void Function()? checkStop,
+  }) async {
     final root = _vaultRoot;
     if (root == null || parts.length < 2) return;
     if (version.id.isEmpty ||
@@ -463,7 +473,10 @@ class VaultService {
         version.id == '..') {
       return;
     }
+    Directory? directory;
+    var aborted = false;
     try {
+      checkStop?.call();
       final sorted = [...parts]
         ..sort((a, b) => a.partNumber.compareTo(b.partNumber));
       var shardSize = 0;
@@ -474,15 +487,17 @@ class VaultService {
       }
       if (shardSize <= 0) return;
       const codec = ReedSolomon();
-      final directory = Directory(p.join(root.path, 'parity', version.id));
+      directory = Directory(p.join(root.path, 'parity', version.id));
       await directory.create(recursive: true);
       final paths = <String>[];
       var fileIndex = 0;
       for (final stripe in parityStripes(sorted.length, parityGroupSize)) {
+        checkStop?.call();
         // One stripe in memory at a time, so a streamed import bounds
         // parity memory by the stripe size, not by the file size.
         final shards = <Uint8List>[];
         for (final position in stripe) {
+          checkStop?.call();
           final part = sorted[position];
           final bytes = await _gateway.downloadRange(
             part.remoteFileId,
@@ -500,6 +515,7 @@ class VaultService {
         }
         final parity = codec.encode(shards, parityShardCount);
         for (final shard in parity) {
+          checkStop?.call();
           final relative = p.join(
             'parity',
             version.id,
@@ -511,6 +527,7 @@ class VaultService {
           fileIndex++;
         }
       }
+      checkStop?.call();
       await _db.saveParitySet(
         versionId: version.id,
         k: parityGroupSize,
@@ -519,9 +536,23 @@ class VaultService {
         totalSize: totalSize,
         shardPaths: paths,
       );
+    } on TransferCancelled {
+      aborted = true;
+      rethrow;
+    } on TransferPaused {
+      aborted = true;
+      rethrow;
     } on Object {
       // Best effort. No row was saved unless every file landed, so the
       // version reads as unprotected instead of half protected.
+    } finally {
+      if (aborted) {
+        try {
+          await directory?.delete(recursive: true);
+        } on Object {
+          // A partial parity folder without a row is unreadable and harmless.
+        }
+      }
     }
   }
 

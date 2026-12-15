@@ -54,6 +54,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             if (index != 2) const _TransferPill(),
             DecoratedBox(
               decoration: const BoxDecoration(
+                color: OrbitColors.background,
                 border: Border(top: BorderSide(color: OrbitColors.hairline)),
               ),
               child: NavigationBar(

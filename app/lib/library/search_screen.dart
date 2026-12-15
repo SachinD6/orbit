@@ -68,9 +68,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           height: 44,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            color: OrbitColors.surfaceRaised,
-            borderRadius: BorderRadius.circular(OrbitRadii.medium),
-            border: Border.all(color: OrbitColors.hairline),
+            color: OrbitColors.surface,
+            borderRadius: BorderRadius.circular(OrbitRadii.full),
           ),
           child: Row(
             children: [
@@ -169,10 +168,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           }
         },
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 60),
+          constraints: const BoxConstraints(minHeight: 68),
           child: Padding(
             padding: const EdgeInsets.symmetric(
-              horizontal: OrbitSpacing.two,
+              horizontal: OrbitSpacing.three,
               vertical: OrbitSpacing.two,
             ),
             child: Row(
@@ -188,7 +187,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         row.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyLarge,
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodyLarge
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 2),
                       Text(
