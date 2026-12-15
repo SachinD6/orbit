@@ -1,23 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// Dark tokens from docs/DESIGN_SYSTEM.md. Onboarding is dark only.
-abstract final class OrbitColors {
-  static const background = Color(0xFF000000);
-  static const surface = Color(0xFF0B0B0D);
-  static const surfaceRaised = Color(0xFF141418);
-  static const hairline = Color(0xFF1F1F25);
-  static const textPrimary = Color(0xFFF2F2F5);
-  static const textSecondary = Color(0xFF9A9AA5);
-  static const accent = Color(0xFF6C8CFF);
-  static const danger = Color(0xFFFF6B6B);
-  static const warning = Color(0xFFFBBF24);
-}
+import '../ui/tokens.dart';
 
-abstract final class OrbitRadii {
-  static const small = 8.0;
-  static const medium = 14.0;
-  static const large = 20.0;
-}
+export '../ui/tokens.dart' show OrbitColors, OrbitRadii, OrbitSpacing;
 
 ThemeData orbitOnboardingTheme() {
   const scheme = ColorScheme.dark(

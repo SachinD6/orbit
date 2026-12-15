@@ -49,7 +49,7 @@ void main() {
     expect(find.text('Encrypted'), findsOneWidget);
     expect(find.text('Recovery phrase'), findsOneWidget);
     expect(find.text('No account. No server.'), findsOneWidget);
-    expect(find.text('Import a file to get started.'), findsNothing);
+    expect(find.text('Nothing here yet'), findsNothing);
     expect(find.byType(AppBar), findsNothing);
 
     final primary = find.byKey(const ValueKey('create-vault'));
@@ -137,7 +137,7 @@ void main() {
 
     expect(find.text('Those words do not match. Try again.'), findsOneWidget);
     expect(find.text('Step 2 of 2'), findsOneWidget);
-    expect(find.text('Import a file to get started.'), findsNothing);
+    expect(find.text('Nothing here yet'), findsNothing);
     expect(await store.exists(), isFalse);
 
     final errorNode = tester.getSemantics(

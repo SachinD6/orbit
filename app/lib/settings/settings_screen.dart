@@ -1,0 +1,291 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../health/health_screen.dart';
+import '../library/trash_screen.dart';
+import '../main.dart';
+import '../ui/components.dart';
+import '../ui/tokens.dart';
+import '../vault/vault_service.dart';
+
+const String orbitSourceUrl = 'https://github.com/SachinD6/orbit';
+
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  var _exporting = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: OrbitColors.background,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: OrbitSpacing.six),
+          children: [
+            const PageTitle('Settings'),
+            const _SecuritySection(),
+            _section(
+              'Data',
+              children: [
+                _SettingsTile(
+                  key: const ValueKey('settings-trash'),
+                  icon: Icons.delete_outline,
+                  title: 'Trash',
+                  subtitle: 'Restore items or delete them permanently.',
+                  onTap: _openTrash,
+                ),
+                _SettingsTile(
+                  key: const ValueKey('settings-export'),
+                  icon: Icons.download_outlined,
+                  title: 'Export decrypted',
+                  subtitle: _exporting
+                      ? 'Writing files to the folder you chose...'
+                      : 'Write every file as plaintext into a folder you pick.',
+                  onTap: _exporting ? null : _exportAll,
+                ),
+              ],
+            ),
+            _section(
+              'Vault',
+              children: [
+                _SettingsTile(
+                  key: const ValueKey('settings-health'),
+                  icon: Icons.health_and_safety_outlined,
+                  title: 'Health',
+                  subtitle: 'Verify that stored parts still decrypt.',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (context) => const HealthScreen(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            _section(
+              'About',
+              children: [
+                const _SettingsTile(
+                  icon: Icons.info_outline,
+                  title: 'Early preview',
+                  subtitle: 'Telegram sync is not connected yet. Imports stay '
+                      'on this phone.',
+                ),
+                _SettingsTile(
+                  icon: Icons.code,
+                  title: 'Source code',
+                  subtitle: orbitSourceUrl,
+                  trailingIcon: Icons.content_copy,
+                  onTap: _copySource,
+                ),
+                const _SettingsTile(
+                  icon: Icons.balance_outlined,
+                  title: 'MIT license',
+                  subtitle: 'Orbit is released under the MIT license. The full '
+                      'text ships in the source repository.',
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _section(String title, {required List<Widget> children}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHeading(title),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
+            child: OrbitCard(
+              child: Column(
+                children: [
+                  for (var i = 0; i < children.length; i++) ...[
+                    if (i > 0) const Divider(),
+                    children[i],
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openTrash() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (context) => const TrashScreen()),
+    );
+  }
+
+  Future<void> _copySource() async {
+    await Clipboard.setData(const ClipboardData(text: orbitSourceUrl));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Source link copied.')),
+    );
+  }
+
+  Future<void> _exportAll() async {
+    if (_exporting) return;
+    String? target;
+    try {
+      target = await FilePicker.platform.getDirectoryPath();
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open the folder picker.')),
+        );
+      }
+      return;
+    }
+    if (target == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _exporting = true);
+    try {
+      final manifest =
+          await ref.read(vaultServiceProvider).exportAll(Directory(target));
+      final failed = manifest.failed.length;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            failed == 0
+                ? 'Exported ${manifest.exported.length} files to $target.'
+                : 'Exported ${manifest.exported.length} files. '
+                    '$failed could not be written.',
+          ),
+        ),
+      );
+    } on VaultServiceException catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    } on Object {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not export the vault.')),
+      );
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+}
+
+class _SecuritySection extends StatelessWidget {
+  const _SecuritySection();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.only(bottom: OrbitSpacing.two),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHeading('Security'),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
+            child: OrbitCard(
+              child: Column(
+                children: [
+                  _SettingsTile(
+                    icon: Icons.check_circle_outline,
+                    iconColor: OrbitColors.success,
+                    title: 'Recovery phrase saved',
+                    subtitle: 'Orbit never stores the phrase itself. Keep your '
+                        '24 words somewhere safe.',
+                  ),
+                  Divider(),
+                  _SettingsTile(
+                    icon: Icons.lock_outline,
+                    title: 'Local cache',
+                    subtitle: 'Names and sizes sit in a plain SQLite cache '
+                        'inside the app sandbox. File contents stay sealed.',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsTile extends StatelessWidget {
+  const _SettingsTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.iconColor = OrbitColors.textSecondary,
+    this.trailingIcon = Icons.chevron_right,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color iconColor;
+  final IconData? trailingIcon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final content = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 56),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: OrbitSpacing.four,
+          vertical: OrbitSpacing.three,
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 22, color: iconColor),
+            const SizedBox(width: OrbitSpacing.three),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            if (onTap != null && trailingIcon != null) ...[
+              const SizedBox(width: OrbitSpacing.two),
+              Icon(
+                trailingIcon,
+                size: 18,
+                color: OrbitColors.textSecondary,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+    if (onTap == null) return content;
+    return InkWell(onTap: onTap, child: content);
+  }
+}

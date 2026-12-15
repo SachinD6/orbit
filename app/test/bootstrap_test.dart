@@ -40,7 +40,7 @@ void main() {
       start: BootstrapStart.withKey(keyB),
     );
     expect(find.text('Only in A'), findsNothing);
-    expect(find.text('Import a file to get started.'), findsOneWidget);
+    expect(find.text('Nothing here yet'), findsOneWidget);
     await stopApp(tester);
 
     await store.writeMasterKey(keyA!);

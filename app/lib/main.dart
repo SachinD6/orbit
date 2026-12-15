@@ -7,17 +7,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'app_shell.dart';
 import 'core_models/models.dart';
 import 'db/database.dart';
-import 'library/library_screen.dart';
 import 'onboarding/onboarding_screen.dart';
 import 'telegram_gateway/gateway.dart';
+import 'ui/theme.dart';
 import 'vault/metadata_sync.dart';
 import 'vault/secret_store.dart';
 import 'vault/vault_environment.dart';
 import 'vault/vault_service.dart';
-
-export 'library/library_screen.dart' show LibraryScreen;
 
 final secretStoreProvider = Provider<SecretStore>(
   (ref) => SecureStorageSecretStore(),
@@ -108,6 +107,32 @@ final libraryChildrenProvider = StreamProvider<List<NodeRow>>((ref) {
   return db.watchChildrenOf(path.isEmpty ? null : path.last.id);
 });
 
+/// Folder child counts for the current library rows, in one query.
+final libraryFolderCountsProvider = StreamProvider<Map<String, int>>((ref) {
+  final rows =
+      ref.watch(libraryChildrenProvider).valueOrNull ?? const <NodeRow>[];
+  final folderIds = [
+    for (final row in rows)
+      if (row.kind == NodeKind.folder.index) row.id,
+  ];
+  return ref.watch(databaseProvider).watchChildCountsOf(folderIds);
+});
+
+/// Sizes of the current library files, in one query.
+final librarySizesProvider = StreamProvider<Map<String, int>>((ref) {
+  final rows =
+      ref.watch(libraryChildrenProvider).valueOrNull ?? const <NodeRow>[];
+  final fileIds = [
+    for (final row in rows)
+      if (row.kind == NodeKind.fileNode.index) row.id,
+  ];
+  return ref.watch(databaseProvider).watchLatestSizesOf(fileIds);
+});
+
+final recentFilesProvider = StreamProvider<List<NodeRow>>(
+  (ref) => ref.watch(databaseProvider).watchRecentFiles(),
+);
+
 /// Points the library at [folderId], building breadcrumbs from live parents.
 Future<void> revealFolder(WidgetRef ref, String folderId) async {
   final nodes = await ref.read(databaseProvider).allNodes();
@@ -147,14 +172,7 @@ Future<void> main() async {
 class OrbitApp extends ConsumerWidget {
   const OrbitApp({super.key});
 
-  static final ThemeData theme = ThemeData(
-    useMaterial3: true,
-    brightness: Brightness.dark,
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFF6C8CFF),
-      brightness: Brightness.dark,
-    ),
-  );
+  static final ThemeData theme = orbitTheme();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -171,7 +189,7 @@ class OrbitApp extends ConsumerWidget {
               onVaultCreated: (created) =>
                   ref.read(vaultSessionProvider.notifier).state = created,
             )
-          : const LibraryScreen(),
+          : const AppShell(),
     );
   }
 }
@@ -356,7 +374,8 @@ class _BootstrapState extends State<Bootstrap> {
         if (p.equals(targetPath, orbitRoot) ||
             !p.isWithin(orbitRoot, targetPath)) {
           _setState(
-            const BootstrapFailure('The local vault folder could not be found.'),
+            const BootstrapFailure(
+                'The local vault folder could not be found.'),
           );
           return;
         }

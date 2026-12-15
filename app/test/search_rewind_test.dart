@@ -126,7 +126,7 @@ void main() {
     await tester.pumpAndSettle();
     await _openSearch(tester);
 
-    expect(find.text('Type a name to search.'), findsOneWidget);
+    expect(find.text('Search your vault'), findsOneWidget);
     await _search(tester, 'pho');
     expect(find.text('Photos'), findsOneWidget);
     expect(find.text('phone.txt'), findsOneWidget);
@@ -147,6 +147,32 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
+  testWidgets('search clears and a file result has no chevron', (tester) async {
+    final app = await _start(tester);
+    await app.service.importFile(null, 'note.txt', utf8.encode('hello'));
+    await tester.pumpAndSettle();
+    await _openSearch(tester);
+
+    await _search(tester, 'note');
+    expect(find.text('note.txt'), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_right), findsNothing);
+    expect(find.byKey(const ValueKey('search-clear')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('search-clear')));
+    await tester.pumpAndSettle();
+    expect(find.text('Search your vault'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('search-field')))
+          .controller!
+          .text,
+      isEmpty,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('tapping a search result folder opens it in the library',
       (tester) async {
     final app = await _start(tester);
@@ -160,7 +186,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('search-field')), findsNothing);
-    expect(find.text('Library / Docs'), findsOneWidget);
+    expect(find.text('Docs'), findsOneWidget);
     expect(find.text('note.txt'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -192,7 +218,7 @@ void main() {
     await app.service.createFolder(null, 'Archive');
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('More actions'));
+    await tester.tap(find.byTooltip('More actions for Archive'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
@@ -326,7 +352,9 @@ void main() {
     await tester.pumpAndSettle();
     final before = (await app.service.operations()).length;
 
-    await tester.tap(find.byTooltip('Rewind'));
+    await tester.tap(find.byKey(const ValueKey('library-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('library-menu-rewind')));
     await tester.pumpAndSettle();
     expect(find.text('Beta'), findsOneWidget);
     expect(find.text('gone.txt'), findsOneWidget);

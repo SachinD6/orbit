@@ -90,6 +90,19 @@
   }
   ol { margin: 0; padding-left: 22px; }
   li { margin: 10px 0; }
+  .shots {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    padding-bottom: 8px;
+    margin: 0 -4px;
+  }
+  .shots img {
+    flex: 0 0 auto;
+    border-radius: 18px;
+    border: 1px solid var(--line);
+    background: #000;
+  }
   .warn {
     background: var(--surface);
     border: 1px solid var(--line);
@@ -130,7 +143,17 @@
   <p class="lead">Orbit is a private file vault for Android. Files are encrypted before they touch storage. No account. No server we run.</p>
 
   <a class="download" href="https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk">Download Orbit for Android</a>
-  <p class="meta">Version 0.1.0 demo. 17.5 MB. Android 8 or newer, 64-bit phone.</p>
+  <p class="meta">Version 0.2.0. 18 MB. Android 8 or newer, 64-bit phone.</p>
+
+  <section>
+    <h2>A look inside</h2>
+    <div class="shots">
+      <img loading="lazy" src="img/library.png" width="170" alt="Orbit library with folders">
+      <img loading="lazy" src="img/viewer.png" width="170" alt="Orbit image viewer">
+      <img loading="lazy" src="img/health.png" width="170" alt="Orbit health scan">
+      <img loading="lazy" src="img/settings.png" width="170" alt="Orbit settings">
+    </div>
+  </section>
 
   <section>
     <h2>How to install</h2>

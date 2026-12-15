@@ -20,7 +20,11 @@ Future<void> _pumpLibrary(WidgetTester tester) async {
 }
 
 Future<void> _createFolder(WidgetTester tester, String name) async {
-  await tester.tap(find.byTooltip('New folder'));
+  await tester.tap(find.byKey(const ValueKey('library-more')));
+  await tester.pumpAndSettle();
+  await tester.tap(
+    find.byKey(const ValueKey('library-menu-new-folder')),
+  );
   await tester.pumpAndSettle();
   await tester.enterText(find.byType(TextField), name);
   await tester.tap(find.text('Create'));
@@ -58,7 +62,7 @@ void main() {
 
     await confirmAndCreate(tester, words, opener);
 
-    expect(find.text('Import a file to get started.'), findsOneWidget);
+    expect(find.text('Nothing here yet'), findsOneWidget);
     expect(await store.exists(), isTrue);
 
     semantics.dispose();
@@ -89,7 +93,7 @@ void main() {
     await tester.tap(find.text('Restore vault'));
     await settleOpen(tester, opener);
 
-    expect(find.text('Import a file to get started.'), findsOneWidget);
+    expect(find.text('Nothing here yet'), findsOneWidget);
     expect(await store.readMasterKey(), key);
 
     await stopApp(tester);
@@ -126,10 +130,10 @@ void main() {
       (tester) async {
     await _pumpLibrary(tester);
 
-    expect(find.text('Orbit'), findsOneWidget);
-    expect(find.text('Library'), findsOneWidget);
-    expect(find.text('Import a file to get started.'), findsOneWidget);
-    expect(find.text('Import'), findsOneWidget);
+    expect(find.text('Library'), findsWidgets);
+    expect(find.text('Nothing here yet'), findsOneWidget);
+    expect(find.text('Import'), findsWidgets);
+    expect(find.text('New folder'), findsOneWidget);
 
     await stopApp(tester);
   });
@@ -177,8 +181,15 @@ void main() {
 
     await _createFolder(tester, 'Photos');
 
-    expect(find.text('Photos'), findsOneWidget);
-    expect(await readVaultService(tester).childrenOf(null), hasLength(1));
+    final rows = await readVaultService(tester).childrenOf(null);
+    expect(rows, hasLength(1));
+    expect(
+      find.descendant(
+        of: find.byKey(ValueKey('row-${rows.single.id}')),
+        matching: find.text('Photos'),
+      ),
+      findsOneWidget,
+    );
 
     await stopApp(tester);
   });
@@ -189,13 +200,15 @@ void main() {
     await _createFolder(tester, 'Archive');
     expect(find.text('Archive'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('More actions'));
+    await tester.tap(find.byTooltip('More actions for Archive'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
     expect(find.text('Archive'), findsNothing);
 
-    await tester.tap(find.byTooltip('Trash'));
+    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-trash')));
     await tester.pumpAndSettle();
     expect(find.text('Trash'), findsOneWidget);
     expect(find.text('Archive'), findsOneWidget);
@@ -205,6 +218,8 @@ void main() {
     expect(find.text('Trash is empty.'), findsOneWidget);
 
     await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tab-library')));
     await tester.pumpAndSettle();
     expect(find.text('Archive'), findsOneWidget);
 
@@ -231,7 +246,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('notes.txt'), findsNothing);
 
-    await tester.tap(find.byTooltip('Trash'));
+    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-trash')));
     await tester.pumpAndSettle();
     expect(find.text('notes.txt'), findsOneWidget);
 

@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core_models/models.dart';
 import '../main.dart';
+import '../ui/components.dart';
+import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 import 'rewind_view.dart';
 
@@ -85,6 +87,7 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: OrbitColors.background,
       appBar: AppBar(title: const Text('Rewind')),
       body: SafeArea(child: _body(context)),
     );
@@ -96,7 +99,11 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
     }
     if (!_loaded) return const SizedBox.shrink();
     if (_ops.isEmpty) {
-      return const Center(child: Text('No history yet.'));
+      return const OrbitEmptyState(
+        icon: Icons.history,
+        title: 'No history yet.',
+        body: 'Changes to this folder will appear here once you make them.',
+      );
     }
     final now = _clockAt(_endMillis);
     final view = rewindView(
@@ -113,8 +120,15 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
         Expanded(
           child: view.entries.isEmpty
               ? const Center(
-                  child: Text('Nothing in this folder at this time.'))
+                  child: Text('Nothing in this folder at this time.'),
+                )
               : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(
+                    OrbitSpacing.two,
+                    OrbitSpacing.one,
+                    OrbitSpacing.two,
+                    OrbitSpacing.two,
+                  ),
                   itemCount: view.entries.length,
                   itemBuilder: (context, index) =>
                       _row(context, view.entries[index]),
@@ -128,7 +142,12 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
   Widget _header(BuildContext context, RewindView view) {
     final name = view.folderName.isEmpty ? widget.folderName : view.folderName;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      padding: const EdgeInsets.fromLTRB(
+        OrbitSpacing.four,
+        OrbitSpacing.three,
+        OrbitSpacing.four,
+        OrbitSpacing.one,
+      ),
       child: Row(
         children: [
           Expanded(
@@ -152,29 +171,72 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
   }
 
   Widget _row(BuildContext context, RewindEntry entry) {
-    final isFolder = entry.node.kind == NodeKind.folder;
-    final row = ListTile(
-      leading: Icon(
-        isFolder ? Icons.folder_outlined : Icons.description_outlined,
+    final folder = entry.node.kind == NodeKind.folder;
+    final row = Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(OrbitRadii.medium),
+        onTap: null,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 60),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: OrbitSpacing.two,
+              vertical: OrbitSpacing.two,
+            ),
+            child: Row(
+              children: [
+                TypeTile(name: entry.node.name, folder: folder),
+                const SizedBox(width: OrbitSpacing.three),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        entry.node.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyLarge,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        folder ? 'Folder' : 'File',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                _actions(context, entry) ?? const SizedBox.shrink(),
+              ],
+            ),
+          ),
+        ),
       ),
-      title: Text(entry.node.name),
-      subtitle: Text(isFolder ? 'Folder' : 'File'),
-      trailing: _actions(context, entry),
     );
     return entry.goneNow ? Opacity(opacity: 0.55, child: row) : row;
   }
 
   Widget? _actions(BuildContext context, RewindEntry entry) {
     if (entry.goneNow) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('Deleted', style: Theme.of(context).textTheme.bodySmall),
-          TextButton(
-            onPressed: () => _restore(entry.node),
-            child: const Text('Restore'),
-          ),
-        ],
+      return Flexible(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                'Deleted',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+            TextButton(
+              onPressed: () => _restore(entry.node),
+              child: const Text('Restore'),
+            ),
+          ],
+        ),
       );
     }
     final name = entry.restoreName;
@@ -187,20 +249,36 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
 
   Widget _timeline(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            _formatTime(_millisAt(_position)),
-            style: Theme.of(context).textTheme.titleMedium,
+      padding: const EdgeInsets.fromLTRB(
+        OrbitSpacing.four,
+        OrbitSpacing.two,
+        OrbitSpacing.four,
+        OrbitSpacing.four,
+      ),
+      child: OrbitCard(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            OrbitSpacing.three,
+            OrbitSpacing.three,
+            OrbitSpacing.three,
+            OrbitSpacing.two,
           ),
-          Slider(
-            value: _position,
-            onChanged: (value) => setState(() => _position = value),
-            semanticFormatterCallback: (value) => _formatTime(_millisAt(value)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _formatTime(_millisAt(_position)),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              Slider(
+                value: _position,
+                onChanged: (value) => setState(() => _position = value),
+                semanticFormatterCallback: (value) =>
+                    _formatTime(_millisAt(value)),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

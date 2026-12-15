@@ -197,6 +197,68 @@ class OrbitDatabase extends _$OrbitDatabase {
     ).map((row) => nodes.map(row.data)).watch();
   }
 
+  /// Every visible file, newest first. Feeds the Recent tab without a second
+  /// per-row query. Files under a trashed folder stay out, matching the walk
+  /// that export uses.
+  Stream<List<NodeRow>> watchRecentFiles() {
+    return customSelect(
+      'WITH RECURSIVE live(id) AS ('
+      'SELECT id FROM nodes WHERE parent_id IS NULL '
+      'AND deleted_physical IS NULL '
+      'UNION SELECT n.id FROM nodes n JOIN live l ON n.parent_id = l.id '
+      'WHERE n.deleted_physical IS NULL) '
+      'SELECT * FROM nodes WHERE kind = ? AND deleted_physical IS NULL '
+      'AND id IN (SELECT id FROM live) '
+      'ORDER BY updated_physical DESC, updated_counter DESC, '
+      'updated_device DESC, id ASC',
+      variables: [Variable.withInt(NodeKind.fileNode.index)],
+      readsFrom: {nodes},
+    ).map((row) => nodes.map(row.data)).watch();
+  }
+
+  /// Live child counts for the given folders in one grouped query.
+  Stream<Map<String, int>> watchChildCountsOf(List<String> parentIds) {
+    if (parentIds.isEmpty) {
+      return Stream<Map<String, int>>.value(const <String, int>{});
+    }
+    final placeholders = List.filled(parentIds.length, '?').join(', ');
+    return customSelect(
+      'SELECT parent_id, COUNT(*) AS child_count FROM nodes '
+      'WHERE parent_id IN ($placeholders) AND deleted_physical IS NULL '
+      'GROUP BY parent_id',
+      variables: [for (final id in parentIds) Variable.withString(id)],
+      readsFrom: {nodes},
+    ).watch().map((rows) {
+      final counts = {for (final id in parentIds) id: 0};
+      for (final row in rows) {
+        counts[row.read<String>('parent_id')] = row.read<int>('child_count');
+      }
+      return counts;
+    });
+  }
+
+  /// Size of the newest stored version per node, in one query.
+  Stream<Map<String, int>> watchLatestSizesOf(List<String> nodeIds) {
+    if (nodeIds.isEmpty) {
+      return Stream<Map<String, int>>.value(const <String, int>{});
+    }
+    final placeholders = List.filled(nodeIds.length, '?').join(', ');
+    return customSelect(
+      'SELECT fv.node_id AS node_id, fv.size AS size FROM file_versions fv '
+      'JOIN (SELECT node_id, MAX(created_physical) AS newest '
+      'FROM file_versions GROUP BY node_id) latest '
+      'ON latest.node_id = fv.node_id AND latest.newest = fv.created_physical '
+      'WHERE fv.node_id IN ($placeholders)',
+      variables: [for (final id in nodeIds) Variable.withString(id)],
+      readsFrom: {nodes, fileVersions},
+    ).watch().map((rows) {
+      return {
+        for (final row in rows)
+          row.read<String>('node_id'): row.read<int>('size'),
+      };
+    });
+  }
+
   /// FTS5 prefix search. Embedded quotes are doubled so user input cannot
   /// change the query grammar; the trailing star makes the last token a prefix.
   Future<List<NodeRow>> searchByName(String prefix) async {

@@ -1,0 +1,387 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../main.dart';
+import '../ui/components.dart';
+import '../ui/format.dart';
+import '../ui/tokens.dart';
+import '../vault/health_scan.dart';
+
+class HealthScreen extends ConsumerStatefulWidget {
+  const HealthScreen({super.key});
+
+  @override
+  ConsumerState<HealthScreen> createState() => _HealthScreenState();
+}
+
+class _HealthScreenState extends ConsumerState<HealthScreen> {
+  HealthReport? _report;
+  Map<String, String> _namesByVersion = const {};
+  var _scanning = true;
+  var _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scan();
+  }
+
+  Future<void> _scan() async {
+    if (!_scanning) {
+      setState(() {
+        _scanning = true;
+        _failed = false;
+      });
+    }
+    try {
+      final session = ref.read(vaultSessionProvider);
+      if (session == null) throw StateError('no vault session');
+      final db = ref.read(databaseProvider);
+      final report = await HealthScanner(
+        db: db,
+        gateway: ref.read(telegramGatewayProvider),
+        filewrapKey: session.filewrapKey,
+      ).scan();
+      final entries = await db.allVersionsWithParts();
+      final nodes = await db.allNodes();
+      final nodeNames = {for (final node in nodes) node.id: node.name};
+      final names = {
+        for (final entry in entries)
+          entry.version.id: nodeNames[entry.version.nodeId] ?? 'Unknown file',
+      };
+      if (!mounted) return;
+      setState(() {
+        _report = report;
+        _namesByVersion = names;
+        _scanning = false;
+        _failed = false;
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _scanning = false;
+        _failed = true;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final report = _report;
+    final total = report?.parts.length ?? 0;
+    final verified = report?.verified ?? 0;
+    final issues = report == null
+        ? const <PartHealth>[]
+        : [
+            for (final part in report.parts)
+              if (part.status != PartHealthStatus.verified) part,
+          ];
+    final fraction = total == 0 ? 0.0 : verified / total;
+    final percent = total == 0 ? null : (fraction * 100).round();
+    return Scaffold(
+      backgroundColor: OrbitColors.background,
+      appBar: AppBar(),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: OrbitSpacing.eight),
+          children: [
+            const PageTitle('Health'),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: OrbitSpacing.four,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: _HealthRing(
+                      fraction: fraction,
+                      percent: percent,
+                    ),
+                  ),
+                  const SizedBox(height: OrbitSpacing.four),
+                  Text(
+                    _status(report),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: OrbitSpacing.one),
+                  Text(
+                    _lastChecked(report),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  if (_scanning) ...[
+                    const SizedBox(height: OrbitSpacing.four),
+                    const LinearProgressIndicator(minHeight: 2),
+                  ],
+                  const SizedBox(height: OrbitSpacing.four),
+                  Center(
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('health-scan'),
+                      onPressed: _scanning ? null : _scan,
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: Text(_scanning ? 'Scanning...' : 'Scan again'),
+                    ),
+                  ),
+                  const SizedBox(height: OrbitSpacing.six),
+                  OrbitCard(
+                    child: Column(
+                      children: [
+                        _CountRow(label: 'Parts checked', value: total),
+                        const Divider(),
+                        _CountRow(
+                          label: 'Missing',
+                          value: report?.missing ?? 0,
+                          color: (report?.missing ?? 0) > 0
+                              ? OrbitColors.danger
+                              : null,
+                        ),
+                        const Divider(),
+                        _CountRow(
+                          label: 'Unreadable',
+                          value: report?.unreadable ?? 0,
+                          color: (report?.unreadable ?? 0) > 0
+                              ? OrbitColors.warning
+                              : null,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (issues.isNotEmpty) ...[
+              const SectionHeading('Issues'),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: OrbitSpacing.four,
+                ),
+                child: OrbitCard(
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < issues.length; i++) ...[
+                        if (i > 0) const Divider(),
+                        _IssueRow(
+                          issue: issues[i],
+                          fileName: _namesByVersion[issues[i].versionId] ??
+                              'Unknown file',
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  OrbitSpacing.four,
+                  OrbitSpacing.three,
+                  OrbitSpacing.four,
+                  0,
+                ),
+                child: Container(
+                  padding: const EdgeInsets.all(OrbitSpacing.three),
+                  decoration: BoxDecoration(
+                    color: OrbitColors.warning.withOpacity(0.07),
+                    borderRadius: BorderRadius.circular(OrbitRadii.medium),
+                    border: Border.all(
+                      color: OrbitColors.warning.withOpacity(0.25),
+                    ),
+                  ),
+                  child: Text(
+                    'Repair is not available yet. Orbit does not store parity, '
+                    'so a missing part cannot be rebuilt automatically. Keep '
+                    'your originals elsewhere until repair ships.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _status(HealthReport? report) {
+    if (_failed) return 'The scan could not finish. Try again.';
+    if (_scanning) return 'Checking stored parts...';
+    if (report == null) return 'Not checked yet.';
+    if (report.parts.isEmpty) return 'Nothing to check yet.';
+    if (report.healthy) return 'All checked parts are intact.';
+    final count = report.missing + report.unreadable;
+    return count == 1
+        ? '1 part needs attention.'
+        : '$count parts need attention.';
+  }
+
+  String _lastChecked(HealthReport? report) {
+    if (report == null) {
+      return _scanning ? 'Reading local ciphertext only.' : 'Not checked yet.';
+    }
+    if (report.parts.isEmpty) {
+      return 'Import a file, then scan again.';
+    }
+    return 'Last checked ${formatCheckedAt(report.finishedAt)}';
+  }
+}
+
+class _HealthRing extends StatelessWidget {
+  const _HealthRing({required this.fraction, required this.percent});
+
+  final double fraction;
+  final int? percent;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = percent;
+    return Semantics(
+      label: value == null
+          ? 'Vault health, no parts checked'
+          : 'Vault health, $value percent verified',
+      child: ExcludeSemantics(
+        child: SizedBox(
+          width: 184,
+          height: 184,
+          child: CustomPaint(
+            key: const ValueKey('health-ring'),
+            painter: _RingPainter(fraction: fraction),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    value == null ? '—' : '$value%',
+                    style: Theme.of(context).textTheme.displaySmall,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'verified',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  const _RingPainter({required this.fraction});
+
+  final double fraction;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 10.0;
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = min(size.width, size.height) / 2 - stroke / 2;
+    final track = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..color = OrbitColors.hairline;
+    canvas.drawCircle(center, radius, track);
+    if (fraction <= 0) return;
+    final arc = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round
+      ..color = OrbitColors.accent;
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -pi / 2,
+      2 * pi * fraction.clamp(0.0, 1.0),
+      false,
+      arc,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter oldDelegate) =>
+      oldDelegate.fraction != fraction;
+}
+
+class _CountRow extends StatelessWidget {
+  const _CountRow({required this.label, required this.value, this.color});
+
+  final String label;
+  final int value;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: OrbitSpacing.four,
+        vertical: OrbitSpacing.three,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
+          ),
+          Text(
+            '$value',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: color ?? OrbitColors.textPrimary,
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _IssueRow extends StatelessWidget {
+  const _IssueRow({required this.issue, required this.fileName});
+
+  final PartHealth issue;
+  final String fileName;
+
+  @override
+  Widget build(BuildContext context) {
+    final missing = issue.status == PartHealthStatus.missing;
+    final color = missing ? OrbitColors.danger : OrbitColors.warning;
+    final status = missing ? 'Missing' : 'Unreadable';
+    final detail = issue.detail;
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: OrbitSpacing.four,
+        vertical: OrbitSpacing.three,
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline, size: 20, color: color),
+          const SizedBox(width: OrbitSpacing.three),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  fileName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Part ${issue.partNumber} · $status'
+                  '${detail == null ? '' : ' · $detail'}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core_models/models.dart';
 import '../main.dart';
+import '../ui/components.dart';
+import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 
 class TrashScreen extends ConsumerStatefulWidget {
@@ -30,6 +32,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: OrbitColors.background,
       appBar: AppBar(title: const Text('Trash')),
       body: SafeArea(
         child: FutureBuilder<List<OrbitNode>>(
@@ -41,32 +44,64 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
             final items = snapshot.data;
             if (items == null) return const SizedBox.shrink();
             if (items.isEmpty) {
-              return const Center(child: Text('Trash is empty.'));
+              return const OrbitEmptyState(
+                icon: Icons.delete_outline,
+                title: 'Trash is empty.',
+                body: 'Deleted files wait here until you restore or remove '
+                    'them permanently.',
+              );
             }
             return ListView.builder(
+              padding: const EdgeInsets.fromLTRB(
+                OrbitSpacing.two,
+                OrbitSpacing.two,
+                OrbitSpacing.two,
+                OrbitSpacing.six,
+              ),
               itemCount: items.length,
-              itemBuilder: (context, index) {
-                final node = items[index];
-                return ListTile(
-                  leading: const Icon(Icons.delete_outline),
-                  title: Text(node.name),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TextButton(
-                        onPressed: () => _restore(node),
-                        child: const Text('Restore'),
-                      ),
-                      TextButton(
-                        onPressed: () => _purge(node),
-                        child: const Text('Purge'),
-                      ),
-                    ],
-                  ),
-                );
-              },
+              itemBuilder: (context, index) => _row(context, items[index]),
             );
           },
+        ),
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, OrbitNode node) {
+    return Material(
+      color: Colors.transparent,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: OrbitSpacing.two,
+          vertical: OrbitSpacing.one,
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Row(
+            children: [
+              TypeTile(
+                name: node.name,
+                folder: node.kind == NodeKind.folder,
+              ),
+              const SizedBox(width: OrbitSpacing.three),
+              Expanded(
+                child: Text(
+                  node.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+              ),
+              TextButton(
+                onPressed: () => _restore(node),
+                child: const Text('Restore'),
+              ),
+              TextButton(
+                onPressed: () => _purge(node),
+                child: const Text('Purge'),
+              ),
+            ],
+          ),
         ),
       ),
     );

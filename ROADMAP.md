@@ -37,10 +37,15 @@ Gaps.
 Done.
 
 - Native crypto.
-- FTS search as you type.
+- FTS search as you type with a polished search field.
 - Rewind timeline and rename restore.
 - Loopback range server and benchmark harness.
 - CI with a native crypto floor.
+- Production onboarding flow and brand icon.
+- Four tab shell. Library, Recent, Transfers, Settings.
+- Redesigned Library with filters, grid toggle, folder counts, and relative dates.
+- Health screen with verified ring and an honest issue list.
+- Immersive viewer with zoom and Undo.
 
 Next.
 
@@ -66,7 +71,7 @@ Done.
 
 Next.
 
-- Health screen UI and Repair.
+- Parity backed Repair.
 - Optional Resilient mode with erasure coded parity in a separate channel.
 - Multi-device sync and snapshot compaction.
 - Backup rules, Android share target.

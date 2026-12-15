@@ -1,79 +1,160 @@
-# Orbit
+<p align="center">
+  <img src="docs/img/logo.png" width="88" height="88" alt="Orbit">
+</p>
 
-Your private encrypted drive. Android first, Flutter. No server we operate.
+<h1 align="center">Orbit</h1>
 
-## Download for Android
+<p align="center">
+  A private, local-first file vault for Android.<br>
+  Files are encrypted on your phone before they touch storage.
+</p>
 
-Easiest. Open **[sachind6.github.io/orbit](https://sachind6.github.io/orbit/)** on your phone and tap the big download button.
+<p align="center">
+  <a href="https://github.com/SachinD6/orbit/releases/latest"><img src="https://img.shields.io/github/v/release/SachinD6/orbit?style=flat-square&color=6C8CFF" alt="Latest release"></a>
+  <a href="https://github.com/SachinD6/orbit/actions/workflows/ci.yml"><img src="https://github.com/SachinD6/orbit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/Android-8%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8 or newer">
+</p>
 
-Direct APK. **[Download Orbit.apk](https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk)**
+<p align="center">
+  <a href="https://sachind6.github.io/orbit/"><strong>Download for Android</strong></a>
+  &nbsp;·&nbsp;
+  <a href="docs/INSTALL.md">Install help</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/SachinD6/orbit/releases">Releases</a>
+</p>
 
-<img src="docs/download-qr.png" width="200" alt="QR code to download Orbit">
+<p align="center">
+  <img src="docs/img/welcome.png" width="240" alt="Orbit welcome screen">
+  &nbsp;
+  <img src="docs/img/library.png" width="240" alt="Orbit library screen">
+  &nbsp;
+  <img src="docs/img/viewer.png" width="240" alt="Orbit image viewer">
+</p>
 
-Android 8 or newer, 64-bit phone. No account needed.
+> [!NOTE]
+> Orbit is an early preview. Version 0.2.0 runs fully on-device with a local ciphertext store. Telegram channel sync is designed and tested against fakes but is not connected to a live account yet. Do not use this build as the only copy of anything important.
 
-1. Open the link on your phone.
-2. Tap download, then open the file.
-3. If Android asks, allow installs from this source.
-4. Install and open Orbit.
+## Why Orbit
 
-If Play Protect warns about an unknown app, choose More details, then Install anyway. This is a self-signed demo, not a Play Store release.
+Most cloud drives ask you to trust the server. Orbit is built the other way around.
 
-Full steps and troubleshooting. [docs/INSTALL.md](docs/INSTALL.md)
-
-The current demo stores encrypted files only on the phone. Telegram sync is not enabled yet. Uninstalling deletes the vault. Keep your originals elsewhere.
-
-Status. Phase 1 demonstrable on Android with a local ciphertext backend. The live Telegram gateway is blocked on an `api_id` and `api_hash`. See STATUS.md and ROADMAP.md for exact evidence and gaps.
+- **Encrypted before storage.** Files are split into blocks and sealed with XChaCha20-Poly1305 on the device. Names, folders, and metadata are encrypted too.
+- **No server we operate.** There is no account, no backend, and no telemetry. The app works offline today.
+- **Recoverable by design.** A 24 word recovery phrase derives the vault keys. A new device rebuilds from the phrase and the encrypted channel.
+- **Local-first.** The UI reads only from the local database. Network work is background reconciliation, never a spinner in your way.
 
 ## What works now
 
-- 24 word recovery phrase with BIP39 checksum validation and three word confirmation.
-- Master key in the platform keystore wrapper, zeroizing in-memory session keys.
-- Per block XChaCha20-Poly1305, native libsodium on Android and desktop. 15 to 26 times faster than the pure Dart backend on the same corpus.
-- HKDF derived metadata, snapshot, file wrapping, dedup, and vault id keys.
-- Encrypted append-only metadata log and snapshots. Fresh install restore proven against the fake gateway.
-- Import, image and text viewer, Trash with restore and purge, Undo on delete, export of the decrypted tree.
-- Search as you type over FTS5. Rewind timeline that replays the op log and restores deleted items or old names.
-- Loopback HTTP range server that decrypts only overlapping blocks, tested with real HTTP requests.
-- Health scan that samples one block per part and reports missing or unreadable parts honestly.
-- TDLib 1.8.72 built from pinned source and proven through Dart FFI on Android. Authorization state machine and encrypted part header envelope are tested without live credentials.
-- 189 tests, analyzer clean, CI with a native crypto performance floor and a debug APK build.
+| Area | Status |
+| --- | --- |
+| Encrypted vault, recovery phrase, keystore storage | Available |
+| Import from the Android picker | Available |
+| Image, text, and markdown preview | Available |
+| Search as you type with FTS5 | Available |
+| Trash, restore, and Undo | Available |
+| Rewind a folder to an earlier moment | Available |
+| Export the decrypted tree | Available |
+| Health screen with verified ring and honest issue list | Available |
+| Native libsodium crypto | Available |
+| Transfer queue and background service | In progress |
+| Video and audio preview with range streaming | In progress |
+| Telegram channel sync | Blocked on API credentials |
+| Multi-device sync, erasure parity, share target | Planned |
 
-## Run it
+## Install
+
+Open **[sachind6.github.io/orbit](https://sachind6.github.io/orbit/)** on your phone and tap the download button. The direct APK link is:
 
 ```
+https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk
+```
+
+Android 8 or newer, 64-bit phone. The APK is self-signed, so Android may ask you to allow installs from your browser. Full steps and troubleshooting are in [docs/INSTALL.md](docs/INSTALL.md).
+
+## Screens
+
+| Recent | Search | Health |
+| --- | --- | --- |
+| <img src="docs/img/recent.png" width="220" alt="Recent files grouped by day"> | <img src="docs/img/search.png" width="220" alt="Search as you type"> | <img src="docs/img/health.png" width="220" alt="Health scan with verified ring"> |
+| **Settings** | **Library folder** | **Welcome** |
+| <img src="docs/img/settings.png" width="220" alt="Settings with Trash, Export, Health, About"> | <img src="docs/img/library.png" width="220" alt="Library with folders"> | <img src="docs/img/welcome.png" width="220" alt="Orbit welcome screen"> |
+
+## How it works
+
+```mermaid
+flowchart LR
+  UI[Flutter UI] --> DB[(Drift SQLite<br>FTS5 cache)]
+  UI --> Use[Use cases]
+  Use --> Crypto[libsodium<br>XChaCha20-Poly1305]
+  Use --> Gateway[Telegram gateway<br>interface]
+  Gateway --> Local[Local ciphertext store]
+  Gateway -.next.-> TDLib[TDLib via FFI]
+  TDLib -.-> TG[(Telegram channels)]
+  Use --> Range[Loopback range server]
+  Range -.next.-> Player[Video and audio]
+```
+
+The local database is a cache. The encrypted metadata log and content parts are the durable copy. A channel scan that decrypts part headers rebuilds the file to parts map without the local database.
+
+## Security
+
+- Fresh 256-bit master key per vault, shown as a 24 word BIP39 phrase.
+- HKDF-SHA256 derives metadata, snapshot, file wrapping, dedup, and vault id keys.
+- Each file version gets a fresh key. Each block uses a nonce derived from that key and its index.
+- Associated data binds the format version, block index, total blocks, final block flag, and length. Truncation and block swapping fail authentication.
+- Part captions carry an encrypted header with no names.
+- The loopback range server binds to `127.0.0.1`, uses a random port and a per-session token, and never writes plaintext to disk.
+
+Known limits.
+
+- The local SQLite cache stores names and sizes in plaintext on the device. It is protected by the Android app sandbox, not encryption at rest. See [ADR-004](docs/adr/ADR-004-local-index-encryption.md).
+- Telegram sees ciphertext sizes, part counts, and timing.
+- This code has not had an independent security audit.
+- Uninstalling the current demo deletes the local ciphertext. Keep originals elsewhere.
+
+Read [THREAT_MODEL.md](THREAT_MODEL.md), [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md), and [docs/TELEGRAM_CONSTRAINTS.md](docs/TELEGRAM_CONSTRAINTS.md).
+
+## Build from source
+
+Requirements. Flutter 3.24.5 or newer, Android SDK with NDK 27, Java 17, and libsodium on the host for tests.
+
+```bash
 cd app
 flutter pub get
 flutter test --concurrency=1
+flutter analyze
 flutter build apk --debug
-adb install -r build/app/outputs/flutter-apk/app-debug.apk
 ```
 
-Host tests expect libsodium. On Debian or Ubuntu, `sudo apt-get install libsodium23`. Android libraries for arm64-v8a and x86_64 are committed under `app/android/app/src/main/jniLibs`.
+Release builds use the keystore configured in `app/android/key.properties`, which is gitignored. Without it, Gradle falls back to the debug key. The process is documented in [docs/RELEASE.md](docs/RELEASE.md).
 
-## Security in one paragraph
+## Testing
 
-Names, folders, and contents are encrypted on device before storage. Telegram sees random blobs, part counts, sizes, and timing. The local SQLite cache holds names in plaintext today; it is a cache on the unlocked device, not the durable copy. The recovery phrase is the master key. Anyone with the phrase and your Telegram login can rebuild the vault. Read THREAT_MODEL.md and the ADRs before trusting it with real data.
+CI runs the analyzer, the full test suite, a native crypto performance floor, and a debug APK build on every push. The suite covers tamper cases, upload resume after a kill, fresh-install restore, snapshot replay, two-device conflicts, FTS search, Rewind, trash and purge, export, health reports, and vault isolation between phrases.
 
-## Layout
-
-- `app/lib/core_crypto` block AEAD, key derivation, hashing.
-- `app/lib/core_transfer` chunking, parts, resume.
-- `app/lib/core_sync` op log reducer.
-- `app/lib/core_index` in-memory prefix index, superseded by Drift FTS.
-- `app/lib/db` Drift schema, FTS5, migrations.
-- `app/lib/telegram_gateway` gateway interface, fake, local demo, part envelope, TDLib auth.
-- `app/lib/vault` recovery phrase, secret store, metadata sync, health, vault service.
-- `app/lib/streaming_server` loopback range server.
-- `app/lib/library`, `app/lib/viewer` UI.
-- `docs` ADRs, data format, constraints, benchmarks, demo.
+Measured on this desktop. XChaCha20-Poly1305 through libsodium runs at 257 to 298 MB/s encrypt and 366 to 443 MB/s decrypt, 15 to 26 times the pure Dart backend. The native floor test fails CI if the app silently falls back. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Documentation
 
-- STATUS.md current state and blockers.
-- ROADMAP.md phase status and next units.
-- docs/DATA_FORMAT.md wire and storage format.
-- docs/TELEGRAM_CONSTRAINTS.md verified limits and terms risks with sources.
-- docs/BENCHMARKS.md measured numbers and harness.
-- docs/PHASE1_DEMO.md what was proven on device.
-- THREAT_MODEL.md adversaries and controls.
+| Document | What it covers |
+| --- | --- |
+| [STATUS.md](STATUS.md) | Current state, evidence, and blockers |
+| [ROADMAP.md](ROADMAP.md) | Phase status and next units |
+| [docs/INSTALL.md](docs/INSTALL.md) | Download and first run for non-technical users |
+| [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md) | Keys, blocks, bundles, envelopes, tables |
+| [docs/TELEGRAM_CONSTRAINTS.md](docs/TELEGRAM_CONSTRAINTS.md) | Verified API facts and terms risks |
+| [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Tokens, components, motion, accessibility |
+| [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | Targets, harness, measured numbers |
+| [docs/PHASE1_DEMO.md](docs/PHASE1_DEMO.md) | What was proven on a device |
+| [docs/adr](docs/adr) | Architecture decision records |
+
+## Contributing
+
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Security reports go through [SECURITY.md](SECURITY.md), never a public issue.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+Built with Flutter, Drift, libsodium, and TDLib.
