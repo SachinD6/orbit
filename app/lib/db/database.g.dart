@@ -4223,6 +4223,10 @@ abstract class _$OrbitDatabase extends GeneratedDatabase {
       'nodes_parent_id', 'CREATE INDEX nodes_parent_id ON nodes (parent_id)');
   late final Index nodesName =
       Index('nodes_name', 'CREATE INDEX nodes_name ON nodes (name)');
+  late final Index nodesParentKindName = Index('nodes_parent_kind_name',
+      'CREATE INDEX nodes_parent_kind_name ON nodes (parent_id, kind, name)');
+  late final Index nodesKindUpdated = Index('nodes_kind_updated',
+      'CREATE INDEX nodes_kind_updated ON nodes (kind, updated_physical, updated_counter)');
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4240,7 +4244,9 @@ abstract class _$OrbitDatabase extends GeneratedDatabase {
         paritySets,
         parityShards,
         nodesParentId,
-        nodesName
+        nodesName,
+        nodesParentKindName,
+        nodesKindUpdated
       ];
 }
 

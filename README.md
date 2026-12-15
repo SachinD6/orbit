@@ -33,7 +33,7 @@
 </p>
 
 > [!NOTE]
-> Orbit is an early preview. Version 0.8.0 runs fully on-device with a local ciphertext store. Telegram channel sync is designed and tested against fakes but is not connected to a live account yet. Do not use this build as the only copy of anything important.
+> Orbit is an early preview. Version 0.9.0 runs fully on-device with a local ciphertext store. Telegram channel sync is designed and tested against fakes but is not connected to a live account yet. Do not use this build as the only copy of anything important.
 
 ## Why Orbit
 
@@ -55,6 +55,7 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | Encrypted local index with SQLCipher | Available |
 | Offline recovery CLI from phrase and data folder | Available |
 | Android share target | Available |
+| Backup rules. Wi-Fi only, charging only, camera folder import | Available |
 | Erasure parity with automatic repair of a lost part | Available |
 | Search as you type with FTS5 | Available |
 | Trash, restore, and Undo | Available |

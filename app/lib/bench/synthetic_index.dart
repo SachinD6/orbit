@@ -1,6 +1,6 @@
 import '../core_models/models.dart';
 
-const List<String> _nameWords = <String>[
+const List<String> syntheticNameWords = <String>[
   'alpha',
   'bravo',
   'charlie',
@@ -33,7 +33,7 @@ List<OrbitNode> generateSyntheticTree({
 }) {
   if (fanOut <= 0) throw ArgumentError.value(fanOut, 'fanOut');
   if (nodeCount <= 0) return <OrbitNode>[];
-  final random = _XorShift32(seed);
+  final random = XorShift32(seed);
   final nodes = <OrbitNode>[
     _node(
       id: 'n0',
@@ -52,7 +52,8 @@ List<OrbitNode> generateSyntheticTree({
         _node(
           id: 'n$nextId',
           parentId: parent.id,
-          name: '${_nameWords[random.nextInt(_nameWords.length)]}-$nextId',
+          name:
+              '${syntheticNameWords[random.nextInt(syntheticNameWords.length)]}-$nextId',
           kind: _childKind(random, isFirst: child == 0),
           ordinal: nextId,
         ),
@@ -63,7 +64,7 @@ List<OrbitNode> generateSyntheticTree({
   return nodes;
 }
 
-NodeKind _childKind(_XorShift32 random, {required bool isFirst}) {
+NodeKind _childKind(XorShift32 random, {required bool isFirst}) {
   if (isFirst) return NodeKind.folder;
   return random.nextInt(5) == 0 ? NodeKind.fileNode : NodeKind.folder;
 }
@@ -90,8 +91,9 @@ OrbitNode _node({
   );
 }
 
-class _XorShift32 {
-  _XorShift32(int seed) : _state = (seed == 0 ? 0x9E3779B9 : seed) & 0xFFFFFFFF;
+/// Deterministic PRNG for synthetic trees. Same seed, same stream.
+class XorShift32 {
+  XorShift32(int seed) : _state = (seed == 0 ? 0x9E3779B9 : seed) & 0xFFFFFFFF;
 
   int _state;
 

@@ -9,6 +9,7 @@ import '../health/health_screen.dart';
 import '../library/trash_screen.dart';
 import '../main.dart';
 import '../ui/components.dart';
+import 'backup_rules.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 
@@ -34,6 +35,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           children: [
             const PageTitle('Settings'),
             const _SecuritySection(),
+            const _BackupSection(),
             _section(
               'Data',
               children: [
@@ -222,6 +224,203 @@ class _SecuritySection extends StatelessWidget {
   }
 }
 
+class _BackupSection extends ConsumerWidget {
+  const _BackupSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rules =
+        ref.watch(backupRulesProvider).valueOrNull ?? const BackupRules();
+    final cameraPath = rules.cameraFolderPath;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHeading('Backup'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
+            child: OrbitCard(
+              child: Column(
+                children: [
+                  _BackupSwitchTile(
+                    switchKey: const ValueKey('backup-wifi-only'),
+                    icon: Icons.wifi_outlined,
+                    title: 'Wi-Fi only',
+                    subtitle: 'Upload only while connected to Wi-Fi.',
+                    semanticsLabel: 'Wi-Fi only uploads',
+                    value: rules.wifiOnly,
+                    onChanged: (value) => _saveWifi(ref, value),
+                  ),
+                  const Divider(),
+                  _BackupSwitchTile(
+                    switchKey: const ValueKey('backup-charging-only'),
+                    icon: Icons.battery_charging_full_outlined,
+                    title: 'Charging only',
+                    subtitle: 'Upload only while charging.',
+                    semanticsLabel: 'Charging only uploads',
+                    value: rules.chargingOnly,
+                    onChanged: (value) => _saveCharging(ref, value),
+                  ),
+                  const Divider(),
+                  _SettingsTile(
+                    key: const ValueKey('backup-camera-folder'),
+                    icon: Icons.photo_library_outlined,
+                    title: 'Camera folder',
+                    subtitle: cameraPath ?? 'Not set',
+                    trailingIcon:
+                        cameraPath == null ? Icons.chevron_right : null,
+                    trailing: cameraPath == null
+                        ? null
+                        : SizedBox(
+                            height: 48,
+                            child: TextButton(
+                              key: const ValueKey('backup-camera-remove'),
+                              onPressed: () => _removeCameraFolder(ref),
+                              child: const Text('Remove'),
+                            ),
+                          ),
+                    onTap: () => _pickCameraFolder(context, ref),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _saveWifi(WidgetRef ref, bool value) async {
+    final store = ref.read(backupRulesStoreProvider);
+    try {
+      final current = await store.load();
+      await store.save(current.copyWith(wifiOnly: value));
+    } on Object {
+      return;
+    }
+  }
+
+  Future<void> _saveCharging(WidgetRef ref, bool value) async {
+    final store = ref.read(backupRulesStoreProvider);
+    try {
+      final current = await store.load();
+      await store.save(current.copyWith(chargingOnly: value));
+    } on Object {
+      return;
+    }
+  }
+
+  Future<void> _removeCameraFolder(WidgetRef ref) async {
+    final store = ref.read(backupRulesStoreProvider);
+    try {
+      final current = await store.load();
+      await store.save(current.copyWith(cameraFolderPath: null));
+    } on Object {
+      return;
+    }
+  }
+
+  Future<void> _pickCameraFolder(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final store = ref.read(backupRulesStoreProvider);
+    String? target;
+    try {
+      target = await FilePicker.platform.getDirectoryPath();
+    } on Object {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not open the folder picker.')),
+      );
+      return;
+    }
+    if (target == null || !context.mounted) return;
+    try {
+      final current = await store.load();
+      await store.save(current.copyWith(cameraFolderPath: target));
+    } on Object {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not save the camera folder.')),
+      );
+    }
+  }
+}
+
+class _BackupSwitchTile extends StatelessWidget {
+  const _BackupSwitchTile({
+    required this.switchKey,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.semanticsLabel,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final Key switchKey;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final String semanticsLabel;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: () => onChanged(!value),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: OrbitSpacing.four,
+            vertical: OrbitSpacing.three,
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 22, color: OrbitColors.textSecondary),
+              const SizedBox(width: OrbitSpacing.three),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(subtitle, style: theme.textTheme.bodySmall),
+                  ],
+                ),
+              ),
+              const SizedBox(width: OrbitSpacing.two),
+              Semantics(
+                container: true,
+                label: semanticsLabel,
+                toggled: value,
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Center(
+                    child: Switch(
+                      key: switchKey,
+                      value: value,
+                      onChanged: onChanged,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SettingsTile extends StatelessWidget {
   const _SettingsTile({
     super.key,
@@ -230,6 +429,7 @@ class _SettingsTile extends StatelessWidget {
     required this.subtitle,
     this.iconColor = OrbitColors.textSecondary,
     this.trailingIcon = Icons.chevron_right,
+    this.trailing,
     this.onTap,
   });
 
@@ -238,6 +438,7 @@ class _SettingsTile extends StatelessWidget {
   final String subtitle;
   final Color iconColor;
   final IconData? trailingIcon;
+  final Widget? trailing;
   final VoidCallback? onTap;
 
   @override
@@ -273,6 +474,10 @@ class _SettingsTile extends StatelessWidget {
                 ],
               ),
             ),
+            if (trailing != null) ...[
+              const SizedBox(width: OrbitSpacing.two),
+              trailing!,
+            ],
             if (onTap != null && trailingIcon != null) ...[
               const SizedBox(width: OrbitSpacing.two),
               Icon(

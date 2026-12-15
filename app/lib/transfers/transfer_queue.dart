@@ -27,6 +27,7 @@ const int maxUploadParts = 4000;
 
 const int maxConsecutiveFloodWaits = 5;
 const int maxCompletedJobs = 50;
+const Duration backupGatePollInterval = Duration(seconds: 5);
 const int _copyChunkBytes = 64 * 1024;
 
 const Object _unset = Object();
@@ -51,6 +52,7 @@ class UploadJob {
     this.bytesDone = 0,
     this.priority = 0,
     this.error,
+    this.waitReason,
   });
 
   factory UploadJob.fromJson(Map<String, Object?> json) {
@@ -79,6 +81,7 @@ class UploadJob {
       bytesDone: _jsonOptionalInt(json, 'bytesDone') ?? 0,
       priority: _jsonOptionalInt(json, 'priority') ?? 0,
       error: _jsonOptionalString(json, 'error'),
+      waitReason: _jsonOptionalString(json, 'waitReason'),
     );
   }
 
@@ -96,6 +99,7 @@ class UploadJob {
   final int bytesDone;
   final int priority;
   final String? error;
+  final String? waitReason;
 
   int get partCount => (totalBlocks + partBlockCount - 1) ~/ partBlockCount;
   int get bytesTotal => size + totalBlocks * cipherBlockOverhead;
@@ -106,6 +110,7 @@ class UploadJob {
     int? bytesDone,
     int? priority,
     Object? error = _unset,
+    Object? waitReason = _unset,
   }) {
     return UploadJob(
       id: id,
@@ -122,6 +127,9 @@ class UploadJob {
       bytesDone: bytesDone ?? this.bytesDone,
       priority: priority ?? this.priority,
       error: identical(error, _unset) ? this.error : error as String?,
+      waitReason: identical(waitReason, _unset)
+          ? this.waitReason
+          : waitReason as String?,
     );
   }
 
@@ -140,6 +148,7 @@ class UploadJob {
         'bytesDone': bytesDone,
         'priority': priority,
         'error': error,
+        'waitReason': waitReason,
       };
 }
 
@@ -225,6 +234,8 @@ class TransferQueue {
     Random? random,
     Future<void> Function(Duration)? sleep,
     HybridClock Function()? clockFactory,
+    Future<bool> Function()? canRunWorker,
+    String? Function()? waitReason,
   })  : _db = db,
         _vault = vault,
         _gateway = gateway,
@@ -232,7 +243,9 @@ class TransferQueue {
         _session = session,
         _random = random ?? Random.secure(),
         _injectedSleep = sleep,
-        _clock = clockFactory ?? _defaultClockFactory();
+        _clock = clockFactory ?? _defaultClockFactory(),
+        _canRunWorker = canRunWorker,
+        _waitReason = waitReason;
 
   final OrbitDatabase _db;
   final VaultService _vault;
@@ -242,6 +255,8 @@ class TransferQueue {
   final Random _random;
   final Future<void> Function(Duration)? _injectedSleep;
   final HybridClock Function() _clock;
+  final Future<bool> Function()? _canRunWorker;
+  final String? Function()? _waitReason;
 
   final List<_PendingSleep> _sleepTimers = [];
   Future<void> _serial = Future<void>.value();
@@ -429,7 +444,7 @@ class TransferQueue {
         throw StateError('Only a paused job can be resumed.');
       }
       final payload = _decodePayload(row.payload)
-          .copyWith(priority: _nextPriority(rows));
+          .copyWith(priority: _nextPriority(rows), waitReason: null);
       // Resume requeues the job with the highest priority.
       final queued = row.copyWith(
         state: JobState.queued.index,
@@ -598,6 +613,7 @@ class TransferQueue {
   Future<void> _processJob(_RunningJob running) async {
     final job = running.payload;
     try {
+      await _waitWhileGateClosed(running);
       final wrapped = base64Decode(job.wrappedFileKey);
       final fileKey = unwrapFileKey(_session.filewrapKey, wrapped);
       final result = await uploadFileStreaming(
@@ -610,7 +626,10 @@ class TransferQueue {
         partBlockCount: job.partBlockCount,
         uploadId: job.uploadId,
         nodeId: job.nodeId,
-        gateway: _floodGateway,
+        gateway: _BackupGateGateway(
+          _floodGateway,
+          () => _waitWhileGateClosed(running),
+        ),
         clockFactory: _clock,
         onProgress: (progress) => _scheduleProgress(running, progress),
         shouldPause: () => running.pauseRequested,
@@ -647,6 +666,7 @@ class TransferQueue {
       await _pruneCompleteJobs();
     } on TransferPaused {
       await running.progressWrites;
+      running.payload = running.payload.copyWith(waitReason: null);
       await _synchronized(() async {
         final paused = running.row.copyWith(
           state: JobState.paused.index,
@@ -677,6 +697,66 @@ class TransferQueue {
     }
   }
 
+  Future<void> _waitWhileGateClosed(_RunningJob running) async {
+    final canRun = _canRunWorker;
+    if (canRun == null) return;
+    while (true) {
+      if (running.cancelRequested || _disposed) {
+        throw const TransferCancelled();
+      }
+      if (running.pauseRequested) throw const TransferPaused();
+      bool allowed;
+      try {
+        allowed = await canRun();
+      } on Object {
+        allowed = false;
+      }
+      if (allowed) {
+        if (running.payload.waitReason != null ||
+            running.row.state == JobState.queued.index) {
+          await _persistGateState(running, JobState.active, null);
+        }
+        return;
+      }
+      final reason = _gateReason();
+      if (running.payload.waitReason != reason ||
+          running.row.state != JobState.queued.index) {
+        await _persistGateState(running, JobState.queued, reason);
+      }
+      await _sleep(backupGatePollInterval);
+    }
+  }
+
+  String _gateReason() {
+    String? reason;
+    try {
+      reason = _waitReason?.call();
+    } on Object {
+      reason = null;
+    }
+    if (reason == null || reason.isEmpty) {
+      return 'Waiting for backup conditions.';
+    }
+    return reason;
+  }
+
+  Future<void> _persistGateState(
+    _RunningJob running,
+    JobState state,
+    String? waitReason,
+  ) async {
+    running.payload = running.payload.copyWith(waitReason: waitReason);
+    await _synchronized(() async {
+      final updated = running.row.copyWith(
+        state: state.index,
+        payload: jsonEncode(running.payload.toJson()),
+        updatedAt: _nowMillis(),
+      );
+      running.row = updated;
+      await _db.updateJob(updated);
+    });
+  }
+
   void _scheduleProgress(_RunningJob running, UploadProgress progress) {
     final partsDone = progress.partsDone > running.payload.partsDone
         ? progress.partsDone
@@ -694,7 +774,9 @@ class TransferQueue {
         await _synchronized(() async {
           if (!identical(_running, running)) return;
           final updated = running.row.copyWith(
-            payload: jsonEncode(payload.toJson()),
+            payload: jsonEncode(
+              payload.copyWith(waitReason: running.payload.waitReason).toJson(),
+            ),
             updatedAt: _nowMillis(),
           );
           running.row = updated;
@@ -914,6 +996,38 @@ HybridClock Function() _defaultClockFactory() {
       deviceId: deviceId,
     );
   };
+}
+
+class _BackupGateGateway implements TelegramGateway {
+  _BackupGateGateway(this._inner, this._waitWhileClosed);
+
+  final TelegramGateway _inner;
+  final Future<void> Function() _waitWhileClosed;
+
+  @override
+  Future<String> createVaultChannel() => _inner.createVaultChannel();
+
+  @override
+  Future<int> captionLengthMax() => _inner.captionLengthMax();
+
+  @override
+  Future<List<PartRef>> listPartRefs(String uploadId) =>
+      _inner.listPartRefs(uploadId);
+
+  @override
+  Future<Uint8List> downloadRange(String remoteFileId, int offset, int limit) =>
+      _inner.downloadRange(remoteFileId, offset, limit);
+
+  @override
+  Future<PartRef> sendPart(
+    String uploadId,
+    int partNumber,
+    int partCount,
+    List<int> bytes,
+  ) async {
+    await _waitWhileClosed();
+    return _inner.sendPart(uploadId, partNumber, partCount, bytes);
+  }
 }
 
 class _FloodWaitGateway implements TelegramGateway {

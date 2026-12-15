@@ -2,7 +2,8 @@ import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
-import 'package:sqlcipher_flutter_libs/sqlcipher_flutter_libs.dart'
+import 'cipher_loader_stub.dart'
+    if (dart.library.ui) 'package:sqlcipher_flutter_libs/sqlcipher_flutter_libs.dart'
     show openCipherOnAndroid;
 import 'package:sqlite3/open.dart' show OperatingSystem, open;
 import 'package:sqlite3/sqlite3.dart' show Database, sqlite3;
@@ -44,6 +45,14 @@ String databaseKeyFor(List<int> masterKey) {
 @DataClassName('NodeRow')
 @TableIndex(name: 'nodes_parent_id', columns: {#parentId})
 @TableIndex(name: 'nodes_name', columns: {#name})
+@TableIndex(
+  name: 'nodes_parent_kind_name',
+  columns: {#parentId, #kind, #name},
+)
+@TableIndex(
+  name: 'nodes_kind_updated',
+  columns: {#kind, #updatedPhysical, #updatedCounter},
+)
 class Nodes extends Table {
   TextColumn get id => text()();
   TextColumn get parentId => text().nullable()();
@@ -246,7 +255,7 @@ class OrbitDatabase extends _$OrbitDatabase {
   }
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -261,6 +270,10 @@ class OrbitDatabase extends _$OrbitDatabase {
             await m.createTable(paritySets);
             await m.createTable(parityShards);
           }
+          if (from < 3) {
+            await m.createIndex(nodesParentKindName);
+            await m.createIndex(nodesKindUpdated);
+          }
         },
       );
 
@@ -268,7 +281,7 @@ class OrbitDatabase extends _$OrbitDatabase {
     final filter = parentId == null ? 'parent_id IS NULL' : 'parent_id = ?';
     return customSelect(
       'SELECT * FROM nodes WHERE $filter AND deleted_physical IS NULL '
-      'ORDER BY kind ASC, name COLLATE NOCASE ASC, id ASC',
+      'ORDER BY kind ASC, name ASC, id ASC',
       variables: parentId == null ? const [] : [Variable.withString(parentId)],
       readsFrom: {nodes},
     ).map((row) => nodes.map(row.data)).get();
@@ -278,29 +291,51 @@ class OrbitDatabase extends _$OrbitDatabase {
     final filter = parentId == null ? 'parent_id IS NULL' : 'parent_id = ?';
     return customSelect(
       'SELECT * FROM nodes WHERE $filter AND deleted_physical IS NULL '
-      'ORDER BY kind ASC, name COLLATE NOCASE ASC, id ASC',
+      'ORDER BY kind ASC, name ASC, id ASC',
       variables: parentId == null ? const [] : [Variable.withString(parentId)],
       readsFrom: {nodes},
     ).map((row) => nodes.map(row.data)).watch();
   }
 
-  /// Every visible file, newest first. Feeds the Recent tab without a second
-  /// per-row query. Files under a trashed folder stay out, matching the walk
-  /// that export uses.
+  /// The newest visible files, newest first, capped at 200. The index on
+  /// (kind, updated) serves the order, then each row walks its own parent
+  /// chain so files under a trashed folder stay out. The old recursive CTE
+  /// walked the whole tree per emission and measured seconds at 1M nodes.
   Stream<List<NodeRow>> watchRecentFiles() {
-    return customSelect(
-      'WITH RECURSIVE live(id) AS ('
-      'SELECT id FROM nodes WHERE parent_id IS NULL '
-      'AND deleted_physical IS NULL '
-      'UNION SELECT n.id FROM nodes n JOIN live l ON n.parent_id = l.id '
-      'WHERE n.deleted_physical IS NULL) '
+    final rows = customSelect(
       'SELECT * FROM nodes WHERE kind = ? AND deleted_physical IS NULL '
-      'AND id IN (SELECT id FROM live) '
       'ORDER BY updated_physical DESC, updated_counter DESC, '
-      'updated_device DESC, id ASC',
+      'updated_device DESC, id ASC LIMIT 1000',
       variables: [Variable.withInt(NodeKind.fileNode.index)],
       readsFrom: {nodes},
     ).map((row) => nodes.map(row.data)).watch();
+    return rows.asyncMap(_visibleRecent);
+  }
+
+  Future<List<NodeRow>> _visibleRecent(List<NodeRow> rows) async {
+    final visible = <NodeRow>[];
+    for (final row in rows) {
+      if (await _hasLiveAncestors(row)) visible.add(row);
+      if (visible.length >= 200) break;
+    }
+    return visible;
+  }
+
+  Future<bool> _hasLiveAncestors(NodeRow row) async {
+    var parentId = row.parentId;
+    final seen = <String>{row.id};
+    var depth = 0;
+    while (parentId != null && depth < 32) {
+      final currentId = parentId;
+      if (!seen.add(currentId)) return false;
+      final parent = await (select(nodes)
+            ..where((table) => table.id.equals(currentId)))
+          .getSingleOrNull();
+      if (parent == null || parent.deletedPhysical != null) return false;
+      parentId = parent.parentId;
+      depth++;
+    }
+    return parentId == null;
   }
 
   /// Live child counts for the given folders in one grouped query.

@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:battery_plus/battery_plus.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -11,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'app_shell.dart';
 import 'core_models/models.dart';
 import 'db/database.dart';
+import 'settings/backup_rules.dart';
 import 'onboarding/onboarding_screen.dart';
 import 'telegram_gateway/gateway.dart';
 import 'transfers/foreground_service.dart';
@@ -79,6 +82,123 @@ final vaultServiceProvider = Provider<VaultService>((ref) {
   );
 });
 
+final backupRulesStoreProvider = Provider<BackupRulesStore>(
+  (ref) => BackupRulesStore(ref.watch(databaseProvider)),
+);
+
+final backupRulesProvider = StreamProvider<BackupRules>(
+  (ref) => ref.watch(backupRulesStoreProvider).watch(),
+);
+
+final backupScannerProvider = Provider<BackupScanner>(
+  (ref) => BackupScanner(ref.watch(databaseProvider)),
+);
+
+final cameraBackupImporterProvider = Provider<CameraBackupImporter>((ref) {
+  final scanner = ref.watch(backupScannerProvider);
+  return CameraBackupImporter(
+    scanner: scanner,
+    enqueue: (file, name) => ref.read(transferQueueProvider).enqueueUpload(
+          parentId: null,
+          name: name,
+          source: file,
+        ),
+  );
+});
+
+typedef ConnectivityCheck = Future<List<ConnectivityResult>> Function();
+typedef BatteryStateCheck = Future<BatteryState> Function();
+
+/// Block reason for [rules] from live platform facts, or null when allowed.
+/// Plugin errors fail closed only for a rule the user enabled.
+Future<String?> platformBackupBlockReason(
+  BackupRules rules, {
+  ConnectivityCheck? checkConnectivity,
+  BatteryStateCheck? batteryState,
+}) async {
+  final check = checkConnectivity ?? () => Connectivity().checkConnectivity();
+  final readBattery = batteryState ?? () => Battery().batteryState;
+  var wifiAvailable = true;
+  if (rules.wifiOnly) {
+    try {
+      wifiAvailable = (await check()).contains(ConnectivityResult.wifi);
+    } on Object {
+      wifiAvailable = false;
+    }
+  }
+  var chargingAvailable = true;
+  if (rules.chargingOnly) {
+    try {
+      final state = await readBattery();
+      chargingAvailable =
+          state == BatteryState.charging || state == BatteryState.full;
+    } on Object {
+      chargingAvailable = false;
+    }
+  }
+  return backupBlockReason(
+    rules,
+    wifiAvailable: wifiAvailable,
+    chargingAvailable: chargingAvailable,
+  );
+}
+
+/// Holds the latest rules from the store and answers the queue gate.
+class PlatformBackupGate {
+  PlatformBackupGate(
+    this._store, {
+    ConnectivityCheck? checkConnectivity,
+    BatteryStateCheck? batteryState,
+  })  : _checkConnectivity = checkConnectivity,
+        _batteryState = batteryState;
+
+  final BackupRulesStore _store;
+  final ConnectivityCheck? _checkConnectivity;
+  final BatteryStateCheck? _batteryState;
+
+  BackupRules _rules = const BackupRules();
+  StreamSubscription<BackupRules>? _subscription;
+  Future<void>? _startFuture;
+  String? _waitReason;
+
+  String? get waitReason => _waitReason;
+
+  Future<void> start() {
+    final existing = _startFuture;
+    if (existing != null) return existing;
+    final future = _start();
+    _startFuture = future;
+    return future;
+  }
+
+  Future<void> _start() async {
+    try {
+      _rules = await _store.load();
+      _subscription = _store.watch().listen(
+            (rules) => _rules = rules,
+            onError: (Object _) {},
+          );
+    } on Object {
+      return;
+    }
+  }
+
+  Future<bool> canRun() async {
+    await start();
+    _waitReason = await platformBackupBlockReason(
+      _rules,
+      checkConnectivity: _checkConnectivity,
+      batteryState: _batteryState,
+    );
+    return _waitReason == null;
+  }
+
+  void dispose() {
+    unawaited(_subscription?.cancel());
+    _subscription = null;
+  }
+}
+
 final transferQueueProvider = Provider<TransferQueue>((ref) {
   final session = ref.watch(vaultSessionProvider);
   if (session == null) {
@@ -88,12 +208,16 @@ final transferQueueProvider = Provider<TransferQueue>((ref) {
   final stagingRoot = Directory(
     p.join(support.path, 'orbit', session.vaultId, 'staging'),
   );
+  final gate = PlatformBackupGate(ref.watch(backupRulesStoreProvider));
+  unawaited(gate.start());
   final queue = TransferQueue(
     db: ref.watch(databaseProvider),
     vault: ref.watch(vaultServiceProvider),
     gateway: ref.watch(telegramGatewayProvider),
     stagingRoot: stagingRoot,
     session: session,
+    canRunWorker: gate.canRun,
+    waitReason: () => gate.waitReason,
   );
   unawaited(queue.start());
   final foregroundService = TransferForegroundService();
@@ -101,6 +225,7 @@ final transferQueueProvider = Provider<TransferQueue>((ref) {
   ref.onDispose(() async {
     await foregroundService.stop();
     await queue.dispose();
+    gate.dispose();
   });
   return queue;
 });
@@ -249,13 +374,52 @@ Future<void> main() async {
   );
 }
 
-class OrbitApp extends ConsumerWidget {
+class OrbitApp extends ConsumerStatefulWidget {
   const OrbitApp({super.key});
 
   static final ThemeData theme = orbitTheme();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<OrbitApp> createState() => _OrbitAppState();
+}
+
+class _OrbitAppState extends ConsumerState<OrbitApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_scanCameraFolder());
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_scanCameraFolder());
+    }
+  }
+
+  Future<void> _scanCameraFolder() async {
+    try {
+      final path =
+          (await ref.read(backupRulesStoreProvider).load()).cameraFolderPath;
+      if (path == null || path.isEmpty) return;
+      await ref.read(cameraBackupImporterProvider).importNew(path);
+    } on Object {
+      // Scan failures show nothing and never crash the app.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final session = ref.watch(vaultSessionProvider);
     ref.listen<AsyncValue<SharedFile>>(sharedFilesProvider, (_, value) {
       final file = value.valueOrNull;
@@ -265,8 +429,8 @@ class OrbitApp extends ConsumerWidget {
       scaffoldMessengerKey: _shareScaffoldMessengerKey,
       title: 'Orbit',
       debugShowCheckedModeBanner: false,
-      theme: theme,
-      darkTheme: theme,
+      theme: OrbitApp.theme,
+      darkTheme: OrbitApp.theme,
       themeMode: ThemeMode.dark,
       home: session == null
           ? OnboardingScreen(
