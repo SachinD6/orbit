@@ -163,9 +163,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Nothing in transit'), findsOneWidget);
     expect(
-      find.textContaining('background transfer queue'),
+      find.textContaining('while Orbit is open'),
       findsOneWidget,
     );
+    expect(find.widgetWithText(FilledButton, 'Browse library'), findsOneWidget);
 
     await stopUi(tester);
   });

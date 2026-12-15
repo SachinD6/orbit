@@ -33,7 +33,7 @@
 </p>
 
 > [!NOTE]
-> Orbit is an early preview. Version 0.3.0 runs fully on-device with a local ciphertext store. Telegram channel sync is designed and tested against fakes but is not connected to a live account yet. Do not use this build as the only copy of anything important.
+> Orbit is an early preview. Version 0.4.0 runs fully on-device with a local ciphertext store. Telegram channel sync is designed and tested against fakes but is not connected to a live account yet. Do not use this build as the only copy of anything important.
 
 ## Why Orbit
 
@@ -58,7 +58,8 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | Health screen with verified ring and honest issue list | Available |
 | Video and audio preview with encrypted range streaming | Available |
 | Native libsodium crypto | Available |
-| Transfer queue and background service | In progress |
+| Streaming transfer queue with pause, resume, prioritize, and part map | Available |
+| Android foreground service for background transfers | In progress |
 | PDF preview | In progress |
 | Telegram channel sync | Blocked on API credentials |
 | Multi-device sync, erasure parity, share target | Planned |
@@ -112,6 +113,8 @@ Known limits.
 - The local SQLite cache stores names and sizes in plaintext on the device. It is protected by the Android app sandbox, not encryption at rest. See [ADR-004](docs/adr/ADR-004-local-index-encryption.md).
 - Telegram sees ciphertext sizes, part counts, and timing.
 - This code has not had an independent security audit.
+- Transfers run while Orbit is open. A foreground service is not shipped yet.
+- Plaintext staging copies exist in app private storage for paused or failed imports until the job completes or is cancelled.
 - Uninstalling the current demo deletes the local ciphertext. Keep originals elsewhere.
 
 Read [THREAT_MODEL.md](THREAT_MODEL.md), [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md), and [docs/TELEGRAM_CONSTRAINTS.md](docs/TELEGRAM_CONSTRAINTS.md).

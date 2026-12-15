@@ -41,6 +41,7 @@ The recovery phrase is sensitive. Anyone with it and access to your Telegram acc
 
 - Telegram sync is not enabled yet. Files are encrypted and stored only on this phone.
 - Uninstalling Orbit deletes the local vault data. Keep the originals elsewhere.
-- Import is limited to 32 MiB per file.
+- Imports stream through the transfer queue and can be paused or resumed. Files over 4 GiB are not accepted yet.
+- Transfers run while Orbit is open. A background service is not in this build yet.
 - Photo, text, markdown, video, and audio previews work. PDF preview does not.
 - This is a demo build signed with Orbit's own key, not a Play Store release.

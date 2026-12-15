@@ -29,8 +29,7 @@ class LibraryScreen extends ConsumerStatefulWidget {
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
-  var _importing = false;
-  var _importingName = '';
+  var _staging = false;
   var _filter = FileFilter.all;
   var _grid = false;
   String? _menuRowId;
@@ -52,7 +51,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         floatingActionButton: FloatingActionButton.extended(
           key: const ValueKey('import-fab'),
           tooltip: 'Import file',
-          onPressed: _importing ? null : _importFile,
+          onPressed: _staging ? null : _importFile,
           icon: const Icon(Icons.add),
           label: const Text('Import'),
         ),
@@ -63,7 +62,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               _header(context),
               SliverToBoxAdapter(child: _breadcrumbs(context, path)),
               SliverToBoxAdapter(child: _filters(context)),
-              if (_importing) SliverToBoxAdapter(child: _progress(context)),
               ..._content(
                 context,
                 ready: ready,
@@ -268,39 +266,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  Widget _progress(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        OrbitSpacing.four,
-        OrbitSpacing.one,
-        OrbitSpacing.four,
-        OrbitSpacing.two,
-      ),
-      child: OrbitCard(
-        child: Padding(
-          padding: const EdgeInsets.all(OrbitSpacing.three),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Importing $_importingName',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-              const SizedBox(width: OrbitSpacing.three),
-              const SizedBox(
-                width: 72,
-                child: LinearProgressIndicator(minHeight: 3),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   List<Widget> _content(
     BuildContext context, {
     required AsyncValue<void> ready,
@@ -346,7 +311,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               body: 'Files you import are encrypted on this phone before they '
                   'are stored. Your folder stays private to this device.',
               primaryLabel: 'Import',
-              onPrimary: _importing ? null : _importFile,
+              onPrimary: _staging ? null : _importFile,
               secondaryLabel: 'New folder',
               onSecondary: _newFolder,
             ),
@@ -645,10 +610,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Future<void> _importFile() async {
-    if (_importing) return;
+    if (_staging) return;
     FilePickerResult? result;
     try {
-      result = await FilePicker.platform.pickFiles(withData: true);
+      result = await FilePicker.platform.pickFiles(withData: false);
     } on Object {
       if (mounted) {
         _messenger.showSnackBar(
@@ -657,40 +622,53 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       }
       return;
     }
-    if (result == null || result.files.isEmpty) return;
-    if (!mounted) return;
+    if (result == null || result.files.isEmpty || !mounted) return;
     final picked = result.files.single;
+    final sourcePath = picked.path;
+    if (sourcePath == null) {
+      _messenger.showSnackBar(
+        const SnackBar(content: Text('Could not read that file.')),
+      );
+      return;
+    }
     final path = ref.read(libraryPathProvider);
     final parentId = path.isEmpty ? null : path.last.id;
     final messenger = _messenger;
-    setState(() {
-      _importing = true;
-      _importingName = picked.name;
-    });
+    setState(() => _staging = true);
     try {
-      final bytes = picked.bytes ??
-          (picked.path == null ? null : File(picked.path!).readAsBytesSync());
-      if (bytes == null) {
-        messenger.showSnackBar(
-          const SnackBar(content: Text('Could not read that file.')),
-        );
-        return;
-      }
-      await ref
-          .read(vaultServiceProvider)
-          .importFile(parentId, picked.name, bytes);
+      await ref.read(transferQueueProvider).enqueueUpload(
+            parentId: parentId,
+            name: picked.name,
+            source: File(sourcePath),
+          );
       messenger.showSnackBar(
-        SnackBar(content: Text('Imported ${picked.name}.')),
+        SnackBar(
+          content: const Text('Added to Transfers'),
+          action: SnackBarAction(
+            label: 'View',
+            onPressed: () {
+              if (!mounted) return;
+              ref.read(selectedTabProvider.notifier).state = 2;
+            },
+          ),
+        ),
       );
     } on VaultServiceException catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+      messenger.showSnackBar(_importFailed(error.message));
+    } on StateError catch (error) {
+      messenger.showSnackBar(_importFailed(error.message.toString()));
     } on Object {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Could not import that file.')),
-      );
+      messenger.showSnackBar(_importFailed('Could not add that file.'));
     } finally {
-      if (mounted) setState(() => _importing = false);
+      if (mounted) setState(() => _staging = false);
     }
+  }
+
+  SnackBar _importFailed(String message) {
+    return SnackBar(
+      content: Text(message.isEmpty ? 'Could not add that file.' : message),
+      action: SnackBarAction(label: 'OK', onPressed: () {}),
+    );
   }
 
   Future<void> _newFolder() async {

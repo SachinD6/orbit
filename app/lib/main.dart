@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -12,6 +13,7 @@ import 'core_models/models.dart';
 import 'db/database.dart';
 import 'onboarding/onboarding_screen.dart';
 import 'telegram_gateway/gateway.dart';
+import 'transfers/transfer_queue.dart';
 import 'ui/theme.dart';
 import 'vault/metadata_sync.dart';
 import 'vault/secret_store.dart';
@@ -74,6 +76,33 @@ final vaultServiceProvider = Provider<VaultService>((ref) {
     appDirectory: ref.watch(appDirectoryProvider),
   );
 });
+
+final transferQueueProvider = Provider<TransferQueue>((ref) {
+  final session = ref.watch(vaultSessionProvider);
+  if (session == null) {
+    throw StateError('transferQueueProvider requires a vault session');
+  }
+  final support = ref.watch(appDirectoryProvider);
+  final stagingRoot = Directory(
+    p.join(support.path, 'orbit', session.vaultId, 'staging'),
+  );
+  final queue = TransferQueue(
+    db: ref.watch(databaseProvider),
+    vault: ref.watch(vaultServiceProvider),
+    gateway: ref.watch(telegramGatewayProvider),
+    stagingRoot: stagingRoot,
+    session: session,
+  );
+  unawaited(queue.start());
+  ref.onDispose(() => unawaited(queue.dispose()));
+  return queue;
+});
+
+final transferJobsProvider = StreamProvider<List<JobRow>>(
+  (ref) => ref.watch(transferQueueProvider).watchJobs(),
+);
+
+final selectedTabProvider = StateProvider<int>((ref) => 0);
 
 /// Rebuilds an empty local database from the encrypted metadata store.
 /// A restart, or a fresh install over the same app data, converges here.
