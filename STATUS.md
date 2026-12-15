@@ -55,7 +55,10 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 
 ## Next units
 
-- Benchmark gates for the 1M node targets on a phone. Desktop gates exist.
+- Snapshot compaction. Snapshots are written, but old ops stay in the log.
+- Device proof for PDF rendering, background transfer completion, and SQLCipher open on Android.
+- Phone benchmark gates for the 1M node targets. Desktop gates exist.
+- Terms reading for ADR-005.
 
 ## Known limitations
 
