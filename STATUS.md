@@ -2,16 +2,18 @@
 
 ## Release
 
-Orbit 0.2.0 is public.
+Orbit 0.3.0 is public.
 
 - Repo. https://github.com/SachinD6/orbit
 - Site. https://sachind6.github.io/orbit/
 - Direct APK. https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk
-- APK. About 18 MB, arm64-v8a and x86_64, signed with the Orbit release key.
-- SHA-256. `fa6e05a1dba3eddc3cfe6717ec2bf1f2191eaa290c26899a0f32931c3e14acee`
+- APK. About 19 MB, arm64-v8a and x86_64, signed with the Orbit release key.
+- SHA-256. `af59b3ef95f5d3386d2e6bcb9b2dc8f2db7b21f0a04665927fe5f1063b263695`
 - Install guide. docs/INSTALL.md
 
 The 0.2.0 release build was installed on an Android 14 emulator. The welcome flow, the four tab shell, Library, Recent, image viewer, Settings, and Health were checked on device. A folder set with photos and documents imported through the Android picker, decrypted in the viewer, and passed the health scan.
+
+0.3.0 adds streaming video and audio playback through the loopback range server. A generated 8 second H.264 and AAC video imported into a debug build on the emulator, played, sought to 0:04, and resumed. The full suite has 218 tests.
 
 ## What is done
 

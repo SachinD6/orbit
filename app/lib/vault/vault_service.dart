@@ -8,6 +8,8 @@ import '../core_crypto/block_crypto.dart';
 import '../core_models/models.dart';
 import '../core_transfer/transfer.dart';
 import '../db/database.dart';
+import '../streaming_server/block_source.dart';
+import '../streaming_server/stream_server.dart';
 import '../telegram_gateway/gateway.dart';
 import '../telegram_gateway/local_gateway.dart';
 import 'metadata_sync.dart';
@@ -19,6 +21,41 @@ const int importPartBlockCount = 16;
 
 /// The demo imports the whole file into memory, so it caps the size.
 const int maxImportBytes = 32 * 1024 * 1024;
+
+const Map<String, String> _mediaContentTypes = {
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.webm': 'video/webm',
+  '.mkv': 'video/x-matroska',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.opus': 'audio/ogg',
+  '.flac': 'audio/flac',
+};
+
+/// MIME type for a playable audio or video file name, or null otherwise.
+String? mediaContentTypeFor(String name) =>
+    _mediaContentTypes[p.extension(name).toLowerCase()];
+
+/// A running loopback stream for one file. [stop] ends the server; the file
+/// key stays inside the service and is never exposed here.
+class MediaStreamHandle {
+  MediaStreamHandle({
+    required this.url,
+    required this.contentType,
+    required Future<void> Function() stop,
+  }) : _stop = stop;
+
+  final String url;
+  final String contentType;
+  final Future<void> Function() _stop;
+
+  Future<void> stop() => _stop();
+}
 
 class VaultServiceException implements Exception {
   const VaultServiceException(this.message);
@@ -298,6 +335,48 @@ class VaultService {
       await gateway.deleteStoredParts(candidates.difference(stillReferenced));
     }
     await _saveSnapshot();
+  }
+
+  /// Serves one live file over a loopback range server. The player seeks by
+  /// requesting byte ranges, and only overlapping blocks are decrypted.
+  Future<MediaStreamHandle> openMediaStream(String nodeId) async {
+    final node = await _nodeById(nodeId);
+    final contentType = node == null ? null : mediaContentTypeFor(node.name);
+    if (contentType == null) {
+      throw const VaultServiceException('This file type cannot be played.');
+    }
+    final entry = await _currentVersion(nodeId);
+    if (entry == null) {
+      throw const VaultServiceException('This file has no stored content.');
+    }
+    final fileKey = unwrapFileKey(
+      _session.filewrapKey,
+      entry.version.wrappedFileKey,
+    );
+    final server = LocalStreamServer(
+      contentTypeOverrides: <String, String>{
+        entry.version.id: contentType,
+      },
+    );
+    await server.start();
+    server.registerVersion(
+      entry.version,
+      GatewayBlockSource(
+        parts: entry.parts,
+        version: entry.version,
+        fileKey: fileKey,
+        gateway: _gateway,
+      ),
+    );
+    final versionId = entry.version.id;
+    return MediaStreamHandle(
+      url: server.streamUrl(versionId),
+      contentType: contentType,
+      stop: () async {
+        server.unregisterVersion(versionId);
+        await server.stop();
+      },
+    );
   }
 
   Future<Uint8List> readFileBytes(String nodeId) async {

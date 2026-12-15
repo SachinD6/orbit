@@ -37,6 +37,7 @@ Gaps.
 Done.
 
 - Native crypto.
+- Video and audio preview over the encrypted loopback range stream.
 - FTS search as you type with a polished search field.
 - Rewind timeline and rename restore.
 - Loopback range server and benchmark harness.
@@ -51,7 +52,6 @@ Next.
 
 - Persistent transfer job engine with part map, pause, resume, prioritize.
 - Background transfers and Android foreground service.
-- Streaming video and audio viewer wired to the range server.
 - Thumbnails with blurhash.
 - Bundling of small files in the encrypted stream.
 - Full design system and gallery with golden tests.

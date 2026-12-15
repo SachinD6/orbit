@@ -33,7 +33,7 @@
 </p>
 
 > [!NOTE]
-> Orbit is an early preview. Version 0.2.0 runs fully on-device with a local ciphertext store. Telegram channel sync is designed and tested against fakes but is not connected to a live account yet. Do not use this build as the only copy of anything important.
+> Orbit is an early preview. Version 0.3.0 runs fully on-device with a local ciphertext store. Telegram channel sync is designed and tested against fakes but is not connected to a live account yet. Do not use this build as the only copy of anything important.
 
 ## Why Orbit
 
@@ -56,9 +56,10 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | Rewind a folder to an earlier moment | Available |
 | Export the decrypted tree | Available |
 | Health screen with verified ring and honest issue list | Available |
+| Video and audio preview with encrypted range streaming | Available |
 | Native libsodium crypto | Available |
 | Transfer queue and background service | In progress |
-| Video and audio preview with range streaming | In progress |
+| PDF preview | In progress |
 | Telegram channel sync | Blocked on API credentials |
 | Multi-device sync, erasure parity, share target | Planned |
 
@@ -92,7 +93,7 @@ flowchart LR
   Gateway -.next.-> TDLib[TDLib via FFI]
   TDLib -.-> TG[(Telegram channels)]
   Use --> Range[Loopback range server]
-  Range -.next.-> Player[Video and audio]
+  Range --> Player[Video and audio]
 ```
 
 The local database is a cache. The encrypted metadata log and content parts are the durable copy. A channel scan that decrypts part headers rebuilds the file to parts map without the local database.

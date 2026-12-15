@@ -9,6 +9,7 @@ import '../main.dart';
 import '../ui/format.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
+import 'media_view.dart';
 
 const _imageExtensions = {
   '.png',
@@ -45,7 +46,7 @@ class ViewerScreen extends ConsumerStatefulWidget {
 
 class _ViewerScreenState extends ConsumerState<ViewerScreen>
     with SingleTickerProviderStateMixin {
-  late final Future<Uint8List> _bytes;
+  late final Future<Uint8List>? _bytes;
   late final TransformationController _transform;
   late final AnimationController _zoomController;
   Animation<Matrix4>? _zoom;
@@ -55,7 +56,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   @override
   void initState() {
     super.initState();
-    _bytes = ref.read(vaultServiceProvider).readFileBytes(widget.nodeId);
+    _bytes = mediaContentTypeFor(widget.name) == null
+        ? ref.read(vaultServiceProvider).readFileBytes(widget.nodeId)
+        : null;
     _transform = TransformationController();
     _zoomController = AnimationController(
       vsync: this,
@@ -83,19 +86,34 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       ),
       child: Scaffold(
         backgroundColor: OrbitColors.background,
-        body: FutureBuilder<Uint8List>(
-          future: _bytes,
-          builder: (context, snapshot) {
-            final bytes = snapshot.data;
-            return Stack(
-              children: [
-                Positioned.fill(child: _content(context, snapshot)),
-                _topScrim(context, bytes?.length),
-              ],
-            );
-          },
-        ),
+        body: _bytes == null ? _media(context) : _preview(context, _bytes),
       ),
+    );
+  }
+
+  Widget _preview(BuildContext context, Future<Uint8List> bytes) {
+    return FutureBuilder<Uint8List>(
+      future: bytes,
+      builder: (context, snapshot) {
+        final data = snapshot.data;
+        return Stack(
+          children: [
+            Positioned.fill(child: _content(context, snapshot)),
+            _topScrim(context, data?.length),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _media(BuildContext context) {
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: MediaView(nodeId: widget.nodeId, name: widget.name),
+        ),
+        _topScrim(context, null),
+      ],
     );
   }
 
