@@ -97,3 +97,43 @@ Gate. `test/benchmark_gate_test.dart` seeds 200,000 nodes in a memory database a
 ```
 benchmark_gate surface=desktop_v1 nodes=200000 wide_children=20000 folder_open_p95_ms=1.462 wide_folder_p95_ms=220.761 search_p95_ms=1.563 folder_ceiling_ms=250.0 wide_ceiling_ms=1000.0 search_ceiling_ms=500.0
 ```
+
+## Measured, 2026-12-16, desktop_v2 performance pass
+
+Surface. Same 12 core Linux x64 dev machine, Flutter 3.24.5, Dart 3.5.4, host SQLCipher. Default runs use the 200,000 node deterministic Drift seed (20,000 wide-folder children, 20,000 row seed batch). Load average during the final default tool run was 2.95. Numbers compare against the 2026-12-15 `desktop_v1` section above and the pre-fix audit probes run on the same machine. These are desktop readings, not phone results.
+
+How to rerun. `dart run tool/benchmark.dart`, the targeted index probe `dart run tool/perf_probe.dart`, and `/tmp/opencode/bench_after_crypto.dart` for the crypto and HMAC probes (the last is a scratch script, not committed). `ORBIT_BENCH=1 flutter test test/benchmark_gate_test.dart` still runs the CI regression gate.
+
+Crypto. Tool output, one default run per side, 64 MiB per block size, `encryptBlock` through the default libsodium backend:
+
+```
+                                    before 2026-12-15   after 2026-12-16
+crypto_encrypt 256 KiB block        161.96 MB/s         255.20 MB/s
+crypto_encrypt 1 MiB block          280.32 MB/s         396.72 MB/s
+crypto_encrypt 4 MiB block          290.10 MB/s         440.54 MB/s
+explicit libsodium backend 1 MiB    307.72 MB/s         433.39 MB/s
+```
+
+Limiter and what changed. `SodiumCrypto` now reuses native input, output, key, nonce, and AAD buffers instead of six malloc/free calls per block, and `BlockCipher.seal(prefix:)` writes the 24 byte nonce directly into the returned allocation, removing one full ciphertext allocation and copy per block. Both runs used the same tool and machine; they were single tool runs separated by load average 2.77 before and 2.95 after, so treat the exact percentages as soft and the direction and removal of copies as structural. Decrypt path changed only its buffers; the final run read 308 to 404 MB/s across block sizes and is not claimed as an improvement because the earlier run varied 366 to 443 MB/s.
+
+Dedup hashing. Scratch probe `/tmp/opencode/bench_after_crypto.dart`, 32 MiB in 256 KiB chunks, single run each path on this desktop. Dart `crypto.Hmac` read 54.8 MB/s; native `crypto_auth_hmacsha256_init/update/final` read 178.0 MB/s and matched the Dart digest byte for byte. Earlier audit runs put Dart at 53 to 55 MB/s; repeated post-fix runs read 176.4 to 180.4 MB/s. That is about 3.3 times faster and makes the pre-upload hash pass bounded by native HMAC rather than pure Dart SHA-256.
+
+Drift index at 200k nodes. `tool/perf_probe.dart` seeds a fresh file-backed SQLCipher database and times one warmup plus the listed runs. Pre-fix values come from the audit probes on the same deterministic seed. Values below are from the committed probe run; an earlier probe run read 23.5 ms summary, 4.8 ms recent, 4.4 ms bounded search, 0.88 ms first page, and 0.91 ms deep page.
+
+```
+surface=desktop_v1 nodes=200000
+operation                              before          after            runs
+librarySummary (recursive CTE)         1090 ms median  23.914 ms median 10
+watchRecentFiles first emission        93 ms median    7.010 ms median  10
+searchByName broad 2-char, no limit    208.94 ms mean  195.70 ms median 5
+searchByName broad 2-char, limit 200   n/a             3.741 ms median  10
+searchByName selective prefix          1.45 ms median  1.477 ms median  20
+childrenPageWithMeta first 100         n/a             1.157 ms median  20
+childrenPageWithMeta deep cursor 100   n/a             1.192 ms median  20
+```
+
+How each win works. `librarySummary` now groups `(kind, ext)` over a partial live index instead of running `lower(name) LIKE` over a recursive tree, and subtracts live descendants of tombstones only when tombstones exist. `watchRecentFiles` fetches 1,000 indexed candidates, checks ancestors in batched IN queries per depth, and loads another candidate page only when trashed rows hide visible ones. Bounded search takes the first 1,000 matching FTS rowids, joins them, then sorts and limits 200; unbounded broad search is unchanged at about 209 ms, which is why the UI passes limit 200. Paged library rows carry child counts and newest sizes through correlated index seeks, removing the separate counts and sizes watchers and their growing IN lists.
+
+Caveats. Desktop SQLCipher only. The seed stores one node shape and no file versions for most rows; the correlated size seek is bounded by the v4 `(node_id, created_physical, created_counter, created_device)` index, and watch queries were not measured with 100k live versions on Android. The 2 to 4x scan estimate from switching `temp_store=MEMORY` and `cache_size=-16 MiB` is not separately isolated here. Phone targets still need on-device gates. CI gate run with `ORBIT_BENCH=1 flutter test test/benchmark_gate_test.dart`: `benchmark_gate surface=desktop_v1 nodes=200000 wide_children=20000 folder_open_p95_ms=1.267 wide_folder_p95_ms=199.058 search_p95_ms=1.553 folder_ceiling_ms=250.0 wide_ceiling_ms=1000.0 search_ceiling_ms=500.0`. The wide folder line still measures the legacy all-rows `childrenOf` path, not the paged UI query.
+
+Import pipeline. Verified by tests rather than a timed Android microbenchmark. Queue completion of a 2 part upload records parity with `downloadCalls == 0`. A cached share or picker source moves into staging and no longer copies bytes when rename succeeds on the same volume. A staging row with a surviving source restarts its copy and completes after queue recreation. The desktop `LocalGateway` is a demo backend and is not representative of Telegram network throughput, so no upload throughput claim is made from it.

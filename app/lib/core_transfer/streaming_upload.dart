@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert' show ByteConversionSink;
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 
 import '../core_crypto/block_crypto.dart';
+import '../core_crypto/hmac_sha256.dart';
 import '../core_models/models.dart';
 import '../telegram_gateway/gateway.dart';
 import 'transfer.dart';
@@ -312,6 +314,10 @@ Future<PartRef> _sendEncryptedPart({
   final builder = BytesBuilder(copy: false);
   final raf = await file.open();
   try {
+    // Parts are contiguous, so one seek and one reusable block buffer
+    // replace a seek plus fresh allocation for every block in the part.
+    await raf.setPosition(firstBlock * blockSize);
+    final buffer = Uint8List(blockSize);
     for (var block = firstBlock; block < firstBlock + blockCount; block++) {
       _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
       final plainLength = _plainBlockLength(size, blockSize, block);
@@ -319,11 +325,19 @@ Future<PartRef> _sendEncryptedPart({
       if (plainLength == 0) {
         plain = Uint8List(0);
       } else {
-        await raf.setPosition(block * blockSize);
-        plain = await raf.read(plainLength);
-        if (plain.length != plainLength) {
-          throw StateError('file ended before block $block');
+        var filled = 0;
+        while (filled < plainLength) {
+          final read = await raf.readInto(
+            buffer,
+            filled,
+            plainLength - filled,
+          );
+          if (read <= 0) {
+            throw StateError('file ended before block $block');
+          }
+          filled += read;
         }
+        plain = Uint8List.sublistView(buffer, 0, plainLength);
       }
       final encrypted = encryptBlock(fileKey, block, totalBlocks, plain);
       _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
@@ -363,38 +377,58 @@ Future<String> _streamingDedupHash(
   bool Function()? shouldPause,
   bool Function()? shouldCancel,
 }) async {
-  final hmac = crypto.Hmac(crypto.sha256, secret);
-  final sink = _DigestSink();
-  final input = hmac.startChunkedConversion(sink);
-  final raf = await file.open();
+  final native = startNativeHmacSha256(secret);
+  crypto.Hmac? fallback;
+  _DigestSink? sink;
+  ByteConversionSink? input;
+  if (native == null) {
+    fallback = crypto.Hmac(crypto.sha256, secret);
+    sink = _DigestSink();
+    input = fallback.startChunkedConversion(sink);
+  }
   try {
-    final buffer = Uint8List(_dedupChunkBytes);
-    var chunks = 0;
-    while (true) {
-      _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
-      final read = await raf.readInto(buffer);
-      if (read == 0) break;
-      input.add(Uint8List.sublistView(buffer, 0, read));
-      chunks++;
-      // File reads yield, but a cached read can complete without a frame.
-      // Give the event loop a turn at least once per MiB of hashing.
-      if (chunks % 4 == 0) {
-        await Future<void>.delayed(Duration.zero);
+    final raf = await file.open();
+    try {
+      final buffer = Uint8List(_dedupChunkBytes);
+      var chunks = 0;
+      while (true) {
+        _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
+        final read = await raf.readInto(buffer);
+        if (read == 0) break;
+        if (native != null) {
+          native.add(Uint8List.sublistView(buffer, 0, read));
+        } else {
+          input!.add(Uint8List.sublistView(buffer, 0, read));
+        }
+        chunks++;
+        // File reads yield, but a cached read can complete without a frame.
+        // Give the event loop a turn at least once per MiB of hashing.
+        if (chunks % 4 == 0) {
+          await Future<void>.delayed(Duration.zero);
+        }
       }
+    } finally {
+      await raf.close();
     }
+    final Uint8List digestBytes;
+    if (native != null) {
+      digestBytes = native.finish();
+    } else {
+      input!.close();
+      final digest = sink!.value;
+      if (digest == null) {
+        throw StateError('dedup hash was not produced');
+      }
+      digestBytes = Uint8List.fromList(digest.bytes);
+    }
+    final buffer = StringBuffer();
+    for (final byte in digestBytes) {
+      buffer.write(byte.toRadixString(16).padLeft(2, '0'));
+    }
+    return buffer.toString();
   } finally {
-    await raf.close();
+    native?.close();
   }
-  input.close();
-  final digest = sink.value;
-  if (digest == null) {
-    throw StateError('dedup hash was not produced');
-  }
-  final buffer = StringBuffer();
-  for (final byte in digest.bytes) {
-    buffer.write(byte.toRadixString(16).padLeft(2, '0'));
-  }
-  return buffer.toString();
 }
 
 class _DigestSink implements Sink<crypto.Digest> {

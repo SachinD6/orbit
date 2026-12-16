@@ -8,6 +8,7 @@ import 'library/transfers_screen.dart';
 import 'main.dart';
 import 'settings/settings_screen.dart';
 import 'transfers/transfer_ui.dart';
+import 'ui/components.dart';
 import 'ui/tokens.dart';
 
 /// Three bottom tabs: Files, Recent, Settings. Transfers opens over the
@@ -21,10 +22,16 @@ class AppShell extends ConsumerStatefulWidget {
 }
 
 class _AppShellState extends ConsumerState<AppShell> {
+  // Build each tab on first visit and keep it alive afterwards. Settings and
+  // Recent then add zero startup queries, while returning to a tab stays
+  // instant with its scroll position and loaded pages intact.
+  final Set<int> _visitedTabs = {0};
+
   void _select(int index) {
     final transfersOpen = ref.read(transfersOpenProvider);
     if (!transfersOpen && ref.read(selectedTabProvider) == index) return;
     HapticFeedback.selectionClick();
+    _visitedTabs.add(index);
     if (transfersOpen) ref.read(transfersOpenProvider.notifier).state = false;
     ref.read(selectedTabProvider.notifier).state = index;
   }
@@ -36,16 +43,33 @@ class _AppShellState extends ConsumerState<AppShell> {
     final path = ref.watch(libraryPathProvider);
     final transfersOpen = ref.watch(transfersOpenProvider);
     final wide = MediaQuery.sizeOf(context).width >= 720;
-    final screen = transfersOpen
-        ? const TransfersScreen()
-        : IndexedStack(
-            index: index,
-            children: [
-              const LibraryScreen(),
-              RecentScreen(onBrowseLibrary: () => _select(0)),
-              const SettingsScreen(),
-            ],
-          );
+    final tabStack = IndexedStack(
+      index: index,
+      children: [
+        const LibraryScreen(),
+        if (_visitedTabs.contains(1))
+          RecentScreen(onBrowseLibrary: () => _select(0))
+        else
+          const SizedBox.shrink(),
+        if (_visitedTabs.contains(2))
+          const SettingsScreen()
+        else
+          const SizedBox.shrink(),
+      ],
+    );
+    // Keep the tab stack mounted under Transfers so opening it and coming
+    // back never reloads page one, counts, sizes, or thumbnail state.
+    final screen = Stack(
+      children: [
+        Positioned.fill(
+          child: Offstage(
+            offstage: transfersOpen,
+            child: TickerMode(enabled: !transfersOpen, child: tabStack),
+          ),
+        ),
+        if (transfersOpen) const Positioned.fill(child: _TransfersOverlay()),
+      ],
+    );
     const destinations = [
       NavigationDestination(
         key: ValueKey('tab-library'),
@@ -125,68 +149,86 @@ class _AppShellState extends ConsumerState<AppShell> {
             ],
           )
         : screen;
-    final scaffold = Scaffold(
-      backgroundColor: OrbitColors.background,
-      body: wide
-          ? SafeArea(
-              top: false,
-              bottom: false,
-              child: Column(
-                children: [
-                  Expanded(child: body),
-                  if (!transfersOpen)
-                    Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 760),
-                        child: const _TransferPill(),
-                      ),
-                    ),
-                ],
-              ),
-            )
-          : body,
-      bottomNavigationBar: wide
-          ? null
-          : ColoredBox(
-              color: OrbitColors.background,
-              child: SafeArea(
+    final scaffold = OrbitBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: wide
+            ? SafeArea(
                 top: false,
+                bottom: false,
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (!transfersOpen) const _TransferPill(),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: OrbitColors.surfaceRaised,
-                          borderRadius: BorderRadius.circular(OrbitRadii.xl),
-                          border: Border.all(color: OrbitColors.hairline),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(
-                                OrbitColors.isDark ? 0.3 : 0.06,
-                              ),
-                              blurRadius: 16,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
+                    Expanded(child: body),
+                    if (!transfersOpen)
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 760),
+                          child: const _TransferPill(),
                         ),
-                        child: ClipRRect(
-                          borderRadius:
-                              BorderRadius.circular(OrbitRadii.xl - 1),
-                          child: NavigationBar(
-                            selectedIndex: index,
-                            onDestinationSelected: _select,
-                            destinations: destinations,
+                      ),
+                  ],
+                ),
+              )
+            : body,
+        bottomNavigationBar: wide
+            ? null
+            : ColoredBox(
+                color: Colors.transparent,
+                child: SafeArea(
+                  top: false,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!transfersOpen) const _TransferPill(),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                OrbitColors.surfaceRaised.withOpacity(0.98),
+                                Color.lerp(
+                                  OrbitColors.surfaceRaised,
+                                  OrbitColors.accentSoft,
+                                  0.38,
+                                )!,
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(OrbitRadii.xl),
+                            border: Border.all(
+                              color: OrbitColors.accent.withOpacity(0.16),
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: (OrbitColors.isDark
+                                        ? Colors.black
+                                        : OrbitColors.accent)
+                                    .withOpacity(
+                                  OrbitColors.isDark ? 0.42 : 0.12,
+                                ),
+                                blurRadius: 24,
+                                offset: const Offset(0, 10),
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                            borderRadius:
+                                BorderRadius.circular(OrbitRadii.xl - 1),
+                            child: NavigationBar(
+                              selectedIndex: index,
+                              onDestinationSelected: _select,
+                              destinations: destinations,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
+      ),
     );
     return PopScope(
       canPop: !transfersOpen && (index != 0 || path.isEmpty),
@@ -201,6 +243,30 @@ class _AppShellState extends ConsumerState<AppShell> {
             path.sublist(0, path.length - 1);
       },
       child: scaffold,
+    );
+  }
+}
+
+class _TransfersOverlay extends StatelessWidget {
+  const _TransfersOverlay();
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = MediaQuery.of(context).disableAnimations
+        ? Duration.zero
+        : const Duration(milliseconds: 260);
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: duration,
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) => Opacity(
+        opacity: value.clamp(0.0, 1.0),
+        child: Transform.translate(
+          offset: Offset(24 * (1 - value), 0),
+          child: child,
+        ),
+      ),
+      child: const TransfersScreen(),
     );
   }
 }
@@ -266,70 +332,85 @@ class _TransferPill extends ConsumerWidget {
           hint: 'Opens Transfers',
           excludeSemantics: true,
           onTap: open,
-          child: Material(
-            color: OrbitColors.surfaceRaised,
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: OrbitColors.cardGradient,
               borderRadius: BorderRadius.circular(OrbitRadii.large),
-              side: BorderSide(color: OrbitColors.accent.withOpacity(0.3)),
+              border: Border.all(
+                color: OrbitColors.accent.withOpacity(0.42),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: OrbitColors.accent.withOpacity(0.16),
+                  blurRadius: 18,
+                  offset: const Offset(0, 8),
+                ),
+              ],
             ),
-            child: InkWell(
-              key: const ValueKey('transfer-pill'),
-              onTap: open,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              gradient: OrbitColors.accentGradient,
-                              borderRadius:
-                                  BorderRadius.circular(OrbitRadii.small + 2),
+            child: Material(
+              color: Colors.transparent,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(OrbitRadii.large),
+              ),
+              child: InkWell(
+                key: const ValueKey('transfer-pill'),
+                onTap: open,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                gradient: OrbitColors.accentGradient,
+                                borderRadius:
+                                    BorderRadius.circular(OrbitRadii.small + 2),
+                              ),
+                              child: Icon(
+                                Icons.upload_file_rounded,
+                                size: 17,
+                                color: OrbitColors.onAccent,
+                              ),
                             ),
-                            child: Icon(
-                              Icons.upload_file_rounded,
-                              size: 17,
-                              color: OrbitColors.onAccent,
+                            const SizedBox(width: OrbitSpacing.three),
+                            Expanded(
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelLarge
+                                    ?.copyWith(fontSize: 13),
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: OrbitSpacing.three),
-                          Expanded(
-                            child: Text(
-                              label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelLarge
-                                  ?.copyWith(fontSize: 13),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 20,
+                              color: OrbitColors.textSecondary,
                             ),
-                          ),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            size: 20,
-                            color: OrbitColors.textSecondary,
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(OrbitRadii.full),
-                      child: LinearProgressIndicator(
-                        value: info.progress,
-                        minHeight: 3,
-                        backgroundColor: OrbitColors.hairline,
-                        color: OrbitColors.accent,
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(OrbitRadii.full),
+                        child: LinearProgressIndicator(
+                          value: info.progress,
+                          minHeight: 3,
+                          backgroundColor: OrbitColors.hairline,
+                          color: OrbitColors.accent,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

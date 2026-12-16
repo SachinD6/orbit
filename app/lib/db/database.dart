@@ -9,6 +9,7 @@ import 'package:sqlite3/open.dart' show OperatingSystem, open;
 import 'package:sqlite3/sqlite3.dart' show Database, sqlite3;
 
 import '../core_crypto/block_crypto.dart';
+import '../core_models/file_kinds.dart';
 import '../core_models/models.dart';
 
 part 'database.g.dart';
@@ -47,11 +48,11 @@ String databaseKeyFor(List<int> masterKey) {
 @TableIndex(name: 'nodes_name', columns: {#name})
 @TableIndex(
   name: 'nodes_parent_kind_name',
-  columns: {#parentId, #kind, #name},
+  columns: {#parentId, #kind, #name, #id},
 )
 @TableIndex(
   name: 'nodes_kind_updated',
-  columns: {#kind, #updatedPhysical, #updatedCounter},
+  columns: {#kind, #updatedPhysical, #updatedCounter, #updatedDevice, #id},
 )
 class Nodes extends Table {
   TextColumn get id => text()();
@@ -68,11 +69,20 @@ class Nodes extends Table {
   IntColumn get deletedCounter => integer().nullable()();
   TextColumn get deletedDevice => text().nullable()();
 
+  /// Lowercase extension with leading dot for files, empty for folders.
+  /// Maintained on every node write so category counts use an index instead
+  /// of scanning every row and calling lower(name).
+  TextColumn get ext => text().withDefault(const Constant(''))();
+
   @override
   Set<Column> get primaryKey => {id};
 }
 
 @DataClassName('FileVersionRow')
+@TableIndex(
+  name: 'file_versions_node_created',
+  columns: {#nodeId, #createdPhysical, #createdCounter, #createdDevice},
+)
 class FileVersions extends Table {
   TextColumn get id => text()();
   TextColumn get nodeId => text()();
@@ -91,6 +101,10 @@ class FileVersions extends Table {
 }
 
 @DataClassName('PartRow')
+@TableIndex(
+  name: 'parts_version_number',
+  columns: {#versionId, #partNumber},
+)
 class Parts extends Table {
   TextColumn get id => text()();
   TextColumn get versionId => text()();
@@ -202,6 +216,17 @@ class ParityShards extends Table {
   Set<Column> get primaryKey => {versionId, shardIndex};
 }
 
+/// One paged folder row with the metadata the Library row shows: child count
+/// for folders, newest version size for files. Fetching these with the page
+/// removes the separate counts and sizes watchers and their IN lists.
+class ChildPageEntry {
+  const ChildPageEntry({required this.row, this.childCount, this.size});
+
+  final NodeRow row;
+  final int? childCount;
+  final int? size;
+}
+
 /// Live node counts across the whole vault for the Library home.
 class LibrarySummary {
   const LibrarySummary({
@@ -296,7 +321,7 @@ class OrbitDatabase extends _$OrbitDatabase {
   }
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -305,15 +330,30 @@ class OrbitDatabase extends _$OrbitDatabase {
           for (final statement in _ftsStatements) {
             await customStatement(statement);
           }
+          for (final statement in _partialIndexStatements) {
+            await customStatement(statement);
+          }
         },
         onUpgrade: (m, from, to) async {
           if (from < 2) {
             await m.createTable(paritySets);
             await m.createTable(parityShards);
           }
-          if (from < 3) {
+          if (from < 4) {
+            await m.addColumn(nodes, nodes.ext);
+            await _backfillNodeExtensions();
+            // v3 indexes lacked trailing tie-break columns. v4 is still
+            // unshipped, so replace them in the same step.
+            await customStatement(
+                'DROP INDEX IF EXISTS nodes_parent_kind_name');
+            await customStatement('DROP INDEX IF EXISTS nodes_kind_updated');
             await m.createIndex(nodesParentKindName);
             await m.createIndex(nodesKindUpdated);
+            await m.createIndex(fileVersionsNodeCreated);
+            await m.createIndex(partsVersionNumber);
+            for (final statement in _partialIndexStatements) {
+              await customStatement(statement);
+            }
           }
         },
       );
@@ -375,6 +415,83 @@ class OrbitDatabase extends _$OrbitDatabase {
     ).map((row) => nodes.map(row.data)).watch();
   }
 
+  /// One page of children with folder child counts and file sizes included.
+  Future<List<ChildPageEntry>> childrenPageWithMeta(
+    String? parentId, {
+    required int limit,
+    required String? afterKindNameId,
+  }) async {
+    _checkPageLimit(limit);
+    final cursor = await _resolveChildrenCursor(afterKindNameId);
+    final query = _childrenPageWithMetaQuery(parentId, limit, cursor);
+    final rows = await customSelect(
+      query.sql,
+      variables: query.variables,
+      readsFrom: {nodes, fileVersions},
+    ).get();
+    return [for (final row in rows) _childEntryFromRow(row)];
+  }
+
+  /// [childrenPageWithMeta] as a stream, for the first page plus reloads when
+  /// nodes or file versions change.
+  Stream<List<ChildPageEntry>> watchChildrenPageWithMeta(
+    String? parentId, {
+    required int limit,
+    String? afterKindNameId,
+  }) async* {
+    _checkPageLimit(limit);
+    final cursor = await _resolveChildrenCursor(afterKindNameId);
+    final query = _childrenPageWithMetaQuery(parentId, limit, cursor);
+    yield* customSelect(
+      query.sql,
+      variables: query.variables,
+      readsFrom: {nodes, fileVersions},
+    ).map((row) => _childEntryFromRow(row)).watch();
+  }
+
+  ChildPageEntry _childEntryFromRow(QueryRow row) => ChildPageEntry(
+        row: nodes.map(row.data),
+        childCount: row.readNullable<int>('child_count'),
+        size: row.readNullable<int>('size'),
+      );
+
+  ({String sql, List<Variable<Object>> variables}) _childrenPageWithMetaQuery(
+    String? parentId,
+    int limit,
+    ({int kind, String name, String id})? cursor,
+  ) {
+    final parentFilter =
+        parentId == null ? 'n.parent_id IS NULL' : 'n.parent_id = ?';
+    final variables = <Variable<Object>>[
+      if (parentId != null) Variable.withString(parentId),
+    ];
+    var where = '$parentFilter AND n.deleted_physical IS NULL';
+    if (cursor != null) {
+      where += ' AND (n.kind, n.name, n.id) > (?, ?, ?)';
+      variables.addAll([
+        Variable.withInt(cursor.kind),
+        Variable.withString(cursor.name),
+        Variable.withString(cursor.id),
+      ]);
+    }
+    variables.add(Variable.withInt(limit));
+    return (
+      sql: 'SELECT n.*, '
+          'CASE WHEN n.kind = 0 THEN ('
+          'SELECT COUNT(*) FROM nodes c '
+          'WHERE c.parent_id = n.id AND c.deleted_physical IS NULL'
+          ') ELSE NULL END AS child_count, '
+          'CASE WHEN n.kind = 1 THEN ('
+          'SELECT fv.size FROM file_versions fv WHERE fv.node_id = n.id '
+          'ORDER BY fv.created_physical DESC, fv.created_counter DESC, '
+          'fv.created_device DESC LIMIT 1'
+          ') ELSE NULL END AS size '
+          'FROM nodes n WHERE $where '
+          'ORDER BY n.kind ASC, n.name ASC, n.id ASC LIMIT ?',
+      variables: variables,
+    );
+  }
+
   void _checkPageLimit(int limit) {
     if (limit <= 0) throw ArgumentError.value(limit, 'limit');
   }
@@ -431,45 +548,132 @@ class OrbitDatabase extends _$OrbitDatabase {
     );
   }
 
-  /// The newest visible files, newest first, capped at 200. The index on
-  /// (kind, updated) serves the order, then each row walks its own parent
-  /// chain so files under a trashed folder stay out. The old recursive CTE
-  /// walked the whole tree per emission and measured seconds at 1M nodes.
+  static const int _recentPageCandidates = 1000;
+  static const int _recentVisibleLimit = 200;
+  static const int _recentMaxScan = 10000;
+
+  /// The newest visible files, newest first, capped at 200. Candidates come
+  /// from the (kind, updated) index; trashed ancestors are checked in batched
+  /// levels (a handful of IN queries) instead of one select per row per level.
+  /// Extra candidate pages load only when trashed files hide the first page.
   Stream<List<NodeRow>> watchRecentFiles() {
     final rows = customSelect(
       'SELECT * FROM nodes WHERE kind = ? AND deleted_physical IS NULL '
       'ORDER BY updated_physical DESC, updated_counter DESC, '
-      'updated_device DESC, id ASC LIMIT 1000',
+      'updated_device DESC, id ASC LIMIT $_recentPageCandidates',
       variables: [Variable.withInt(NodeKind.fileNode.index)],
       readsFrom: {nodes},
     ).map((row) => nodes.map(row.data)).watch();
     return rows.asyncMap(_visibleRecent);
   }
 
+  Future<List<NodeRow>> _recentCandidates(int offset) {
+    return customSelect(
+      'SELECT * FROM nodes WHERE kind = ? AND deleted_physical IS NULL '
+      'ORDER BY updated_physical DESC, updated_counter DESC, '
+      'updated_device DESC, id ASC LIMIT $_recentPageCandidates OFFSET ?',
+      variables: [
+        Variable.withInt(NodeKind.fileNode.index),
+        Variable.withInt(offset),
+      ],
+      readsFrom: {nodes},
+    ).map((row) => nodes.map(row.data)).get();
+  }
+
   Future<List<NodeRow>> _visibleRecent(List<NodeRow> rows) async {
     final visible = <NodeRow>[];
-    for (final row in rows) {
-      if (await _hasLiveAncestors(row)) visible.add(row);
-      if (visible.length >= 200) break;
+    var candidates = rows;
+    var offset = 0;
+    while (candidates.isNotEmpty) {
+      final batch = await _visibleBatch(candidates);
+      for (final row in batch) {
+        if (visible.length >= _recentVisibleLimit) return visible;
+        visible.add(row);
+      }
+      if (candidates.length < _recentPageCandidates ||
+          offset >= _recentMaxScan) {
+        break;
+      }
+      offset += candidates.length;
+      candidates = await _recentCandidates(offset);
     }
     return visible;
   }
 
-  Future<bool> _hasLiveAncestors(NodeRow row) async {
-    var parentId = row.parentId;
-    final seen = <String>{row.id};
+  Future<List<NodeRow>> _visibleBatch(List<NodeRow> rows) async {
+    if (rows.isEmpty) return const <NodeRow>[];
+    final alive = List<bool>.filled(rows.length, true);
+    final current = [for (final row in rows) row.parentId];
+    final seen = [
+      for (final row in rows) <String>{row.id}
+    ];
+    final parents = <String, ({String? parentId, bool deleted})?>{};
     var depth = 0;
-    while (parentId != null && depth < 32) {
-      final currentId = parentId;
-      if (!seen.add(currentId)) return false;
-      final parent = await (select(nodes)
-            ..where((table) => table.id.equals(currentId)))
-          .getSingleOrNull();
-      if (parent == null || parent.deletedPhysical != null) return false;
-      parentId = parent.parentId;
+    var pending = true;
+    while (pending && depth < 32) {
+      final missing = <String>{};
+      for (var i = 0; i < rows.length; i++) {
+        if (!alive[i]) continue;
+        final parentId = current[i];
+        if (parentId == null) continue;
+        if (!seen[i].add(parentId)) {
+          alive[i] = false;
+          continue;
+        }
+        if (!parents.containsKey(parentId)) missing.add(parentId);
+      }
+      if (missing.isNotEmpty) await _loadParents(missing, parents);
+      pending = false;
+      for (var i = 0; i < rows.length; i++) {
+        if (!alive[i]) continue;
+        final parentId = current[i];
+        if (parentId == null) continue;
+        final info = parents[parentId];
+        if (info == null || info.deleted) {
+          alive[i] = false;
+          continue;
+        }
+        current[i] = info.parentId;
+        if (info.parentId != null) pending = true;
+      }
       depth++;
     }
-    return parentId == null;
+    if (depth >= 32) {
+      for (var i = 0; i < rows.length; i++) {
+        if (alive[i] && current[i] != null) alive[i] = false;
+      }
+    }
+    return [
+      for (var i = 0; i < rows.length; i++)
+        if (alive[i]) rows[i],
+    ];
+  }
+
+  Future<void> _loadParents(
+    Set<String> ids,
+    Map<String, ({String? parentId, bool deleted})?> parents,
+  ) async {
+    final list = ids.toList(growable: false);
+    for (var start = 0; start < list.length; start += 500) {
+      final end = start + 500 < list.length ? start + 500 : list.length;
+      final chunk = list.sublist(start, end);
+      final placeholders = List.filled(chunk.length, '?').join(', ');
+      final rows = await customSelect(
+        'SELECT id, parent_id, deleted_physical FROM nodes '
+        'WHERE id IN ($placeholders)',
+        variables: [for (final id in chunk) Variable.withString(id)],
+        readsFrom: {nodes},
+      ).get();
+      for (final row in rows) {
+        parents[row.read<String>('id')] = (
+          parentId: row.readNullable<String>('parent_id'),
+          deleted: row.readNullable<int>('deleted_physical') != null,
+        );
+      }
+      for (final id in chunk) {
+        parents.putIfAbsent(id, () => null);
+      }
+    }
   }
 
   /// Live child counts for the given folders in one grouped query.
@@ -493,70 +697,136 @@ class OrbitDatabase extends _$OrbitDatabase {
     });
   }
 
-  /// Size of the newest stored version per node, in one query.
+  /// Size of the newest stored version per node, in one query. One
+  /// correlated seek per id on the v4 version index avoids scanning and
+  /// grouping every version in the vault, and breaks clock ties the same way
+  /// as currentVersionWithParts.
   Stream<Map<String, int>> watchLatestSizesOf(List<String> nodeIds) {
     if (nodeIds.isEmpty) {
       return Stream<Map<String, int>>.value(const <String, int>{});
     }
     final placeholders = List.filled(nodeIds.length, '?').join(', ');
     return customSelect(
-      'SELECT fv.node_id AS node_id, fv.size AS size FROM file_versions fv '
-      'JOIN (SELECT node_id, MAX(created_physical) AS newest '
-      'FROM file_versions GROUP BY node_id) latest '
-      'ON latest.node_id = fv.node_id AND latest.newest = fv.created_physical '
-      'WHERE fv.node_id IN ($placeholders)',
+      'SELECT n.id AS node_id, ('
+      'SELECT fv.size FROM file_versions fv WHERE fv.node_id = n.id '
+      'ORDER BY fv.created_physical DESC, fv.created_counter DESC, '
+      'fv.created_device DESC LIMIT 1'
+      ') AS size FROM nodes n WHERE n.id IN ($placeholders)',
       variables: [for (final id in nodeIds) Variable.withString(id)],
       readsFrom: {nodes, fileVersions},
     ).watch().map((rows) {
-      return {
-        for (final row in rows)
-          row.read<String>('node_id'): row.read<int>('size'),
-      };
+      final sizes = <String, int>{};
+      for (final row in rows) {
+        final size = row.readNullable<int>('size');
+        if (size != null) sizes[row.read<String>('node_id')] = size;
+      }
+      return sizes;
     });
   }
 
-  /// One-shot live file and folder counts for the Library home. Files under
-  /// a trashed folder are excluded through the live ancestor chain.
+  /// One-shot live file and folder counts for the Library home. Totals come
+  /// from an index-only grouped scan over (kind, ext) for live rows. When any
+  /// tombstones exist, live descendants of trashed folders are counted once
+  /// through the parent index and subtracted, so the common no-trash case
+  /// never walks the whole tree. Extension categories match the UI filters.
   Future<LibrarySummary> librarySummary() async {
-    String anyOf(String column, Iterable<String> suffixes) => suffixes
-        .map((suffix) => "lower($column) LIKE '%$suffix'")
-        .join(' OR ');
-    String countMatching(Iterable<String> suffixes) =>
-        'COALESCE(SUM(CASE WHEN kind = 1 AND (${anyOf('name', suffixes)}) '
-        'THEN 1 ELSE 0 END), 0) AS ';
-    final row = await customSelect(
-      'WITH RECURSIVE live(id) AS ('
-      'SELECT id FROM nodes WHERE parent_id IS NULL '
-      'AND deleted_physical IS NULL '
-      'UNION ALL '
-      'SELECT n.id FROM nodes n JOIN live l ON n.parent_id = l.id '
-      'WHERE n.deleted_physical IS NULL'
+    final totalsRows = await customSelect(
+      'SELECT kind, ext, COUNT(*) AS c FROM nodes '
+      'WHERE deleted_physical IS NULL GROUP BY kind, ext',
+      readsFrom: {nodes},
+    ).get();
+    var files = 0;
+    var folders = 0;
+    var images = 0;
+    var videos = 0;
+    var audio = 0;
+    var documents = 0;
+    void addRow(int kind, String ext, int count, int sign) {
+      if (kind == NodeKind.folder.index) {
+        folders += sign * count;
+        return;
+      }
+      files += sign * count;
+      switch (categoryForExtension(ext)) {
+        case FileCategory.images:
+          images += sign * count;
+        case FileCategory.videos:
+          videos += sign * count;
+        case FileCategory.audio:
+          audio += sign * count;
+        case FileCategory.documents:
+          documents += sign * count;
+        case FileCategory.other:
+          break;
+      }
+    }
+
+    for (final row in totalsRows) {
+      addRow(
+        row.read<int>('kind'),
+        row.read<String>('ext'),
+        row.read<int>('c'),
+        1,
+      );
+    }
+    final hiddenRows = await customSelect(
+      'WITH RECURSIVE hidden(id) AS ('
+      'SELECT n.id FROM nodes n JOIN nodes t ON n.parent_id = t.id '
+      'WHERE t.deleted_physical IS NOT NULL '
+      'UNION '
+      'SELECT n.id FROM nodes n JOIN hidden h ON n.parent_id = h.id'
       ') '
-      'SELECT '
-      'COALESCE(SUM(CASE WHEN kind = 1 THEN 1 ELSE 0 END), 0) AS files, '
-      'COALESCE(SUM(CASE WHEN kind = 0 THEN 1 ELSE 0 END), 0) AS folders, '
-      '${countMatching(const ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.heic', '.heif'])}images, '
-      '${countMatching(const ['.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v', '.3gp', '.mpg', '.mpeg'])}videos, '
-      '${countMatching(const ['.mp3', '.m4a', '.wav', '.aac', '.ogg', '.flac', '.opus', '.amr'])}audio, '
-      '${countMatching(const ['.txt', '.md', '.markdown', '.log', '.csv', '.json', '.yaml', '.yml', '.xml', '.pdf', '.doc', '.docx'])}documents '
-      'FROM nodes WHERE id IN (SELECT id FROM live)',
-    ).getSingle();
+      'SELECT kind, ext, COUNT(*) AS c FROM nodes '
+      'WHERE id IN (SELECT id FROM hidden) AND deleted_physical IS NULL '
+      'GROUP BY kind, ext',
+      readsFrom: {nodes},
+    ).get();
+    for (final row in hiddenRows) {
+      addRow(
+        row.read<int>('kind'),
+        row.read<String>('ext'),
+        row.read<int>('c'),
+        -1,
+      );
+    }
     return LibrarySummary(
-      files: row.read<int>('files'),
-      folders: row.read<int>('folders'),
-      images: row.read<int>('images'),
-      videos: row.read<int>('videos'),
-      audio: row.read<int>('audio'),
-      documents: row.read<int>('documents'),
+      files: files < 0 ? 0 : files,
+      folders: folders < 0 ? 0 : folders,
+      images: images < 0 ? 0 : images,
+      videos: videos < 0 ? 0 : videos,
+      audio: audio < 0 ? 0 : audio,
+      documents: documents < 0 ? 0 : documents,
     );
   }
 
   /// FTS5 prefix search. Embedded quotes are doubled so user input cannot
   /// change the query grammar; the trailing star makes the last token a prefix.
-  Future<List<NodeRow>> searchByName(String prefix) async {
+  ///
+  /// With [limit], only the first 1,000 FTS matches are joined to node rows
+  /// before sorting and limiting, so a broad two-character prefix stays
+  /// interactive instead of sorting every match in the vault. Selective
+  /// prefixes return the same rows and order with or without [limit].
+  Future<List<NodeRow>> searchByName(String prefix, {int? limit}) async {
     final term = prefix.trim();
     if (term.isEmpty) return const <NodeRow>[];
+    if (limit != null && limit <= 0) return const <NodeRow>[];
     final query = '"${term.replaceAll('"', '""')}"*';
+    if (limit != null) {
+      return customSelect(
+        'SELECT n.* FROM ('
+        'SELECT n2.rowid AS rowid FROM nodes_fts '
+        'JOIN nodes n2 ON n2.rowid = nodes_fts.rowid '
+        'WHERE nodes_fts MATCH ? AND n2.deleted_physical IS NULL '
+        'LIMIT 1000'
+        ') f JOIN nodes n ON n.rowid = f.rowid '
+        'ORDER BY n.kind ASC, n.name COLLATE NOCASE ASC, n.id ASC LIMIT ?',
+        variables: [
+          Variable.withString(query),
+          Variable.withInt(limit),
+        ],
+        readsFrom: {nodes},
+      ).map((row) => nodes.map(row.data)).get();
+    }
     return customSelect(
       'SELECT n.* FROM nodes n '
       'JOIN nodes_fts f ON f.rowid = n.rowid '
@@ -611,11 +881,22 @@ class OrbitDatabase extends _$OrbitDatabase {
 
   Future<List<VersionWithParts>> allVersionsWithParts() async {
     final rows = await select(fileVersions).get();
+    if (rows.isEmpty) return const [];
+    final partRows = await (select(parts)
+          ..orderBy([
+            (table) => OrderingTerm.asc(table.versionId),
+            (table) => OrderingTerm.asc(table.partNumber),
+          ]))
+        .get();
+    final byVersion = <String, List<PartRef>>{};
+    for (final row in partRows) {
+      byVersion.putIfAbsent(row.versionId, () => []).add(_toPart(row));
+    }
     return [
       for (final row in rows)
         VersionWithParts(
           version: _toVersion(row),
-          parts: await _partsForVersion(row.id),
+          parts: byVersion[row.id] ?? const <PartRef>[],
         ),
     ];
   }
@@ -745,6 +1026,42 @@ class OrbitDatabase extends _$OrbitDatabase {
   Future<List<OrbitNode>> allNodes() async =>
       (await select(nodes).get()).map(_toNode).toList();
 
+  Future<bool> hasAnyNodes() async {
+    final rows = await customSelect(
+      'SELECT 1 FROM nodes LIMIT 1',
+      readsFrom: {nodes},
+    ).get();
+    return rows.isNotEmpty;
+  }
+
+  Future<NodeRow?> nodeById(String id) =>
+      (select(nodes)..where((table) => table.id.equals(id))).getSingleOrNull();
+
+  Future<OrbitNode?> orbitNodeById(String id) async {
+    final row = await nodeById(id);
+    return row == null ? null : _toNode(row);
+  }
+
+  /// The newest stored version for [nodeId], with its parts sorted by part
+  /// number. Uses the file_versions_node_created index instead of scanning
+  /// every version in the vault.
+  Future<VersionWithParts?> currentVersionWithParts(String nodeId) async {
+    final row = await (select(fileVersions)
+          ..where((table) => table.nodeId.equals(nodeId))
+          ..orderBy([
+            (table) => OrderingTerm.desc(table.createdPhysical),
+            (table) => OrderingTerm.desc(table.createdCounter),
+            (table) => OrderingTerm.desc(table.createdDevice),
+          ])
+          ..limit(1))
+        .getSingleOrNull();
+    if (row == null) return null;
+    return VersionWithParts(
+      version: _toVersion(row),
+      parts: await _partsForVersion(row.id),
+    );
+  }
+
   Future<List<BundleRow>> allBundles() => select(bundles).get();
 
   Future<List<BundleEntryRow>> allBundleEntries() =>
@@ -810,6 +1127,25 @@ class OrbitDatabase extends _$OrbitDatabase {
   Future<void> deleteJob(String id) =>
       (delete(jobs)..where((row) => row.id.equals(id))).go();
 
+  Future<void> _backfillNodeExtensions() async {
+    final rows = await select(nodes).get();
+    final updates = <(String, String)>[];
+    for (final row in rows) {
+      final ext = indexedExtensionFor(row.name, row.kind);
+      if (row.ext != ext) updates.add((row.id, ext));
+    }
+    if (updates.isEmpty) return;
+    await batch((batch) {
+      for (final update in updates) {
+        batch.update(
+          nodes,
+          NodesCompanion(ext: Value(update.$2)),
+          where: (table) => table.id.equals(update.$1),
+        );
+      }
+    });
+  }
+
   Future<List<JobRow>> jobsNow() => _orderedJobs().get();
 
   Stream<List<JobRow>> watchJobs() => _orderedJobs().watch();
@@ -835,6 +1171,7 @@ NodesCompanion _nodeCompanion(OrbitNode node) => NodesCompanion.insert(
       deletedPhysical: Value(node.deletedClock?.physicalMillis),
       deletedCounter: Value(node.deletedClock?.counter),
       deletedDevice: Value(node.deletedClock?.deviceId),
+      ext: Value(indexedExtensionFor(node.name, node.kind.index)),
     );
 
 FileVersionsCompanion _versionCompanion(FileVersion version) =>
@@ -940,6 +1277,13 @@ const _ftsStatements = <String>[
       'INSERT INTO nodes_fts(rowid, name) VALUES (new.rowid, new.name); END',
 ];
 
+const _partialIndexStatements = <String>[
+  'CREATE INDEX IF NOT EXISTS nodes_live_kind_ext ON nodes (kind, ext) '
+      'WHERE deleted_physical IS NULL',
+  'CREATE INDEX IF NOT EXISTS nodes_trashed ON nodes (id) '
+      'WHERE deleted_physical IS NOT NULL',
+];
+
 final _databaseKeyHexPattern = RegExp(r'^[0-9a-f]+$');
 
 void _checkDatabaseKeyHex(String databaseKeyHex) {
@@ -975,6 +1319,10 @@ DatabaseSetup _keySetup(String databaseKeyHex) {
         'SQLCipher is not available on this device',
       );
     }
+    // Keep sorts and CTE scratch tables in RAM, and give the page cache
+    // 16 MiB so library and recent scans stay warm across watch emissions.
+    db.execute('PRAGMA temp_store = MEMORY');
+    db.execute('PRAGMA cache_size = -16000');
   };
 }
 

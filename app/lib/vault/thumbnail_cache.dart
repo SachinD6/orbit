@@ -73,6 +73,12 @@ class ThumbnailCache {
   final BlockCipher? _cipher;
   final Random _random = Random.secure();
 
+  // Small decoded-entry LRU. Reusing the same ThumbnailEntry keeps the
+  // jpegBytes identity stable, so Flutter's image cache hits on rebuilds and
+  // scrolling back does not repeat file IO and decryption.
+  static const int _memoryEntryLimit = 160;
+  final Map<String, ThumbnailEntry> _entries = {};
+
   static final RegExp _nodeIdPattern = RegExp(r'^[0-9a-f]{32}$');
 
   Directory get directory => Directory(p.join(root.path, 'cache', 'thumbs'));
@@ -122,11 +128,11 @@ class ThumbnailCache {
     final target = fileFor(nodeId);
     final temp = File('${target.path}.tmp-${_randomHex()}');
     try {
-      temp.writeAsBytesSync(stored, flush: true);
-      temp.renameSync(target.path);
+      await temp.writeAsBytes(stored, flush: true);
+      await temp.rename(target.path);
     } on Object {
       try {
-        if (temp.existsSync()) temp.deleteSync();
+        if (temp.existsSync()) await temp.delete();
       } on Object {
         // Best effort. A leftover temp file holds only ciphertext.
       }
@@ -136,6 +142,11 @@ class ThumbnailCache {
 
   Future<ThumbnailEntry?> get(String nodeId) async {
     _validateNodeId(nodeId);
+    final cached = _entries.remove(nodeId);
+    if (cached != null) {
+      _entries[nodeId] = cached;
+      return cached;
+    }
     final file = fileFor(nodeId);
     final Uint8List stored;
     try {
@@ -153,20 +164,31 @@ class ThumbnailCache {
         ciphertext: Uint8List.sublistView(stored, 24),
       );
       if (plain.length < 3) return null;
-      return ThumbnailEntry(
+      final entry = ThumbnailEntry(
         color: plain.sublist(0, 3),
         jpegBytes: Uint8List.fromList(plain.sublist(3)),
       );
+      _remember(nodeId, entry);
+      return entry;
     } on Object {
       return null;
     }
   }
 
+  void _remember(String nodeId, ThumbnailEntry entry) {
+    _entries.remove(nodeId);
+    _entries[nodeId] = entry;
+    while (_entries.length > _memoryEntryLimit) {
+      _entries.remove(_entries.keys.first);
+    }
+  }
+
   Future<void> delete(String nodeId) async {
     _validateNodeId(nodeId);
+    _entries.remove(nodeId);
     try {
       final file = fileFor(nodeId);
-      if (file.existsSync()) file.deleteSync();
+      if (file.existsSync()) await file.delete();
     } on Object {
       // Quiet by design. A missing or locked cache file is stale data,
       // never a reason to fail the vault operation that dropped it.

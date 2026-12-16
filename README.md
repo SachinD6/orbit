@@ -33,7 +33,7 @@
 </p>
 
 > [!NOTE]
-> Orbit is an early preview. Version 0.16.0 adds a modern indigo and violet visual refresh, readable previews for DOCX, XLSX, PPTX, ODT, ODS, ODP, RTF, EPUB, SVG, common code and text files, legacy Office best-effort text, and safe hex fallback for unknown binaries. Telegram restore discovery now searches by channel title before falling back to the main chat list scan. PDF rendering and background transfer completion were verified on an x86_64 emulator. Live Telegram proof still covers single-part upload and read-back on an emulator. Large transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Do not use this build as the only copy of anything important.
+> Orbit is an early preview. Version 0.17.0 makes imports start instantly with source resume, builds parity from uploaded parts without downloading the file again, speeds native encryption, adds schema v4 indexes for browsing and search, and brings a CRED-inspired premium interface with dark and pastel light aurora themes. Live Telegram proof still covers single-part upload and read-back on an emulator. Large transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Do not use this build as the only copy of anything important.
 
 ## Why Orbit
 
@@ -50,8 +50,10 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | --- | --- |
 | Encrypted vault, recovery phrase, keystore storage | Available |
 | One-tap onboarding with the recovery phrase hidden until opened in Settings | Available |
-| Modern indigo and violet light and dark themes following the system, with a card-based Library home | Available |
-| Multi-file picker that queues every selected file together | Available |
+| CRED-inspired aurora light and dark themes, glass cards, gradient CTAs, haptics, and press motion | Available |
+| Multi-file picker that queues every selected file together and shows progress immediately | Available |
+| Instant picker and share staging with crash resume | Available |
+| Parity built from encrypted upload parts on a background isolate | Available |
 | File actions: Rename, Details, Save a copy, Delete | Available |
 | Compacted encrypted metadata snapshots | Available |
 | Wide-screen NavigationRail layout for tablets and foldables | Available |
@@ -70,7 +72,7 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | Telegram sign-in in onboarding with your own api_id and api_hash | Live-tested on an emulator. Browser shortcut and clipboard fill added |
 | Restore discovery on a new device by trial decryption | Title search first, chat-list scan fallback. Channel scan live-tested; existing-vault discovery unproven live |
 | Encrypted bundling for small files | Available |
-| Search as you type with FTS5 | Available |
+| Search as you type with FTS5, top 200 bounded results, and indexed summary counts | Available |
 | Trash, restore, and Undo | Available |
 | Rewind a folder to an earlier moment | Available |
 | Export the decrypted tree | Available |
@@ -163,9 +165,9 @@ Release builds use the keystore configured in `app/android/key.properties`, whic
 
 ## Testing
 
-CI runs the analyzer, the full test suite, a native crypto performance floor, and a debug APK build on every push. The suite covers tamper cases, upload resume after a kill, prompt pause and cancel during blocked or large transfers, concurrent jobs and parallel parts, fresh-install restore, metadata compaction, snapshot replay, two-device conflicts, FTS search, Rewind, trash and purge, export, health reports, onboarding without a visible seed, dark mode persistence, file actions, multi-file import, and vault isolation between phrases. The current suite is 419 passing tests with 2 skipped by design. The README screenshot table and docs images stay current.
+CI runs the analyzer, the full test suite, a native crypto performance floor, and a debug APK build on every push. The suite covers tamper cases, upload resume after a kill, prompt pause and cancel during blocked or large transfers, concurrent jobs and parallel parts, fresh-install restore, metadata compaction, snapshot replay, two-device conflicts, FTS search, Rewind, trash and purge, export, health reports, onboarding without a visible seed, dark mode persistence, file actions, multi-file import, and vault isolation between phrases. The current suite is 431 passing tests with 2 skipped by design. The README screenshot table and docs images stay current.
 
-Measured on this desktop. XChaCha20-Poly1305 through libsodium runs at 257 to 298 MB/s encrypt and 366 to 443 MB/s decrypt, 15 to 26 times the pure Dart backend. The native floor test fails CI if the app silently falls back. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+Measured on this desktop. XChaCha20-Poly1305 through libsodium runs at 255 to 441 MB/s encrypt across 256 KiB to 4 MiB blocks in the latest run, about 15 to 26 times the pure Dart backend. Library summary at 200,000 nodes fell from 1,090 ms to 23.9 ms, Recent from 93 ms to 7.0 ms, and bounded broad search from 209 ms to 3.7 ms. The native floor test fails CI if the app silently falls back. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Documentation
 

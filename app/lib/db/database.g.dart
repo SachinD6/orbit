@@ -83,6 +83,13 @@ class $NodesTable extends Nodes with TableInfo<$NodesTable, NodeRow> {
   late final GeneratedColumn<String> deletedDevice = GeneratedColumn<String>(
       'deleted_device', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _extMeta = const VerificationMeta('ext');
+  @override
+  late final GeneratedColumn<String> ext = GeneratedColumn<String>(
+      'ext', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(''));
   @override
   List<GeneratedColumn> get $columns => [
         id,
@@ -97,7 +104,8 @@ class $NodesTable extends Nodes with TableInfo<$NodesTable, NodeRow> {
         updatedDevice,
         deletedPhysical,
         deletedCounter,
-        deletedDevice
+        deletedDevice,
+        ext
       ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -196,6 +204,10 @@ class $NodesTable extends Nodes with TableInfo<$NodesTable, NodeRow> {
           deletedDevice.isAcceptableOrUnknown(
               data['deleted_device']!, _deletedDeviceMeta));
     }
+    if (data.containsKey('ext')) {
+      context.handle(
+          _extMeta, ext.isAcceptableOrUnknown(data['ext']!, _extMeta));
+    }
     return context;
   }
 
@@ -231,6 +243,8 @@ class $NodesTable extends Nodes with TableInfo<$NodesTable, NodeRow> {
           .read(DriftSqlType.int, data['${effectivePrefix}deleted_counter']),
       deletedDevice: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}deleted_device']),
+      ext: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}ext'])!,
     );
   }
 
@@ -254,6 +268,11 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
   final int? deletedPhysical;
   final int? deletedCounter;
   final String? deletedDevice;
+
+  /// Lowercase extension with leading dot for files, empty for folders.
+  /// Maintained on every node write so category counts use an index instead
+  /// of scanning every row and calling lower(name).
+  final String ext;
   const NodeRow(
       {required this.id,
       this.parentId,
@@ -267,7 +286,8 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
       required this.updatedDevice,
       this.deletedPhysical,
       this.deletedCounter,
-      this.deletedDevice});
+      this.deletedDevice,
+      required this.ext});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -292,6 +312,7 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
     if (!nullToAbsent || deletedDevice != null) {
       map['deleted_device'] = Variable<String>(deletedDevice);
     }
+    map['ext'] = Variable<String>(ext);
     return map;
   }
 
@@ -318,6 +339,7 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
       deletedDevice: deletedDevice == null && nullToAbsent
           ? const Value.absent()
           : Value(deletedDevice),
+      ext: Value(ext),
     );
   }
 
@@ -338,6 +360,7 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
       deletedPhysical: serializer.fromJson<int?>(json['deletedPhysical']),
       deletedCounter: serializer.fromJson<int?>(json['deletedCounter']),
       deletedDevice: serializer.fromJson<String?>(json['deletedDevice']),
+      ext: serializer.fromJson<String>(json['ext']),
     );
   }
   @override
@@ -357,6 +380,7 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
       'deletedPhysical': serializer.toJson<int?>(deletedPhysical),
       'deletedCounter': serializer.toJson<int?>(deletedCounter),
       'deletedDevice': serializer.toJson<String?>(deletedDevice),
+      'ext': serializer.toJson<String>(ext),
     };
   }
 
@@ -373,7 +397,8 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
           String? updatedDevice,
           Value<int?> deletedPhysical = const Value.absent(),
           Value<int?> deletedCounter = const Value.absent(),
-          Value<String?> deletedDevice = const Value.absent()}) =>
+          Value<String?> deletedDevice = const Value.absent(),
+          String? ext}) =>
       NodeRow(
         id: id ?? this.id,
         parentId: parentId.present ? parentId.value : this.parentId,
@@ -392,6 +417,7 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
             deletedCounter.present ? deletedCounter.value : this.deletedCounter,
         deletedDevice:
             deletedDevice.present ? deletedDevice.value : this.deletedDevice,
+        ext: ext ?? this.ext,
       );
   NodeRow copyWithCompanion(NodesCompanion data) {
     return NodeRow(
@@ -426,6 +452,7 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
       deletedDevice: data.deletedDevice.present
           ? data.deletedDevice.value
           : this.deletedDevice,
+      ext: data.ext.present ? data.ext.value : this.ext,
     );
   }
 
@@ -444,7 +471,8 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
           ..write('updatedDevice: $updatedDevice, ')
           ..write('deletedPhysical: $deletedPhysical, ')
           ..write('deletedCounter: $deletedCounter, ')
-          ..write('deletedDevice: $deletedDevice')
+          ..write('deletedDevice: $deletedDevice, ')
+          ..write('ext: $ext')
           ..write(')'))
         .toString();
   }
@@ -463,7 +491,8 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
       updatedDevice,
       deletedPhysical,
       deletedCounter,
-      deletedDevice);
+      deletedDevice,
+      ext);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -480,7 +509,8 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
           other.updatedDevice == this.updatedDevice &&
           other.deletedPhysical == this.deletedPhysical &&
           other.deletedCounter == this.deletedCounter &&
-          other.deletedDevice == this.deletedDevice);
+          other.deletedDevice == this.deletedDevice &&
+          other.ext == this.ext);
 }
 
 class NodesCompanion extends UpdateCompanion<NodeRow> {
@@ -497,6 +527,7 @@ class NodesCompanion extends UpdateCompanion<NodeRow> {
   final Value<int?> deletedPhysical;
   final Value<int?> deletedCounter;
   final Value<String?> deletedDevice;
+  final Value<String> ext;
   final Value<int> rowid;
   const NodesCompanion({
     this.id = const Value.absent(),
@@ -512,6 +543,7 @@ class NodesCompanion extends UpdateCompanion<NodeRow> {
     this.deletedPhysical = const Value.absent(),
     this.deletedCounter = const Value.absent(),
     this.deletedDevice = const Value.absent(),
+    this.ext = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   NodesCompanion.insert({
@@ -528,6 +560,7 @@ class NodesCompanion extends UpdateCompanion<NodeRow> {
     this.deletedPhysical = const Value.absent(),
     this.deletedCounter = const Value.absent(),
     this.deletedDevice = const Value.absent(),
+    this.ext = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : id = Value(id),
         name = Value(name),
@@ -552,6 +585,7 @@ class NodesCompanion extends UpdateCompanion<NodeRow> {
     Expression<int>? deletedPhysical,
     Expression<int>? deletedCounter,
     Expression<String>? deletedDevice,
+    Expression<String>? ext,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -568,6 +602,7 @@ class NodesCompanion extends UpdateCompanion<NodeRow> {
       if (deletedPhysical != null) 'deleted_physical': deletedPhysical,
       if (deletedCounter != null) 'deleted_counter': deletedCounter,
       if (deletedDevice != null) 'deleted_device': deletedDevice,
+      if (ext != null) 'ext': ext,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -586,6 +621,7 @@ class NodesCompanion extends UpdateCompanion<NodeRow> {
       Value<int?>? deletedPhysical,
       Value<int?>? deletedCounter,
       Value<String?>? deletedDevice,
+      Value<String>? ext,
       Value<int>? rowid}) {
     return NodesCompanion(
       id: id ?? this.id,
@@ -601,6 +637,7 @@ class NodesCompanion extends UpdateCompanion<NodeRow> {
       deletedPhysical: deletedPhysical ?? this.deletedPhysical,
       deletedCounter: deletedCounter ?? this.deletedCounter,
       deletedDevice: deletedDevice ?? this.deletedDevice,
+      ext: ext ?? this.ext,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -647,6 +684,9 @@ class NodesCompanion extends UpdateCompanion<NodeRow> {
     if (deletedDevice.present) {
       map['deleted_device'] = Variable<String>(deletedDevice.value);
     }
+    if (ext.present) {
+      map['ext'] = Variable<String>(ext.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -669,6 +709,7 @@ class NodesCompanion extends UpdateCompanion<NodeRow> {
           ..write('deletedPhysical: $deletedPhysical, ')
           ..write('deletedCounter: $deletedCounter, ')
           ..write('deletedDevice: $deletedDevice, ')
+          ..write('ext: $ext, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4224,9 +4265,13 @@ abstract class _$OrbitDatabase extends GeneratedDatabase {
   late final Index nodesName =
       Index('nodes_name', 'CREATE INDEX nodes_name ON nodes (name)');
   late final Index nodesParentKindName = Index('nodes_parent_kind_name',
-      'CREATE INDEX nodes_parent_kind_name ON nodes (parent_id, kind, name)');
+      'CREATE INDEX nodes_parent_kind_name ON nodes (parent_id, kind, name, id)');
   late final Index nodesKindUpdated = Index('nodes_kind_updated',
-      'CREATE INDEX nodes_kind_updated ON nodes (kind, updated_physical, updated_counter)');
+      'CREATE INDEX nodes_kind_updated ON nodes (kind, updated_physical, updated_counter, updated_device, id)');
+  late final Index fileVersionsNodeCreated = Index('file_versions_node_created',
+      'CREATE INDEX file_versions_node_created ON file_versions (node_id, created_physical, created_counter, created_device)');
+  late final Index partsVersionNumber = Index('parts_version_number',
+      'CREATE INDEX parts_version_number ON parts (version_id, part_number)');
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4246,7 +4291,9 @@ abstract class _$OrbitDatabase extends GeneratedDatabase {
         nodesParentId,
         nodesName,
         nodesParentKindName,
-        nodesKindUpdated
+        nodesKindUpdated,
+        fileVersionsNodeCreated,
+        partsVersionNumber
       ];
 }
 
@@ -4264,6 +4311,7 @@ typedef $$NodesTableCreateCompanionBuilder = NodesCompanion Function({
   Value<int?> deletedPhysical,
   Value<int?> deletedCounter,
   Value<String?> deletedDevice,
+  Value<String> ext,
   Value<int> rowid,
 });
 typedef $$NodesTableUpdateCompanionBuilder = NodesCompanion Function({
@@ -4280,6 +4328,7 @@ typedef $$NodesTableUpdateCompanionBuilder = NodesCompanion Function({
   Value<int?> deletedPhysical,
   Value<int?> deletedCounter,
   Value<String?> deletedDevice,
+  Value<String> ext,
   Value<int> rowid,
 });
 
@@ -4336,6 +4385,9 @@ class $$NodesTableFilterComposer
 
   ColumnFilters<String> get deletedDevice => $composableBuilder(
       column: $table.deletedDevice, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get ext => $composableBuilder(
+      column: $table.ext, builder: (column) => ColumnFilters(column));
 }
 
 class $$NodesTableOrderingComposer
@@ -4394,6 +4446,9 @@ class $$NodesTableOrderingComposer
   ColumnOrderings<String> get deletedDevice => $composableBuilder(
       column: $table.deletedDevice,
       builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get ext => $composableBuilder(
+      column: $table.ext, builder: (column) => ColumnOrderings(column));
 }
 
 class $$NodesTableAnnotationComposer
@@ -4443,6 +4498,9 @@ class $$NodesTableAnnotationComposer
 
   GeneratedColumn<String> get deletedDevice => $composableBuilder(
       column: $table.deletedDevice, builder: (column) => column);
+
+  GeneratedColumn<String> get ext =>
+      $composableBuilder(column: $table.ext, builder: (column) => column);
 }
 
 class $$NodesTableTableManager extends RootTableManager<
@@ -4481,6 +4539,7 @@ class $$NodesTableTableManager extends RootTableManager<
             Value<int?> deletedPhysical = const Value.absent(),
             Value<int?> deletedCounter = const Value.absent(),
             Value<String?> deletedDevice = const Value.absent(),
+            Value<String> ext = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               NodesCompanion(
@@ -4497,6 +4556,7 @@ class $$NodesTableTableManager extends RootTableManager<
             deletedPhysical: deletedPhysical,
             deletedCounter: deletedCounter,
             deletedDevice: deletedDevice,
+            ext: ext,
             rowid: rowid,
           ),
           createCompanionCallback: ({
@@ -4513,6 +4573,7 @@ class $$NodesTableTableManager extends RootTableManager<
             Value<int?> deletedPhysical = const Value.absent(),
             Value<int?> deletedCounter = const Value.absent(),
             Value<String?> deletedDevice = const Value.absent(),
+            Value<String> ext = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               NodesCompanion.insert(
@@ -4529,6 +4590,7 @@ class $$NodesTableTableManager extends RootTableManager<
             deletedPhysical: deletedPhysical,
             deletedCounter: deletedCounter,
             deletedDevice: deletedDevice,
+            ext: ext,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0

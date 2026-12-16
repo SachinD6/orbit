@@ -1,5 +1,6 @@
 package com.sachind6.orbit
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -9,6 +10,8 @@ import android.os.Looper
 import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterEngineCache
+import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
@@ -28,6 +31,23 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         handleShareIntent(intent)
     }
+
+    override fun provideFlutterEngine(context: Context): FlutterEngine {
+        val cache = FlutterEngineCache.getInstance()
+        val cached = cache.get(ENGINE_ID)
+        if (cached != null) return cached
+        val engine = FlutterEngine(context.applicationContext)
+        engine.dartExecutor.executeDartEntrypoint(
+            DartExecutor.DartEntrypoint.createDefault(),
+        )
+        cache.put(ENGINE_ID, engine)
+        return engine
+    }
+
+    // Keep the Dart isolate and transfer queue alive when the activity is
+    // finished or swiped away. The foreground service keeps the process
+    // alive while uploads run; the same cached engine is reattached on reopen.
+    override fun shouldDestroyEngineWithHost(): Boolean = false
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -229,6 +249,7 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val CHANNEL_NAME = "orbit/share_inbox"
+        private const val ENGINE_ID = "orbit-main-engine"
         private val MAX_TOTAL_BYTES = 4L * 1024 * 1024 * 1024
     }
 }

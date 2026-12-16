@@ -145,16 +145,13 @@ Uint8List encryptBlock(
     );
   }
   final nonce = nonceForBlock(fileKey, blockIndex);
-  final sealed = backend.seal(
+  return backend.seal(
     key: fileKey,
     nonce: nonce,
     aad: aadForBlock(blockIndex, totalBlocks, isFinal, plaintext.length),
     plaintext: plaintext,
+    prefix: nonce,
   );
-  final out = Uint8List(nonce.length + sealed.length);
-  out.setAll(0, nonce);
-  out.setAll(nonce.length, sealed);
-  return out;
 }
 
 /// Decrypt one block produced by [encryptBlock]. Throws [CryptoFailure]

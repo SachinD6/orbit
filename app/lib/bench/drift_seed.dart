@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:drift/drift.dart' show Value;
 import 'package:sqlite3/open.dart' show OperatingSystem, open;
 
+import '../core_models/file_kinds.dart';
 import '../core_models/models.dart';
 import '../db/database.dart';
 import 'synthetic_index.dart';
@@ -15,8 +16,7 @@ const int benchSeedChunkSize = 5000;
 
 /// Direct children of the deep wide folder for a [nodeCount] tree. Scales
 /// with the tree and caps at the 100,000 child folder the 1M target names.
-int wideChildrenFor(int nodeCount) =>
-    min(100000, max(0, nodeCount ~/ 10));
+int wideChildrenFor(int nodeCount) => min(100000, max(0, nodeCount ~/ 10));
 
 class DriftSeedResult {
   const DriftSeedResult({
@@ -112,6 +112,7 @@ NodesCompanion _nodeCompanion(OrbitNode node) => NodesCompanion.insert(
       updatedPhysical: node.updatedClock.physicalMillis,
       updatedCounter: node.updatedClock.counter,
       updatedDevice: node.updatedClock.deviceId,
+      ext: Value(indexedExtensionFor(node.name, node.kind.index)),
     );
 
 Iterable<OrbitNode> _benchTree({

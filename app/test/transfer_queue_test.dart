@@ -21,6 +21,7 @@ class _ControlGateway implements TelegramGateway {
 
   final TelegramGateway inner;
   int sendAttempts = 0;
+  int downloadCalls = 0;
   int storedSends = 0;
   final List<int> sentPartNumbers = [];
   final List<int> sentByteLengths = [];
@@ -46,8 +47,10 @@ class _ControlGateway implements TelegramGateway {
       inner.listPartRefs(uploadId);
 
   @override
-  Future<Uint8List> downloadRange(String remoteFileId, int offset, int limit) =>
-      inner.downloadRange(remoteFileId, offset, limit);
+  Future<Uint8List> downloadRange(String remoteFileId, int offset, int limit) {
+    downloadCalls++;
+    return inner.downloadRange(remoteFileId, offset, limit);
+  }
 
   @override
   Future<PartRef> sendPart(
@@ -823,5 +826,211 @@ void main() {
         contents[payload.name],
       );
     }
+  });
+
+  test('background staging shows the job instantly and uploads after copy',
+      () async {
+    final harness = await _openHarness();
+    final bytes = _patternBytes(120 * 1024, 31);
+    final source = _writeSource(harness, 'instant.bin', bytes);
+    final gateway = _ControlGateway(harness.gateway);
+    final queue = harness.queue(gateway);
+    addTearDown(queue.dispose);
+
+    final jobId = await queue.enqueueUpload(
+      name: 'instant.bin',
+      source: source,
+      stageInBackground: true,
+    );
+    final firstRows = await harness.db.jobsNow();
+    expect(firstRows, hasLength(1));
+    expect(firstRows.single.id, jobId);
+    expect(firstRows.single.state, JobState.queued.index);
+    expect(_payload(firstRows.single).staging, isTrue);
+
+    final done = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.complete.index,
+    );
+    final payload = _payload(done);
+    expect(payload.staging, isFalse);
+    expect(await harness.vault.readFileBytes(payload.nodeId), bytes);
+  });
+
+  test('cancelling a staging job stops the copy and removes temp files',
+      () async {
+    final harness = await _openHarness();
+    final bytes = _patternBytes(4 * 1024 * 1024, 33);
+    final source = _writeSource(harness, 'cancel-stage.bin', bytes);
+    final gateway = _ControlGateway(harness.gateway);
+    final queue = harness.queue(gateway);
+    addTearDown(queue.dispose);
+
+    final jobId = await queue.enqueueUpload(
+      name: 'cancel-stage.bin',
+      source: source,
+      stageInBackground: true,
+    );
+    await queue.cancel(jobId);
+    final cancelled = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.cancelled.index,
+    );
+    expect(cancelled.state, JobState.cancelled.index);
+    for (var i = 0; i < 100; i++) {
+      final leftovers = harness.stagingRoot.existsSync()
+          ? harness.stagingRoot.listSync()
+          : const <FileSystemEntity>[];
+      if (leftovers.isEmpty) break;
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    final leftovers = harness.stagingRoot.existsSync()
+        ? harness.stagingRoot.listSync()
+        : const <FileSystemEntity>[];
+    expect(leftovers, isEmpty);
+    expect(gateway.sentPartNumbers, isEmpty);
+  });
+
+  test('startup removes staging jobs left by a dead process', () async {
+    final harness = await _openHarness();
+    const payload = UploadJob(
+      id: 'stale-stage',
+      nodeId: 'node-stale',
+      uploadId: 'upload-stale',
+      parentId: null,
+      name: 'stale.bin',
+      size: 100,
+      blockSize: 16,
+      partBlockCount: 2,
+      totalBlocks: 7,
+      wrappedFileKey: 'AAAA',
+      staging: true,
+    );
+    await harness.db.saveJob(
+      JobRow(
+        id: 'stale-stage',
+        kind: uploadJobKind,
+        state: JobState.queued.index,
+        payload: jsonEncode(payload.toJson()),
+        attempts: 0,
+        nextRunAt: 0,
+        createdAt: 1,
+        updatedAt: 1,
+      ),
+    );
+    final queue = harness.queue(_ControlGateway(harness.gateway));
+    addTearDown(queue.dispose);
+    await queue.start();
+    expect(await harness.db.jobsNow(), isEmpty);
+  });
+
+  test('completion builds parity from uploaded parts with zero downloads',
+      () async {
+    final harness = await _openHarness();
+    final bytes = _patternBytes(4096, 19);
+    final source = _writeSource(harness, 'parity-upload.bin', bytes);
+    final gateway = _ControlGateway(harness.gateway);
+    final queue = harness.queue(gateway);
+    addTearDown(queue.dispose);
+
+    final jobId = await queue.enqueueUpload(
+      name: 'parity-upload.bin',
+      source: source,
+      blockSize: 1024,
+      partBlockCount: 2,
+    );
+    final row = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.complete.index,
+    );
+    final payload = _payload(row);
+    expect(payload.staging, isFalse);
+    expect(gateway.downloadCalls, 0);
+    final parity = await harness.db.parityFor('version-${payload.uploadId}');
+    expect(parity, isNotNull);
+    expect(parity!.shardPaths, hasLength(2));
+    expect(await harness.vault.readFileBytes(payload.nodeId), bytes);
+  });
+
+  test('moving an owned cache source skips the staging copy', () async {
+    final harness = await _openHarness();
+    final bytes = _patternBytes(128 * 1024, 23);
+    final source = _writeSource(harness, 'move-me.bin', bytes);
+    final gateway = _ControlGateway(harness.gateway);
+    final queue = harness.queue(gateway);
+    addTearDown(queue.dispose);
+
+    final jobId = await queue.enqueueUpload(
+      name: 'move-me.bin',
+      source: source,
+      stageInBackground: true,
+      moveSource: true,
+    );
+    expect(source.existsSync(), isFalse);
+    final row = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.complete.index,
+    );
+    final payload = _payload(row);
+    expect(await harness.vault.readFileBytes(payload.nodeId), bytes);
+  });
+
+  test('a staging copy resumes after restart when its source survives',
+      () async {
+    final harness = await _openHarness();
+    final bytes = _patternBytes(64 * 1024, 29);
+    final source = _writeSource(harness, 'resume-stage.bin', bytes);
+    const jobId = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    const nodeId = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    const uploadId = 'cccccccccccccccccccccccccccccccc';
+    final payload = UploadJob(
+      id: jobId,
+      nodeId: nodeId,
+      uploadId: uploadId,
+      parentId: null,
+      name: 'resume-stage.bin',
+      size: bytes.length,
+      blockSize: 1024,
+      partBlockCount: 4,
+      totalBlocks: totalBlocksFor(bytes.length, 1024),
+      wrappedFileKey: base64Encode(
+        wrapFileKey(
+          harness.session.filewrapKey,
+          Uint8List.fromList(List<int>.filled(32, 7)),
+        ),
+      ),
+      staging: true,
+      sourcePath: source.path,
+    );
+    await harness.db.saveJob(
+      JobRow(
+        id: jobId,
+        kind: uploadJobKind,
+        state: JobState.queued.index,
+        payload: jsonEncode(payload.toJson()),
+        attempts: 0,
+        nextRunAt: 0,
+        createdAt: 1,
+        updatedAt: 1,
+      ),
+    );
+    harness.stagingRoot.createSync(recursive: true);
+    File('${harness.stagingRoot.path}/$jobId.pending.tmp')
+        .writeAsStringSync('partial', flush: true);
+
+    final queue = harness.queue(_ControlGateway(harness.gateway));
+    addTearDown(queue.dispose);
+    await queue.start();
+    final row = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.complete.index,
+    );
+    expect(_payload(row).staging, isFalse);
+    expect(await harness.vault.readFileBytes(nodeId), bytes);
   });
 }

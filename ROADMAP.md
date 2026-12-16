@@ -66,6 +66,8 @@ Done.
 - Paged folder listing and an indexed Recent query.
 - SQLCipher local index with plaintext migration.
 - Desktop benchmark gates at 20k, 200k, and 1M nodes.
+- 0.17.0 performance pass. Instant picker and share staging with source resume, parity built from upload parts on a background isolate, libsodium workspace reuse and prefix output, native HMAC dedup hashing, schema v4 indexes, indexed summary and recent, bounded search, page query counts and sizes, cached ThemeData, lazy tabs, preserved tab state under Transfers, thumbnail dedup and LRU, immediate branded first frame.
+- 0.17.0 premium UX refresh. CRED-inspired aurora backdrop, three-stop gradients, glass cards, bold category tiles, press-scale haptics, gradient progress bars, floating glass navigation, animated Transfers overlay, stacked-sheet welcome logo, gradient onboarding CTA, and refreshed screenshots.
 
 Remaining.
 

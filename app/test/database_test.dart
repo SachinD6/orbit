@@ -172,4 +172,185 @@ void main() {
       await dir.delete(recursive: true);
     }
   }, skip: hostSqlCipherSkipReason);
+
+  test('librarySummary uses indexed extensions and hides trashed subtrees',
+      () async {
+    HybridClock at(int physical) => HybridClock(
+          physicalMillis: physical,
+          counter: physical,
+          deviceId: 'summary-test',
+        );
+    OrbitNode node(
+      String id,
+      String name,
+      NodeKind kind, {
+      String? parentId,
+      int physical = 1,
+      bool deleted = false,
+    }) {
+      final clock = at(physical);
+      return OrbitNode(
+        id: id,
+        parentId: parentId,
+        name: name,
+        kind: kind,
+        createdClock: clock,
+        updatedClock: clock,
+        deletedClock: deleted ? clock : null,
+      );
+    }
+
+    await db.saveNodes([
+      node('photos', 'Photos', NodeKind.folder),
+      node('img', 'Sunset.PNG', NodeKind.fileNode,
+          parentId: 'photos', physical: 2),
+      node('doc', 'Plan.TXT', NodeKind.fileNode,
+          parentId: 'photos', physical: 3),
+      node('clip', 'clip.mp4', NodeKind.fileNode, physical: 4),
+      node('fake-folder', 'folder.png', NodeKind.folder, physical: 5),
+      node('trashed', 'Old', NodeKind.folder, physical: 6, deleted: true),
+      node('hidden', 'hidden.jpg', NodeKind.fileNode,
+          parentId: 'trashed', physical: 7),
+      node('nested-folder', 'Nested', NodeKind.folder,
+          parentId: 'trashed', physical: 8),
+      node('deep', 'deep.pdf', NodeKind.fileNode,
+          parentId: 'nested-folder', physical: 9),
+    ]);
+
+    await db.saveVersion(
+      FileVersion(
+        id: 'v-clip',
+        nodeId: 'clip',
+        size: 123,
+        blockSize: 16,
+        partBlockCount: 1,
+        totalBlocks: 1,
+        wrappedFileKey: Uint8List(56),
+        dedupHash: 'h-clip',
+        createdClock: at(10),
+      ),
+      const [],
+    );
+
+    final summary = await db.librarySummary();
+    expect(summary.files, 3);
+    expect(summary.folders, 2);
+    expect(summary.images, 1);
+    expect(summary.videos, 1);
+    expect(summary.documents, 1);
+    expect(summary.other, 0);
+
+    final children = await db.childrenPageWithMeta(
+      null,
+      limit: 10,
+      afterKindNameId: null,
+    );
+    final photos = children.singleWhere((entry) => entry.row.id == 'photos');
+    expect(photos.childCount, 2);
+    expect(photos.size, isNull);
+    final clip = children.singleWhere((entry) => entry.row.id == 'clip');
+    expect(clip.size, 123);
+    expect(clip.childCount, isNull);
+  });
+
+  test('recent files keep searching past a full page of trashed files',
+      () async {
+    HybridClock clock(int physical) => HybridClock(
+          physicalMillis: physical,
+          counter: physical,
+          deviceId: 'recent-test',
+        );
+    final nodes = <OrbitNode>[
+      OrbitNode(
+        id: 'trash',
+        parentId: null,
+        name: 'Trash',
+        kind: NodeKind.folder,
+        createdClock: clock(1),
+        updatedClock: clock(1),
+        deletedClock: clock(5000),
+      ),
+      OrbitNode(
+        id: 'ancient',
+        parentId: null,
+        name: 'ancient.txt',
+        kind: NodeKind.fileNode,
+        createdClock: clock(1000),
+        updatedClock: clock(1000),
+      ),
+      for (var i = 0; i < 1005; i++)
+        OrbitNode(
+          id: 'hidden-$i',
+          parentId: 'trash',
+          name: 'hidden-$i.txt',
+          kind: NodeKind.fileNode,
+          createdClock: clock(2000 + i),
+          updatedClock: clock(2000 + i),
+        ),
+    ];
+    await db.saveNodes(nodes);
+    final recent = await db.watchRecentFiles().first;
+    expect(recent.map((row) => row.id), ['ancient']);
+  });
+
+  test('bounded search caps broad prefixes and keeps selective order',
+      () async {
+    for (var i = 0; i < 6; i++) {
+      await db.saveNode(
+        _node('file-$i', 'alpha-$i.txt', kind: NodeKind.fileNode),
+      );
+    }
+    await db.saveNode(_node('only', 'alphabet.txt', kind: NodeKind.fileNode));
+    final all = await db.searchByName('alpha');
+    expect(all, hasLength(7));
+    final capped = await db.searchByName('alpha', limit: 3);
+    expect(capped, hasLength(3));
+    expect(
+      capped.map((row) => row.name),
+      all.take(3).map((row) => row.name),
+    );
+    final selective = await db.searchByName('alphab', limit: 10);
+    expect(selective.map((row) => row.name), ['alphabet.txt']);
+  });
+
+  test('latest size follows the full hybrid clock when physical times tie',
+      () async {
+    const clock = HybridClock(
+      physicalMillis: 1700000000000,
+      counter: 1,
+      deviceId: 'size-test',
+    );
+    await db.saveNode(
+      OrbitNode(
+        id: 'sized',
+        parentId: null,
+        name: 'sized.bin',
+        kind: NodeKind.fileNode,
+        createdClock: clock,
+        updatedClock: clock,
+      ),
+    );
+    for (final entry in [(1, 100), (2, 200)]) {
+      await db.saveVersion(
+        FileVersion(
+          id: 'v-${entry.$1}',
+          nodeId: 'sized',
+          size: entry.$2,
+          blockSize: 16,
+          partBlockCount: 1,
+          totalBlocks: 1,
+          wrappedFileKey: Uint8List(56),
+          dedupHash: 'h-${entry.$1}',
+          createdClock: HybridClock(
+            physicalMillis: 1700000000000,
+            counter: entry.$1,
+            deviceId: 'size-test',
+          ),
+        ),
+        const [],
+      );
+    }
+    final sizes = await db.watchLatestSizesOf(const ['sized']).first;
+    expect(sizes, {'sized': 200});
+  });
 }

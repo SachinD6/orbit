@@ -25,9 +25,9 @@ class WelcomeStep extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 12),
+        const SizedBox(height: 4),
         const Center(child: _LogoFrame()),
-        const SizedBox(height: 24),
+        const SizedBox(height: 22),
         Semantics(
           header: true,
           child: Text(
@@ -35,29 +35,31 @@ class WelcomeStep extends StatelessWidget {
             key: const ValueKey('welcome-wordmark'),
             textAlign: TextAlign.center,
             style: textTheme.displaySmall?.copyWith(
-              fontSize: 38,
-              letterSpacing: -0.9,
+              fontSize: 46,
+              fontWeight: FontWeight.w900,
+              letterSpacing: -1.8,
             ),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Text(
           'Your private files, encrypted on your phone.',
           textAlign: TextAlign.center,
           style: textTheme.bodyLarge?.copyWith(
             color: OrbitColors.textSecondary,
-            fontSize: 16,
+            fontSize: 16.5,
+            fontWeight: FontWeight.w500,
           ),
         ),
         const SizedBox(height: 16),
         Center(
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
             decoration: BoxDecoration(
-              color: OrbitColors.accentSoft,
+              color: OrbitColors.accentSoft.withOpacity(0.86),
               borderRadius: BorderRadius.circular(OrbitRadii.full),
               border: Border.all(
-                color: OrbitColors.accent.withOpacity(0.2),
+                color: OrbitColors.accent.withOpacity(0.28),
               ),
             ),
             child: Row(
@@ -65,18 +67,19 @@ class WelcomeStep extends StatelessWidget {
               children: [
                 ExcludeSemantics(
                   child: Icon(
-                    Icons.lock_rounded,
+                    Icons.verified_user_rounded,
                     size: 15,
                     color: OrbitColors.accent,
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 7),
                 Flexible(
                   child: Text(
                     'No account. No server.',
                     style: textTheme.labelMedium?.copyWith(
                       color: OrbitColors.accent,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.2,
                     ),
                   ),
                 ),
@@ -84,7 +87,7 @@ class WelcomeStep extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 32),
+        const SizedBox(height: 26),
         _PrimaryButton(
           key: const ValueKey('create-vault'),
           label: 'Create vault',
@@ -102,7 +105,7 @@ class WelcomeStep extends StatelessWidget {
           ),
         ),
         if (onTelegramSignIn != null) ...[
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           TextButton.icon(
             key: const ValueKey('telegram-sign-in'),
             onPressed: saving ? null : onTelegramSignIn,
@@ -117,14 +120,14 @@ class WelcomeStep extends StatelessWidget {
             text: error!,
           ),
         ],
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(
-            color: OrbitColors.surface.withOpacity(0.75),
-            borderRadius: BorderRadius.circular(18),
+            color: OrbitColors.surface.withOpacity(0.72),
+            borderRadius: BorderRadius.circular(22),
             border: Border.all(
-              color: OrbitColors.hairline.withOpacity(0.7),
+              color: OrbitColors.hairline.withOpacity(0.8),
             ),
           ),
           child: Text(
@@ -148,38 +151,71 @@ class _LogoFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 120,
-      height: 120,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        gradient: OrbitColors.accentGradient,
-        borderRadius: BorderRadius.circular(36),
-        boxShadow: [
-          BoxShadow(
-            color: OrbitColors.accent.withOpacity(0.26),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+    final dark = OrbitColors.isDark;
+    Widget sheet(double angle, double opacity) => Transform.rotate(
+          angle: angle,
+          child: Container(
+            width: 108,
+            height: 108,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  OrbitColors.accent.withOpacity(opacity),
+                  OrbitColors.accentAlt.withOpacity(opacity * 0.7),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(34),
+              border: Border.all(
+                color: OrbitColors.accent.withOpacity(0.28),
+              ),
+            ),
+          ),
+        );
+    return SizedBox(
+      width: 164,
+      height: 148,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned(left: 10, top: 14, child: sheet(-0.16, 0.16)),
+          Positioned(right: 10, top: 14, child: sheet(0.16, 0.13)),
+          Container(
+            width: 124,
+            height: 124,
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              gradient: OrbitColors.accentGradient,
+              borderRadius: BorderRadius.circular(38),
+              boxShadow: [
+                BoxShadow(
+                  color: OrbitColors.accent.withOpacity(dark ? 0.42 : 0.3),
+                  blurRadius: 28,
+                  offset: const Offset(0, 12),
+                ),
+              ],
+            ),
+            child: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: OrbitColors.surfaceRaised,
+                borderRadius: BorderRadius.circular(34),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(26),
+                child: Image.asset(
+                  'assets/img/logo.png',
+                  key: const ValueKey('welcome-logo'),
+                  width: 100,
+                  height: 100,
+                  fit: BoxFit.cover,
+                  excludeFromSemantics: true,
+                ),
+              ),
+            ),
           ),
         ],
-      ),
-      child: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: OrbitColors.surfaceRaised,
-          borderRadius: BorderRadius.circular(32),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
-          child: Image.asset(
-            'assets/img/logo.png',
-            key: const ValueKey('welcome-logo'),
-            width: 96,
-            height: 96,
-            fit: BoxFit.cover,
-            excludeFromSemantics: true,
-          ),
-        ),
       ),
     );
   }
@@ -404,32 +440,60 @@ class _PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: FilledButton(
-        onPressed: busy ? null : onPressed,
-        child: busy
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: OrbitColors.accent,
+    final enabled = !busy && onPressed != null;
+    final radius = BorderRadius.circular(OrbitRadii.full);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: enabled ? OrbitColors.accentGradient : null,
+        color: enabled ? null : OrbitColors.surface,
+        borderRadius: radius,
+        boxShadow: enabled
+            ? [
+                BoxShadow(
+                  color: OrbitColors.accent.withOpacity(0.38),
+                  blurRadius: 22,
+                  offset: const Offset(0, 10),
+                ),
+              ]
+            : null,
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          onPressed: busy ? null : onPressed,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 58),
+            backgroundColor: Colors.transparent,
+            disabledBackgroundColor: Colors.transparent,
+            foregroundColor: OrbitColors.onAccent,
+            disabledForegroundColor: OrbitColors.textSecondary,
+            shadowColor: Colors.transparent,
+            elevation: 0,
+            shape: const StadiumBorder(),
+          ),
+          child: busy
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: OrbitColors.onAccent,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    child: Text(
-                      busyLabel ?? label,
-                      textAlign: TextAlign.center,
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: Text(
+                        busyLabel ?? label,
+                        textAlign: TextAlign.center,
+                      ),
                     ),
-                  ),
-                ],
-              )
-            : Text(label, textAlign: TextAlign.center),
+                  ],
+                )
+              : Text(label, textAlign: TextAlign.center),
+        ),
       ),
     );
   }

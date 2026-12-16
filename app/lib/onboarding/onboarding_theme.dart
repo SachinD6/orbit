@@ -30,17 +30,17 @@ ThemeData orbitOnboardingTheme() {
     highlightColor: OrbitColors.accent.withOpacity(0.06),
     textTheme: TextTheme(
       displaySmall: TextStyle(
-        fontSize: 30,
-        height: 1.2,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.7,
+        fontSize: 36,
+        height: 1.12,
+        fontWeight: FontWeight.w900,
+        letterSpacing: -1.1,
         color: OrbitColors.textPrimary,
       ),
       headlineSmall: TextStyle(
-        fontSize: 24,
-        height: 1.22,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.4,
+        fontSize: 27,
+        height: 1.16,
+        fontWeight: FontWeight.w900,
+        letterSpacing: -0.7,
         color: OrbitColors.textPrimary,
       ),
       titleMedium: TextStyle(
@@ -79,19 +79,25 @@ ThemeData orbitOnboardingTheme() {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 56),
+        minimumSize: const Size(0, 58),
         backgroundColor: OrbitColors.accent,
         foregroundColor: OrbitColors.onAccent,
         disabledBackgroundColor: OrbitColors.surface,
         disabledForegroundColor: OrbitColors.textSecondary,
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        elevation: 3,
+        shadowColor: OrbitColors.accent.withOpacity(0.45),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 15),
+        textStyle: const TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.1,
+        ),
         shape: const StadiumBorder(),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 50),
+        minimumSize: const Size(0, 54),
         foregroundColor: OrbitColors.textPrimary,
         backgroundColor: OrbitColors.surfaceRaised,
         side: BorderSide(color: OrbitColors.hairline),

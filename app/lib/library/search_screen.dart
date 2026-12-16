@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core_models/models.dart';
@@ -43,7 +44,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   Future<void> _search(String query, int request) async {
     try {
-      final rows = await ref.read(databaseProvider).searchByName(query);
+      final rows =
+          await ref.read(databaseProvider).searchByName(query, limit: 200);
       if (!mounted || request != _request) return;
       setState(() {
         _results = rows;
@@ -61,63 +63,65 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
-    return Scaffold(
-      backgroundColor: OrbitColors.background,
-      appBar: AppBar(
-        titleSpacing: 0,
-        backgroundColor: OrbitColors.background,
-        title: Container(
-          height: 46,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: OrbitColors.surfaceRaised,
-            borderRadius: BorderRadius.circular(OrbitRadii.full),
-            border: Border.all(color: OrbitColors.hairline),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                Icons.search_rounded,
-                size: 20,
-                color: OrbitColors.accent,
-              ),
-              const SizedBox(width: OrbitSpacing.two),
-              Expanded(
-                child: TextField(
-                  key: const ValueKey('search-field'),
-                  controller: _controller,
-                  autofocus: true,
-                  textInputAction: TextInputAction.search,
-                  style: Theme.of(context).textTheme.bodyLarge,
-                  decoration: const InputDecoration(
-                    hintText: 'Search names',
-                    filled: false,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                  onChanged: _onChanged,
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          if (_query.isNotEmpty)
-            IconButton(
-              key: const ValueKey('search-clear'),
-              tooltip: 'Clear search',
-              onPressed: () {
-                _controller.clear();
-                _onChanged('');
-              },
-              icon: const Icon(Icons.close_rounded),
+    return OrbitBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          titleSpacing: 0,
+          backgroundColor: Colors.transparent,
+          title: Container(
+            height: 46,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: OrbitColors.surfaceRaised,
+              borderRadius: BorderRadius.circular(OrbitRadii.full),
+              border: Border.all(color: OrbitColors.hairline),
             ),
-          const SizedBox(width: OrbitSpacing.two),
-        ],
+            child: Row(
+              children: [
+                Icon(
+                  Icons.search_rounded,
+                  size: 20,
+                  color: OrbitColors.accent,
+                ),
+                const SizedBox(width: OrbitSpacing.two),
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('search-field'),
+                    controller: _controller,
+                    autofocus: true,
+                    textInputAction: TextInputAction.search,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                    decoration: const InputDecoration(
+                      hintText: 'Search names',
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                    onChanged: _onChanged,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            if (_query.isNotEmpty)
+              IconButton(
+                key: const ValueKey('search-clear'),
+                tooltip: 'Clear search',
+                onPressed: () {
+                  _controller.clear();
+                  _onChanged('');
+                },
+                icon: const Icon(Icons.close_rounded),
+              ),
+            const SizedBox(width: OrbitSpacing.two),
+          ],
+        ),
+        body: SafeArea(child: _body(context)),
       ),
-      body: SafeArea(child: _body(context)),
     );
   }
 
@@ -153,70 +157,83 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         OrbitSpacing.six,
       ),
       itemCount: _results.length,
-      itemBuilder: (context, index) => Padding(
-        padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
-        child: _row(context, _results[index]),
-      ),
+      itemBuilder: (context, index) => _row(context, _results[index]),
     );
   }
 
   Widget _row(BuildContext context, NodeRow row) {
     final folder = row.kind == NodeKind.folder.index;
-    return Material(
-      color: OrbitColors.surfaceRaised,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: OrbitColors.hairline),
-      ),
-      child: InkWell(
-        onTap: () {
-          if (folder) {
-            Navigator.of(context).pop(row);
-          } else {
-            _openFile(row);
-          }
-        },
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 68),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: OrbitSpacing.three,
-              vertical: OrbitSpacing.two + 2,
-            ),
-            child: Row(
-              children: [
-                TypeTile(name: row.name, folder: folder, size: 46),
-                const SizedBox(width: OrbitSpacing.three),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        row.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodyLarge
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        folder ? 'Folder' : 'File',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
+    final radius = BorderRadius.circular(OrbitRadii.large - 2);
+    return Padding(
+      key: ValueKey('search-result-${row.id}'),
+      padding: const EdgeInsets.only(bottom: OrbitSpacing.two + 2),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: OrbitColors.cardGradient,
+          borderRadius: radius,
+          border: Border.all(color: OrbitColors.hairline),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              if (folder) {
+                Navigator.of(context).pop(row);
+              } else {
+                _openFile(row);
+              }
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 72),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: OrbitSpacing.three,
+                  vertical: OrbitSpacing.three - 2,
                 ),
-                if (folder)
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 22,
-                    color: OrbitColors.textSecondary,
-                  ),
-              ],
+                child: Row(
+                  children: [
+                    TypeTile(name: row.name, folder: folder, size: 48),
+                    const SizedBox(width: OrbitSpacing.three),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            row.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyLarge
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            folder ? 'Folder' : 'File',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (folder)
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 22,
+                        color: OrbitColors.textSecondary,
+                      )
+                    else
+                      Icon(
+                        Icons.north_east_rounded,
+                        size: 17,
+                        color: OrbitColors.textSecondary.withOpacity(0.6),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),

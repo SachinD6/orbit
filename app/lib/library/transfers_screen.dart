@@ -31,7 +31,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     return ScaffoldMessenger(
       key: _messengerKey,
       child: Scaffold(
-        backgroundColor: OrbitColors.background,
+        backgroundColor: Colors.transparent,
         body: SafeArea(child: _body(context, jobs)),
       ),
     );
@@ -74,7 +74,11 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
               Expanded(
                 child: Text(
                   'Transfers',
-                  style: theme.textTheme.headlineSmall,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontSize: 30,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.9,
+                  ),
                 ),
               ),
               if (active.isNotEmpty)
@@ -322,7 +326,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
     final progress = job.bytesTotal <= 0
         ? 0.0
         : (job.bytesDone / job.bytesTotal).clamp(0.0, 1.0);
-    final color = _stateColor(view.state);
+    final color = job.staging ? OrbitColors.accent : _stateColor(view.state);
     return OrbitCard(
       child: Padding(
         padding: const EdgeInsets.all(OrbitSpacing.four),
@@ -351,12 +355,11 @@ class _TransferJobCardState extends State<_TransferJobCard> {
                         ),
                         decoration: BoxDecoration(
                           color: color.withOpacity(0.12),
-                          borderRadius:
-                              BorderRadius.circular(OrbitRadii.full),
+                          borderRadius: BorderRadius.circular(OrbitRadii.full),
                           border: Border.all(color: color.withOpacity(0.24)),
                         ),
                         child: Text(
-                          _stateLabel(view.state),
+                          _stateLabel(view.state, staging: job.staging),
                           style: theme.textTheme.labelMedium?.copyWith(
                             color: color,
                             fontWeight: FontWeight.w800,
@@ -381,15 +384,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
               ),
             ],
             const SizedBox(height: OrbitSpacing.three),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(OrbitRadii.full),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 8,
-                backgroundColor: OrbitColors.surface,
-                color: color,
-              ),
-            ),
+            _TransferProgressBar(progress: progress, color: color),
             const SizedBox(height: OrbitSpacing.two),
             if (view.job.partCount > 1) ...[
               _PartMap(segments: partSegmentStates(view)),
@@ -410,7 +405,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
                 ),
               ],
             ),
-            if (view.state == JobState.active) ...[
+            if (view.state == JobState.active && !job.staging) ...[
               const SizedBox(height: 2),
               Text(
                 _speedLabel(job),
@@ -435,20 +430,35 @@ class _TransferJobCardState extends State<_TransferJobCard> {
     );
   }
 
-  String _stateLabel(JobState state) => switch (state) {
-        JobState.active => 'Uploading',
-        JobState.queued => 'Waiting',
-        JobState.paused => 'Paused',
-        JobState.failed => 'Failed',
-        JobState.complete => 'Complete',
-        JobState.cancelled => 'Cancelled',
-      };
+  String _stateLabel(JobState state, {bool staging = false}) => staging
+      ? 'Preparing'
+      : switch (state) {
+          JobState.active => 'Uploading',
+          JobState.queued => 'Waiting',
+          JobState.paused => 'Paused',
+          JobState.failed => 'Failed',
+          JobState.complete => 'Complete',
+          JobState.cancelled => 'Cancelled',
+        };
 
   List<Widget> _controls() {
     final view = widget.view;
     final id = view.id;
     final name = view.job.name;
     final busy = _pending != null;
+    if (view.job.staging) {
+      return [
+        _actionButton(
+          key: ValueKey('transfer-cancel-$id'),
+          icon: Icons.close,
+          label: _label(_PendingAction.cancel, 'Cancel'),
+          semanticLabel: 'Cancel upload of $name',
+          onPressed:
+              busy ? null : _callback(_PendingAction.cancel, widget.onCancel),
+          secondary: true,
+        ),
+      ];
+    }
     switch (view.state) {
       case JobState.active:
         return [
@@ -583,6 +593,44 @@ class _TransferJobCardState extends State<_TransferJobCard> {
         button: true,
         label: semanticLabel,
         child: button,
+      ),
+    );
+  }
+}
+
+class _TransferProgressBar extends StatelessWidget {
+  const _TransferProgressBar({required this.progress, required this.color});
+
+  final double progress;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = progress.clamp(0.0, 1.0);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(OrbitRadii.full),
+      child: SizedBox(
+        height: 9,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(color: OrbitColors.surface),
+            FractionallySizedBox(
+              alignment: Alignment.centerLeft,
+              widthFactor: value,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      color,
+                      Color.lerp(color, OrbitColors.accentEdge, 0.45)!,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

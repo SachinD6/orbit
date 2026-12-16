@@ -121,7 +121,7 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
     );
     try {
       _tempDirectory.createSync(recursive: true);
-      file.writeAsBytesSync(bytes, flush: true);
+      file.writeAsBytesSync(bytes);
     } on FileSystemException {
       _deleteQuietly(file);
       throw const GatewayFailure('temp metadata write failed');

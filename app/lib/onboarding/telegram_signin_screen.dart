@@ -146,6 +146,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
   final TextEditingController _codeController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   String? _autofillNote;
+  String? _info;
 
   StreamSubscription<AuthState>? _authSubscription;
   StreamSubscription<Map<String, dynamic>>? _routerSubscription;
@@ -245,7 +246,10 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
 
   void _setError(String message) {
     if (!mounted) return;
-    setState(() => _error = message);
+    setState(() {
+      _error = message;
+      _info = null;
+    });
   }
 
   void _showError(Object error) {
@@ -461,6 +465,20 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     }
   }
 
+  void _resendCode() {
+    final auth = _auth;
+    if (auth == null) return;
+    try {
+      auth.resendCode();
+      setState(() {
+        _error = null;
+        _info = 'Code sent again. Check Telegram.';
+      });
+    } on Object catch (error) {
+      _showError(error);
+    }
+  }
+
   void _submitPassword() {
     final auth = _auth;
     if (auth == null) return;
@@ -629,6 +647,15 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
           label: 'Code',
           keyboardType: TextInputType.number,
         ),
+        const SizedBox(height: OrbitSpacing.two),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            key: const ValueKey('telegram-resend-code'),
+            onPressed: _resendCode,
+            child: const Text('Resend code'),
+          ),
+        ),
       ],
       primaryKey: const ValueKey('telegram-code-submit'),
       primaryLabel: 'Verify code',
@@ -708,6 +735,20 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
         ),
         const SizedBox(height: 24),
         ...children,
+        if (_info != null) ...[
+          const SizedBox(height: OrbitSpacing.two),
+          Semantics(
+            container: true,
+            liveRegion: true,
+            child: Text(
+              _info!,
+              key: const ValueKey('telegram-info'),
+              style: textTheme.bodyMedium?.copyWith(
+                color: OrbitColors.success,
+              ),
+            ),
+          ),
+        ],
         if (_error != null) ...[
           const SizedBox(height: 12),
           Semantics(

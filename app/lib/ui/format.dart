@@ -1,68 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:path/path.dart' as p;
 
+import '../core_models/file_kinds.dart' as kinds;
 import 'tokens.dart';
-
-const Set<String> photoExtensions = {
-  '.png',
-  '.jpg',
-  '.jpeg',
-  '.gif',
-  '.webp',
-  '.bmp',
-  '.heic',
-  '.heif',
-};
-
-const Set<String> videoExtensions = {
-  '.mp4',
-  '.mov',
-  '.mkv',
-  '.webm',
-  '.avi',
-  '.m4v',
-  '.3gp',
-  '.mpg',
-  '.mpeg',
-};
-
-const Set<String> audioExtensions = {
-  '.mp3',
-  '.m4a',
-  '.wav',
-  '.aac',
-  '.ogg',
-  '.flac',
-  '.opus',
-  '.amr',
-};
-
-const Set<String> documentExtensions = {
-  '.txt',
-  '.md',
-  '.markdown',
-  '.log',
-  '.csv',
-  '.tsv',
-  '.json',
-  '.jsonc',
-  '.yaml',
-  '.yml',
-  '.xml',
-  '.svg',
-  '.pdf',
-  '.doc',
-  '.docx',
-  '.xls',
-  '.xlsx',
-  '.ppt',
-  '.pptx',
-  '.odt',
-  '.ods',
-  '.odp',
-  '.rtf',
-  '.epub',
-};
 
 enum FileFilter { all, images, videos, audio, documents, other }
 
@@ -80,17 +19,14 @@ extension FileFilterLabel on FileFilter {
 /// True when [name] belongs in [filter]. Folders have no extension and are
 /// never matched, so callers decide separately whether to keep them.
 bool matchesFileFilter(String name, FileFilter filter) {
-  final extension = p.extension(name).toLowerCase();
+  final category = kinds.categoryForExtension(kinds.lowerExtensionOf(name));
   return switch (filter) {
     FileFilter.all => true,
-    FileFilter.images => photoExtensions.contains(extension),
-    FileFilter.videos => videoExtensions.contains(extension),
-    FileFilter.audio => audioExtensions.contains(extension),
-    FileFilter.documents => documentExtensions.contains(extension),
-    FileFilter.other => !photoExtensions.contains(extension) &&
-        !videoExtensions.contains(extension) &&
-        !audioExtensions.contains(extension) &&
-        !documentExtensions.contains(extension),
+    FileFilter.images => category == kinds.FileCategory.images,
+    FileFilter.videos => category == kinds.FileCategory.videos,
+    FileFilter.audio => category == kinds.FileCategory.audio,
+    FileFilter.documents => category == kinds.FileCategory.documents,
+    FileFilter.other => category == kinds.FileCategory.other,
   };
 }
 
@@ -110,17 +46,17 @@ FileVisual fileVisual(String name, {bool folder = false}) {
   if (folder) {
     return FileVisual(Icons.folder_rounded, OrbitColors.accent);
   }
-  final extension = p.extension(name).toLowerCase();
-  if (photoExtensions.contains(extension)) {
+  final extension = kinds.lowerExtensionOf(name);
+  if (kinds.photoExtensions.contains(extension)) {
     return FileVisual(Icons.image_outlined, OrbitColors.success);
   }
-  if (videoExtensions.contains(extension)) {
+  if (kinds.videoExtensions.contains(extension)) {
     return FileVisual(Icons.movie_outlined, _videoTint);
   }
-  if (audioExtensions.contains(extension)) {
+  if (kinds.audioExtensions.contains(extension)) {
     return FileVisual(Icons.music_note_outlined, _audioTint);
   }
-  if (documentExtensions.contains(extension)) {
+  if (kinds.documentExtensions.contains(extension)) {
     return FileVisual(
       Icons.description_outlined,
       OrbitColors.accent,

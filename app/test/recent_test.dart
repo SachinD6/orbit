@@ -20,6 +20,7 @@ NodeRow _row(String id, String name, DateTime time) {
     updatedPhysical: millis,
     updatedCounter: 0,
     updatedDevice: 'test',
+    ext: '.txt',
   );
 }
 

@@ -206,8 +206,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   child: SingleChildScrollView(
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 24, vertical: 24),
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 520),
@@ -297,8 +297,16 @@ class _OnboardingBackdrop extends StatelessWidget {
             top: 260,
             left: -130,
             child: _Glow(
-              size: 260,
-              color: OrbitColors.accentAlt.withOpacity(dark ? 0.18 : 0.1),
+              size: 280,
+              color: OrbitColors.accentAlt.withOpacity(dark ? 0.2 : 0.12),
+            ),
+          ),
+          Positioned(
+            bottom: -150,
+            right: -120,
+            child: _Glow(
+              size: 320,
+              color: OrbitColors.accentEdge.withOpacity(dark ? 0.14 : 0.1),
             ),
           ),
         ],

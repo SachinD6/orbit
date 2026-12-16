@@ -17,6 +17,7 @@ import '../telegram_gateway/gateway.dart';
 import '../telegram_gateway/local_gateway.dart';
 import 'metadata_sync.dart';
 import 'parity.dart';
+import 'parity_collector.dart';
 import 'secret_store.dart';
 import 'thumbnail_cache.dart';
 
@@ -126,6 +127,7 @@ class VaultService {
   final Directory? _vaultRoot;
   final MetadataSync _sync;
   final ThumbnailCache? _thumbnailCache;
+  final Map<String, Future<ThumbnailEntry?>> _thumbnailLoads = {};
   final int _metadataCompactionThreshold;
   final Random _random = Random.secure();
   int? _knownOpCount;
@@ -264,12 +266,23 @@ class VaultService {
     required List<PartRef> parts,
     required HybridClock clock,
     void Function()? checkStop,
+    ParityCollection? parity,
   }) async {
     final fileName = _checkedName(name);
     final nodeId = version.nodeId;
-    checkStop?.call();
-    await _generateParity(version, parts, checkStop: checkStop);
-    checkStop?.call();
+    try {
+      checkStop?.call();
+      await _generateParity(
+        version,
+        parts,
+        checkStop: checkStop,
+        collected: parity,
+      );
+      checkStop?.call();
+    } on Object {
+      await parity?.discard();
+      rethrow;
+    }
     await _db.saveNode(
       OrbitNode(
         id: nodeId,
@@ -408,7 +421,7 @@ class VaultService {
     final tempFile = File(p.join(root.path, 'bundle-$bundleUploadId.tmp'));
     try {
       await tempFile.parent.create(recursive: true);
-      await tempFile.writeAsBytes(packedBytes, flush: true);
+      await tempFile.writeAsBytes(packedBytes);
       return await uploadFileStreaming(
         file: tempFile,
         size: packedBytes.length,
@@ -472,10 +485,41 @@ class VaultService {
   /// [checkStop] aborts a pause or cancel: the partial folder is deleted and
   /// the stop is rethrown. Other failures are swallowed, and a version
   /// without a parity row simply reports honestly at repair time.
+  /// Starts collecting encrypted parts for parity as an upload runs. Returns
+  /// null when this version cannot need parity (fewer than two parts) or the
+  /// vault has no local root.
+  ParityCollection? beginParityCollection({
+    required String versionId,
+    required int size,
+    required int blockSize,
+    required int partBlockCount,
+  }) {
+    final root = _vaultRoot;
+    if (root == null) return null;
+    final totalBlocks = totalBlocksFor(size, blockSize);
+    final partCount = (totalBlocks + partBlockCount - 1) ~/ partBlockCount;
+    if (partCount < 2) return null;
+    if (versionId.isEmpty ||
+        versionId.contains('/') ||
+        versionId.contains('\\') ||
+        versionId == '.' ||
+        versionId == '..') {
+      return null;
+    }
+    return ParityCollection(
+      root: root,
+      versionId: versionId,
+      partCount: partCount,
+      shardSize: partBlockCount * (blockSize + cipherBlockOverhead),
+      totalSize: size + totalBlocks * cipherBlockOverhead,
+    );
+  }
+
   Future<void> _generateParity(
     FileVersion version,
     List<PartRef> parts, {
     void Function()? checkStop,
+    ParityCollection? collected,
   }) async {
     final root = _vaultRoot;
     if (root == null || parts.length < 2) return;
@@ -488,6 +532,7 @@ class VaultService {
     }
     Directory? directory;
     var aborted = false;
+    var paritySaved = false;
     try {
       checkStop?.call();
       final sorted = [...parts]
@@ -499,8 +544,26 @@ class VaultService {
         totalSize += part.size;
       }
       if (shardSize <= 0) return;
-      const codec = ReedSolomon();
       directory = Directory(p.join(root.path, 'parity', version.id));
+      if (collected != null) {
+        final finished = await collected.finish(
+          gateway: _gateway,
+          sortedParts: sorted,
+          checkStop: checkStop,
+        );
+        checkStop?.call();
+        await _db.saveParitySet(
+          versionId: version.id,
+          k: parityGroupSize,
+          parityCount: parityShardCount,
+          shardSize: finished.shardSize,
+          totalSize: finished.totalSize,
+          shardPaths: finished.shardPaths,
+        );
+        paritySaved = true;
+        return;
+      }
+      const codec = ReedSolomon();
       await directory.create(recursive: true);
       final paths = <String>[];
       var fileIndex = 0;
@@ -559,7 +622,9 @@ class VaultService {
       // Best effort. No row was saved unless every file landed, so the
       // version reads as unprotected instead of half protected.
     } finally {
-      if (aborted) {
+      if (collected != null && !paritySaved) {
+        await collected.discard();
+      } else if (aborted) {
         try {
           await directory?.delete(recursive: true);
         } on Object {
@@ -803,6 +868,62 @@ class VaultService {
     if (entry == null) {
       throw const VaultServiceException('This file has no stored content.');
     }
+    return _readVersionBytes(entry);
+  }
+
+  /// JPEG thumbnail bytes for [nodeId], or null when none can be made.
+  /// A cache hit never touches the stored file, so a broken gateway part
+  /// cannot blank a row that already has a thumbnail.
+  Future<Uint8List?> thumbnailFor(String nodeId) async {
+    final entry = await thumbnailEntryFor(nodeId);
+    return entry?.jpegBytes;
+  }
+
+  /// The cached thumbnail with its average color, or null on any failure.
+  /// Nothing is deleted here, so a miss or a decode error leaves the
+  /// stored file and the cache untouched for the next attempt.
+  Future<ThumbnailEntry?> thumbnailEntryFor(String nodeId) {
+    final cache = _thumbnailCache;
+    if (cache == null) return Future<ThumbnailEntry?>.value(null);
+    final inFlight = _thumbnailLoads[nodeId];
+    if (inFlight != null) return inFlight;
+    late final Future<ThumbnailEntry?> future;
+    future = _loadThumbnail(cache, nodeId).whenComplete(() {
+      if (identical(_thumbnailLoads[nodeId], future)) {
+        _thumbnailLoads.remove(nodeId);
+      }
+    });
+    _thumbnailLoads[nodeId] = future;
+    return future;
+  }
+
+  Future<ThumbnailEntry?> _loadThumbnail(
+    ThumbnailCache cache,
+    String nodeId,
+  ) async {
+    try {
+      final hit = await cache.get(nodeId);
+      if (hit != null) return hit;
+      final node = await _db.nodeById(nodeId);
+      if (node == null || node.kind != NodeKind.fileNode.index) return null;
+      if (!isThumbnailImageName(node.name)) return null;
+      final current = await _db.currentVersionWithParts(nodeId);
+      if (current == null || current.version.size > maxThumbnailSourceBytes) {
+        return null;
+      }
+      final bytes = current.parts.isEmpty
+          ? await readFileBytes(nodeId)
+          : await _readVersionBytes(current);
+      final entry = await _decodeThumbnail(bytes);
+      if (entry == null) return null;
+      await cache.put(nodeId, entry.jpegBytes, entry.color);
+      return entry;
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<Uint8List> _readVersionBytes(VersionWithParts entry) async {
     final bundled = await _bundledSourceFor(entry.version);
     if (bundled != null) {
       return bundled.readPlaintextRange(0, bundled.plainSize);
@@ -819,42 +940,10 @@ class VaultService {
     );
   }
 
-  /// JPEG thumbnail bytes for [nodeId], or null when none can be made.
-  /// A cache hit never touches the stored file, so a broken gateway part
-  /// cannot blank a row that already has a thumbnail.
-  Future<Uint8List?> thumbnailFor(String nodeId) async {
-    final entry = await thumbnailEntryFor(nodeId);
-    return entry?.jpegBytes;
-  }
-
-  /// The cached thumbnail with its average color, or null on any failure.
-  /// Nothing is deleted here, so a miss or a decode error leaves the
-  /// stored file and the cache untouched for the next attempt.
-  Future<ThumbnailEntry?> thumbnailEntryFor(String nodeId) async {
-    final cache = _thumbnailCache;
-    if (cache == null) return null;
-    try {
-      final hit = await cache.get(nodeId);
-      if (hit != null) return hit;
-      final node = await _nodeById(nodeId);
-      if (node == null || node.kind != NodeKind.fileNode) return null;
-      if (!isThumbnailImageName(node.name)) return null;
-      final current = await _currentVersion(nodeId);
-      if (current == null || current.version.size > maxThumbnailSourceBytes) {
-        return null;
-      }
-      final bytes = await readFileBytes(nodeId);
-      final entry = await _decodeThumbnail(bytes);
-      if (entry == null) return null;
-      await cache.put(nodeId, entry.jpegBytes, entry.color);
-      return entry;
-    } on Object {
-      return null;
-    }
-  }
-
   Future<ThumbnailEntry?> _decodeThumbnail(Uint8List bytes) async {
-    final codec = await ui.instantiateImageCodec(bytes, targetWidth: 400);
+    // Tiles render at 46 to 52 logical pixels; 256 px covers 3x displays
+    // without decoding and JPEG-encoding a 400 px bitmap on the UI isolate.
+    final codec = await ui.instantiateImageCodec(bytes, targetWidth: 256);
     ui.Image? image;
     try {
       final frame = await codec.getNextFrame();
@@ -1016,23 +1105,10 @@ class VaultService {
     }
   }
 
-  Future<VersionWithParts?> _currentVersion(String nodeId) async {
-    final versions = (await _db.allVersionsWithParts())
-        .where((entry) => entry.version.nodeId == nodeId)
-        .toList();
-    if (versions.isEmpty) return null;
-    versions.sort(
-      (a, b) => a.version.createdClock.compareTo(b.version.createdClock),
-    );
-    return versions.last;
-  }
+  Future<VersionWithParts?> _currentVersion(String nodeId) =>
+      _db.currentVersionWithParts(nodeId);
 
-  Future<OrbitNode?> _nodeById(String nodeId) async {
-    for (final node in await _db.allNodes()) {
-      if (node.id == nodeId) return node;
-    }
-    return null;
-  }
+  Future<OrbitNode?> _nodeById(String nodeId) => _db.orbitNodeById(nodeId);
 
   Future<void> _appendOp(
     HybridClock clock,

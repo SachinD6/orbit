@@ -382,7 +382,7 @@ class TdlibGateway implements TelegramGateway {
     );
     try {
       _tempDirectory.createSync(recursive: true);
-      file.writeAsBytesSync(bytes, flush: true);
+      file.writeAsBytesSync(bytes);
     } on FileSystemException {
       _deleteQuietly(file);
       throw const GatewayFailure('temp part write failed');

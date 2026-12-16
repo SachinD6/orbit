@@ -25,7 +25,9 @@ import 'telegram_gateway/tdlib_gateway.dart';
 import 'telegram_gateway/tdlib_transport.dart';
 import 'transfers/foreground_service.dart';
 import 'transfers/transfer_queue.dart';
+import 'ui/components.dart';
 import 'ui/theme.dart';
+import 'ui/tokens.dart';
 import 'ui/theme_store.dart';
 import 'sharing/share_inbox.dart';
 import 'vault/metadata_sync.dart';
@@ -275,17 +277,14 @@ Future<void> _enqueueSharedFile(WidgetRef ref, SharedFile file) async {
           parentId: null,
           name: file.name,
           source: source,
+          stageInBackground: true,
+          moveSource: true,
         );
   } on Object {
     messenger?.showSnackBar(
       const SnackBar(content: Text('Could not add that file.')),
     );
     return;
-  }
-  try {
-    if (await source.exists()) await source.delete();
-  } on FileSystemException {
-    // The cache copy is temporary. A leftover copy is harmless.
   }
   messenger?.showSnackBar(
     SnackBar(
@@ -304,7 +303,7 @@ final vaultReadyProvider = FutureProvider<void>((ref) async {
   final session = ref.watch(vaultSessionProvider);
   if (session == null) return;
   final db = ref.watch(databaseProvider);
-  if ((await db.allNodes()).isNotEmpty) return;
+  if (await db.hasAnyNodes()) return;
   await VaultService.restore(
     db,
     session,
@@ -324,47 +323,18 @@ final libraryPathProvider = StateProvider<List<FolderCrumb>>(
   (ref) => const [],
 );
 
-final libraryChildrenProvider = StreamProvider<List<NodeRow>>((ref) {
-  final db = ref.watch(databaseProvider);
-  final path = ref.watch(libraryPathProvider);
-  return db.watchChildrenOf(path.isEmpty ? null : path.last.id);
-});
-
-/// Folder child counts for the current library rows, in one query.
-final libraryFolderCountsProvider = StreamProvider<Map<String, int>>((ref) {
-  final rows =
-      ref.watch(libraryChildrenProvider).valueOrNull ?? const <NodeRow>[];
-  final folderIds = [
-    for (final row in rows)
-      if (row.kind == NodeKind.folder.index) row.id,
-  ];
-  return ref.watch(databaseProvider).watchChildCountsOf(folderIds);
-});
-
-/// Sizes of the current library files, in one query.
-final librarySizesProvider = StreamProvider<Map<String, int>>((ref) {
-  final rows =
-      ref.watch(libraryChildrenProvider).valueOrNull ?? const <NodeRow>[];
-  final fileIds = [
-    for (final row in rows)
-      if (row.kind == NodeKind.fileNode.index) row.id,
-  ];
-  return ref.watch(databaseProvider).watchLatestSizesOf(fileIds);
-});
-
 final recentFilesProvider = StreamProvider<List<NodeRow>>(
   (ref) => ref.watch(databaseProvider).watchRecentFiles(),
 );
 
 /// Points the library at [folderId], building breadcrumbs from live parents.
 Future<void> revealFolder(WidgetRef ref, String folderId) async {
-  final nodes = await ref.read(databaseProvider).allNodes();
-  final byId = {for (final node in nodes) node.id: node};
+  final db = ref.read(databaseProvider);
   final seen = <String>{};
   final crumbs = <FolderCrumb>[];
   String? id = folderId;
   while (id != null && seen.add(id)) {
-    final node = byId[id];
+    final node = await db.orbitNodeById(id);
     if (node == null) break;
     crumbs.insert(0, FolderCrumb(id: node.id, name: node.name));
     id = node.parentId;
@@ -375,22 +345,128 @@ Future<void> revealFolder(WidgetRef ref, String folderId) async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final store = SecureStorageSecretStore();
-  final support = await getApplicationSupportDirectory();
-  BootstrapStart start;
-  try {
-    start = BootstrapStart.withKey(await store.readMasterKey());
-  } on Object catch (error) {
-    start = BootstrapStart.failed(error);
-  }
   runApp(
-    Bootstrap(
-      secretStore: store,
-      supportDirectory: support,
-      start: start,
+    OrbitRoot(
+      secretStore: SecureStorageSecretStore(),
+      supportDirectoryLoader: getApplicationSupportDirectory,
       telegramCredentialStore: TelegramCredentialStore(),
     ),
   );
+}
+
+/// Shows the branded loading screen on the very first frame, then resolves
+/// the support directory and key while the UI is already on screen. This
+/// removes the blank window that awaited platform channels before runApp.
+class OrbitRoot extends StatefulWidget {
+  const OrbitRoot({
+    super.key,
+    required this.secretStore,
+    required this.supportDirectoryLoader,
+    this.telegramCredentialStore,
+  });
+
+  final SecretStore secretStore;
+  final Future<Directory> Function() supportDirectoryLoader;
+  final TelegramCredentialStore? telegramCredentialStore;
+
+  @override
+  State<OrbitRoot> createState() => _OrbitRootState();
+}
+
+class _OrbitRootState extends State<OrbitRoot> {
+  Directory? _supportDirectory;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSupportDirectory();
+  }
+
+  Future<void> _loadSupportDirectory() async {
+    if (_error != null) setState(() => _error = null);
+    try {
+      final directory = await widget.supportDirectoryLoader();
+      if (!mounted) return;
+      setState(() => _supportDirectory = directory);
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() => _error = error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final support = _supportDirectory;
+    if (support != null) {
+      return Bootstrap(
+        secretStore: widget.secretStore,
+        supportDirectory: support,
+        telegramCredentialStore: widget.telegramCredentialStore,
+      );
+    }
+    final dark =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+            Brightness.dark;
+    return MaterialApp(
+      title: 'Orbit',
+      debugShowCheckedModeBanner: false,
+      theme: orbitTheme(dark: dark),
+      themeMode: ThemeMode.light,
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: orbitOverlayStyle(dark: dark),
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: _error == null
+          ? const _BootstrapLoadingScreen()
+          : _SupportFailureScreen(onRetry: _loadSupportDirectory),
+    );
+  }
+}
+
+class _SupportFailureScreen extends StatelessWidget {
+  const _SupportFailureScreen({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.folder_off_outlined,
+                    size: 48, color: theme.colorScheme.primary),
+                const SizedBox(height: 16),
+                Text(
+                  'Orbit could not open app storage',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Free up a little space or restart the app, then try again.',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyLarge,
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  key: const ValueKey('support-retry'),
+                  onPressed: onRetry,
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class OrbitApp extends ConsumerStatefulWidget {
@@ -402,6 +478,8 @@ class OrbitApp extends ConsumerStatefulWidget {
 
 class _OrbitAppState extends ConsumerState<OrbitApp>
     with WidgetsBindingObserver {
+  DateTime? _lastCameraScan;
+
   @override
   void initState() {
     super.initState();
@@ -430,6 +508,12 @@ class _OrbitAppState extends ConsumerState<OrbitApp>
   }
 
   Future<void> _scanCameraFolder() async {
+    final now = DateTime.now();
+    final last = _lastCameraScan;
+    if (last != null && now.difference(last) < const Duration(minutes: 1)) {
+      return;
+    }
+    _lastCameraScan = now;
     try {
       final path =
           (await ref.read(backupRulesStoreProvider).load()).cameraFolderPath;
@@ -899,11 +983,58 @@ class _BootstrapLoadingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
-      body: Center(
-        child: Semantics(
-          label: 'Opening your vault',
-          child: const CircularProgressIndicator(),
+      backgroundColor: Colors.transparent,
+      body: OrbitBackdrop(
+        child: Center(
+          child: Semantics(
+            label: 'Opening your vault',
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 82,
+                  height: 82,
+                  decoration: BoxDecoration(
+                    gradient: OrbitColors.accentGradient,
+                    borderRadius: BorderRadius.circular(28),
+                    boxShadow: [
+                      BoxShadow(
+                        color: OrbitColors.accent.withOpacity(0.35),
+                        blurRadius: 28,
+                        offset: const Offset(0, 12),
+                      ),
+                    ],
+                  ),
+                  child: Icon(
+                    Icons.lock_rounded,
+                    size: 34,
+                    color: OrbitColors.onAccent,
+                  ),
+                ),
+                const SizedBox(height: OrbitSpacing.six),
+                Text(
+                  'Orbit',
+                  style: theme.textTheme.displaySmall?.copyWith(
+                    fontSize: 36,
+                    letterSpacing: -1.3,
+                  ),
+                ),
+                const SizedBox(height: OrbitSpacing.four),
+                const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2.4),
+                ),
+                const SizedBox(height: OrbitSpacing.three),
+                Text(
+                  'Unlocking your vault',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

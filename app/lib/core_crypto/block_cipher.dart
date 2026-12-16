@@ -16,6 +16,7 @@ abstract interface class BlockCipher {
     required List<int> nonce,
     required List<int> aad,
     required List<int> plaintext,
+    List<int> prefix = const <int>[],
   });
 
   Uint8List open({
@@ -41,6 +42,7 @@ class DartBlockCipher implements BlockCipher {
     required List<int> nonce,
     required List<int> aad,
     required List<int> plaintext,
+    List<int> prefix = const <int>[],
   }) {
     final box = _cipher.encryptSync(
       plaintext,
@@ -49,9 +51,16 @@ class DartBlockCipher implements BlockCipher {
       aad: aad,
     );
     final mac = box.mac.bytes;
-    final out = Uint8List(box.cipherText.length + mac.length);
-    out.setAll(0, box.cipherText);
-    out.setAll(box.cipherText.length, mac);
+    final out = Uint8List(
+      prefix.length + box.cipherText.length + mac.length,
+    );
+    var offset = 0;
+    if (prefix.isNotEmpty) {
+      out.setAll(0, prefix);
+      offset = prefix.length;
+    }
+    out.setAll(offset, box.cipherText);
+    out.setAll(offset + box.cipherText.length, mac);
     return out;
   }
 

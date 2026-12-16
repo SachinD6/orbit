@@ -32,7 +32,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     Theme.of(context);
     final mode = ref.watch(themeModeProvider).valueOrNull ?? ThemeMode.system;
     return Scaffold(
-      backgroundColor: OrbitColors.background,
+      backgroundColor: Colors.transparent,
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.only(bottom: OrbitSpacing.six),

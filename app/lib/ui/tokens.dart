@@ -12,10 +12,12 @@ class _OrbitPalette {
     required this.onAccent,
     required this.accentSoft,
     required this.accentAlt,
+    required this.accentEdge,
     required this.danger,
     required this.success,
     required this.warning,
     required this.heroStart,
+    required this.heroMid,
     required this.heroEnd,
     required this.heroBorder,
   });
@@ -30,50 +32,56 @@ class _OrbitPalette {
   final Color onAccent;
   final Color accentSoft;
   final Color accentAlt;
+  final Color accentEdge;
   final Color danger;
   final Color success;
   final Color warning;
   final Color heroStart;
+  final Color heroMid;
   final Color heroEnd;
   final Color heroBorder;
 }
 
 const _lightPalette = _OrbitPalette(
-  background: Color(0xFFF3F5FC),
-  surface: Color(0xFFE9EDF8),
+  background: Color(0xFFF2F4FC),
+  surface: Color(0xFFE7ECFA),
   surfaceRaised: Color(0xFFFFFFFF),
-  hairline: Color(0xFFDDE2F0),
-  textPrimary: Color(0xFF131528),
-  textSecondary: Color(0xFF5A6079),
+  hairline: Color(0xFFD9E0F5),
+  textPrimary: Color(0xFF111427),
+  textSecondary: Color(0xFF5A6280),
   accent: Color(0xFF4F46E5),
   onAccent: Color(0xFFFFFFFF),
-  accentSoft: Color(0xFFE7E7FF),
+  accentSoft: Color(0xFFE7E8FF),
   accentAlt: Color(0xFF8B5CF6),
+  accentEdge: Color(0xFFD946EF),
   danger: Color(0xFFC81E3A),
   success: Color(0xFF0C875F),
   warning: Color(0xFF9A5B00),
-  heroStart: Color(0xFFE4E7FF),
-  heroEnd: Color(0xFFF2E7FF),
-  heroBorder: Color(0xFFD1D6FF),
+  heroStart: Color(0xFFDCE6FF),
+  heroMid: Color(0xFFEDE3FF),
+  heroEnd: Color(0xFFDDF3FF),
+  heroBorder: Color(0xFFC7D3FF),
 );
 
 const _darkPalette = _OrbitPalette(
-  background: Color(0xFF0A0C15),
-  surface: Color(0xFF151929),
-  surfaceRaised: Color(0xFF1C2133),
-  hairline: Color(0xFF2B3249),
-  textPrimary: Color(0xFFF2F4FB),
-  textSecondary: Color(0xFFA7AFC8),
-  accent: Color(0xFF9CA8FF),
-  onAccent: Color(0xFF0A0F2E),
-  accentSoft: Color(0xFF232B55),
-  accentAlt: Color(0xFFC8B6FF),
-  danger: Color(0xFFFF8F86),
-  success: Color(0xFF6BE3AE),
+  background: Color(0xFF070812),
+  surface: Color(0xFF111422),
+  surfaceRaised: Color(0xFF171C30),
+  hairline: Color(0xFF293254),
+  textPrimary: Color(0xFFF4F6FF),
+  textSecondary: Color(0xFFA6B0CC),
+  accent: Color(0xFF9AAAFF),
+  onAccent: Color(0xFF070812),
+  accentSoft: Color(0xFF202A58),
+  accentAlt: Color(0xFFC4A1FF),
+  accentEdge: Color(0xFF5EE7F7),
+  danger: Color(0xFFFF7A85),
+  success: Color(0xFF5CE6B5),
   warning: Color(0xFFFCD34D),
-  heroStart: Color(0xFF1B2350),
-  heroEnd: Color(0xFF2A2154),
-  heroBorder: Color(0xFF39417A),
+  heroStart: Color(0xFF111B4D),
+  heroMid: Color(0xFF2B1763),
+  heroEnd: Color(0xFF0A2D4D),
+  heroBorder: Color(0xFF39488F),
 );
 
 bool _orbitDark = false;
@@ -101,25 +109,39 @@ abstract final class OrbitColors {
   static Color get onAccent => _p.onAccent;
   static Color get accentSoft => _p.accentSoft;
   static Color get accentAlt => _p.accentAlt;
+  static Color get accentEdge => _p.accentEdge;
   static Color get danger => _p.danger;
   static Color get success => _p.success;
   static Color get warning => _p.warning;
   static Color get heroStart => _p.heroStart;
+  static Color get heroMid => _p.heroMid;
   static Color get heroEnd => _p.heroEnd;
   static Color get heroBorder => _p.heroBorder;
 
-  /// Brand gradient used for primary badges and accents.
+  /// Brand gradient used for primary badges, progress fills and accents.
   static LinearGradient get accentGradient => LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [accent, accentAlt],
+        colors: [accent, accentAlt, accentEdge],
+        stops: const [0.0, 0.58, 1.0],
       );
 
-  /// Quiet tinted gradient behind hero surfaces.
+  /// Quiet aurora gradient behind hero surfaces.
   static LinearGradient get heroGradient => LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [heroStart, heroEnd],
+        colors: [heroStart, heroMid, heroEnd],
+        stops: const [0.0, 0.52, 1.0],
+      );
+
+  /// Subtle glass sheen for raised cards. No blur or per-frame allocation.
+  static LinearGradient get cardGradient => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          surfaceRaised,
+          Color.lerp(surfaceRaised, accentAlt, isDark ? 0.10 : 0.035)!,
+        ],
       );
 }
 

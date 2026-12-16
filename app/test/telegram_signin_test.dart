@@ -255,7 +255,8 @@ void main() {
     expect(hashOnly.apiId, isNull);
     expect(hashOnly.apiHash, 'f1113e302e9e15fc9fe56108f9d9df3e');
 
-    expect(parseTelegramCredentialsFromClipboard('+919350925635').apiId, isNull);
+    expect(
+        parseTelegramCredentialsFromClipboard('+919350925635').apiId, isNull);
     expect(parseTelegramCredentialsFromClipboard('hello').apiHash, isNull);
   });
 
@@ -333,6 +334,32 @@ void main() {
           .text,
       'f1113e302e9e15fc9fe56108f9d9df3e',
     );
+  });
+
+  testWidgets('code step can resend the Telegram code', (tester) async {
+    final credentials = InMemoryTelegramCredentialStore();
+    final harness = await _pumpSignIn(tester, credentials: credentials);
+    await _driveToPhone(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('telegram-phone')),
+      '+15551234567',
+    );
+    await tester.tap(find.byKey(const ValueKey('telegram-phone-submit')));
+    await tester.pump();
+    await _pumpUntil(tester, find.byKey(const ValueKey('telegram-code')));
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('telegram-resend-code')));
+    await tester.tap(find.byKey(const ValueKey('telegram-resend-code')));
+    await tester.pump();
+    expect(find.text('Code sent again. Check Telegram.'), findsOneWidget);
+    expect(
+      harness.transport.sent.last['@type'],
+      'resendAuthenticationCode',
+    );
+    expect(harness.transport.sent.last['reason'], {
+      '@type': 'resendCodeReasonUserRequest',
+    });
+    await _stop(tester);
   });
 
   testWidgets('scripted sign-in saves credentials only after ready',

@@ -84,7 +84,14 @@ class ShareInbox {
   Future<List<SharedFile>> _validFiles(Object? raw) async {
     if (raw is! List) return const [];
     final root = await _sharedRoot();
-    final resolvedRoot = p.normalize(await root.resolveSymbolicLinks());
+    final String resolvedRoot;
+    try {
+      resolvedRoot = p.normalize(await root.resolveSymbolicLinks());
+    } on FileSystemException {
+      // The cache directory can be cleared between a share and app start.
+      // A missing inbox simply has no pending files.
+      return const <SharedFile>[];
+    }
     final files = <SharedFile>[];
     for (final entry in raw) {
       final file = await _validFile(entry, resolvedRoot);
@@ -107,7 +114,12 @@ class ShareInbox {
     if (parsed == null) return null;
     final source = File(parsed.path);
     if (!await source.exists()) return null;
-    final resolved = p.normalize(await source.resolveSymbolicLinks());
+    final String resolved;
+    try {
+      resolved = p.normalize(await source.resolveSymbolicLinks());
+    } on FileSystemException {
+      return null;
+    }
     if (!p.isWithin(resolvedRoot, resolved)) return null;
     return SharedFile(path: resolved, name: parsed.name);
   }

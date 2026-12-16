@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core_models/models.dart';
@@ -23,17 +24,26 @@ class TransfersButton extends ConsumerWidget {
                 row.state == JobState.paused.index ||
                 row.state == JobState.failed.index)
             .length;
-    return IconButton(
-      key: const ValueKey('open-transfers'),
-      tooltip: 'Transfers',
-      onPressed: () =>
-          ref.read(transfersOpenProvider.notifier).state = true,
-      icon: Badge(
-        isLabelVisible: active > 0,
-        backgroundColor: OrbitColors.accent,
-        textColor: OrbitColors.onAccent,
-        label: Text('$active'),
-        child: const Icon(Icons.swap_vert),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: OrbitColors.cardGradient,
+        shape: BoxShape.circle,
+        border: Border.all(color: OrbitColors.hairline),
+      ),
+      child: IconButton(
+        key: const ValueKey('open-transfers'),
+        tooltip: 'Transfers',
+        onPressed: () {
+          HapticFeedback.selectionClick();
+          ref.read(transfersOpenProvider.notifier).state = true;
+        },
+        icon: Badge(
+          isLabelVisible: active > 0,
+          backgroundColor: OrbitColors.accent,
+          textColor: OrbitColors.onAccent,
+          label: Text('$active'),
+          child: const Icon(Icons.swap_vert_rounded),
+        ),
       ),
     );
   }

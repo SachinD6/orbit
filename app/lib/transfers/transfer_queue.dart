@@ -9,8 +9,10 @@ import 'package:path/path.dart' as p;
 import '../core_crypto/block_crypto.dart';
 import '../core_models/models.dart';
 import '../core_transfer/streaming_upload.dart';
+import '../core_transfer/transfer.dart';
 import '../db/database.dart';
 import '../telegram_gateway/gateway.dart';
+import '../vault/parity_collector.dart';
 import '../vault/secret_store.dart';
 import '../vault/vault_service.dart';
 
@@ -59,6 +61,8 @@ class UploadJob {
     this.priority = 0,
     this.error,
     this.waitReason,
+    this.staging = false,
+    this.sourcePath,
   });
 
   factory UploadJob.fromJson(Map<String, Object?> json) {
@@ -86,6 +90,8 @@ class UploadJob {
       priority: _jsonOptionalInt(json, 'priority') ?? 0,
       error: _jsonOptionalString(json, 'error'),
       waitReason: _jsonOptionalString(json, 'waitReason'),
+      staging: _jsonOptionalBool(json, 'staging') ?? false,
+      sourcePath: _jsonOptionalString(json, 'sourcePath'),
     );
   }
 
@@ -106,6 +112,14 @@ class UploadJob {
   final String? error;
   final String? waitReason;
 
+  /// True while the source is still copying into private staging. Such rows
+  /// are visible in the UI but never claimed by a worker.
+  final bool staging;
+
+  /// Source file used while [staging] is true, kept so a staging copy can
+  /// resume after the process is recreated. Cleared once staging finishes.
+  final String? sourcePath;
+
   int get partCount => (totalBlocks + partBlockCount - 1) ~/ partBlockCount;
   int get bytesTotal => size + totalBlocks * cipherBlockOverhead;
 
@@ -117,6 +131,8 @@ class UploadJob {
     Object? dedupHash = _unset,
     Object? error = _unset,
     Object? waitReason = _unset,
+    bool? staging,
+    Object? sourcePath = _unset,
   }) {
     return UploadJob(
       id: id,
@@ -138,6 +154,10 @@ class UploadJob {
       waitReason: identical(waitReason, _unset)
           ? this.waitReason
           : waitReason as String?,
+      staging: staging ?? this.staging,
+      sourcePath: identical(sourcePath, _unset)
+          ? this.sourcePath
+          : sourcePath as String?,
     );
   }
 
@@ -158,6 +178,8 @@ class UploadJob {
         'priority': priority,
         'error': error,
         'waitReason': waitReason,
+        if (staging) 'staging': true,
+        if (sourcePath != null) 'sourcePath': sourcePath,
       };
 }
 
@@ -183,6 +205,12 @@ int? _jsonOptionalInt(Map<String, Object?> json, String key) {
   final value = json[key];
   if (value == null || value is int) return value as int?;
   throw FormatException('"$key" is not an int');
+}
+
+bool? _jsonOptionalBool(Map<String, Object?> json, String key) {
+  final value = json[key];
+  if (value == null || value is bool) return value as bool?;
+  throw FormatException('"$key" is not a bool');
 }
 
 UploadJob _decodePayload(String payload) {
@@ -345,6 +373,8 @@ class TransferQueue {
   bool _kickRequested = false;
   final Map<String, _RunningJob> _runningJobs = {};
   final Set<Future<void>> _workerFutures = {};
+  final Map<String, Future<void>> _stagingTasks = {};
+  final Set<String> _stagingCancelled = {};
   int _lastCreatedAt = 0;
 
   late final _FloodWaitGateway _floodGateway = _FloodWaitGateway(
@@ -376,13 +406,52 @@ class TransferQueue {
   Future<void> _start() async {
     final rows = await _db.jobsNow();
     final stagedIds = <String>{};
+    final resumable = <({String jobId, File source, UploadJob payload})>[];
     var maxCreated = _lastCreatedAt;
     for (final row in rows) {
+      if (row.createdAt > maxCreated) maxCreated = row.createdAt;
+      final payload = _tryDecodePayload(row.payload);
+      if (payload != null && payload.staging) {
+        // A move that finished just before a crash leaves a complete pending
+        // file. Promote it directly instead of copying again.
+        final pending = _pendingFile(row.id);
+        if (await pending.exists() && await pending.length() == payload.size) {
+          await _deleteFileQuietly(File('${pending.path}.tmp'));
+          final ready = payload.copyWith(
+            staging: false,
+            sourcePath: null,
+            bytesDone: 0,
+            partsDone: 0,
+          );
+          await _db.updateJob(
+            row.copyWith(
+              state: JobState.queued.index,
+              payload: jsonEncode(ready.toJson()),
+              updatedAt: _nowMillis(),
+            ),
+          );
+          stagedIds.add(row.id);
+          continue;
+        }
+        // Otherwise resume the copy from its still-present source. If the
+        // source is gone, drop the job honestly instead of leaving it stuck.
+        final sourcePath = payload.sourcePath;
+        if (sourcePath != null) {
+          final source = File(sourcePath);
+          if (await source.exists() && await source.length() == payload.size) {
+            stagedIds.add(row.id);
+            resumable.add((jobId: row.id, source: source, payload: payload));
+            continue;
+          }
+        }
+        await _db.deleteJob(row.id);
+        await _deleteStagingFiles(row.id);
+        continue;
+      }
       if (row.state != JobState.complete.index &&
           row.state != JobState.cancelled.index) {
         stagedIds.add(row.id);
       }
-      if (row.createdAt > maxCreated) maxCreated = row.createdAt;
       if (row.state == JobState.active.index) {
         // Crash recovery returns active rows to the queue.
         final reset = row.copyWith(
@@ -394,6 +463,9 @@ class TransferQueue {
     }
     _lastCreatedAt = maxCreated;
     await _cleanStaging(stagedIds);
+    for (final item in resumable) {
+      _launchStagingTask(item.jobId, item.source, item.payload);
+    }
   }
 
   Future<void> _cleanStaging(Set<String> stagedIds) async {
@@ -411,13 +483,17 @@ class TransferQueue {
     }
   }
 
-  /// Copies [source] into staging, persists a queued job, and returns its id.
+  /// Stages [source] into private storage, persists a queued job, and
+  /// returns its id. With [stageInBackground] the job row appears at once and
+  /// the copy and upload continue without blocking the caller.
   Future<String> enqueueUpload({
     String? parentId,
     required String name,
     required File source,
     int blockSize = importBlockSize,
     int partBlockCount = importPartBlockCount,
+    bool stageInBackground = false,
+    bool moveSource = false,
   }) async {
     _ensureUsable();
     final fileName = name.trim();
@@ -455,6 +531,20 @@ class TransferQueue {
     );
     final wrappedFileKey =
         base64Encode(wrapFileKey(_session.filewrapKey, fileKey));
+    await start();
+    // A picker or share source already lives in Orbit's private cache. Move it
+    // straight into staging when possible, saving a full read and write.
+    var moved = false;
+    if (moveSource) {
+      try {
+        final target = _pendingFile(jobId);
+        await target.parent.create(recursive: true);
+        await source.rename(target.path);
+        moved = await target.exists();
+      } on FileSystemException {
+        moved = false;
+      }
+    }
     final payload = UploadJob(
       id: jobId,
       nodeId: nodeId,
@@ -466,43 +556,232 @@ class TransferQueue {
       partBlockCount: partBlockCount,
       totalBlocks: totalBlocks,
       wrappedFileKey: wrappedFileKey,
+      staging: !moved,
+      sourcePath: moved ? null : source.path,
     );
-    await start();
-    final staged = _pendingFile(jobId);
-    await _stageFile(source, staged, size);
     try {
-      await _synchronized(() async {
-        final createdAt = _nextCreatedAt();
-        await _db.saveJob(
-          JobRow(
-            id: jobId,
-            kind: uploadJobKind,
-            state: JobState.queued.index,
-            payload: jsonEncode(payload.toJson()),
-            attempts: 0,
-            nextRunAt: 0,
-            createdAt: createdAt,
-            updatedAt: createdAt,
-          ),
-        );
-      });
+      await _insertQueuedJob(jobId, payload);
     } catch (_) {
-      await _deleteStaged(jobId);
+      if (moved) {
+        try {
+          await _pendingFile(jobId).rename(source.path);
+        } on Object {
+          await _deleteStagingFiles(jobId);
+        }
+      }
       rethrow;
     }
-    if (_eligibleForBundle(size, blockSize, partBlockCount)) {
+    if (moved) {
+      await _promoteStagedJob(jobId, payload);
+      return jobId;
+    }
+    if (stageInBackground) {
+      _launchStagingTask(jobId, source, payload);
+      return jobId;
+    }
+    final staged = _stageQueuedJob(
+      jobId: jobId,
+      source: source,
+      payload: payload,
+    );
+    try {
+      await staged;
+      return jobId;
+    } catch (_) {
+      await _synchronized(() async {
+        final rows = await _db.jobsNow();
+        if (_findJob(rows, jobId) != null) await _db.deleteJob(jobId);
+      });
+      _stagingCancelled.remove(jobId);
+      await _deleteStagingFiles(jobId);
+      rethrow;
+    }
+  }
+
+  void _launchStagingTask(String jobId, File source, UploadJob payload) {
+    final staged = _stageQueuedJob(
+      jobId: jobId,
+      source: source,
+      payload: payload,
+    );
+    _stagingTasks[jobId] = staged;
+    unawaited(
+      staged.catchError((Object error, StackTrace stack) async {
+        await _markStagingFailed(jobId, error);
+      }).whenComplete(() {
+        _stagingTasks.remove(jobId);
+        _stagingCancelled.remove(jobId);
+      }),
+    );
+  }
+
+  Future<void> _insertQueuedJob(String jobId, UploadJob payload) {
+    return _synchronized(() async {
+      final createdAt = _nextCreatedAt();
+      await _db.saveJob(
+        JobRow(
+          id: jobId,
+          kind: uploadJobKind,
+          state: JobState.queued.index,
+          payload: jsonEncode(payload.toJson()),
+          attempts: 0,
+          nextRunAt: 0,
+          createdAt: createdAt,
+          updatedAt: createdAt,
+        ),
+      );
+    });
+  }
+
+  Future<void> _stageQueuedJob({
+    required String jobId,
+    required File source,
+    required UploadJob payload,
+  }) async {
+    final target = _pendingFile(jobId);
+    final temp = File('${target.path}.tmp');
+    await target.parent.create(recursive: true);
+    final input = await source.open();
+    RandomAccessFile? output;
+    var copied = 0;
+    var lastPersist = DateTime.now();
+    try {
+      final writer = await temp.open(mode: FileMode.write);
+      output = writer;
+      final buffer = Uint8List(_copyChunkBytes);
+      while (true) {
+        if (_disposed || _stagingCancelled.contains(jobId)) {
+          await writer.close();
+          output = null;
+          await _deleteFileQuietly(temp);
+          return;
+        }
+        final read = await input.readInto(buffer);
+        if (read == 0) break;
+        await writer.writeFrom(buffer, 0, read);
+        copied += read;
+        final now = DateTime.now();
+        if (now.difference(lastPersist).inMilliseconds >= 100) {
+          lastPersist = now;
+          await _persistStagingProgress(jobId, payload, copied);
+        }
+      }
+      await writer.close();
+      output = null;
+      if (await temp.length() != payload.size) {
+        throw const VaultServiceException(
+          'That file changed while it was being added.',
+        );
+      }
+      if (_disposed || _stagingCancelled.contains(jobId)) {
+        await _deleteFileQuietly(temp);
+        return;
+      }
+      await temp.rename(target.path);
+    } on Object {
+      final pendingOutput = output;
+      if (pendingOutput != null) await pendingOutput.close();
+      await _deleteFileQuietly(temp);
+      rethrow;
+    } finally {
+      await input.close();
+    }
+    await _promoteStagedJob(jobId, payload);
+  }
+
+  Future<void> _promoteStagedJob(String jobId, UploadJob payload) async {
+    final ready = payload.copyWith(
+      staging: false,
+      sourcePath: null,
+      bytesDone: 0,
+      partsDone: 0,
+    );
+    var queued = false;
+    await _synchronized(() async {
+      final rows = await _db.jobsNow();
+      final row = _findJob(rows, jobId);
+      if (row == null) return;
+      if (JobState.values[row.state] == JobState.cancelled) return;
+      await _db.updateJob(
+        row.copyWith(
+          state: JobState.queued.index,
+          payload: jsonEncode(ready.toJson()),
+          updatedAt: _nowMillis(),
+        ),
+      );
+      queued = true;
+    });
+    if (!queued) {
+      await _deleteStaged(jobId);
+      return;
+    }
+    if (_eligibleForBundle(
+      payload.size,
+      payload.blockSize,
+      payload.partBlockCount,
+    )) {
       _addToPendingBundle(
         _PendingBundleMember(
           jobId: jobId,
-          parentId: parentId,
-          name: fileName,
-          size: size,
+          parentId: payload.parentId,
+          name: payload.name,
+          size: payload.size,
         ),
       );
-      return jobId;
+      return;
     }
     _kick();
-    return jobId;
+  }
+
+  Future<void> _persistStagingProgress(
+    String jobId,
+    UploadJob payload,
+    int copied,
+  ) async {
+    if (_disposed || _stagingCancelled.contains(jobId)) return;
+    final total = payload.bytesTotal;
+    final scaled = payload.size <= 0
+        ? 0
+        : (copied * total / payload.size).round().clamp(0, total);
+    final progress = payload.copyWith(bytesDone: scaled);
+    await _synchronized(() async {
+      final row = _findJob(await _db.jobsNow(), jobId);
+      if (row == null || JobState.values[row.state] != JobState.queued) return;
+      await _db.updateJob(
+        row.copyWith(
+          payload: jsonEncode(progress.toJson()),
+          updatedAt: _nowMillis(),
+        ),
+      );
+    });
+  }
+
+  Future<void> _markStagingFailed(String jobId, Object error) async {
+    await _deleteStagingFiles(jobId);
+    await _synchronized(() async {
+      final rows = await _db.jobsNow();
+      final row = _findJob(rows, jobId);
+      if (row == null) return;
+      final state = JobState.values[row.state];
+      if (state == JobState.cancelled || state == JobState.complete) return;
+      final payload = _tryDecodePayload(row.payload);
+      if (payload == null) return;
+      final failed = payload.copyWith(
+        staging: false,
+        sourcePath: null,
+        bytesDone: 0,
+        partsDone: 0,
+        error: _shortError(error),
+      );
+      await _db.updateJob(
+        row.copyWith(
+          state: JobState.failed.index,
+          payload: jsonEncode(failed.toJson()),
+          attempts: row.attempts + 1,
+          updatedAt: _nowMillis(),
+        ),
+      );
+    });
   }
 
   bool _eligibleForBundle(int size, int blockSize, int partBlockCount) {
@@ -796,6 +1075,10 @@ class TransferQueue {
   /// its member is never completed and it stops being read immediately.
   Future<void> cancel(String jobId) async {
     _ensureUsable();
+    if (_stagingTasks.containsKey(jobId)) {
+      _stagingCancelled.add(jobId);
+      await _deleteStagingFiles(jobId);
+    }
     _removePendingMember(jobId);
     final active = _runningJobs[jobId];
     if (active != null) {
@@ -936,6 +1219,11 @@ class TransferQueue {
     if (workers.isNotEmpty) {
       await Future.wait(workers.map((future) => future.catchError((_) {})));
     }
+    _stagingCancelled.addAll(_stagingTasks.keys);
+    final staging = [..._stagingTasks.values];
+    if (staging.isNotEmpty) {
+      await Future.wait(staging.map((future) => future.catchError((_) {})));
+    }
   }
 
   void _kick() {
@@ -1003,8 +1291,8 @@ class TransferQueue {
         );
         continue;
       }
-      // A pending bundle member uploads with its bundle, never alone.
-      if (_bundledJobIds.contains(payload.id)) continue;
+      // Staging rows and pending bundle members never run alone.
+      if (payload.staging || _bundledJobIds.contains(payload.id)) continue;
       final active = candidate.row.copyWith(
         state: JobState.active.index,
         updatedAt: _nowMillis(),
@@ -1023,39 +1311,61 @@ class TransferQueue {
       await _waitWhileGateClosed(running);
       final wrapped = base64Decode(job.wrappedFileKey);
       final fileKey = unwrapFileKey(_session.filewrapKey, wrapped);
-      final result = await uploadFileStreaming(
-        file: _pendingFile(job.id),
+      final parity = _vault.beginParityCollection(
+        versionId: 'version-${job.uploadId}',
         size: job.size,
-        fileKey: fileKey,
-        wrappingKey: _session.filewrapKey,
-        dedupSecret: _session.dedupKey,
         blockSize: job.blockSize,
         partBlockCount: job.partBlockCount,
-        uploadId: job.uploadId,
-        nodeId: job.nodeId,
-        dedupHash: job.dedupHash,
-        onDedupHash: (hash) => _persistDedupHash(running, hash),
-        partConcurrency: _partConcurrency,
-        skipPartLookupIfFresh: true,
-        gateway: _BackupGateGateway(
-          _floodGateway,
-          () => _waitWhileGateClosed(running),
-        ),
-        clockFactory: _clock,
-        onProgress: (progress) => _scheduleProgress(running, progress),
-        shouldPause: () => running.pauseRequested,
-        shouldCancel: () => running.cancelRequested || _disposed,
       );
-      await _awaitProgress(running);
-      _checkStop(running);
-      await _vault.finalizeImport(
-        parentId: job.parentId,
-        name: job.name,
-        version: result.version,
-        parts: result.parts,
-        clock: _clock(),
-        checkStop: () => _checkStop(running),
-      );
+      var parityHandedOff = false;
+      try {
+        final UploadResult result;
+        try {
+          result = await uploadFileStreaming(
+            file: _pendingFile(job.id),
+            size: job.size,
+            fileKey: fileKey,
+            wrappingKey: _session.filewrapKey,
+            dedupSecret: _session.dedupKey,
+            blockSize: job.blockSize,
+            partBlockCount: job.partBlockCount,
+            uploadId: job.uploadId,
+            nodeId: job.nodeId,
+            dedupHash: job.dedupHash,
+            onDedupHash: (hash) => _persistDedupHash(running, hash),
+            partConcurrency: _partConcurrency,
+            skipPartLookupIfFresh: true,
+            gateway: _ParityTapGateway(
+              _BackupGateGateway(
+                _floodGateway,
+                () => _waitWhileGateClosed(running),
+              ),
+              parity,
+            ),
+            clockFactory: _clock,
+            onProgress: (progress) => _scheduleProgress(running, progress),
+            shouldPause: () => running.pauseRequested,
+            shouldCancel: () => running.cancelRequested || _disposed,
+          );
+        } on Object {
+          await parity?.discard();
+          rethrow;
+        }
+        await _awaitProgress(running);
+        _checkStop(running);
+        parityHandedOff = true;
+        await _vault.finalizeImport(
+          parentId: job.parentId,
+          name: job.name,
+          version: result.version,
+          parts: result.parts,
+          clock: _clock(),
+          checkStop: () => _checkStop(running),
+          parity: parity,
+        );
+      } finally {
+        if (!parityHandedOff) await parity?.discard();
+      }
       running.payload = running.payload.copyWith(
         partsDone: job.partCount,
         bytesDone: job.bytesTotal,
@@ -1285,43 +1595,16 @@ class TransferQueue {
     });
   }
 
-  Future<void> _stageFile(File source, File target, int expectedSize) async {
-    await target.parent.create(recursive: true);
-    final temp = File('${target.path}.tmp');
-    final input = await source.open();
-    RandomAccessFile? output;
-    try {
-      output = await temp.open(mode: FileMode.write);
-      final buffer = Uint8List(_copyChunkBytes);
-      while (true) {
-        final read = await input.readInto(buffer);
-        if (read == 0) break;
-        await output.writeFrom(buffer, 0, read);
-      }
-      await output.close();
-      output = null;
-      if (await temp.length() != expectedSize) {
-        throw const VaultServiceException(
-          'That file changed while it was being added.',
-        );
-      }
-      await temp.rename(target.path);
-    } catch (_) {
-      final pendingOutput = output;
-      if (pendingOutput != null) await pendingOutput.close();
-      await _deleteFileQuietly(temp);
-      await _deleteFileQuietly(target);
-      rethrow;
-    } finally {
-      await input.close();
-    }
-  }
-
   File _pendingFile(String jobId) =>
       File(p.join(_stagingRoot.path, '$jobId.pending'));
 
   Future<void> _deleteStaged(String jobId) =>
       _deleteFileQuietly(_pendingFile(jobId));
+
+  Future<void> _deleteStagingFiles(String jobId) async {
+    await _deleteFileQuietly(_pendingFile(jobId));
+    await _deleteFileQuietly(File('${_pendingFile(jobId).path}.tmp'));
+  }
 
   Future<void> _deleteFileQuietly(File file) async {
     try {
@@ -1441,6 +1724,53 @@ HybridClock Function() _defaultClockFactory() {
       deviceId: deviceId,
     );
   };
+}
+
+class _ParityTapGateway implements TelegramGateway {
+  _ParityTapGateway(this._inner, this._collection);
+
+  final TelegramGateway _inner;
+  final ParityCollection? _collection;
+
+  @override
+  Future<PartRef> sendPart(
+    String uploadId,
+    int partNumber,
+    int partCount,
+    List<int> bytes,
+  ) async {
+    final collection = _collection;
+    Future<void>? parityQueued;
+    if (collection != null) {
+      parityQueued = collection.addPart(
+        partNumber,
+        bytes is Uint8List ? bytes : Uint8List.fromList(bytes),
+      );
+    }
+    try {
+      return await _inner.sendPart(uploadId, partNumber, partCount, bytes);
+    } finally {
+      if (parityQueued != null) await parityQueued;
+    }
+  }
+
+  @override
+  Future<String> createVaultChannel() => _inner.createVaultChannel();
+
+  @override
+  Future<Uint8List> downloadRange(
+    String remoteFileId,
+    int offset,
+    int limit,
+  ) =>
+      _inner.downloadRange(remoteFileId, offset, limit);
+
+  @override
+  Future<int> captionLengthMax() => _inner.captionLengthMax();
+
+  @override
+  Future<List<PartRef>> listPartRefs(String uploadId) =>
+      _inner.listPartRefs(uploadId);
 }
 
 class _BackupGateGateway implements TelegramGateway {

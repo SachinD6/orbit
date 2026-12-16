@@ -144,4 +144,30 @@ void main() {
 
     await inbox.start();
   });
+
+  test('a missing shared directory yields no files instead of throwing',
+      () async {
+    final missing = Directory(p.join(temp.path, 'cleared-cache'));
+    mockPending([
+      {'path': p.join(missing.path, 'gone.txt'), 'name': 'gone.txt'},
+    ]);
+    final inbox = ShareInbox(
+      channel: channel,
+      sharedDirectory: () async => missing,
+    );
+    inboxes.add(inbox);
+    final received = <SharedFile>[];
+    final errors = <Object>[];
+    final sub = inbox.stream.listen(received.add, onError: errors.add);
+    addTearDown(sub.cancel);
+
+    await inbox.start();
+    await sendLive([
+      {'path': p.join(missing.path, 'live.txt'), 'name': 'live.txt'},
+    ]);
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+
+    expect(received, isEmpty);
+    expect(errors, isEmpty);
+  });
 }
