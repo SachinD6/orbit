@@ -207,16 +207,23 @@ class LocalStreamServer {
       range: range,
       totalSize: totalSize,
     );
+    // Send each decrypted chunk as soon as it is ready and wait for the
+    // socket to drain. Without backpressure a paused or seeking player lets
+    // the server decrypt and buffer the rest of the file in memory.
+    response.bufferOutput = false;
     var offset = start;
     var remaining = length;
     try {
       while (remaining > 0) {
-        final take = remaining < streamChunkBytes ? remaining : streamChunkBytes;
-        final chunk = await registration.source.readPlaintextRange(offset, take);
+        final take =
+            remaining < streamChunkBytes ? remaining : streamChunkBytes;
+        final chunk =
+            await registration.source.readPlaintextRange(offset, take);
         if (chunk.length != take) {
           throw StateError('short plaintext read');
         }
         response.add(chunk);
+        await response.flush();
         offset += take;
         remaining -= take;
       }

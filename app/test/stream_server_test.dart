@@ -178,9 +178,11 @@ void main() {
       range: 'bytes=10-29',
     );
     expect(response.statusCode, 206);
-    expect(gateway.reads.length, 2);
-    expect(gateway.reads.map((read) => read.offset), <int>[0, 56]);
-    expect(gateway.reads.every((read) => read.limit == 56), isTrue);
+    // Both overlapped blocks live in the same part, so one contiguous
+    // ciphertext read covers them instead of one gateway call per block.
+    expect(gateway.reads.length, 1);
+    expect(gateway.reads.single.offset, 0);
+    expect(gateway.reads.single.limit, 112);
   });
 
   test('HEAD returns headers and no body', () async {
@@ -288,6 +290,23 @@ void main() {
     final across = await source.fetchCipherRange(56 + from, length);
     expect(across, joined.sublist(from, from + length));
     expect(gateway.reads.length, 2);
+  });
+
+  test('a read larger than the plaintext block cache stays byte exact',
+      () async {
+    final (result, gateway) = await _seedUpload();
+    final source = GatewayBlockSource(
+      parts: result.parts,
+      version: result.version,
+      fileKey: _fileKey,
+      gateway: gateway,
+      cacheBlocks: 2,
+    );
+    final plain = await source.readPlaintextRange(0, result.version.size);
+    expect(plain, _plain());
+    gateway.reads.clear();
+    expect(await source.readPlaintextRange(0, result.version.size), plain);
+    expect(gateway.reads, isNotEmpty);
   });
 
   test('a short gateway read is rejected', () async {

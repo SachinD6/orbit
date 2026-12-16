@@ -58,7 +58,7 @@ class TdlibGateway implements TelegramGateway {
     PartNonceSource? nonceSource,
     Duration uploadTimeout = const Duration(seconds: 60),
     Duration downloadTimeout = const Duration(seconds: 60),
-    Duration pollInterval = const Duration(milliseconds: 100),
+    Duration pollInterval = const Duration(milliseconds: 40),
   })  : _router = router,
         _vaultId = vaultId,
         _metadataKey = Uint8List.fromList(metadataKey),
@@ -637,7 +637,7 @@ Future<Uint8List> downloadTdlibRange({
   required int limit,
   int? expectedSize,
   Duration timeout = const Duration(seconds: 60),
-  Duration pollInterval = const Duration(milliseconds: 100),
+  Duration pollInterval = const Duration(milliseconds: 40),
 }) async {
   await router.sendRequest({
     '@type': 'downloadFile',

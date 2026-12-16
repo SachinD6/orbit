@@ -40,10 +40,7 @@ class _MediaViewState extends ConsumerState<MediaView>
   int _attempt = 0;
   var _controlsVisible = true;
   var _muted = false;
-  double? _seekValue;
-  Duration _lastPosition = Duration.zero;
-  Duration _lastDuration = Duration.zero;
-  bool _lastPlaying = false;
+  final ValueNotifier<double?> _seekDraft = ValueNotifier<double?>(null);
 
   bool get _isVideo =>
       mediaContentTypeFor(widget.name)?.startsWith('video/') ?? false;
@@ -60,6 +57,7 @@ class _MediaViewState extends ConsumerState<MediaView>
     WidgetsBinding.instance.removeObserver(this);
     _attempt++;
     _release();
+    _seekDraft.dispose();
     super.dispose();
   }
 
@@ -83,11 +81,11 @@ class _MediaViewState extends ConsumerState<MediaView>
   Future<void> _open({bool retry = false}) async {
     final attempt = ++_attempt;
     if (retry) {
+      _seekDraft.value = null;
       setState(() {
         _stage = _MediaStage.loading;
         _controlsVisible = true;
         _muted = false;
-        _seekValue = null;
       });
     }
     MediaStreamHandle? handle;
@@ -103,7 +101,6 @@ class _MediaViewState extends ConsumerState<MediaView>
       controller = _createController(handle.url);
       _handle = handle;
       _controller = controller;
-      controller.addListener(_onPlayerChanged);
       await controller.initialize();
       if (!mounted || attempt != _attempt) return;
       await controller.play();
@@ -113,7 +110,6 @@ class _MediaViewState extends ConsumerState<MediaView>
       final stale = !mounted || attempt != _attempt;
       if (controller != null) {
         if (identical(_controller, controller)) _controller = null;
-        controller.removeListener(_onPlayerChanged);
         unawaited(_disposeQuietly(controller));
       }
       if (handle != null) {
@@ -129,7 +125,6 @@ class _MediaViewState extends ConsumerState<MediaView>
     final controller = _controller;
     _controller = null;
     if (controller != null) {
-      controller.removeListener(_onPlayerChanged);
       unawaited(_disposeQuietly(controller));
     }
     final handle = _handle;
@@ -153,22 +148,6 @@ class _MediaViewState extends ConsumerState<MediaView>
     } on Object {
       // The loopback server may already be closed.
     }
-  }
-
-  void _onPlayerChanged() {
-    if (!mounted) return;
-    final controller = _controller;
-    if (controller == null) return;
-    final value = controller.value;
-    if (value.position == _lastPosition &&
-        value.duration == _lastDuration &&
-        value.isPlaying == _lastPlaying) {
-      return;
-    }
-    _lastPosition = value.position;
-    _lastDuration = value.duration;
-    _lastPlaying = value.isPlaying;
-    setState(() {});
   }
 
   void _pause() {
@@ -205,10 +184,10 @@ class _MediaViewState extends ConsumerState<MediaView>
     setState(() => _stage = _MediaStage.error);
   }
 
-  void _onSeekChanged(double value) => setState(() => _seekValue = value);
+  void _onSeekChanged(double value) => _seekDraft.value = value;
 
   void _onSeekEnd(double value) {
-    setState(() => _seekValue = null);
+    _seekDraft.value = null;
     unawaited(_seekTo(value));
   }
 
@@ -219,7 +198,7 @@ class _MediaViewState extends ConsumerState<MediaView>
       await controller.seekTo(Duration(milliseconds: millis.round()));
     } on Object {
       if (!mounted) return;
-      setState(() => _seekValue = null);
+      _seekDraft.value = null;
     }
   }
 
@@ -247,7 +226,6 @@ class _MediaViewState extends ConsumerState<MediaView>
     }
     try {
       await controller.seekTo(target);
-      if (mounted) setState(() {});
     } on Object {
       // A skip beyond a stream boundary leaves the current position.
     }
@@ -331,6 +309,8 @@ class _MediaViewState extends ConsumerState<MediaView>
 
   Widget _video(BuildContext context) {
     final controller = _controller!;
+    final aspect = controller.value.aspectRatio;
+    final ratio = aspect > 0 ? aspect : 16 / 9;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _toggleControls,
@@ -339,45 +319,24 @@ class _MediaViewState extends ConsumerState<MediaView>
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Center(
-              child: AspectRatio(
-                aspectRatio: controller.value.aspectRatio,
-                child: VideoPlayer(controller),
+            RepaintBoundary(
+              child: Center(
+                child: AspectRatio(
+                  aspectRatio: ratio,
+                  child: VideoPlayer(controller),
+                ),
               ),
             ),
             if (_controlsVisible)
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                bottom: 0,
+              Positioned.fill(
                 child: IgnorePointer(
                   child: Center(
-                    child: AnimatedOpacity(
-                      opacity: controller.value.isPlaying ? 0 : 1,
-                      duration: orbitFade(context),
-                      child: Container(
-                        width: 68,
-                        height: 68,
-                        decoration: BoxDecoration(
-                          gradient: OrbitColors.accentGradient,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: Colors.white.withOpacity(0.24),
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.35),
-                              blurRadius: 16,
-                              offset: const Offset(0, 6),
-                            ),
-                          ],
-                        ),
-                        child: Icon(
-                          Icons.play_arrow_rounded,
-                          color: OrbitColors.onAccent,
-                          size: 42,
-                        ),
+                    child: ValueListenableBuilder<VideoPlayerValue>(
+                      valueListenable: controller,
+                      builder: (context, value, _) => AnimatedOpacity(
+                        opacity: value.isPlaying ? 0 : 1,
+                        duration: orbitFade(context),
+                        child: _playDisc(),
                       ),
                     ),
                   ),
@@ -388,10 +347,38 @@ class _MediaViewState extends ConsumerState<MediaView>
                 left: 0,
                 right: 0,
                 bottom: 0,
-                child: _videoControls(context, controller),
+                child: RepaintBoundary(
+                  child: _videoControls(context, controller),
+                ),
               ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _playDisc() {
+    return Container(
+      width: 68,
+      height: 68,
+      decoration: BoxDecoration(
+        gradient: OrbitColors.accentGradient,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: Colors.white.withOpacity(0.24),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.35),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Icon(
+        Icons.play_arrow_rounded,
+        color: OrbitColors.onAccent,
+        size: 42,
       ),
     );
   }
@@ -400,8 +387,6 @@ class _MediaViewState extends ConsumerState<MediaView>
     BuildContext context,
     VideoPlayerController controller,
   ) {
-    final value = controller.value;
-    final position = _seekPosition(value);
     const chrome = Colors.white;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -441,79 +426,81 @@ class _MediaViewState extends ConsumerState<MediaView>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SliderTheme(
-                    data: SliderTheme.of(context).copyWith(
-                      activeTrackColor: chrome,
-                      inactiveTrackColor: Colors.white30,
-                      thumbColor: chrome,
-                      overlayColor: Colors.white12,
-                      valueIndicatorColor: chrome,
-                      valueIndicatorTextStyle: const TextStyle(
-                        color: Color(0xFF111114),
-                      ),
-                    ),
-                    child: _seekBar(value),
+                  ValueListenableBuilder<VideoPlayerValue>(
+                    valueListenable: controller,
+                    builder: (context, value, _) => _seekBar(value),
                   ),
-                  Row(
-                    children: [
-                      IconButton(
-                        tooltip: value.isPlaying ? 'Pause' : 'Play',
-                        style: IconButton.styleFrom(
-                          backgroundColor: OrbitColors.accent,
-                          foregroundColor: OrbitColors.onAccent,
-                          shape: const CircleBorder(),
-                        ),
-                        onPressed: _togglePlay,
-                        icon: Icon(
-                          value.isPlaying
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                          color: OrbitColors.onAccent,
-                        ),
-                      ),
-                      Expanded(
-                        child: Center(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: OrbitSpacing.three,
-                              vertical: 5,
+                  ValueListenableBuilder<VideoPlayerValue>(
+                    valueListenable: controller,
+                    builder: (context, value, _) =>
+                        ValueListenableBuilder<double?>(
+                      valueListenable: _seekDraft,
+                      builder: (context, draft, _) {
+                        final position = _seekPosition(value, draft);
+                        return Row(
+                          children: [
+                            IconButton(
+                              tooltip: value.isPlaying ? 'Pause' : 'Play',
+                              style: IconButton.styleFrom(
+                                backgroundColor: OrbitColors.accent,
+                                foregroundColor: OrbitColors.onAccent,
+                                shape: const CircleBorder(),
+                              ),
+                              onPressed: _togglePlay,
+                              icon: Icon(
+                                value.isPlaying
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                                color: OrbitColors.onAccent,
+                              ),
                             ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.1),
-                              borderRadius:
-                                  BorderRadius.circular(OrbitRadii.full),
-                            ),
-                            child: Text(
-                              '${_formatMediaTime(position)} / '
-                              '${_formatMediaTime(value.duration)}',
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                    color: chrome,
-                                    fontWeight: FontWeight.w700,
+                            Expanded(
+                              child: Center(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: OrbitSpacing.three,
+                                    vertical: 5,
                                   ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.1),
+                                    borderRadius: BorderRadius.circular(
+                                      OrbitRadii.full,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '${_formatMediaTime(position)} / '
+                                    '${_formatMediaTime(value.duration)}',
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(
+                                          color: chrome,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: _muted ? 'Unmute' : 'Mute',
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.white.withOpacity(0.12),
-                          foregroundColor: chrome,
-                          shape: const CircleBorder(),
-                        ),
-                        onPressed: _toggleMute,
-                        icon: Icon(
-                          _muted
-                              ? Icons.volume_off_rounded
-                              : Icons.volume_up_rounded,
-                          color: chrome,
-                        ),
-                      ),
-                    ],
+                            IconButton(
+                              tooltip: _muted ? 'Unmute' : 'Mute',
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.white.withOpacity(0.12),
+                                foregroundColor: chrome,
+                                shape: const CircleBorder(),
+                              ),
+                              onPressed: _toggleMute,
+                              icon: Icon(
+                                _muted
+                                    ? Icons.volume_off_rounded
+                                    : Icons.volume_up_rounded,
+                                color: chrome,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
                 ],
               ),
@@ -526,8 +513,6 @@ class _MediaViewState extends ConsumerState<MediaView>
 
   Widget _audio(BuildContext context) {
     final controller = _controller!;
-    final value = controller.value;
-    final position = _seekPosition(value);
     final theme = Theme.of(context);
     return SafeArea(
       top: false,
@@ -611,76 +596,103 @@ class _MediaViewState extends ConsumerState<MediaView>
                     ),
                   ),
                   const SizedBox(height: OrbitSpacing.six),
-                  SliderTheme(
-                    data: SliderTheme.of(context).copyWith(
-                      trackHeight: 4,
-                      thumbShape: const RoundSliderThumbShape(
-                        enabledThumbRadius: 7,
-                      ),
+                  ValueListenableBuilder<VideoPlayerValue>(
+                    valueListenable: controller,
+                    builder: (context, value, _) =>
+                        ValueListenableBuilder<double?>(
+                      valueListenable: _seekDraft,
+                      builder: (context, draft, _) {
+                        final position = _seekPosition(value, draft);
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SliderTheme(
+                              data: SliderTheme.of(context).copyWith(
+                                trackHeight: 4,
+                                thumbShape: const RoundSliderThumbShape(
+                                  enabledThumbRadius: 7,
+                                ),
+                              ),
+                              child: _seekBar(value),
+                            ),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    _formatMediaTime(position),
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    _formatMediaTime(value.duration),
+                                    textAlign: TextAlign.end,
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: OrbitSpacing.four),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: OrbitSpacing.two,
+                              runSpacing: OrbitSpacing.two,
+                              children: [
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: OrbitColors.surface,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: OrbitColors.hairline,
+                                    ),
+                                  ),
+                                  child: IconButton(
+                                    tooltip: 'Back 10 seconds',
+                                    onPressed: () => _skipBy(
+                                      const Duration(seconds: -10),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.replay_10_rounded,
+                                    ),
+                                  ),
+                                ),
+                                FilledButton.icon(
+                                  key: const ValueKey('media-play'),
+                                  onPressed: _togglePlay,
+                                  icon: Icon(
+                                    value.isPlaying
+                                        ? Icons.pause_rounded
+                                        : Icons.play_arrow_rounded,
+                                  ),
+                                  label: Text(
+                                    value.isPlaying ? 'Pause' : 'Play',
+                                  ),
+                                ),
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: OrbitColors.surface,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: OrbitColors.hairline,
+                                    ),
+                                  ),
+                                  child: IconButton(
+                                    tooltip: 'Forward 10 seconds',
+                                    onPressed: () => _skipBy(
+                                      const Duration(seconds: 10),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.forward_10_rounded,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        );
+                      },
                     ),
-                    child: _seekBar(value),
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _formatMediaTime(position),
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          _formatMediaTime(value.duration),
-                          textAlign: TextAlign.end,
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: OrbitSpacing.four),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: OrbitSpacing.two,
-                    runSpacing: OrbitSpacing.two,
-                    children: [
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: OrbitColors.surface,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: OrbitColors.hairline),
-                        ),
-                        child: IconButton(
-                          tooltip: 'Back 10 seconds',
-                          onPressed: () => _skipBy(
-                            const Duration(seconds: -10),
-                          ),
-                          icon: const Icon(Icons.replay_10_rounded),
-                        ),
-                      ),
-                      FilledButton.icon(
-                        key: const ValueKey('media-play'),
-                        onPressed: _togglePlay,
-                        icon: Icon(
-                          value.isPlaying
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                        ),
-                        label: Text(value.isPlaying ? 'Pause' : 'Play'),
-                      ),
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: OrbitColors.surface,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: OrbitColors.hairline),
-                        ),
-                        child: IconButton(
-                          tooltip: 'Forward 10 seconds',
-                          onPressed: () => _skipBy(const Duration(seconds: 10)),
-                          icon: const Icon(Icons.forward_10_rounded),
-                        ),
-                      ),
-                    ],
                   ),
                 ],
               ),
@@ -694,20 +706,24 @@ class _MediaViewState extends ConsumerState<MediaView>
   Widget _seekBar(VideoPlayerValue value) {
     final maxMs = math.max(1, value.duration.inMilliseconds).toDouble();
     final canSeek = value.duration.inMilliseconds > 0;
-    final position = _seekPosition(value);
-    return Slider(
-      key: const ValueKey('media-seek'),
-      value: position.inMilliseconds.toDouble().clamp(0.0, maxMs),
-      max: maxMs,
-      onChanged: canSeek ? _onSeekChanged : null,
-      onChangeEnd: canSeek ? _onSeekEnd : null,
-      semanticFormatterCallback: (millis) =>
-          _formatMediaTime(Duration(milliseconds: millis.round())),
+    return ValueListenableBuilder<double?>(
+      valueListenable: _seekDraft,
+      builder: (context, draft, _) {
+        final position = _seekPosition(value, draft);
+        return Slider(
+          key: const ValueKey('media-seek'),
+          value: position.inMilliseconds.toDouble().clamp(0.0, maxMs),
+          max: maxMs,
+          onChanged: canSeek ? _onSeekChanged : null,
+          onChangeEnd: canSeek ? _onSeekEnd : null,
+          semanticFormatterCallback: (millis) =>
+              _formatMediaTime(Duration(milliseconds: millis.round())),
+        );
+      },
     );
   }
 
-  Duration _seekPosition(VideoPlayerValue value) {
-    final draft = _seekValue;
+  Duration _seekPosition(VideoPlayerValue value, double? draft) {
     if (draft != null) return Duration(milliseconds: draft.round());
     final duration = value.duration;
     if (duration > Duration.zero && value.position > duration) {

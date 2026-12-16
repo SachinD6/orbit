@@ -249,4 +249,41 @@ void main() {
     expect(controller.disposed, isTrue);
     expect(service.stopCalls, 1);
   });
+
+  testWidgets('mkv, mov, webm, and transport streams use the video player',
+      (tester) async {
+    _useView(tester);
+    for (final name in const [
+      'clip.mkv',
+      'clip.mov',
+      'clip.webm',
+      'clip.ts',
+      'clip.3gp',
+      'clip.flv',
+    ]) {
+      final service = _service();
+      final controller = _FakeVideoController();
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: MediaView(
+              nodeId: 'node-1',
+              name: name,
+              controllerFactory: (_) => controller,
+            ),
+          ),
+          service,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(VideoPlayer), findsOneWidget, reason: name);
+      expect(find.byKey(const ValueKey('media-error')), findsNothing,
+          reason: name);
+      expect(find.byType(Slider), findsOneWidget, reason: name);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(controller.disposed, isTrue, reason: name);
+      expect(service.stopCalls, 1, reason: name);
+    }
+  });
 }

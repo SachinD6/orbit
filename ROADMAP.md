@@ -69,6 +69,7 @@ Done.
 - 0.17.0 performance pass. Instant picker and share staging with source resume, parity built from upload parts on a background isolate, libsodium workspace reuse and prefix output, native HMAC dedup hashing, schema v4 indexes, indexed summary and recent, bounded search, page query counts and sizes, cached ThemeData, lazy tabs, preserved tab state under Transfers, thumbnail dedup and LRU, immediate branded first frame.
 - 0.17.0 premium UX refresh. CRED-inspired aurora backdrop, three-stop gradients, glass cards, bold category tiles, press-scale haptics, gradient progress bars, floating glass navigation, animated Transfers overlay, stacked-sheet welcome logo, gradient onboarding CTA, and refreshed screenshots.
 - 0.17.1 large import fix. Native Android Storage Access Framework picker streams straight into staging with a 1 MiB buffer, fused HMAC-SHA256 dedup hash, 150 ms byte progress, persistable URI grants, and crash resume. Parity collector caps out-of-order buffered parts at four and falls back to one download pass on overflow. Dart staging copies fuse the dedup hash into the copy loop.
+- 0.17.2 video playback pass. Decrypted block LRU cache, contiguous ciphertext range reads, binary-search part lookup, yields between block decrypts, streaming backpressure, controls-only player updates, RepaintBoundary video isolation, faster TDLib polling, and expanded video/audio container MIME routing.
 
 Remaining.
 

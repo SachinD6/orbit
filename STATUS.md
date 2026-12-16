@@ -2,14 +2,16 @@
 
 ## Release
 
-Orbit 0.17.1 is public.
+Orbit 0.17.2 is public.
 
 - Repo. https://github.com/SachinD6/orbit
 - Site. https://sachind6.github.io/orbit/
 - Direct APK. https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk
 - APK. About 37 MB, arm64-v8a and x86_64, signed with the Orbit release key. Release packages `libtdjson.so` for arm64 only. Debug packages the x86_64 library for emulators.
-- SHA-256. `44096dc8e1a0c06fccd214984c22c53d7446c08b02e6ee8ba8622156e0afcdeb`
+- SHA-256. `d9e802777455daebcdd3514fb25072c4bccbc0ecf0a62c9cfd172b64d04e0e2d`
 - Install guide. docs/INSTALL.md
+
+0.17.2 fixes verified on Android 14 x86_64 emulator debug build. Imported sample.mp4, sample.mkv, and sample.mov through the native picker and played each to 0:12 / 0:12 with no ExoPlayer errors in logcat. Video screenshot saved at docs/img/video.png. Server tests prove contiguous multi-block reads, zero-gateway cache hits, reads larger than the block cache, and expanded media routing. Full suite 438 tests passed, 2 skipped by design. Analyzer clean.
 
 0.17.1 fixes verified on Android 14 x86_64 emulator debug build. A 600 MB file picked through the new native document bridge showed copy progress from 0 to 94 percent in 20 seconds, then upload progress from 0 to completion with no pre-hash wait, and appeared in Library at 600.0 MB. No Flutter errors in logcat. The parity collector keeps at most four out-of-order parts before abandoning capture and falling back to one download pass. Unit tests cover URI staging progress, fused dedup hash, zero-download parity, staging resume after queue recreation, native cancel, and overflow fallback. Full suite 436 tests passed, 2 skipped by design. Analyzer clean.
 
@@ -34,6 +36,7 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 - UI and UX. Modern indigo and violet light and dark themes backed by one token set, following the system by default with a persisted Settings > Appearance choice. Library home has a card search field, gradient encrypted-on-this-phone hero summary that opens Health, category tiles in an adaptive wrap with icon badges and real live counts, pill filters, grid/list toggle, card file rows with rounded thumbnails, breadcrumb and back arrow. Bottom bar floats with three tabs: Library, Recent, Settings. Transfers opens over the current tab from the top-bar arrow, progress pill, import snackbar, or Settings tile with a back button. Recent, Transfers, Settings, Health, Search, Trash, Rewind, Onboarding, and Viewer share the palette. 200 percent text layout covered. Golden light gallery baseline.
 - Transfers redesign. Active and completed cards show type tile, state color, rounded progress bar, part map for multi-part files, parts and byte counts, live speed and ETA, and icon action buttons. Completed files group under COMPLETED. Empty state explains the queue and offers Browse library.
 - File actions. Three-dot row menu offers Rename, Details, Save a copy, and Delete. Details is a bottom sheet with type, size or item count, location, modified date, and encryption note. Save a copy writes decrypted plaintext to a chosen folder without overwriting an existing file.
+- 0.17.2 video playback performance. GatewayBlockSource caches up to 48 decrypted 256 KiB blocks in an LRU per stream, fetches contiguous ciphertext runs once instead of one gateway call per block, and yields between block decrypts. A 1 MiB playback chunk makes one gateway or TDLib range call instead of four. Repeated ranges and probes hit memory with zero gateway calls. LocalStreamServer disables output buffering and flushes each 1 MiB chunk, bounding buffering while paused or seeking. MediaView removed its 10 Hz whole-screen setState and now updates only controls/time through ValueListenableBuilder, with RepaintBoundary isolation and a draft seek ValueNotifier. TDLib default prefix poll dropped from 100 ms to 40 ms. Video and audio MIME routing expanded for MKV, MOV, WebM, 3GP, TS, FLV, MPEG-PS, Ogg, MKA, AMR, and related extensions.
 - 0.17.1 large import fix. Android uses a native Storage Access Framework picker and a 1 MiB streaming copy directly into staging with one fused HMAC-SHA256 pass, live byte progress every 150 ms, persistable URI grants, and crash resume. The staging row exists before bytes copy, so the transfer pill, notification, and Transfers show progress immediately and upload starts with the dedup hash already present. The parity collector now caps buffered out-of-order parts at four, drops them on overflow, and lets finalization download missing parts once. That removes the unbounded buffering that ran phones out of memory on multi-gigabyte files. Dart staging copies also fuse the dedup hash into the copy loop.
 - 0.17.0 import and storage speed. Picker and share files move into staging on the same volume, so progress appears without a copy. Background staging persists its source path and resumes after process recreation. The Flutter engine stays cached across activity exit while the foreground service runs. Parity shards are collected from encrypted upload parts, encoded on a background isolate, and written while the upload runs; only missing resumed parts download. Native libsodium HMAC-SHA256 replaces the Dart dedup hash, and ephemeral TDLib temp files skip fsync. Picker and share moves are covered by tests; parity collection with zero gateway downloads is covered by a queue test.
 - 0.17.0 crypto speed. SodiumCrypto reuses native workspace buffers and BlockCipher.seal writes the nonce prefix directly into the output allocation, removing a malloc/free set and one full ciphertext copy per block. Desktop encrypt throughput rose from 162 to 255 MB/s at 256 KiB blocks and from 280 to 397 MB/s at 1 MiB blocks in single tool runs under load near 3. Native streaming HMAC-SHA256 measured 176 to 180 MB/s vs 53 to 55 MB/s Dart.
@@ -77,7 +80,7 @@ The 0.2.0 release build was installed on an Android 14 emulator. The welcome flo
 - Responsive layout. Screens 720 px wide and up use a NavigationRail with constrained content instead of the bottom NavigationBar. Narrow layouts keep the three-tab bar.
 - Design gallery. Settings > Design gallery shows colour swatches, typography, buttons, chips, file tiles, progress, and empty state. Tested at 200 percent text in dark mode and covered by a light golden baseline.
 - Terms review. ADR-005 updated from the official Telegram API Terms of Service and Sponsored Messages pages. Clauses 1.3 and 3.3 remain an open risk for a storage-only client. In-app Telegram API and no-affiliation disclosures added to onboarding and Settings. Recommendation: keep Telegram as early preview until Telegram answers in writing.
-- CI. Flutter analyze, full test suite, native crypto floor, debug APK build. Java 17 pinned. Latest suite: 436 passed, 2 skipped.
+- CI. Flutter analyze, full test suite, native crypto floor, debug APK build. Java 17 pinned. Latest suite: 438 passed, 2 skipped.
 
 ## Blocked
 

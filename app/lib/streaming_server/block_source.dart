@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -18,26 +19,39 @@ abstract interface class BlockSource {
 }
 
 /// [BlockSource] backed by an uploaded version and its gateway parts.
+///
+/// Plaintext blocks are decrypted once and kept in a small LRU so sequential
+/// range reads and small seeks never fetch or decrypt the same block again.
+/// Missing blocks are fetched as one contiguous ciphertext run per part, so
+/// small range reads become one gateway call instead of one per block.
 class GatewayBlockSource implements BlockSource {
   GatewayBlockSource({
     required List<PartRef> parts,
     required this.version,
     required List<int> fileKey,
     required TelegramGateway gateway,
+    int cacheBlocks = 48,
   })  : _parts = [...parts]..sort((a, b) => a.offset.compareTo(b.offset)),
         _fileKey = Uint8List.fromList(fileKey),
-        _gateway = gateway;
+        _gateway = gateway,
+        _cacheBlocks = cacheBlocks < 1 ? 1 : cacheBlocks;
 
   final FileVersion version;
   final List<PartRef> _parts;
   final Uint8List _fileKey;
   final TelegramGateway _gateway;
+  final int _cacheBlocks;
+  final LinkedHashMap<int, Uint8List> _plaintextCache =
+      LinkedHashMap<int, Uint8List>();
+  Future<void> _fillTail = Future<void>.value();
 
   @override
   int get plainSize => version.size;
 
   int get _cipherSize =>
       version.size + version.totalBlocks * cipherBlockOverhead;
+
+  int get _cipherStride => version.blockSize + cipherBlockOverhead;
 
   @override
   Future<Uint8List> readCipherBlock(int blockIndex) {
@@ -49,9 +63,11 @@ class GatewayBlockSource implements BlockSource {
         'blockIndex',
       );
     }
-    final offset = blockIndex * (version.blockSize + cipherBlockOverhead);
+    final offset = _cipherOffset(blockIndex);
     return fetchCipherRange(offset, _cipherBlockLength(blockIndex));
   }
+
+  int _cipherOffset(int blockIndex) => blockIndex * _cipherStride;
 
   int _cipherBlockLength(int blockIndex) {
     final plainStart = blockIndex * version.blockSize;
@@ -61,16 +77,39 @@ class GatewayBlockSource implements BlockSource {
     return plainLength + cipherBlockOverhead;
   }
 
+  int _findPartIndex(int offset) {
+    var low = 0;
+    var high = _parts.length - 1;
+    var found = -1;
+    while (low <= high) {
+      final mid = (low + high) >> 1;
+      if (_parts[mid].offset <= offset) {
+        found = mid;
+        low = mid + 1;
+      } else {
+        high = mid - 1;
+      }
+    }
+    return found;
+  }
+
   @override
   Future<Uint8List> fetchCipherRange(int offset, int length) async {
     _checkCipherRange(offset, length);
-    final out = BytesBuilder(copy: false);
+    if (length == 0) return Uint8List(0);
+    final chunks = <Uint8List>[];
     final end = offset + length;
     var cursor = offset;
-    for (final part in _parts) {
-      if (cursor >= end) break;
+    while (cursor < end) {
+      final index = _findPartIndex(cursor);
+      if (index < 0) {
+        throw GatewayFailure('parts do not cover cipher offset $cursor');
+      }
+      final part = _parts[index];
       final partEnd = part.offset + part.size;
-      if (partEnd <= cursor) continue;
+      if (partEnd <= cursor) {
+        throw GatewayFailure('parts do not cover cipher offset $cursor');
+      }
       if (part.offset > cursor) {
         throw GatewayFailure('parts do not cover cipher offset $cursor');
       }
@@ -85,13 +124,17 @@ class GatewayBlockSource implements BlockSource {
           'short cipher read: ${chunk.length} of $take bytes',
         );
       }
-      out.add(chunk);
+      chunks.add(chunk);
       cursor += take;
     }
-    if (cursor < end) {
-      throw GatewayFailure('parts do not cover cipher range $offset+$length');
+    if (chunks.length == 1) return chunks.single;
+    final out = Uint8List(length);
+    var at = 0;
+    for (final chunk in chunks) {
+      out.setRange(at, at + chunk.length, chunk);
+      at += chunk.length;
     }
-    return out.takeBytes();
+    return out;
   }
 
   void _checkCipherRange(int offset, int length) {
@@ -102,25 +145,131 @@ class GatewayBlockSource implements BlockSource {
     }
   }
 
+  void _cachePut(int blockIndex, Uint8List plain) {
+    _plaintextCache.remove(blockIndex);
+    _plaintextCache[blockIndex] = plain;
+    while (_plaintextCache.length > _cacheBlocks) {
+      _plaintextCache.remove(_plaintextCache.keys.first);
+    }
+  }
+
+  Uint8List? _cacheGet(int blockIndex) {
+    final value = _plaintextCache.remove(blockIndex);
+    if (value == null) return null;
+    _plaintextCache[blockIndex] = value;
+    return value;
+  }
+
+  Future<void> _ensureBlocks(int firstIndex, int lastIndex) {
+    final task = _fillTail.then((_) async {
+      var index = firstIndex;
+      while (index <= lastIndex) {
+        if (_plaintextCache.containsKey(index)) {
+          index++;
+          continue;
+        }
+        var runEnd = index;
+        while (runEnd + 1 <= lastIndex &&
+            !_plaintextCache.containsKey(runEnd + 1)) {
+          runEnd++;
+        }
+        await _fetchAndDecryptRun(index, runEnd);
+        index = runEnd + 1;
+      }
+    });
+    _fillTail = task.catchError((Object _) {});
+    return task;
+  }
+
+  Future<void> _fetchAndDecryptRun(int firstIndex, int lastIndex) async {
+    final cipherStart = _cipherOffset(firstIndex);
+    final cipherEnd = _cipherOffset(lastIndex) + _cipherBlockLength(lastIndex);
+    final cipher = await fetchCipherRange(
+      cipherStart,
+      cipherEnd - cipherStart,
+    );
+    var offset = 0;
+    for (var index = firstIndex; index <= lastIndex; index++) {
+      final blockLength = _cipherBlockLength(index);
+      final block = Uint8List.sublistView(
+        cipher,
+        offset,
+        offset + blockLength,
+      );
+      offset += blockLength;
+      final plain = decryptBlock(
+        _fileKey,
+        index,
+        version.totalBlocks,
+        block,
+      );
+      _cachePut(index, plain);
+      // A 256 KiB block decrypt can take several milliseconds on weak
+      // phones. Yield between blocks so playback controls and the frame
+      // pipeline keep talking while a range fills.
+      if (index != lastIndex) await Future<void>.delayed(Duration.zero);
+    }
+  }
+
   @override
   Future<Uint8List> readPlaintextRange(int start, int length) async {
-    final fetched = <int, Uint8List>{};
-    for (final index in blockIndicesOverlapping(
+    if (start < 0) throw ArgumentError.value(start, 'start');
+    if (length < 0) throw ArgumentError.value(length, 'length');
+    if (start > version.size) {
+      throw RangeError.range(start, 0, version.size, 'start');
+    }
+    if (length == 0 || version.size == 0) return Uint8List(0);
+    final end = min(start + length, version.size);
+    final indices = blockIndicesOverlapping(
       start,
-      length,
+      end - start,
       version.blockSize,
       version.size,
-    )) {
-      fetched[index] = await readCipherBlock(index);
-    }
-    return decryptRange(
-      getCipherBlock: (index) => fetched[index]!,
-      fileKey: _fileKey,
-      start: start,
-      length: length,
-      blockSize: version.blockSize,
-      totalPlainSize: version.size,
     );
+    if (indices.isEmpty) return Uint8List(0);
+    final out = Uint8List(end - start);
+    // Fill and copy in cache-sized groups so a request larger than the cache
+    // (for example a tiny file spanning many small test blocks) never evicts
+    // blocks it still needs before copying them out.
+    for (var groupStart = 0;
+        groupStart < indices.length;
+        groupStart += _cacheBlocks) {
+      final groupEnd = min(groupStart + _cacheBlocks, indices.length);
+      final missing = <int>[];
+      final ready = <int, Uint8List>{};
+      for (var pos = groupStart; pos < groupEnd; pos++) {
+        final index = indices[pos];
+        final cached = _cacheGet(index);
+        if (cached == null) {
+          missing.add(index);
+        } else {
+          ready[index] = cached;
+        }
+      }
+      if (missing.isNotEmpty) {
+        await _ensureBlocks(missing.first, missing.last);
+        for (final index in missing) {
+          final plain = _cacheGet(index);
+          if (plain == null) {
+            throw StateError('decrypted block $index missing after fill');
+          }
+          ready[index] = plain;
+        }
+      }
+      for (var pos = groupStart; pos < groupEnd; pos++) {
+        final index = indices[pos];
+        final plain = ready[index];
+        if (plain == null) {
+          throw StateError('decrypted block $index missing after fill');
+        }
+        final blockStart = index * version.blockSize;
+        final from = max(start, blockStart);
+        final to = min(end, blockStart + plain.length);
+        if (to <= from) continue;
+        out.setRange(from - start, to - start, plain, from - blockStart);
+      }
+    }
+    return out;
   }
 }
 

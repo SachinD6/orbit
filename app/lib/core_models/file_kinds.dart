@@ -15,25 +15,44 @@ const Set<String> photoExtensions = {
 
 const Set<String> videoExtensions = {
   '.mp4',
+  '.m4v',
+  '.f4v',
   '.mov',
+  '.qt',
   '.mkv',
+  '.mk3d',
   '.webm',
   '.avi',
-  '.m4v',
+  '.divx',
+  '.wmv',
+  '.asf',
   '.3gp',
+  '.3g2',
+  '.ts',
+  '.m2ts',
+  '.mts',
+  '.flv',
   '.mpg',
   '.mpeg',
+  '.m2v',
+  '.vob',
+  '.ogv',
 };
 
 const Set<String> audioExtensions = {
   '.mp3',
   '.m4a',
+  '.m4b',
+  '.mka',
   '.wav',
+  '.wave',
   '.aac',
   '.ogg',
+  '.oga',
   '.flac',
   '.opus',
   '.amr',
+  '.awb',
 };
 
 const Set<String> documentExtensions = {

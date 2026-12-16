@@ -128,6 +128,14 @@ void main() {
       4096 + cipherBlockOverhead,
     );
 
+    // Re-reading the same range is served from the plaintext block cache
+    // with no gateway call and no second decrypt.
+    harness.gateway.reads.clear();
+    final cached = await _get(handle.url, range: 'bytes=$start-$end');
+    expect(cached.statusCode, 206);
+    expect(cached.body, plain.sublist(start, end + 1));
+    expect(harness.gateway.reads, isEmpty);
+
     await handle.stop();
     Object? failure;
     try {
@@ -160,6 +168,15 @@ void main() {
       'clip.mov': 'video/quicktime',
       'clip.webm': 'video/webm',
       'clip.mkv': 'video/x-matroska',
+      'clip.3gp': 'video/3gpp',
+      'clip.ts': 'video/mp2t',
+      'clip.flv': 'video/x-flv',
+      'clip.avi': 'video/x-msvideo',
+      'clip.wmv': 'video/x-ms-wmv',
+      'clip.mpg': 'video/mpeg',
+      'clip.ogv': 'video/ogg',
+      'track.mka': 'audio/x-matroska',
+      'track.amr': 'audio/amr',
       'track.mp3': 'audio/mpeg',
       'track.m4a': 'audio/mp4',
       'track.aac': 'audio/aac',

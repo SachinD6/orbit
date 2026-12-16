@@ -33,7 +33,7 @@
 </p>
 
 > [!NOTE]
-> Orbit is an early preview. Version 0.17.1 fixes large imports. The Android picker now streams the file straight into staging with fused dedup hashing and live progress, so uploads no longer sit at "Estimating". The parity collector caps buffered parts at four and falls back to a single download pass instead of running out of memory on multi-gigabyte files. Live Telegram proof still covers single-part upload and read-back on an emulator. Large Telegram transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Do not use this build as the only copy of anything important.
+> Orbit is an early preview. Version 0.17.2 fixes video lag on weak phones with cached plaintext blocks, contiguous range decryption, bounded streaming backpressure, and controls-only UI updates. MP4, MKV, and MOV play through the encrypted loopback stream. Live Telegram proof still covers single-part upload and read-back on an emulator. Large Telegram transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Do not use this build as the only copy of anything important.
 
 ## Why Orbit
 
@@ -77,7 +77,7 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | Rewind a folder to an earlier moment | Available |
 | Export the decrypted tree | Available |
 | Health screen with verified ring and honest issue list | Available |
-| Video and audio preview with encrypted range streaming | Available |
+| Video and audio preview with encrypted range streaming, cached blocks, bounded backpressure, and common containers | Available |
 | Native libsodium crypto | Available |
 | Transfer queue with up to 3 concurrent jobs, parallel parts, pause, resume, prioritize, and part map | Available |
 | Prompt pause and cancel during large imports | Available |
@@ -165,7 +165,7 @@ Release builds use the keystore configured in `app/android/key.properties`, whic
 
 ## Testing
 
-CI runs the analyzer, the full test suite, a native crypto performance floor, and a debug APK build on every push. The suite covers tamper cases, upload resume after a kill, prompt pause and cancel during blocked or large transfers, concurrent jobs and parallel parts, fresh-install restore, metadata compaction, snapshot replay, two-device conflicts, FTS search, Rewind, trash and purge, export, health reports, onboarding without a visible seed, dark mode persistence, file actions, multi-file import, and vault isolation between phrases. The current suite is 436 passing tests with 2 skipped by design. The README screenshot table and docs images stay current.
+CI runs the analyzer, the full test suite, a native crypto performance floor, and a debug APK build on every push. The suite covers tamper cases, upload resume after a kill, prompt pause and cancel during blocked or large transfers, concurrent jobs and parallel parts, fresh-install restore, metadata compaction, snapshot replay, two-device conflicts, FTS search, Rewind, trash and purge, export, health reports, onboarding without a visible seed, dark mode persistence, file actions, multi-file import, and vault isolation between phrases. The current suite is 438 passing tests with 2 skipped by design. The README screenshot table and docs images stay current.
 
 Measured on this desktop. XChaCha20-Poly1305 through libsodium runs at 255 to 441 MB/s encrypt across 256 KiB to 4 MiB blocks in the latest run, about 15 to 26 times the pure Dart backend. Library summary at 200,000 nodes fell from 1,090 ms to 23.9 ms, Recent from 93 ms to 7.0 ms, and bounded broad search from 209 ms to 3.7 ms. The native floor test fails CI if the app silently falls back. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
