@@ -21,6 +21,7 @@ import java.util.WeakHashMap
 
 class MainActivity : FlutterActivity() {
     private var shareChannel: MethodChannel? = null
+    private var pickerBridge: DocumentPickerBridge? = null
     private var shareChannelReady = false
     private val pendingShares = mutableListOf<Map<String, String>>()
     private val handledIntents: MutableSet<Intent> =
@@ -55,8 +56,26 @@ class MainActivity : FlutterActivity() {
         handleShareIntent(intent)
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (pickerBridge?.onActivityResult(requestCode, resultCode, data) == true) {
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onDestroy() {
+        pickerBridge?.dispose()
+        pickerBridge = null
+        super.onDestroy()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        pickerBridge?.dispose()
+        pickerBridge = DocumentPickerBridge(
+            this,
+            flutterEngine.dartExecutor.binaryMessenger,
+        )
         val channel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             CHANNEL_NAME,

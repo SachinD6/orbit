@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import '../core_crypto/block_crypto.dart';
+import '../core_crypto/hmac_sha256.dart';
 import '../core_models/models.dart';
 import '../core_transfer/streaming_upload.dart';
 import '../core_transfer/transfer.dart';
@@ -39,6 +40,20 @@ const int _copyChunkBytes = 256 * 1024;
 
 const Object _unset = Object();
 
+/// Copies one picked content URI into a staging temp file and returns the
+/// lowercase hex HMAC-SHA256 of the plaintext read. Implemented on Android by
+/// the native picker bridge; tests can inject a fake.
+typedef UriStageCallback = Future<String> Function({
+  required String jobId,
+  required String uri,
+  required String destinationPath,
+  required List<int> hashKey,
+  required void Function(int bytes) onProgress,
+});
+
+/// Asks the native stager to stop copying one job.
+typedef UriCancelCallback = Future<void> Function(String jobId);
+
 /// Upload job payload stored as JSON in [JobRow.payload].
 ///
 /// [wrappedFileKey] is base64 of wrapFileKey(session.filewrapKey, fileKey).
@@ -63,6 +78,7 @@ class UploadJob {
     this.waitReason,
     this.staging = false,
     this.sourcePath,
+    this.sourceUri,
   });
 
   factory UploadJob.fromJson(Map<String, Object?> json) {
@@ -92,6 +108,7 @@ class UploadJob {
       waitReason: _jsonOptionalString(json, 'waitReason'),
       staging: _jsonOptionalBool(json, 'staging') ?? false,
       sourcePath: _jsonOptionalString(json, 'sourcePath'),
+      sourceUri: _jsonOptionalString(json, 'sourceUri'),
     );
   }
 
@@ -120,6 +137,10 @@ class UploadJob {
   /// resume after the process is recreated. Cleared once staging finishes.
   final String? sourcePath;
 
+  /// Android content URI staged by the native picker bridge, kept so a copy
+  /// can resume after process recreation. Cleared once staging finishes.
+  final String? sourceUri;
+
   int get partCount => (totalBlocks + partBlockCount - 1) ~/ partBlockCount;
   int get bytesTotal => size + totalBlocks * cipherBlockOverhead;
 
@@ -133,6 +154,7 @@ class UploadJob {
     Object? waitReason = _unset,
     bool? staging,
     Object? sourcePath = _unset,
+    Object? sourceUri = _unset,
   }) {
     return UploadJob(
       id: id,
@@ -158,6 +180,8 @@ class UploadJob {
       sourcePath: identical(sourcePath, _unset)
           ? this.sourcePath
           : sourcePath as String?,
+      sourceUri:
+          identical(sourceUri, _unset) ? this.sourceUri : sourceUri as String?,
     );
   }
 
@@ -180,6 +204,7 @@ class UploadJob {
         'waitReason': waitReason,
         if (staging) 'staging': true,
         if (sourcePath != null) 'sourcePath': sourcePath,
+        if (sourceUri != null) 'sourceUri': sourceUri,
       };
 }
 
@@ -304,6 +329,8 @@ class TransferQueue {
     Duration bundleIdleDelay = const Duration(seconds: 2),
     int maxConcurrentJobs = 3,
     int partConcurrency = 2,
+    UriStageCallback? uriStage,
+    UriCancelCallback? uriCancel,
   })  : _db = db,
         _vault = vault,
         _gateway = gateway,
@@ -318,7 +345,9 @@ class TransferQueue {
         _bundleMaxBytes = bundleMaxBytes,
         _bundleIdleDelay = bundleIdleDelay,
         _maxConcurrentJobs = maxConcurrentJobs,
-        _partConcurrency = partConcurrency {
+        _partConcurrency = partConcurrency,
+        _uriStage = uriStage,
+        _uriCancel = uriCancel {
     if (bundleThresholdBytes != null && bundleThresholdBytes < 0) {
       throw ArgumentError.value(
         bundleThresholdBytes,
@@ -356,6 +385,8 @@ class TransferQueue {
   final Duration _bundleIdleDelay;
   final int _maxConcurrentJobs;
   final int _partConcurrency;
+  final UriStageCallback? _uriStage;
+  final UriCancelCallback? _uriCancel;
 
   final Map<String?, List<_PendingBundleMember>> _pendingBundles = {};
   final Map<String?, Timer> _bundleIdleTimers = {};
@@ -407,19 +438,21 @@ class TransferQueue {
     final rows = await _db.jobsNow();
     final stagedIds = <String>{};
     final resumable = <({String jobId, File source, UploadJob payload})>[];
+    final resumableUri = <({String jobId, String uri, UploadJob payload})>[];
     var maxCreated = _lastCreatedAt;
     for (final row in rows) {
       if (row.createdAt > maxCreated) maxCreated = row.createdAt;
       final payload = _tryDecodePayload(row.payload);
       if (payload != null && payload.staging) {
-        // A move that finished just before a crash leaves a complete pending
-        // file. Promote it directly instead of copying again.
+        // A move or native copy that finished just before a crash leaves a
+        // complete pending file. Promote it directly instead of copying again.
         final pending = _pendingFile(row.id);
         if (await pending.exists() && await pending.length() == payload.size) {
           await _deleteFileQuietly(File('${pending.path}.tmp'));
           final ready = payload.copyWith(
             staging: false,
             sourcePath: null,
+            sourceUri: null,
             bytesDone: 0,
             partsDone: 0,
           );
@@ -433,8 +466,7 @@ class TransferQueue {
           stagedIds.add(row.id);
           continue;
         }
-        // Otherwise resume the copy from its still-present source. If the
-        // source is gone, drop the job honestly instead of leaving it stuck.
+        // Otherwise resume from a still-present local source or URI.
         final sourcePath = payload.sourcePath;
         if (sourcePath != null) {
           final source = File(sourcePath);
@@ -443,6 +475,14 @@ class TransferQueue {
             resumable.add((jobId: row.id, source: source, payload: payload));
             continue;
           }
+        }
+        final sourceUri = payload.sourceUri;
+        if (sourceUri != null && _uriStage != null) {
+          stagedIds.add(row.id);
+          resumableUri.add(
+            (jobId: row.id, uri: sourceUri, payload: payload),
+          );
+          continue;
         }
         await _db.deleteJob(row.id);
         await _deleteStagingFiles(row.id);
@@ -465,6 +505,9 @@ class TransferQueue {
     await _cleanStaging(stagedIds);
     for (final item in resumable) {
       _launchStagingTask(item.jobId, item.source, item.payload);
+    }
+    for (final item in resumableUri) {
+      _launchUriStagingTask(item.jobId, item.uri, item.payload);
     }
   }
 
@@ -598,6 +641,86 @@ class TransferQueue {
     }
   }
 
+  /// Queues one Android content URI from the native document picker. The job
+  /// row and progress appear at once while the native bridge copies directly
+  /// into staging with a 1 MiB buffer and computes the dedup hash in the same
+  /// pass, so upload can start with no pre-hash wait.
+  Future<String> enqueuePickedUri({
+    String? parentId,
+    required String name,
+    required String uri,
+    required int size,
+    bool stageInBackground = true,
+  }) async {
+    _ensureUsable();
+    final fileName = name.trim();
+    if (fileName.isEmpty) {
+      throw const VaultServiceException('Enter a name.');
+    }
+    if (uri.isEmpty) {
+      throw const VaultServiceException('That file could not be opened.');
+    }
+    if (size < 0) {
+      throw const VaultServiceException('That file size could not be read.');
+    }
+    if (size > maxUploadBytes) {
+      throw const VaultServiceException(
+        'That file is larger than the '
+        '${maxUploadBytes ~/ (1024 * 1024 * 1024)} GiB limit.',
+      );
+    }
+    const blockSize = importBlockSize;
+    const partBlockCount = importPartBlockCount;
+    final totalBlocks = totalBlocksFor(size, blockSize);
+    final partCount = (totalBlocks + partBlockCount - 1) ~/ partBlockCount;
+    if (partCount > maxUploadParts) {
+      throw const VaultServiceException(
+        'That file needs more than $maxUploadParts parts. Use a larger block size.',
+      );
+    }
+    final jobId = _randomHex(16);
+    final uploadId = _randomHex(16);
+    final nodeId = _randomHex(16);
+    final fileKey = Uint8List.fromList(
+      [for (var i = 0; i < 32; i++) _random.nextInt(256)],
+    );
+    final wrappedFileKey =
+        base64Encode(wrapFileKey(_session.filewrapKey, fileKey));
+    final payload = UploadJob(
+      id: jobId,
+      nodeId: nodeId,
+      uploadId: uploadId,
+      parentId: parentId,
+      name: fileName,
+      size: size,
+      blockSize: blockSize,
+      partBlockCount: partBlockCount,
+      totalBlocks: totalBlocks,
+      wrappedFileKey: wrappedFileKey,
+      staging: true,
+      sourceUri: uri,
+    );
+    await start();
+    await _insertQueuedJob(jobId, payload);
+    if (stageInBackground) {
+      _launchUriStagingTask(jobId, uri, payload);
+      return jobId;
+    }
+    final staged = _stageUriJob(jobId, uri, payload);
+    try {
+      await staged;
+      return jobId;
+    } catch (_) {
+      await _synchronized(() async {
+        final rows = await _db.jobsNow();
+        if (_findJob(rows, jobId) != null) await _db.deleteJob(jobId);
+      });
+      _stagingCancelled.remove(jobId);
+      await _deleteStagingFiles(jobId);
+      rethrow;
+    }
+  }
+
   void _launchStagingTask(String jobId, File source, UploadJob payload) {
     final staged = _stageQueuedJob(
       jobId: jobId,
@@ -643,6 +766,8 @@ class TransferQueue {
     await target.parent.create(recursive: true);
     final input = await source.open();
     RandomAccessFile? output;
+    final hmac = startNativeHmacSha256(_session.dedupKey);
+    String? stagedHash;
     var copied = 0;
     var lastPersist = DateTime.now();
     try {
@@ -659,6 +784,9 @@ class TransferQueue {
         final read = await input.readInto(buffer);
         if (read == 0) break;
         await writer.writeFrom(buffer, 0, read);
+        // Fuse the dedup hash into the copy so uploads can start sending parts
+        // immediately instead of hashing the whole file in a second pass.
+        hmac?.add(Uint8List.sublistView(buffer, 0, read));
         copied += read;
         final now = DateTime.now();
         if (now.difference(lastPersist).inMilliseconds >= 100) {
@@ -668,6 +796,7 @@ class TransferQueue {
       }
       await writer.close();
       output = null;
+      if (hmac != null) stagedHash = _hexFromBytes(hmac.finish());
       if (await temp.length() != payload.size) {
         throw const VaultServiceException(
           'That file changed while it was being added.',
@@ -685,14 +814,89 @@ class TransferQueue {
       rethrow;
     } finally {
       await input.close();
+      if (stagedHash == null) hmac?.close();
     }
-    await _promoteStagedJob(jobId, payload);
+    final ready =
+        stagedHash == null ? payload : payload.copyWith(dedupHash: stagedHash);
+    await _promoteStagedJob(jobId, ready);
+  }
+
+  Future<void> _launchUriStagingTask(
+    String jobId,
+    String uri,
+    UploadJob payload,
+  ) {
+    final staged = _stageUriJob(jobId, uri, payload);
+    _stagingTasks[jobId] = staged;
+    unawaited(
+      staged.catchError((Object error, StackTrace stack) async {
+        await _markStagingFailed(jobId, error);
+      }).whenComplete(() {
+        _stagingTasks.remove(jobId);
+        _stagingCancelled.remove(jobId);
+      }),
+    );
+    return staged;
+  }
+
+  Future<void> _stageUriJob(
+    String jobId,
+    String uri,
+    UploadJob payload,
+  ) async {
+    final stage = _uriStage;
+    if (stage == null) {
+      throw StateError('Native document staging is unavailable.');
+    }
+    final target = _pendingFile(jobId);
+    final temp = File('${target.path}.tmp');
+    await target.parent.create(recursive: true);
+    final pendingWrites = <Future<void>>[];
+    final String hash;
+    try {
+      hash = await stage(
+        jobId: jobId,
+        uri: uri,
+        destinationPath: temp.path,
+        hashKey: _session.dedupKey,
+        onProgress: (copied) {
+          final write = _persistStagingProgress(jobId, payload, copied);
+          pendingWrites.add(write);
+        },
+      );
+    } on Object {
+      if (_disposed || _stagingCancelled.contains(jobId)) {
+        await _deleteStagingFiles(jobId);
+        return;
+      }
+      await _deleteStagingFiles(jobId);
+      rethrow;
+    }
+    if (pendingWrites.isNotEmpty) {
+      await Future.wait(pendingWrites);
+    }
+    if (_disposed || _stagingCancelled.contains(jobId)) {
+      await _deleteStagingFiles(jobId);
+      return;
+    }
+    if (await temp.length() != payload.size) {
+      await _deleteStagingFiles(jobId);
+      throw const VaultServiceException(
+        'That file changed while it was being added.',
+      );
+    }
+    await temp.rename(target.path);
+    await _promoteStagedJob(
+      jobId,
+      payload.copyWith(dedupHash: hash),
+    );
   }
 
   Future<void> _promoteStagedJob(String jobId, UploadJob payload) async {
     final ready = payload.copyWith(
       staging: false,
       sourcePath: null,
+      sourceUri: null,
       bytesDone: 0,
       partsDone: 0,
     );
@@ -769,6 +973,7 @@ class TransferQueue {
       final failed = payload.copyWith(
         staging: false,
         sourcePath: null,
+        sourceUri: null,
         bytesDone: 0,
         partsDone: 0,
         error: _shortError(error),
@@ -1077,6 +1282,8 @@ class TransferQueue {
     _ensureUsable();
     if (_stagingTasks.containsKey(jobId)) {
       _stagingCancelled.add(jobId);
+      final cancelUri = _uriCancel;
+      if (cancelUri != null) unawaited(cancelUri(jobId));
       await _deleteStagingFiles(jobId);
     }
     _removePendingMember(jobId);
@@ -1220,6 +1427,12 @@ class TransferQueue {
       await Future.wait(workers.map((future) => future.catchError((_) {})));
     }
     _stagingCancelled.addAll(_stagingTasks.keys);
+    final cancelUri = _uriCancel;
+    if (cancelUri != null) {
+      for (final jobId in _stagingTasks.keys) {
+        unawaited(cancelUri(jobId));
+      }
+    }
     final staging = [..._stagingTasks.values];
     if (staging.isNotEmpty) {
       await Future.wait(staging.map((future) => future.catchError((_) {})));
@@ -1656,6 +1869,14 @@ class TransferQueue {
     final now = _nowMillis();
     _lastCreatedAt = now > _lastCreatedAt ? now : _lastCreatedAt + 1;
     return _lastCreatedAt;
+  }
+
+  String _hexFromBytes(List<int> bytes) {
+    final buffer = StringBuffer();
+    for (final byte in bytes) {
+      buffer.write(byte.toRadixString(16).padLeft(2, '0'));
+    }
+    return buffer.toString();
   }
 
   String _randomHex(int byteCount) {

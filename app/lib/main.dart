@@ -29,6 +29,7 @@ import 'ui/components.dart';
 import 'ui/theme.dart';
 import 'ui/tokens.dart';
 import 'ui/theme_store.dart';
+import 'sharing/orbit_picker.dart';
 import 'sharing/share_inbox.dart';
 import 'vault/metadata_sync.dart';
 import 'vault/secret_store.dart';
@@ -228,6 +229,7 @@ final transferQueueProvider = Provider<TransferQueue>((ref) {
   );
   final gate = PlatformBackupGate(ref.watch(backupRulesStoreProvider));
   unawaited(gate.start());
+  final picker = ref.watch(orbitPickerProvider);
   final queue = TransferQueue(
     db: ref.watch(databaseProvider),
     vault: ref.watch(vaultServiceProvider),
@@ -236,6 +238,8 @@ final transferQueueProvider = Provider<TransferQueue>((ref) {
     session: session,
     canRunWorker: gate.canRun,
     waitReason: () => gate.waitReason,
+    uriStage: picker.stage,
+    uriCancel: picker.cancelStage,
   );
   unawaited(queue.start());
   final foregroundService = TransferForegroundService();
@@ -255,6 +259,8 @@ final transferJobsProvider = StreamProvider<List<JobRow>>(
 final selectedTabProvider = StateProvider<int>((ref) => 0);
 
 final transfersOpenProvider = StateProvider<bool>((ref) => false);
+
+final orbitPickerProvider = Provider<OrbitPicker>((ref) => OrbitPicker());
 
 final shareInboxProvider = Provider<ShareInbox>((ref) {
   final inbox = ShareInbox();

@@ -16,6 +16,7 @@ import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/tokens.dart';
 import '../viewer/viewer_screen.dart';
+import '../sharing/orbit_picker.dart';
 import '../vault/thumbnail_cache.dart';
 import '../vault/vault_service.dart';
 import 'rewind_screen.dart';
@@ -1427,26 +1428,93 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Future<void> _importFile() async {
     if (_staging) return;
-    FilePickerResult? result;
+    setState(() => _staging = true);
     try {
-      result = await FilePicker.platform.pickFiles(
-        withData: false,
-        allowMultiple: true,
-      );
-    } on Object {
-      if (mounted) {
-        _messenger.showSnackBar(
-          const SnackBar(content: Text('Could not open the file picker.')),
-        );
+      List<PickedDocument>? native;
+      try {
+        native = await ref.read(orbitPickerProvider).pick();
+      } on MissingPluginException {
+        native = null;
+      } on PlatformException {
+        if (mounted) {
+          _messenger.showSnackBar(
+            const SnackBar(content: Text('Could not open the file picker.')),
+          );
+        }
+        return;
       }
-      return;
+      if (!mounted) return;
+      if (native != null) {
+        await _enqueueNativeDocuments(native);
+        return;
+      }
+      FilePickerResult? result;
+      try {
+        result = await FilePicker.platform.pickFiles(
+          withData: false,
+          allowMultiple: true,
+        );
+      } on Object {
+        if (mounted) {
+          _messenger.showSnackBar(
+            const SnackBar(content: Text('Could not open the file picker.')),
+          );
+        }
+        return;
+      }
+      if (!mounted) return;
+      await _enqueuePickedFiles(result);
+    } finally {
+      if (mounted) setState(() => _staging = false);
     }
+  }
+
+  Future<void> _enqueueNativeDocuments(List<PickedDocument> documents) async {
+    if (documents.isEmpty) return;
+    final path = ref.read(libraryPathProvider);
+    final parentId = path.isEmpty ? null : path.last.id;
+    final messenger = _messenger;
+    final queue = ref.read(transferQueueProvider);
+    var added = 0;
+    String? firstFailure;
+    for (final document in documents) {
+      try {
+        final stagedPath = document.stagedPath;
+        if (stagedPath != null) {
+          await queue.enqueueUpload(
+            parentId: parentId,
+            name: document.name,
+            source: File(stagedPath),
+            stageInBackground: true,
+            moveSource: true,
+          );
+        } else {
+          await queue.enqueuePickedUri(
+            parentId: parentId,
+            name: document.name,
+            uri: document.uri,
+            size: document.size,
+          );
+        }
+        added++;
+      } on VaultServiceException catch (error) {
+        firstFailure ??= error.message;
+      } on StateError catch (error) {
+        firstFailure ??= error.message.toString();
+      } on Object {
+        firstFailure ??= 'Could not add that file.';
+      }
+    }
+    _finishImport(added, documents.length, firstFailure, messenger);
+  }
+
+  Future<void> _enqueuePickedFiles(FilePickerResult? result) async {
     final picked = [
       for (final file in result?.files ?? const <PlatformFile>[])
         if (file.path != null) file,
     ];
-    if (picked.isEmpty || !mounted) {
-      if (result != null && result.files.isNotEmpty && mounted) {
+    if (picked.isEmpty) {
+      if (result != null && result.files.isNotEmpty) {
         _messenger.showSnackBar(
           const SnackBar(content: Text('Could not read that file.')),
         );
@@ -1456,58 +1524,62 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final path = ref.read(libraryPathProvider);
     final parentId = path.isEmpty ? null : path.last.id;
     final messenger = _messenger;
-    setState(() => _staging = true);
+    final queue = ref.read(transferQueueProvider);
     var added = 0;
     String? firstFailure;
-    try {
-      final queue = ref.read(transferQueueProvider);
-      for (final file in picked) {
-        try {
-          await queue.enqueueUpload(
-            parentId: parentId,
-            name: file.name,
-            source: File(file.path!),
-            stageInBackground: true,
-            moveSource: true,
-          );
-          added++;
-        } on VaultServiceException catch (error) {
-          firstFailure ??= error.message;
-        } on StateError catch (error) {
-          firstFailure ??= error.message.toString();
-        } on Object {
-          firstFailure ??= 'Could not add that file.';
-        }
-      }
-      if (!mounted) return;
-      if (added == 0) {
-        messenger.showSnackBar(
-          _importFailed(firstFailure ?? 'Could not add that file.'),
+    for (final file in picked) {
+      try {
+        await queue.enqueueUpload(
+          parentId: parentId,
+          name: file.name,
+          source: File(file.path!),
+          stageInBackground: true,
+          moveSource: true,
         );
-        return;
+        added++;
+      } on VaultServiceException catch (error) {
+        firstFailure ??= error.message;
+      } on StateError catch (error) {
+        firstFailure ??= error.message.toString();
+      } on Object {
+        firstFailure ??= 'Could not add that file.';
       }
-      HapticFeedback.mediumImpact();
-      final message = added == 1
-          ? 'Added to Transfers'
-          : added == picked.length
-              ? 'Added $added files to Transfers'
-              : 'Added $added of ${picked.length} files to Transfers';
+    }
+    _finishImport(added, picked.length, firstFailure, messenger);
+  }
+
+  void _finishImport(
+    int added,
+    int total,
+    String? firstFailure,
+    ScaffoldMessengerState messenger,
+  ) {
+    if (!mounted) return;
+    if (added == 0) {
       messenger.showSnackBar(
-        SnackBar(
-          content: Text(message),
-          action: SnackBarAction(
-            label: 'View',
-            onPressed: () {
-              ref.read(transfersOpenProvider.notifier).state = true;
-            },
-          ),
-        ),
+        _importFailed(firstFailure ?? 'Could not add that file.'),
       );
-      if (firstFailure != null && mounted) {
-        messenger.showSnackBar(_importFailed(firstFailure));
-      }
-    } finally {
-      if (mounted) setState(() => _staging = false);
+      return;
+    }
+    HapticFeedback.mediumImpact();
+    final message = added == 1
+        ? 'Added to Transfers'
+        : added == total
+            ? 'Added $added files to Transfers'
+            : 'Added $added of $total files to Transfers';
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: SnackBarAction(
+          label: 'View',
+          onPressed: () {
+            ref.read(transfersOpenProvider.notifier).state = true;
+          },
+        ),
+      ),
+    );
+    if (firstFailure != null && mounted) {
+      messenger.showSnackBar(_importFailed(firstFailure));
     }
   }
 

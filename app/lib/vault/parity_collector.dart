@@ -41,20 +41,35 @@ class ParityCollection {
   int _nextPart = 1;
   int _fileIndex = 0;
   bool _closed = false;
+  bool _overflowed = false;
   Object? _error;
 
   /// Largest stripe encoded off the UI isolate. Smaller stripes finish in a
   /// few milliseconds and skip spawning a short-lived isolate.
   static const int _isolateThresholdBytes = 1024 * 1024;
 
+  /// Maximum number of out-of-order parts held in memory. A slow first part
+  /// must not let the other worker race ahead and retain hundreds of 4 MiB
+  /// parts, which is what caused out-of-memory failures on large files.
+  static const int _maxBufferedParts = 4;
+
   /// Captures one newly encrypted part. It must stay unmodified by the caller.
   /// Returns a future when a stripe was queued for encoding so the caller
   /// can apply backpressure and keep at most one stripe per job in flight.
+  ///
+  /// If one part lags more than [_maxBufferedParts] parts behind, capture is
+  /// abandoned and buffered bytes are dropped. [finish] then downloads the
+  /// remaining parts once, keeping memory flat instead of retaining the file.
   Future<void>? addPart(int partNumber, Uint8List bytes) {
-    if (_closed || _error != null) return null;
+    if (_closed || _overflowed || _error != null) return null;
     if (partNumber < 1 || partNumber > partCount) return null;
     if (bytes.length > shardSize) {
       _error = StateError('part $partNumber exceeds parity shard size');
+      return null;
+    }
+    if (partNumber > _nextPart + _maxBufferedParts) {
+      _overflowed = true;
+      _pending.clear();
       return null;
     }
     if (_pending.containsKey(partNumber)) return null;

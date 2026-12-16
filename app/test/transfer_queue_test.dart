@@ -111,6 +111,8 @@ class _Harness {
     HybridClock Function()? clockFactory,
     int maxConcurrentJobs = 1,
     int partConcurrency = 1,
+    UriStageCallback? uriStage,
+    UriCancelCallback? uriCancel,
   }) {
     return TransferQueue(
       db: db,
@@ -125,6 +127,8 @@ class _Harness {
       clockFactory: clockFactory ?? clock,
       maxConcurrentJobs: maxConcurrentJobs,
       partConcurrency: partConcurrency,
+      uriStage: uriStage,
+      uriCancel: uriCancel,
     );
   }
 }
@@ -855,6 +859,7 @@ void main() {
     );
     final payload = _payload(done);
     expect(payload.staging, isFalse);
+    expect(payload.dedupHash, dedupHash(harness.session.dedupKey, bytes));
     expect(await harness.vault.readFileBytes(payload.nodeId), bytes);
   });
 
@@ -1032,5 +1037,187 @@ void main() {
     );
     expect(_payload(row).staging, isFalse);
     expect(await harness.vault.readFileBytes(nodeId), bytes);
+  });
+
+  test('picked uri stages in background with progress and fused dedup hash',
+      () async {
+    final harness = await _openHarness();
+    final bytes = _patternBytes(5 * 1024 * 1024 + 123, 41);
+    final expectedHash = dedupHash(harness.session.dedupKey, bytes);
+    final progress = <int>[];
+    Future<String> stage({
+      required String jobId,
+      required String uri,
+      required String destinationPath,
+      required List<int> hashKey,
+      required void Function(int bytes) onProgress,
+    }) async {
+      expect(uri, 'content://docs/picked');
+      expect(hashKey, harness.session.dedupKey);
+      final file = File(destinationPath);
+      await file.parent.create(recursive: true);
+      final raf = await file.open(mode: FileMode.write);
+      try {
+        await raf.writeFrom(bytes, 0, 1024 * 1024);
+        onProgress(1024 * 1024);
+        progress.add(1024 * 1024);
+        await raf.writeFrom(bytes, 1024 * 1024, bytes.length);
+        onProgress(bytes.length);
+        progress.add(bytes.length);
+      } finally {
+        await raf.close();
+      }
+      return expectedHash;
+    }
+
+    final gateway = _ControlGateway(harness.gateway);
+    final queue = harness.queue(
+      gateway,
+      uriStage: stage,
+      uriCancel: (jobId) async {},
+    );
+    addTearDown(queue.dispose);
+
+    final jobId = await queue.enqueuePickedUri(
+      name: 'picked.bin',
+      uri: 'content://docs/picked',
+      size: bytes.length,
+    );
+    final immediate = await harness.db.jobsNow();
+    expect(immediate, hasLength(1));
+    final initial = _payload(immediate.single);
+    expect(initial.staging, isTrue);
+    expect(initial.sourceUri, 'content://docs/picked');
+
+    final done = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) =>
+          row.state == JobState.complete.index ||
+          row.state == JobState.failed.index,
+    ).timeout(const Duration(seconds: 10));
+    final payload = _payload(done);
+    if (done.state != JobState.complete.index) {
+      fail('job failed: ${payload.error}');
+    }
+    expect(payload.staging, isFalse);
+    expect(payload.sourceUri, isNull);
+    expect(payload.dedupHash, expectedHash);
+    expect(progress, [1024 * 1024, bytes.length]);
+    expect(gateway.downloadCalls, 0);
+    expect(await harness.vault.readFileBytes(payload.nodeId), bytes);
+  });
+
+  test('a picked uri staging row resumes after queue recreation', () async {
+    final harness = await _openHarness();
+    final bytes = _patternBytes(96 * 1024, 43);
+    final expectedHash = dedupHash(harness.session.dedupKey, bytes);
+    const jobId = 'dddddddddddddddddddddddddddddddd';
+    const nodeId = 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
+    const uploadId = 'ffffffffffffffffffffffffffffffff';
+    final payload = UploadJob(
+      id: jobId,
+      nodeId: nodeId,
+      uploadId: uploadId,
+      parentId: null,
+      name: 'resume-uri.bin',
+      size: bytes.length,
+      blockSize: 1024,
+      partBlockCount: 4,
+      totalBlocks: totalBlocksFor(bytes.length, 1024),
+      wrappedFileKey: base64Encode(
+        wrapFileKey(
+          harness.session.filewrapKey,
+          Uint8List.fromList(List<int>.filled(32, 9)),
+        ),
+      ),
+      staging: true,
+      sourceUri: 'content://docs/resume',
+    );
+    await harness.db.saveJob(
+      JobRow(
+        id: jobId,
+        kind: uploadJobKind,
+        state: JobState.queued.index,
+        payload: jsonEncode(payload.toJson()),
+        attempts: 0,
+        nextRunAt: 0,
+        createdAt: 1,
+        updatedAt: 1,
+      ),
+    );
+    Future<String> stage({
+      required String jobId,
+      required String uri,
+      required String destinationPath,
+      required List<int> hashKey,
+      required void Function(int bytes) onProgress,
+    }) async {
+      await File(destinationPath).writeAsBytes(bytes, flush: true);
+      onProgress(bytes.length);
+      return expectedHash;
+    }
+
+    final queue = harness.queue(
+      _ControlGateway(harness.gateway),
+      uriStage: stage,
+      uriCancel: (jobId) async {},
+    );
+    addTearDown(queue.dispose);
+    await queue.start();
+    final done = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.complete.index,
+    );
+    expect(_payload(done).dedupHash, expectedHash);
+    expect(await harness.vault.readFileBytes(nodeId), bytes);
+  });
+
+  test('cancelling a picked uri tells the native stager to stop', () async {
+    final harness = await _openHarness();
+    final bytes = _patternBytes(256 * 1024, 47);
+    final cancelCalled = Completer<void>();
+    final stageStarted = Completer<void>();
+    Future<String> stage({
+      required String jobId,
+      required String uri,
+      required String destinationPath,
+      required List<int> hashKey,
+      required void Function(int bytes) onProgress,
+    }) async {
+      await File(destinationPath).parent.create(recursive: true);
+      stageStarted.complete();
+      await cancelCalled.future;
+      throw StateError('cancelled');
+    }
+
+    final queue = harness.queue(
+      _ControlGateway(harness.gateway),
+      uriStage: stage,
+      uriCancel: (jobId) async {
+        if (!cancelCalled.isCompleted) cancelCalled.complete();
+      },
+    );
+    addTearDown(queue.dispose);
+    final jobId = await queue.enqueuePickedUri(
+      name: 'cancel-uri.bin',
+      uri: 'content://docs/cancel',
+      size: bytes.length,
+    );
+    await stageStarted.future;
+    await queue.cancel(jobId);
+    final cancelled = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.cancelled.index,
+    );
+    expect(cancelled.state, JobState.cancelled.index);
+    expect(cancelCalled.isCompleted, isTrue);
+    for (var i = 0; i < 100; i++) {
+      if (_stagedFiles(harness).isEmpty) break;
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(_stagedFiles(harness), isEmpty);
   });
 }
