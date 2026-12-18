@@ -14,7 +14,6 @@ import '../core_models/file_kinds.dart';
 import '../core_models/models.dart';
 import '../ocr/ocr_service.dart' show maxOcrTextChars;
 import '../ocr/tagging.dart';
-import '../ui/format.dart';
 
 part 'database.g.dart';
 

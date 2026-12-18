@@ -84,6 +84,10 @@ const Set<String> documentExtensions = {
 
 enum FileCategory { images, videos, audio, documents, other }
 
+/// Category selector shared by the database and UI. Kept in this pure Dart
+/// library so CLI and database code never import Flutter.
+enum FileFilter { all, images, videos, audio, documents, other }
+
 String lowerExtensionOf(String name) => p.extension(name).toLowerCase();
 
 FileCategory categoryForExtension(String extension) {

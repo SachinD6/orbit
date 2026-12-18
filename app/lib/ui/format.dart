@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../core_models/file_kinds.dart' as kinds;
+import '../core_models/file_kinds.dart' show FileFilter;
 import '../l10n/l10n.dart';
 import 'tokens.dart';
 
-enum FileFilter { all, images, videos, audio, documents, other }
+export '../core_models/file_kinds.dart' show FileFilter;
 
 extension FileFilterLabel on FileFilter {
   String get label => switch (this) {

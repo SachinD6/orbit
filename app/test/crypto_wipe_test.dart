@@ -96,7 +96,13 @@ void main() {
 
   group('sodium_memzero binding', () {
     test('wipes a native heap buffer to zero', () {
-      final library = DynamicLibrary.open('libsodium.so');
+      final DynamicLibrary library;
+      try {
+        library = DynamicLibrary.open('libsodium.so');
+      } on ArgumentError catch (error) {
+        markTestSkipped('libsodium did not load: $error');
+        return;
+      }
       final _Memzero memzero;
       try {
         memzero =
