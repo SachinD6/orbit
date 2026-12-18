@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'l10n/l10n.dart';
 import 'library/library_screen.dart';
 import 'library/recent_screen.dart';
 import 'library/transfers_screen.dart';
@@ -42,6 +43,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
+    final l10n = context.l10n;
     final index = ref.watch(selectedTabProvider);
     final path = ref.watch(libraryPathProvider);
     final transfersOpen = ref.watch(transfersOpenProvider);
@@ -76,26 +78,79 @@ class _AppShellState extends ConsumerState<AppShell> {
         if (transfersOpen) const Positioned.fill(child: _TransfersOverlay()),
       ],
     );
-    const destinations = [
+    final destinations = [
       NavigationDestination(
-        key: ValueKey('tab-library'),
-        icon: Icon(Icons.folder_outlined),
-        selectedIcon: Icon(Icons.folder_rounded),
-        label: 'Library',
+        key: const ValueKey('tab-library'),
+        icon: const Icon(Icons.folder_outlined),
+        selectedIcon: const Icon(Icons.folder_rounded),
+        label: l10n.tabLibrary,
       ),
       NavigationDestination(
-        key: ValueKey('tab-recent'),
-        icon: Icon(Icons.schedule_outlined),
-        selectedIcon: Icon(Icons.schedule_rounded),
-        label: 'Recent',
+        key: const ValueKey('tab-recent'),
+        icon: const Icon(Icons.schedule_outlined),
+        selectedIcon: const Icon(Icons.schedule_rounded),
+        label: l10n.tabRecent,
       ),
       NavigationDestination(
-        key: ValueKey('tab-settings'),
-        icon: Icon(Icons.settings_outlined),
-        selectedIcon: Icon(Icons.settings_rounded),
-        label: 'Settings',
+        key: const ValueKey('tab-settings'),
+        icon: const Icon(Icons.settings_outlined),
+        selectedIcon: const Icon(Icons.settings_rounded),
+        label: l10n.tabSettings,
       ),
     ];
+    final railGlass = GlassSurface(
+      borderRadius: const BorderRadius.all(Radius.circular(OrbitRadii.xl)),
+      blur: 18,
+      tint: OrbitColors.glassTint,
+      opacity: OrbitColors.isDark ? 0.78 : 0.80,
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withOpacity(OrbitColors.isDark ? 0.32 : 0.08),
+          blurRadius: 24,
+          offset: const Offset(0, 10),
+        ),
+        BoxShadow(
+          color: Colors.black.withOpacity(OrbitColors.isDark ? 0.20 : 0.04),
+          blurRadius: 4,
+          offset: const Offset(0, 1),
+        ),
+      ],
+      child: NavigationRail(
+        selectedIndex: index,
+        onDestinationSelected: _select,
+        labelType: NavigationRailLabelType.all,
+        leading: const Padding(
+          padding: EdgeInsets.fromLTRB(0, 14, 0, 8),
+          child: _OrbitMark(),
+        ),
+        destinations: [
+          NavigationRailDestination(
+            icon: const Icon(
+              Icons.folder_outlined,
+              key: ValueKey('rail-library'),
+            ),
+            selectedIcon: const Icon(Icons.folder_rounded),
+            label: Text(l10n.tabLibrary),
+          ),
+          NavigationRailDestination(
+            icon: const Icon(
+              Icons.schedule_outlined,
+              key: ValueKey('rail-recent'),
+            ),
+            selectedIcon: const Icon(Icons.schedule_rounded),
+            label: Text(l10n.tabRecent),
+          ),
+          NavigationRailDestination(
+            icon: const Icon(
+              Icons.settings_outlined,
+              key: ValueKey('rail-settings'),
+            ),
+            selectedIcon: const Icon(Icons.settings_rounded),
+            label: Text(l10n.tabSettings),
+          ),
+        ],
+      ),
+    );
     final body = wide
         ? Row(
             children: [
@@ -103,58 +158,20 @@ class _AppShellState extends ConsumerState<AppShell> {
                 right: false,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: OrbitColors.surfaceRaised,
-                      borderRadius: BorderRadius.circular(OrbitRadii.xl),
-                      border: Border.all(color: OrbitColors.hairline),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(OrbitRadii.xl - 1),
-                      child: NavigationRail(
-                        selectedIndex: index,
-                        onDestinationSelected: _select,
-                        labelType: NavigationRailLabelType.all,
-                        leading: const Padding(
-                          padding: EdgeInsets.fromLTRB(0, 14, 0, 8),
-                          child: _OrbitMark(),
-                        ),
-                        destinations: const [
-                          NavigationRailDestination(
-                            icon: Icon(Icons.folder_outlined,
-                                key: ValueKey('rail-library')),
-                            selectedIcon: Icon(Icons.folder_rounded),
-                            label: Text('Library'),
-                          ),
-                          NavigationRailDestination(
-                            icon: Icon(Icons.schedule_outlined,
-                                key: ValueKey('rail-recent')),
-                            selectedIcon: Icon(Icons.schedule_rounded),
-                            label: Text('Recent'),
-                          ),
-                          NavigationRailDestination(
-                            icon: Icon(Icons.settings_outlined,
-                                key: ValueKey('rail-settings')),
-                            selectedIcon: Icon(Icons.settings_rounded),
-                            label: Text('Settings'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                  child: railGlass,
                 ),
               ),
               Expanded(
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 960),
-                    child: screen,
+                    child: _TabTransition(index: index, child: screen),
                   ),
                 ),
               ),
             ],
           )
-        : screen;
+        : _TabTransition(index: index, child: screen);
     final navRadius = BorderRadius.circular(OrbitRadii.xl);
     final navGlass = GlassSurface(
       borderRadius: navRadius,
@@ -167,9 +184,14 @@ class _AppShellState extends ConsumerState<AppShell> {
           blurRadius: 24,
           offset: const Offset(0, 10),
         ),
+        BoxShadow(
+          color: Colors.black.withOpacity(OrbitColors.isDark ? 0.20 : 0.04),
+          blurRadius: 4,
+          offset: const Offset(0, 1),
+        ),
       ],
       child: NavigationBar(
-        height: 70,
+        height: 72,
         selectedIndex: index,
         onDestinationSelected: _select,
         destinations: destinations,
@@ -257,6 +279,7 @@ class _UpdateBanner extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final radius = BorderRadius.circular(OrbitRadii.large);
     return SafeArea(
       bottom: false,
@@ -293,17 +316,17 @@ class _UpdateBanner extends ConsumerWidget {
                         size: 32,
                       );
                       final title = Text(
-                        'Orbit ${release.version} is available',
+                        l10n.updateBannerTitle(release.version),
                         style: theme.textTheme.titleSmall,
                       );
                       final updateButton = TextButton(
                         key: const ValueKey('update-now'),
                         onPressed: () => showUpdateSheet(context),
-                        child: const Text('Update'),
+                        child: Text(l10n.actionUpdate),
                       );
                       final dismissButton = IconButton(
                         key: const ValueKey('update-dismiss'),
-                        tooltip: 'Dismiss update',
+                        tooltip: l10n.updateBannerDismissTooltip,
                         onPressed: () => ref
                             .read(updateControllerProvider.notifier)
                             .dismissBanner(),
@@ -368,6 +391,61 @@ class _UpdateBanner extends ConsumerWidget {
   }
 }
 
+class _TabTransition extends StatefulWidget {
+  const _TabTransition({required this.index, required this.child});
+
+  final int index;
+  final Widget child;
+
+  @override
+  State<_TabTransition> createState() => _TabTransitionState();
+}
+
+class _TabTransitionState extends State<_TabTransition>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 180),
+    value: 1,
+  );
+
+  @override
+  void didUpdateWidget(covariant _TabTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.index == widget.index) return;
+    if (MediaQuery.of(context).disableAnimations) {
+      _controller.value = 1;
+    } else {
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.of(context).disableAnimations) return widget.child;
+    return AnimatedBuilder(
+      animation: _controller,
+      child: widget.child,
+      builder: (context, child) {
+        final t = Curves.easeOutCubic.transform(_controller.value);
+        return Opacity(
+          opacity: 0.55 + 0.45 * t,
+          child: Transform.translate(
+            offset: Offset(0, 6 * (1 - t)),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _TransfersOverlay extends StatelessWidget {
   const _TransfersOverlay();
 
@@ -375,7 +453,7 @@ class _TransfersOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final duration = MediaQuery.of(context).disableAnimations
         ? Duration.zero
-        : const Duration(milliseconds: 260);
+        : const Duration(milliseconds: 240);
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
       duration: duration,
@@ -424,8 +502,10 @@ class _TransferPill extends ConsumerWidget {
     if (rows == null) return const SizedBox.shrink();
     final info = transferPillInfo(rows);
     if (info == null) return const SizedBox.shrink();
-    final label = info.label;
+    final l10n = context.l10n;
+    final label = l10n.transfersPillLabel(info.count, info.percent);
     void open() {
+      HapticFeedback.selectionClick();
       ref.read(transfersOpenProvider.notifier).state = true;
     }
 
@@ -437,7 +517,7 @@ class _TransferPill extends ConsumerWidget {
         container: true,
         button: true,
         label: label,
-        hint: 'Opens Transfers',
+        hint: l10n.transfersPillHint,
         excludeSemantics: true,
         onTap: open,
         child: Material(

@@ -105,6 +105,8 @@ void main() {
     // Roll the file back to the exact v1 shape: v1 tables only, no parity
     // tables, user_version 1. Schema v2 is additive, so this is a v1 file.
     final raw = sqlite3.open(file.path);
+    raw.execute('DROP TABLE node_tags');
+    raw.execute('DROP TABLE node_ocr');
     raw.execute('DROP TABLE parity_shards');
     raw.execute('DROP TABLE parity_sets');
     raw.execute('DROP INDEX IF EXISTS nodes_parent_kind_name');
@@ -118,11 +120,12 @@ void main() {
     raw.dispose();
 
     final migrated = OrbitDatabase(NativeDatabase(file));
-    expect(migrated.schemaVersion, 4);
+    expect(migrated.schemaVersion, 5);
     expect(
       (await migrated.childrenOf(null)).map((row) => row.name),
       ['kept.txt'],
     );
+    expect(await migrated.ocrFor('node-1'), isNull);
     final version = await migrated.versionWithParts('version-1');
     expect(version!.parts.single.remoteFileId, 'remote-1');
     expect(await migrated.parityFor('version-1'), isNull);
@@ -141,6 +144,6 @@ void main() {
     final userVersion =
         check.select('PRAGMA user_version').single.values.first as int;
     check.dispose();
-    expect(userVersion, 4);
+    expect(userVersion, 5);
   });
 }

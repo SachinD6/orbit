@@ -235,11 +235,35 @@ Future<List<PartRef>> _uploadParts({
       final partNumber = metric.partNumber;
       try {
         final existingRef = existingByNumber[partNumber];
-        final PartRef? source;
+        final PartRef ref;
         if (existingRef != null) {
-          source = null;
+          await _verifyExistingPart(
+            gateway: gateway,
+            file: file,
+            existing: existingRef,
+            fileKey: fileKey,
+            blockSize: blockSize,
+            size: size,
+            totalBlocks: totalBlocks,
+            firstBlock: metric.firstBlock,
+            blockCount: metric.blockCount,
+            partLength: metric.partLength,
+            shouldPause: shouldPause,
+            shouldCancel: shouldCancel,
+          );
+          ref = PartRef(
+            versionId: versionId,
+            partNumber: partNumber,
+            chatId: existingRef.chatId,
+            messageId: existingRef.messageId,
+            remoteFileId: existingRef.remoteFileId,
+            remoteUniqueId: existingRef.remoteUniqueId,
+            offset: metric.offset,
+            size: metric.partLength,
+            blockCount: metric.blockCount,
+          );
         } else {
-          source = await _sendEncryptedPart(
+          final source = await _sendEncryptedPart(
             file: file,
             fileKey: fileKey,
             blockSize: blockSize,
@@ -254,18 +278,18 @@ Future<List<PartRef>> _uploadParts({
             shouldPause: shouldPause,
             shouldCancel: shouldCancel,
           );
+          ref = PartRef(
+            versionId: versionId,
+            partNumber: partNumber,
+            chatId: source.chatId,
+            messageId: source.messageId,
+            remoteFileId: source.remoteFileId,
+            remoteUniqueId: source.remoteUniqueId,
+            offset: metric.offset,
+            size: metric.partLength,
+            blockCount: metric.blockCount,
+          );
         }
-        final ref = PartRef(
-          versionId: versionId,
-          partNumber: partNumber,
-          chatId: (source ?? existingRef)!.chatId,
-          messageId: source?.messageId ?? existingRef!.messageId,
-          remoteFileId: source?.remoteFileId ?? existingRef!.remoteFileId,
-          remoteUniqueId: source?.remoteUniqueId ?? existingRef!.remoteUniqueId,
-          offset: metric.offset,
-          size: metric.partLength,
-          blockCount: metric.blockCount,
-        );
         byNumber[partNumber] = ref;
         completed++;
         bytesDone += metric.partLength;
@@ -294,6 +318,72 @@ Future<List<PartRef>> _uploadParts({
   }
   _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
   return [for (var n = 1; n <= partCount; n++) byNumber[n]!];
+}
+
+Future<void> _verifyExistingPart({
+  required TelegramGateway gateway,
+  required File file,
+  required PartRef existing,
+  required List<int> fileKey,
+  required int blockSize,
+  required int size,
+  required int totalBlocks,
+  required int firstBlock,
+  required int blockCount,
+  required int partLength,
+  required bool Function()? shouldPause,
+  required bool Function()? shouldCancel,
+}) async {
+  validateReusedPartRef(
+    part: existing,
+    partNumber: existing.partNumber,
+    expectedSize: partLength,
+    expectedBlockCount: blockCount,
+  );
+  await verifyStoredPart(
+    gateway: gateway,
+    part: existing,
+    fileKey: fileKey,
+    blockSize: blockSize,
+    totalBlocks: totalBlocks,
+    fileSize: size,
+    firstBlock: firstBlock,
+    blockCount: blockCount,
+    checkStop: () => _checkStop(
+      shouldCancel: shouldCancel,
+      shouldPause: shouldPause,
+    ),
+    expectedPlain: (blockIndex) => _readPlainBlock(
+      file,
+      size,
+      blockSize,
+      blockIndex,
+    ),
+    label: 'existing part ${existing.partNumber}',
+  );
+}
+
+Future<Uint8List> _readPlainBlock(
+  File file,
+  int size,
+  int blockSize,
+  int blockIndex,
+) async {
+  final length = plainBlockLengthFor(size, blockSize, blockIndex);
+  if (length == 0) return Uint8List(0);
+  final raf = await file.open();
+  try {
+    await raf.setPosition(blockIndex * blockSize);
+    final bytes = await raf.read(length);
+    if (bytes.length != length) {
+      throw const PartVerificationFailure(
+        'source file ended during verification',
+      );
+    }
+    return bytes;
+  } finally {
+    await raf.close();
+  }
 }
 
 Future<PartRef> _sendEncryptedPart({

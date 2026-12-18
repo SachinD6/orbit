@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../l10n/l10n.dart';
 import '../tdlib_spike/tdlib_ffi.dart';
 import '../ui/theme.dart';
 import '../telegram_gateway/tdlib_auth.dart';
@@ -197,7 +198,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
       filled = true;
     }
     if (filled) {
-      setState(() => _autofillNote = 'Filled from clipboard.');
+      setState(() => _autofillNote = context.l10n.telegramFilledFromClipboard);
     }
   }
 
@@ -210,7 +211,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
       opened = false;
     }
     if (!mounted || opened) return;
-    _setError('Could not open a browser. Visit my.telegram.org/apps');
+    _setError(context.l10n.telegramBrowserFailed);
   }
 
   @override
@@ -253,10 +254,11 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
   }
 
   void _showError(Object error) {
+    if (!mounted) return;
     _setError(
       error is TdlibAuthException
           ? error.message
-          : 'Telegram could not continue. Try again.',
+          : context.l10n.telegramCouldNotContinue,
     );
   }
 
@@ -264,12 +266,12 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     if (_creatingAuth || _auth != null) return;
     final apiId = int.tryParse(_apiIdController.text.trim());
     if (apiId == null || apiId <= 0) {
-      _setError('Enter a valid API ID.');
+      _setError(context.l10n.telegramEnterApiId);
       return;
     }
     final apiHash = _apiHashController.text.trim();
     if (apiHash.isEmpty) {
-      _setError('Enter your API hash.');
+      _setError(context.l10n.telegramEnterApiHash);
       return;
     }
     _pendingApiId = apiId;
@@ -409,7 +411,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     final apiId = _pendingApiId;
     final apiHash = _pendingApiHash;
     if (apiId == null || apiHash == null) {
-      _setError('Telegram sign-in is missing its app credentials.');
+      _setError(context.l10n.telegramMissingCredentials);
       return;
     }
     _completing = true;
@@ -424,7 +426,8 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
       // by trial decryption before provisioning a new one.
     } on Object {
       _completing = false;
-      _setError('Could not save your Telegram credentials. Try again.');
+      if (!mounted) return;
+      _setError(context.l10n.telegramSaveCredentialsFailed);
       return;
     }
     if (!mounted) return;
@@ -440,7 +443,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     try {
       normalized = TdlibAuth.normalizePhoneNumber(_phoneController.text);
     } on Object {
-      _setError('Enter your phone number.');
+      _setError(context.l10n.telegramEnterPhone);
       return;
     }
     try {
@@ -455,7 +458,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     if (auth == null) return;
     final code = _codeController.text.trim();
     if (code.isEmpty) {
-      _setError('Enter the code Telegram sent.');
+      _setError(context.l10n.telegramEnterCode);
       return;
     }
     try {
@@ -472,7 +475,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
       auth.resendCode();
       setState(() {
         _error = null;
-        _info = 'Code sent again. Check Telegram.';
+        _info = context.l10n.telegramCodeResent;
       });
     } on Object catch (error) {
       _showError(error);
@@ -483,7 +486,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     final auth = _auth;
     if (auth == null) return;
     if (_passwordController.text.isEmpty) {
-      _setError('Enter your password.');
+      _setError(context.l10n.telegramEnterPassword);
       return;
     }
     try {
@@ -520,6 +523,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
 
   Widget _buildContent() {
     if (_auth == null) return _credentialsStep();
+    final l10n = context.l10n;
     final state = _authState;
     if (state is AuthWaitPhoneNumber) return _phoneStep();
     if (state is AuthWaitCode) return _codeStep();
@@ -528,21 +532,18 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
       // QR sign-in is out of scope for this pass. The state carries a
       // one-time link this screen deliberately never renders.
       return _messageStep(
-        title: 'Sign in another way',
-        message: 'QR sign-in is not supported yet. '
-            'Go back and sign in with a phone code.',
+        title: l10n.telegramOtherDeviceTitle,
+        message: l10n.telegramOtherDeviceMessage,
       );
     }
     if (state is AuthWaitRegistration) {
       return _messageStep(
-        title: 'Registration needed',
-        message: 'Telegram asked you to register this number. '
-            'This version cannot finish registration. Go back and try '
-            'another number.',
+        title: l10n.telegramRegistrationTitle,
+        message: l10n.telegramRegistrationMessage,
       );
     }
     if (state is AuthReady) {
-      return _waitingStep('Finishing sign-in...');
+      return _waitingStep(l10n.telegramFinishingSignIn);
     }
     if (state is AuthInitial ||
         state is AuthWaitTdlibParameters ||
@@ -553,21 +554,21 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
           state is AuthClosing ||
           state is AuthClosed) {
         return _messageStep(
-          title: 'Telegram sign-in ended',
-          message: 'This sign-in attempt ended. Go back and try again.',
+          title: l10n.telegramSignInEndedTitle,
+          message: l10n.telegramSignInEndedMessage,
         );
       }
-      return _waitingStep('Connecting to Telegram...');
+      return _waitingStep(l10n.telegramConnecting);
     }
-    return _waitingStep('Connecting to Telegram...');
+    return _waitingStep(l10n.telegramConnecting);
   }
 
   Widget _credentialsStep() {
     final textTheme = Theme.of(context).textTheme;
+    final l10n = context.l10n;
     return _stepShell(
-      title: 'Sign in with Telegram',
-      subtitle: 'Orbit uses the Telegram API to store an encrypted vault in '
-          'a channel you own. Orbit is not affiliated with Telegram.',
+      title: l10n.welcomeTelegramSignIn,
+      subtitle: l10n.telegramCredentialsSubtitle,
       children: [
         SizedBox(
           width: double.infinity,
@@ -575,34 +576,31 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
             key: const ValueKey('telegram-open-api-page'),
             onPressed: _creatingAuth ? null : _openApiPage,
             icon: const Icon(Icons.open_in_browser, size: 18),
-            label: const Text('Open my.telegram.org'),
+            label: Text(l10n.telegramOpenApiPage),
           ),
         ),
         const SizedBox(height: 12),
         Text(
-          '1. Sign in in the browser.\n'
-          '2. Open API development tools and create an app.\n'
-          '3. Copy the API ID, then the API hash. Orbit fills the boxes '
-          'when you return.',
+          l10n.telegramApiSteps,
           style: textTheme.bodySmall,
         ),
         const SizedBox(height: 16),
         _field(
           key: const ValueKey('telegram-api-id'),
           controller: _apiIdController,
-          label: 'API ID',
+          label: l10n.telegramApiIdLabel,
           keyboardType: TextInputType.number,
         ),
         const SizedBox(height: 12),
         _field(
           key: const ValueKey('telegram-api-hash'),
           controller: _apiHashController,
-          label: 'API Hash',
+          label: l10n.telegramApiHashLabel,
           obscure: true,
         ),
         const SizedBox(height: 8),
         Text(
-          _autofillNote ?? 'Get these free at my.telegram.org for your own app',
+          _autofillNote ?? l10n.telegramApiFreeNote,
           key: const ValueKey('telegram-autofill-note'),
           style: textTheme.bodySmall?.copyWith(
             color: _autofillNote == null
@@ -612,39 +610,41 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
         ),
       ],
       primaryKey: const ValueKey('telegram-credentials-submit'),
-      primaryLabel: 'Continue',
+      primaryLabel: l10n.telegramContinue,
       onPrimary: _creatingAuth ? null : _submitCredentials,
       busy: _creatingAuth,
     );
   }
 
   Widget _phoneStep() {
+    final l10n = context.l10n;
     return _stepShell(
-      title: 'Enter your phone number',
-      subtitle: 'Telegram sends a code to this number.',
+      title: l10n.telegramPhoneTitle,
+      subtitle: l10n.telegramPhoneSubtitle,
       children: [
         _field(
           key: const ValueKey('telegram-phone'),
           controller: _phoneController,
-          label: 'Phone number',
+          label: l10n.telegramPhoneLabel,
           keyboardType: TextInputType.phone,
         ),
       ],
       primaryKey: const ValueKey('telegram-phone-submit'),
-      primaryLabel: 'Send code',
+      primaryLabel: l10n.telegramSendCode,
       onPrimary: _submitPhoneNumber,
     );
   }
 
   Widget _codeStep() {
+    final l10n = context.l10n;
     return _stepShell(
-      title: 'Enter the code',
-      subtitle: 'Type the code Telegram sent you.',
+      title: l10n.telegramCodeTitle,
+      subtitle: l10n.telegramCodeSubtitle,
       children: [
         _field(
           key: const ValueKey('telegram-code'),
           controller: _codeController,
-          label: 'Code',
+          label: l10n.telegramCodeLabel,
           keyboardType: TextInputType.number,
         ),
         const SizedBox(height: OrbitSpacing.two),
@@ -653,32 +653,33 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
           child: TextButton(
             key: const ValueKey('telegram-resend-code'),
             onPressed: _resendCode,
-            child: const Text('Resend code'),
+            child: Text(l10n.telegramResendCode),
           ),
         ),
       ],
       primaryKey: const ValueKey('telegram-code-submit'),
-      primaryLabel: 'Verify code',
+      primaryLabel: l10n.telegramVerifyCode,
       onPrimary: _submitCode,
     );
   }
 
   Widget _passwordStep(AuthWaitPassword state) {
+    final l10n = context.l10n;
     return _stepShell(
-      title: 'Enter your password',
+      title: l10n.telegramPasswordTitle,
       subtitle: state.passwordHint.isEmpty
-          ? 'Your account has a two-step password.'
-          : 'Hint: ${state.passwordHint}',
+          ? l10n.telegramPasswordSubtitle
+          : l10n.telegramPasswordHint(state.passwordHint),
       children: [
         _field(
           key: const ValueKey('telegram-password'),
           controller: _passwordController,
-          label: 'Password',
+          label: l10n.telegramPasswordLabel,
           obscure: true,
         ),
       ],
       primaryKey: const ValueKey('telegram-password-submit'),
-      primaryLabel: 'Sign in',
+      primaryLabel: l10n.telegramSignInButton,
       onPrimary: _submitPassword,
     );
   }
@@ -696,10 +697,10 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
 
   Widget _waitingStep(String label) {
     return _stepShell(
-      title: 'Sign in with Telegram',
+      title: context.l10n.welcomeTelegramSignIn,
       subtitle: label,
-      children: [
-        const Center(child: CircularProgressIndicator()),
+      children: const [
+        Center(child: CircularProgressIndicator()),
       ],
       primaryKey: null,
       primaryLabel: null,
@@ -717,6 +718,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     bool busy = false,
   }) {
     final textTheme = Theme.of(context).textTheme;
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -769,16 +771,16 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
               key: primaryKey,
               onPressed: busy ? null : onPrimary,
               child: busy
-                  ? const Row(
+                  ? Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        SizedBox(
+                        const SizedBox(
                           width: 16,
                           height: 16,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         ),
-                        SizedBox(width: 12),
-                        Flexible(child: Text('Connecting...')),
+                        const SizedBox(width: 12),
+                        Flexible(child: Text(l10n.telegramConnectingButton)),
                       ],
                     )
                   : Text(primaryLabel, textAlign: TextAlign.center),
@@ -788,7 +790,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
         TextButton(
           key: const ValueKey('telegram-back'),
           onPressed: _completing ? null : _goBack,
-          child: const Text('Back'),
+          child: Text(l10n.actionBack),
         ),
       ],
     );

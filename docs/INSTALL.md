@@ -23,12 +23,13 @@ If Play Protect says the app is unknown, tap More details, then Install anyway. 
 1. Tap **Create vault**. Orbit creates an encrypted vault on this phone and opens your Library. No seed words are shown.
 2. Tap **Import** and choose one or more files. They appear in your Library and upload together through Transfers. Open Transfers from the top-bar arrows, the progress pill, or Settings > Transfers.
 3. Tap a file to preview it. The three-dot menu has Rename, Details, Save a copy, and Delete. Delete moves it to Trash; Trash can restore it or remove it permanently.
-4. Open **Settings > Appearance** to pick System, Light, or Dark. The choice is remembered.
-5. Your 24 word recovery phrase is kept in **Settings > Recovery phrase**. Tap Show recovery phrase and write it down on paper when you are ready. It is the only way to restore your vault on another phone.
+4. Open **Settings > Appearance** to pick System, Light, or Dark, and **Settings > Language** for System, English, Español, or हिन्दी. Both choices are remembered.
+5. Open **Settings > On-device OCR** if you want to recognize text in photos and PDFs and save tags. It is off by default and runs only on this phone; text and tags stay in the encrypted database.
+6. Your 24 word recovery phrase is kept in **Settings > Recovery phrase**. Tap Show recovery phrase and write it down on paper when you are ready. It is the only way to restore your vault on another phone.
 
 ## Updates
 
-Orbit checks for a newer release on startup and shows an update banner when one is available. You can also open **Settings > App updates** and tap Check for updates. Tap Update to download the release inside Orbit. The download is checked against the release SHA-256 before Android's installer opens. If Android asks to allow installs from Orbit, turn on "Allow from this source", go back, and the installer continues automatically. After this first in-app update, future updates install the same way without downloading from the site again.
+Orbit checks for a newer release on startup by contacting GitHub (`api.github.com`). That sends your IP address and the User-Agent `Orbit`. There is no setting to disable the check yet. When a newer release exists, Orbit shows an update banner; you can also open **Settings > App updates** and tap Check for updates. Tap Update to download the release inside Orbit. Downloads use HTTPS from GitHub hosts and are checked against the release SHA-256 before Android's installer opens. Android only accepts an update signed with the same key. If Android asks to allow installs from Orbit, turn on "Allow from this source", go back, and the installer continues automatically. After this first in-app update, future updates install the same way without downloading from the site again.
 
 To keep files in your own Telegram channel instead of only on this phone, tap **Sign in with Telegram** on the welcome screen. You need your own free API ID and API hash from my.telegram.org. Tap **Open my.telegram.org**, sign in and create an app, copy the API ID and API hash, then return: Orbit fills the boxes from the clipboard. Restoring a Telegram vault on a new phone: open Restore vault, enter your 24 words, and use **Connect Telegram account** first.
 
@@ -49,9 +50,14 @@ The recovery phrase is sensitive. Anyone with it can read your vault. Do not sto
 ## Honest limits of this build
 
 - Local vaults stay on this phone. Uninstalling Orbit deletes them. Keep the originals elsewhere.
-- Android backup is off. Vault keys, the local index, and plaintext staging copies are never included in Google backup or device transfer. Reinstalling Orbit starts fresh; restore a Telegram-backed vault with your recovery phrase, and keep local-only files elsewhere.
+- Swipe left or right in the photo viewer to move between images; arrow buttons do the same.
+- Resilient mode is optional and off by default. For Telegram-backed vaults, it mirrors encrypted parity shards to a second private Telegram channel. Live parity channel discovery is tested with scripted gateways, not yet against a live Telegram account.
+- OCR currently recognizes Latin-script text bundled with the app. It does not send images or text to a server.
+- There is no in-app PIN, biometric, or auto-lock in this build. Anyone who can unlock your phone can open Orbit.
+- Android backup and device transfer are off for all app data. Vault keys, the local index, and plaintext staging copies are never included in Google backup or device transfer. Reinstalling Orbit starts fresh; restore a Telegram-backed vault with your recovery phrase, and keep local-only files elsewhere.
+- Plaintext staging copies stay in app-private storage while an import is queued, running, paused, or failed and are deleted on completion or cancel. PDF temp files are deleted on close and swept at startup.
 - Telegram sign-in, channel setup, single-file upload, and read-back were live-tested on an emulator. Large multi-GB transfers, resume after a process kill, and restore on a second phone are not proven on a real account yet.
 - Imports stream through the transfer queue and can be paused or cancelled. Files over 4 GiB are not accepted yet.
-- Transfers use an Android foreground service while they run. Background completion was verified on an x86_64 emulator with a 120 MB local import; a physical phone is still pending.
-- Photo, text, markdown, code, SVG, video, audio, PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, RTF, and EPUB previews are available. Legacy DOC, XLS, and PPT get best-effort text; unknown binaries get a hex excerpt. Image, text, video, PDF, and DOCX previews ran on an emulator; physical arm64 phone checks are still pending.
+- Transfers use an Android foreground service while they run. Background completion was verified on an x86_64 emulator with a 120 MB local import.
+- Photo, text, markdown, code, SVG, video, audio, PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, RTF, and EPUB previews are available. Legacy DOC, XLS, and PPT get best-effort text; unknown binaries get a hex excerpt. Image, text, video, PDF, OCR, and DOCX previews ran on an emulator.
 - This is a self-signed build, not a Play Store release.

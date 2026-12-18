@@ -309,6 +309,25 @@ void main() {
     expect(gateway.reads, isNotEmpty);
   });
 
+  test('stop clears token and version registrations', () async {
+    final (result, gateway) = await _seedUpload();
+    _register(server, result, gateway);
+    final oldToken = server.token;
+    await server.stop();
+
+    expect(server.token, isEmpty);
+    expect(server.isRunning, isFalse);
+    await server.start();
+    expect(server.token, isNotEmpty);
+    expect(server.token, isNot(oldToken));
+    final staleTokenUrl = '${server.baseUrl}/v/$oldToken/${result.version.id}';
+    expect((await _request('GET', staleTokenUrl)).statusCode, 403);
+    expect(
+      (await _request('GET', server.streamUrl(result.version.id))).statusCode,
+      404,
+    );
+  });
+
   test('a short gateway read is rejected', () async {
     final gateway = _ShortGateway();
     final result = await uploadFile(

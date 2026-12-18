@@ -106,6 +106,74 @@ void main() {
     await stopApp(tester);
   });
 
+  testWidgets('start over removes TDLib session dirs and database key',
+      (tester) async {
+    final support = tempSupport();
+    final store = BrokenSecretStore();
+    final telegram = InMemoryTelegramCredentialStore();
+    await telegram.saveCredentials(
+      apiId: 4242,
+      apiHash: 'hash',
+      chatId: '777',
+      backend: vaultBackendTelegram,
+    );
+    await telegram.readOrCreateTdlibDatabaseKeyHex();
+    final tdlib = Directory(p.join(support.path, 'orbit', 'telegram-tdlib'))
+      ..createSync(recursive: true);
+    File(p.join(tdlib.path, 'db')).writeAsStringSync('session');
+    final tdlibTmp = Directory(p.join(support.path, 'orbit', 'telegram-tmp'))
+      ..createSync(recursive: true);
+    File(p.join(tdlibTmp.path, 'cache')).writeAsStringSync('temp');
+    final keep = File(
+      p.join(support.path, 'orbit', 'other-vault', 'keep.txt'),
+    )
+      ..createSync(recursive: true)
+      ..writeAsStringSync('keep');
+
+    await pumpBootstrap(
+      tester,
+      store: store,
+      support: support,
+      telegramCredentialStore: telegram,
+    );
+    await tester.tap(find.byKey(const ValueKey('bootstrap-start-over')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-start-over')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('create-vault')), findsOneWidget);
+    expect(store.deleted, isTrue);
+    expect(telegram.values, isEmpty);
+    expect(tdlib.existsSync(), isFalse);
+    expect(tdlibTmp.existsSync(), isFalse);
+    expect(keep.existsSync(), isTrue);
+    await stopApp(tester);
+  });
+
+  testWidgets('start over failure is shown when cleanup cannot complete',
+      (tester) async {
+    final support = tempSupport();
+    final store = BrokenSecretStore();
+    final telegram = _FailingTelegramStore();
+    await pumpBootstrap(
+      tester,
+      store: store,
+      support: support,
+      telegramCredentialStore: telegram,
+    );
+    await tester.tap(find.byKey(const ValueKey('bootstrap-start-over')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-start-over')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('The local vault could not be reset.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('create-vault')), findsNothing);
+    await stopApp(tester);
+  });
+
   testWidgets('an unreadable local vault shows failure and deletes only it',
       (tester) async {
     final semantics = tester.ensureSemantics();
@@ -152,4 +220,11 @@ void main() {
     semantics.dispose();
     await stopApp(tester);
   });
+}
+
+class _FailingTelegramStore extends InMemoryTelegramCredentialStore {
+  @override
+  Future<void> deleteTdlibDatabaseKey() async {
+    throw StateError('cleanup failed');
+  }
 }

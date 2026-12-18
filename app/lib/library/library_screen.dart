@@ -10,16 +10,19 @@ import 'package:path/path.dart' as p;
 import '../core_models/models.dart';
 import '../db/database.dart';
 import '../health/health_screen.dart';
+import '../l10n/l10n.dart';
 import '../main.dart';
 import '../transfers/transfers_button.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/liquid_glass.dart';
 import '../ui/tokens.dart';
+import '../viewer/gallery_entry.dart';
 import '../viewer/viewer_screen.dart';
 import '../sharing/orbit_picker.dart';
 import '../vault/thumbnail_cache.dart';
 import '../vault/vault_service.dart';
+import 'category_screen.dart';
 import 'rewind_screen.dart';
 import 'search_screen.dart';
 
@@ -45,7 +48,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final _scrollController = ScrollController();
   StreamSubscription<List<ChildPageEntry>>? _firstPageSub;
   var _staging = false;
-  var _filter = FileFilter.all;
   var _grid = false;
   String? _menuRowId;
   List<NodeRow> _rows = const [];
@@ -83,6 +85,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
+    final l10n = context.l10n;
     final path = ref.watch(libraryPathProvider);
     final ready = ref.watch(vaultReadyProvider);
     ref.listen(libraryPathProvider, (prev, next) {
@@ -96,10 +99,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         backgroundColor: Colors.transparent,
         floatingActionButton: FloatingActionButton.extended(
           key: const ValueKey('import-fab'),
-          tooltip: 'Import file',
+          tooltip: l10n.libraryImportTooltip,
           onPressed: _staging ? null : _importFile,
           icon: const Icon(Icons.add_rounded, size: 22),
-          label: const Text('Import'),
+          label: Text(l10n.libraryImport),
         ),
         body: SafeArea(
           top: false,
@@ -111,8 +114,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               if (path.isNotEmpty)
                 SliverToBoxAdapter(child: _breadcrumbs(context, path)),
               if (path.isEmpty && ready.hasValue) ..._homeExtras(context),
-              if (_rows.isNotEmpty || _filter != FileFilter.all)
-                SliverToBoxAdapter(child: _filters(context)),
+              if (_rows.isNotEmpty)
+                SliverToBoxAdapter(child: _viewBar(context)),
               ..._content(context, ready: ready),
               _footerSliver(context),
               const SliverToBoxAdapter(child: SizedBox(height: 96)),
@@ -289,7 +292,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: OrbitSpacing.three),
             child: Text(
-              'Could not load more. Tap to retry.',
+              context.l10n.libraryLoadMoreFailed,
               textAlign: TextAlign.center,
               style: Theme.of(context)
                   .textTheme
@@ -319,6 +322,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Widget _header(BuildContext context, List<FolderCrumb> path) {
+    final l10n = context.l10n;
     return SliverAppBar(
       pinned: true,
       toolbarHeight: 64,
@@ -338,26 +342,29 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       leading: path.isEmpty
           ? null
           : IconButton(
-              tooltip: 'Back',
+              tooltip: l10n.actionBack,
               onPressed: () => _jumpTo(path, path.length - 1),
               icon: const Icon(Icons.arrow_back_rounded),
             ),
       titleSpacing: path.isEmpty ? OrbitSpacing.four : 0,
-      title: Text(
-        'Library',
-        key: const ValueKey('library-title'),
-        style: TextStyle(
-          fontSize: 28,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.6,
-          color: OrbitColors.textPrimary,
+      title: Semantics(
+        header: true,
+        child: Text(
+          l10n.tabLibrary,
+          key: const ValueKey('library-title'),
+          style: TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.6,
+            color: OrbitColors.textPrimary,
+          ),
         ),
       ),
       actions: [
         const TransfersButton(),
         PopupMenuButton<_LibraryAction>(
           key: const ValueKey('library-more'),
-          tooltip: 'Library options',
+          tooltip: l10n.libraryOptionsTooltip,
           icon: const Icon(Icons.more_horiz_rounded),
           onSelected: (action) {
             switch (action) {
@@ -367,17 +374,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 _openRewind();
             }
           },
-          itemBuilder: (context) => const [
+          itemBuilder: (context) => [
             PopupMenuItem(
-              key: ValueKey('library-menu-new-folder'),
+              key: const ValueKey('library-menu-new-folder'),
               value: _LibraryAction.newFolder,
               child: Row(
                 children: [
-                  Icon(Icons.create_new_folder_outlined, size: 20),
-                  SizedBox(width: 12),
+                  const Icon(Icons.create_new_folder_outlined, size: 20),
+                  const SizedBox(width: 12),
                   Flexible(
                     child: Text(
-                      'New folder',
+                      l10n.libraryNewFolder,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -386,15 +393,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
             ),
             PopupMenuItem(
-              key: ValueKey('library-menu-rewind'),
+              key: const ValueKey('library-menu-rewind'),
               value: _LibraryAction.rewind,
               child: Row(
                 children: [
-                  Icon(Icons.history, size: 20),
-                  SizedBox(width: 12),
+                  const Icon(Icons.history, size: 20),
+                  const SizedBox(width: 12),
                   Flexible(
                     child: Text(
-                      'Rewind this folder',
+                      l10n.libraryRewindThisFolder,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -411,6 +418,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Widget _searchBar(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         OrbitSpacing.four,
@@ -419,7 +427,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         OrbitSpacing.three,
       ),
       child: Tooltip(
-        message: 'Search',
+        message: l10n.librarySearchTooltip,
         child: GlassSurface(
           borderRadius: BorderRadius.circular(18),
           blur: 16,
@@ -445,7 +453,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     const SizedBox(width: OrbitSpacing.three),
                     Expanded(
                       child: Text(
-                        'Search files',
+                        l10n.librarySearchPlaceholder,
                         style: theme.textTheme.bodyLarge?.copyWith(
                           color: OrbitColors.textSecondary,
                           fontWeight: FontWeight.w500,
@@ -476,9 +484,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Widget _summaryCard(BuildContext context, LibrarySummary summary) {
     final theme = Theme.of(context);
-    final filesLabel = summary.files == 1 ? '1 file' : '${summary.files} files';
-    final foldersLabel =
-        summary.folders == 1 ? '1 folder' : '${summary.folders} folders';
+    final l10n = context.l10n;
+    final filesLabel = l10n.filesCount(summary.files);
+    final foldersLabel = l10n.foldersCount(summary.folders);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         OrbitSpacing.four,
@@ -489,8 +497,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       child: OrbitPressable(
         key: const ValueKey('library-summary-card'),
         borderRadius: BorderRadius.circular(OrbitRadii.large),
-        semanticLabel:
-            'Encrypted on this phone, $filesLabel, $foldersLabel. Opens Health.',
+        semanticLabel: l10n.libraryEncryptedSemantics(filesLabel, foldersLabel),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (context) => const HealthScreen()),
         ),
@@ -515,7 +522,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Encrypted on this phone',
+                      l10n.libraryEncryptedOnPhone,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleMedium?.copyWith(
@@ -536,10 +543,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 ),
               ),
               const SizedBox(width: OrbitSpacing.two),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: OrbitColors.textSecondary,
-                size: 22,
+              ExcludeSemantics(
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  color: OrbitColors.textSecondary,
+                  size: 22,
+                ),
               ),
             ],
           ),
@@ -550,7 +559,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Widget _categoryStrip(BuildContext context, LibrarySummary summary) {
     const filters = [
-      FileFilter.all,
       FileFilter.images,
       FileFilter.videos,
       FileFilter.audio,
@@ -558,21 +566,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       FileFilter.other,
     ];
     int countFor(FileFilter filter) => switch (filter) {
-          FileFilter.all => summary.files + summary.folders,
           FileFilter.images => summary.images,
           FileFilter.videos => summary.videos,
           FileFilter.audio => summary.audio,
           FileFilter.documents => summary.documents,
           FileFilter.other => summary.other,
+          FileFilter.all => summary.files,
         };
-    String labelFor(FileFilter filter) =>
-        filter == FileFilter.all ? 'All files' : filter.label;
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return LayoutBuilder(
       builder: (context, constraints) {
         const gap = OrbitSpacing.three - 2;
         final available = constraints.maxWidth - OrbitSpacing.four * 2;
-        final columns = available >= 552 ? 3 : 2;
+        final columns = available >= 552 ? 5 : 3;
         final tileWidth = (available - gap * (columns - 1)) / columns;
         return Padding(
           padding: const EdgeInsets.fromLTRB(
@@ -591,64 +598,65 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   child: OrbitPressable(
                     key: ValueKey('category-${filter.name}'),
                     borderRadius: BorderRadius.circular(18),
-                    semanticLabel:
-                        '${labelFor(filter)}, ${countFor(filter)} items',
-                    onTap: () => _setFilter(
-                      _filter == filter ? FileFilter.all : filter,
+                    semanticLabel: l10n.libraryCategorySemantics(
+                      localizedFilterLabel(filter, l10n),
+                      l10n.itemsCount(countFor(filter)),
+                      localizedFilterLabel(filter, l10n),
                     ),
+                    onTap: () => _openCategory(filter),
                     child: Container(
-                      padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+                      constraints: const BoxConstraints(minHeight: 92),
+                      padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
                       decoration: BoxDecoration(
-                        color: _filter == filter
-                            ? OrbitColors.accentSoft
-                            : OrbitColors.surfaceRaised,
+                        color: OrbitColors.surfaceRaised,
                         borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: _filter == filter
-                              ? OrbitColors.accent.withOpacity(0.75)
-                              : OrbitColors.hairline,
-                          width: _filter == filter ? 1.4 : 1,
-                        ),
+                        border: Border.all(color: OrbitColors.hairline),
                       ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            filterIcon(filter),
-                            size: 25,
-                            color: _filter == filter
-                                ? OrbitColors.accent
-                                : OrbitColors.textSecondary,
-                          ),
-                          const SizedBox(width: OrbitSpacing.three),
-                          Expanded(
-                            child: Column(
+                      child: ExcludeSemantics(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
                               mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  labelFor(filter),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodyLarge?.copyWith(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.25,
-                                  ),
+                                Icon(
+                                  filterIcon(filter),
+                                  size: 22,
+                                  color: OrbitColors.textSecondary,
                                 ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  '${countFor(filter)}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    fontSize: 13.5,
-                                    color: OrbitColors.textSecondary,
-                                  ),
+                                const SizedBox(width: 2),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 16,
+                                  color: OrbitColors.textSecondary,
                                 ),
                               ],
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: OrbitSpacing.two),
+                            Text(
+                              localizedFilterLabel(filter, l10n),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                height: 1.2,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${countFor(filter)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 13,
+                                color: OrbitColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -662,6 +670,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Widget _breadcrumbs(BuildContext context, List<FolderCrumb> path) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return SizedBox(
       height: 48,
       child: ListView.separated(
@@ -674,7 +683,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           color: OrbitColors.textSecondary,
         ),
         itemBuilder: (context, index) {
-          final label = index == 0 ? 'Library' : path[index - 1].name;
+          final label = index == 0 ? l10n.tabLibrary : path[index - 1].name;
           final selected = index == path.length;
           return Center(
             child: SizedBox(
@@ -723,7 +732,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  Widget _filters(BuildContext context) {
+  Widget _viewBar(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         OrbitSpacing.four,
@@ -732,26 +741,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         OrbitSpacing.one,
       ),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final filter in FileFilter.values) ...[
-                    FilterChip(
-                      label: Text(filter.label),
-                      selected: _filter == filter,
-                      onSelected: (_) => _setFilter(filter),
-                    ),
-                    if (filter != FileFilter.values.last)
-                      const SizedBox(width: OrbitSpacing.two),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: OrbitSpacing.one),
           DecoratedBox(
             decoration: BoxDecoration(
               color: OrbitColors.surfaceRaised,
@@ -760,7 +751,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ),
             child: IconButton(
               key: const ValueKey('library-view-toggle'),
-              tooltip: _grid ? 'Show list' : 'Show grid',
+              tooltip: _grid
+                  ? context.l10n.libraryShowListTooltip
+                  : context.l10n.libraryShowGridTooltip,
               onPressed: () => setState(() => _grid = !_grid),
               icon: Icon(
                 _grid ? Icons.view_list_rounded : Icons.grid_view_rounded,
@@ -791,14 +784,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ),
         );
 
+    final l10n = context.l10n;
     if (ready.hasError) {
-      return [message('Could not open the saved vault.')];
+      return [message(l10n.libraryVaultOpenFailed)];
     }
     if (ready.isLoading) {
       return const [SliverToBoxAdapter(child: SizedBox.shrink())];
     }
     if (_firstError) {
-      return [message('Could not load the library.')];
+      return [message(l10n.libraryLoadFailed)];
     }
     if (_firstLoading) {
       return const [SliverToBoxAdapter(child: SizedBox.shrink())];
@@ -811,41 +805,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           child: Center(
             child: OrbitEmptyState(
               icon: Icons.folder_open_outlined,
-              title: 'Nothing here yet',
-              body: 'Tap Import to add files. They are encrypted on this '
-                  'phone before they are stored, so your folder stays '
-                  'private to this device.',
-              secondaryLabel: 'New folder',
+              title: l10n.libraryEmptyTitle,
+              body: l10n.libraryEmptyBody,
+              secondaryLabel: l10n.libraryNewFolder,
               onSecondary: _newFolder,
-            ),
-          ),
-        ),
-      ];
-    }
-    // Filters and grid mode work on loaded pages only. Rows past _rows
-    // are not shown or searched until scrolling loads the next page.
-    final visible = <NodeRow>[];
-    final visibleLoadedIndexes = <int>[];
-    for (var i = 0; i < rows.length; i++) {
-      final row = rows[i];
-      if (_filter == FileFilter.all ||
-          (row.kind == NodeKind.fileNode.index &&
-              matchesFileFilter(row.name, _filter))) {
-        visible.add(row);
-        visibleLoadedIndexes.add(i);
-      }
-    }
-    if (visible.isEmpty) {
-      return [
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: Center(
-            child: OrbitEmptyState(
-              icon: Icons.filter_alt_off_outlined,
-              title: 'No files match this filter',
-              body: 'Try another type, or show everything in this folder.',
-              primaryLabel: 'Show all',
-              onPrimary: () => _setFilter(FileFilter.all),
             ),
           ),
         ),
@@ -870,18 +833,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             delegate: SliverChildBuilderDelegate(
               (context, index) {
                 _maybePrefetch(
-                  loadedIndex: visibleLoadedIndexes[index],
+                  loadedIndex: index,
                   loadedCount: rows.length,
-                  isLastVisible: index == visible.length - 1,
+                  isLastVisible: index == rows.length - 1,
                 );
                 return _gridTile(
                   context,
-                  visible[index],
+                  rows[index],
                   _counts,
                   _sizes,
                 );
               },
-              childCount: visible.length,
+              childCount: rows.length,
             ),
           ),
         ),
@@ -894,18 +857,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           delegate: SliverChildBuilderDelegate(
             (context, index) {
               _maybePrefetch(
-                loadedIndex: visibleLoadedIndexes[index],
+                loadedIndex: index,
                 loadedCount: rows.length,
-                isLastVisible: index == visible.length - 1,
+                isLastVisible: index == rows.length - 1,
               );
               return _row(
                 context,
-                visible[index],
+                rows[index],
                 _counts,
                 _sizes,
               );
             },
-            childCount: visible.length,
+            childCount: rows.length,
           ),
         ),
       ),
@@ -1056,9 +1019,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Widget _rowMenu(NodeRow row) {
+    final l10n = context.l10n;
     return PopupMenuButton<_RowAction>(
       key: ValueKey('menu-${row.id}'),
-      tooltip: 'More actions for ${row.name}',
+      tooltip: l10n.libraryMoreActionsTooltip(row.name),
       icon: const Icon(Icons.more_vert, size: 20),
       onOpened: () => setState(() => _menuRowId = row.id),
       onCanceled: () {
@@ -1081,22 +1045,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         PopupMenuItem(
           key: ValueKey('menu-rename-${row.id}'),
           value: _RowAction.rename,
-          child: const Row(
+          child: Row(
             children: [
-              Icon(Icons.edit_outlined, size: 20),
-              SizedBox(width: 12),
-              Text('Rename'),
+              const Icon(Icons.edit_outlined, size: 20),
+              const SizedBox(width: 12),
+              Text(l10n.actionRename),
             ],
           ),
         ),
         PopupMenuItem(
           key: ValueKey('menu-details-${row.id}'),
           value: _RowAction.details,
-          child: const Row(
+          child: Row(
             children: [
-              Icon(Icons.info_outline, size: 20),
-              SizedBox(width: 12),
-              Text('Details'),
+              const Icon(Icons.info_outline, size: 20),
+              const SizedBox(width: 12),
+              Text(l10n.actionDetails),
             ],
           ),
         ),
@@ -1104,11 +1068,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           PopupMenuItem(
             key: ValueKey('menu-save-copy-${row.id}'),
             value: _RowAction.saveCopy,
-            child: const Row(
+            child: Row(
               children: [
-                Icon(Icons.download_outlined, size: 20),
-                SizedBox(width: 12),
-                Text('Save a copy'),
+                const Icon(Icons.download_outlined, size: 20),
+                const SizedBox(width: 12),
+                Text(l10n.librarySaveCopy),
               ],
             ),
           ),
@@ -1118,9 +1082,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           value: _RowAction.delete,
           child: Row(
             children: [
-              Icon(Icons.delete_outline, size: 20, color: OrbitColors.danger),
+              Icon(
+                Icons.delete_outline,
+                size: 20,
+                color: OrbitColors.danger,
+              ),
               const SizedBox(width: 12),
-              Text('Delete', style: TextStyle(color: OrbitColors.danger)),
+              Text(
+                l10n.actionDelete,
+                style: TextStyle(color: OrbitColors.danger),
+              ),
             ],
           ),
         ),
@@ -1129,29 +1100,30 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Future<void> _rename(NodeRow row) async {
+    final l10n = context.l10n;
     var edited = row.name;
     final name = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Rename'),
+        title: Text(l10n.actionRename),
         content: TextFormField(
           key: const ValueKey('rename-field'),
           initialValue: row.name,
           autofocus: true,
           textInputAction: TextInputAction.done,
-          decoration: const InputDecoration(labelText: 'Name'),
+          decoration: InputDecoration(labelText: l10n.libraryRenameNameLabel),
           onChanged: (value) => edited = value,
           onFieldSubmitted: (value) => Navigator.of(dialogContext).pop(value),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
+            child: Text(l10n.actionCancel),
           ),
           FilledButton(
             key: const ValueKey('rename-save'),
             onPressed: () => Navigator.of(dialogContext).pop(edited),
-            child: const Text('Rename'),
+            child: Text(l10n.actionRename),
           ),
         ],
       ),
@@ -1160,21 +1132,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final messenger = _messenger;
     try {
       await ref.read(vaultServiceProvider).rename(row.id, name);
-      messenger.showSnackBar(const SnackBar(content: Text('Renamed.')));
+      messenger.showSnackBar(SnackBar(content: Text(l10n.libraryRenamed)));
     } on VaultServiceException catch (error) {
-      messenger.showSnackBar(_importFailed(error.message));
+      messenger.showSnackBar(_importFailed(error.message, l10n));
     } on Object {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Could not rename that item.')),
+        SnackBar(content: Text(l10n.libraryRenameFailed)),
       );
     }
   }
 
   void _showDetails(NodeRow row) {
     final path = ref.read(libraryPathProvider);
+    final root = context.l10n.tabLibrary;
     final location = path.isEmpty
-        ? 'Library'
-        : 'Library / ${path.map((crumb) => crumb.name).join(' / ')}';
+        ? root
+        : '$root / ${path.map((crumb) => crumb.name).join(' / ')}';
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1188,15 +1161,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Future<void> _saveCopy(NodeRow row) async {
+    final l10n = context.l10n;
     String? target;
     try {
       target = await FilePicker.platform.getDirectoryPath(
-        dialogTitle: 'Save a copy to',
+        dialogTitle: l10n.librarySaveCopyDialogTitle,
       );
     } on Object {
       if (mounted) {
         _messenger.showSnackBar(
-          const SnackBar(content: Text('Could not open the folder picker.')),
+          SnackBar(content: Text(l10n.folderPickerFailed)),
         );
       }
       return;
@@ -1216,13 +1190,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       }
       await destination.writeAsBytes(bytes, flush: true);
       messenger.showSnackBar(
-        SnackBar(content: Text('Saved ${p.basename(destination.path)}.')),
+        SnackBar(
+          content: Text(l10n.librarySaved(p.basename(destination.path))),
+        ),
       );
     } on VaultServiceException catch (error) {
-      messenger.showSnackBar(_importFailed(error.message));
+      messenger.showSnackBar(_importFailed(error.message, l10n));
     } on Object {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Could not save that file.')),
+        SnackBar(content: Text(l10n.librarySaveFailed)),
       );
     }
   }
@@ -1233,13 +1209,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     Map<String, int> counts,
     Map<String, int> sizes,
   ) {
+    final l10n = context.l10n;
     if (folder) {
       final count = counts[row.id];
-      if (count == null) return 'Folder';
-      return count == 1 ? '1 item' : '$count items';
+      if (count == null) return l10n.commonFolder;
+      return l10n.itemsCount(count);
     }
     final size = sizes[row.id];
-    final date = relativeDate(row.updatedPhysical);
+    final date = relativeDate(row.updatedPhysical, l10n: l10n);
     return size == null ? date : '${formatBytes(size)} · $date';
   }
 
@@ -1261,16 +1238,31 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     ref.read(libraryPathProvider.notifier).state = path.sublist(0, index);
   }
 
-  void _setFilter(FileFilter filter) {
-    if (filter == _filter) return;
-    HapticFeedback.selectionClick();
-    setState(() => _filter = filter);
+  void _openCategory(FileFilter filter) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => CategoryScreen(filter: filter),
+      ),
+    );
   }
 
   void _openFile(NodeRow row) {
+    final images = [
+      for (final candidate in _rows)
+        if (candidate.kind == NodeKind.fileNode.index &&
+            isThumbnailImageName(candidate.name))
+          GalleryEntry(nodeId: candidate.id, name: candidate.name),
+    ];
+    final index = images.indexWhere((entry) => entry.nodeId == row.id);
+    final gallery = index < 0 ? null : images;
     Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (context) => ViewerScreen(nodeId: row.id, name: row.name),
+        builder: (context) => ViewerScreen(
+          nodeId: row.id,
+          name: row.name,
+          gallery: gallery,
+          initialIndex: index < 0 ? 0 : index,
+        ),
       ),
     );
   }
@@ -1289,7 +1281,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       MaterialPageRoute(
         builder: (context) => RewindScreen(
           folderId: path.isEmpty ? null : path.last.id,
-          folderName: path.isEmpty ? 'Library' : path.last.name,
+          folderName: path.isEmpty ? context.l10n.tabLibrary : path.last.name,
         ),
       ),
     );
@@ -1297,6 +1289,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Future<void> _importFile() async {
     if (_staging) return;
+    final l10n = context.l10n;
     setState(() => _staging = true);
     try {
       List<PickedDocument>? native;
@@ -1307,14 +1300,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       } on PlatformException {
         if (mounted) {
           _messenger.showSnackBar(
-            const SnackBar(content: Text('Could not open the file picker.')),
+            SnackBar(content: Text(l10n.libraryFilePickerFailed)),
           );
         }
         return;
       }
       if (!mounted) return;
       if (native != null) {
-        await _enqueueNativeDocuments(native);
+        await _enqueueNativeDocuments(native, l10n);
         return;
       }
       FilePickerResult? result;
@@ -1326,19 +1319,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       } on Object {
         if (mounted) {
           _messenger.showSnackBar(
-            const SnackBar(content: Text('Could not open the file picker.')),
+            SnackBar(content: Text(l10n.libraryFilePickerFailed)),
           );
         }
         return;
       }
       if (!mounted) return;
-      await _enqueuePickedFiles(result);
+      await _enqueuePickedFiles(result, l10n);
     } finally {
       if (mounted) setState(() => _staging = false);
     }
   }
 
-  Future<void> _enqueueNativeDocuments(List<PickedDocument> documents) async {
+  Future<void> _enqueueNativeDocuments(
+    List<PickedDocument> documents,
+    AppLocalizations l10n,
+  ) async {
     if (documents.isEmpty) return;
     final path = ref.read(libraryPathProvider);
     final parentId = path.isEmpty ? null : path.last.id;
@@ -1371,13 +1367,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       } on StateError catch (error) {
         firstFailure ??= error.message.toString();
       } on Object {
-        firstFailure ??= 'Could not add that file.';
+        firstFailure ??= l10n.shareAddFailed;
       }
     }
-    _finishImport(added, documents.length, firstFailure, messenger);
+    _finishImport(added, documents.length, firstFailure, messenger, l10n);
   }
 
-  Future<void> _enqueuePickedFiles(FilePickerResult? result) async {
+  Future<void> _enqueuePickedFiles(
+    FilePickerResult? result,
+    AppLocalizations l10n,
+  ) async {
     final picked = [
       for (final file in result?.files ?? const <PlatformFile>[])
         if (file.path != null) file,
@@ -1385,7 +1384,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     if (picked.isEmpty) {
       if (result != null && result.files.isNotEmpty) {
         _messenger.showSnackBar(
-          const SnackBar(content: Text('Could not read that file.')),
+          SnackBar(content: Text(l10n.libraryCouldNotReadFile)),
         );
       }
       return;
@@ -1411,10 +1410,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       } on StateError catch (error) {
         firstFailure ??= error.message.toString();
       } on Object {
-        firstFailure ??= 'Could not add that file.';
+        firstFailure ??= l10n.shareAddFailed;
       }
     }
-    _finishImport(added, picked.length, firstFailure, messenger);
+    _finishImport(added, picked.length, firstFailure, messenger, l10n);
   }
 
   void _finishImport(
@@ -1422,25 +1421,26 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     int total,
     String? firstFailure,
     ScaffoldMessengerState messenger,
+    AppLocalizations l10n,
   ) {
     if (!mounted) return;
     if (added == 0) {
       messenger.showSnackBar(
-        _importFailed(firstFailure ?? 'Could not add that file.'),
+        _importFailed(firstFailure ?? l10n.shareAddFailed, l10n),
       );
       return;
     }
     HapticFeedback.mediumImpact();
     final message = added == 1
-        ? 'Added to Transfers'
+        ? l10n.addedToTransfers
         : added == total
-            ? 'Added $added files to Transfers'
-            : 'Added $added of $total files to Transfers';
+            ? l10n.libraryAddedFiles(added)
+            : l10n.libraryAddedSomeFiles(added, total);
     messenger.showSnackBar(
       SnackBar(
         content: Text(message),
         action: SnackBarAction(
-          label: 'View',
+          label: l10n.actionView,
           onPressed: () {
             ref.read(transfersOpenProvider.notifier).state = true;
           },
@@ -1448,38 +1448,39 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ),
     );
     if (firstFailure != null && mounted) {
-      messenger.showSnackBar(_importFailed(firstFailure));
+      messenger.showSnackBar(_importFailed(firstFailure, l10n));
     }
   }
 
-  SnackBar _importFailed(String message) {
+  SnackBar _importFailed(String message, AppLocalizations l10n) {
     return SnackBar(
-      content: Text(message.isEmpty ? 'Could not add that file.' : message),
-      action: SnackBarAction(label: 'OK', onPressed: () {}),
+      content: Text(message.isEmpty ? l10n.shareAddFailed : message),
+      action: SnackBarAction(label: l10n.actionOk, onPressed: () {}),
     );
   }
 
   Future<void> _newFolder() async {
+    final l10n = context.l10n;
     var name = '';
     final entered = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('New folder'),
+        title: Text(l10n.libraryNewFolder),
         content: TextField(
           autofocus: true,
           textInputAction: TextInputAction.done,
-          decoration: const InputDecoration(labelText: 'Folder name'),
+          decoration: InputDecoration(labelText: l10n.libraryFolderNameLabel),
           onChanged: (value) => name = value,
           onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
+            child: Text(l10n.actionCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(name),
-            child: const Text('Create'),
+            child: Text(l10n.actionCreate),
           ),
         ],
       ),
@@ -1492,10 +1493,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             path.isEmpty ? null : path.last.id,
             entered,
           );
-      messenger.showSnackBar(const SnackBar(content: Text('Folder created.')));
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.libraryFolderCreated)),
+      );
     } on Object {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Could not create the folder.')),
+        SnackBar(content: Text(l10n.libraryFolderCreateFailed)),
       );
     }
   }
@@ -1503,20 +1506,21 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Future<void> _delete(NodeRow row) async {
     final messenger = _messenger;
     final service = ref.read(vaultServiceProvider);
+    final l10n = context.l10n;
     try {
       await service.delete(row.id);
       messenger.showSnackBar(
         SnackBar(
-          content: const Text('Moved to Trash.'),
+          content: Text(l10n.movedToTrash),
           action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () => _undoDelete(service, messenger, row),
+            label: l10n.actionUndo,
+            onPressed: () => _undoDelete(service, messenger, row, l10n),
           ),
         ),
       );
     } on Object {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Could not delete that item.')),
+        SnackBar(content: Text(l10n.libraryDeleteFailed)),
       );
     }
   }
@@ -1525,17 +1529,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     VaultService service,
     ScaffoldMessengerState messenger,
     NodeRow row,
+    AppLocalizations l10n,
   ) async {
     try {
       await service.restoreNode(row.id);
       messenger.showSnackBar(
-        SnackBar(content: Text('Restored ${row.name}.')),
+        SnackBar(content: Text(l10n.libraryRestored(row.name))),
       );
     } on VaultServiceException catch (error) {
       messenger.showSnackBar(SnackBar(content: Text(error.message)));
     } on Object {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Could not restore that item.')),
+        SnackBar(content: Text(l10n.libraryRestoreFailed)),
       );
     }
   }
@@ -1558,30 +1563,31 @@ class _DetailsSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final folder = row.kind == NodeKind.folder.index;
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final rows = <(IconData, String, String)>[
       (
         folder ? Icons.folder_outlined : Icons.insert_drive_file_outlined,
-        'Type',
-        folder ? 'Folder' : _fileTypeLabel(row.name),
+        l10n.detailsType,
+        folder ? l10n.commonFolder : _fileTypeLabel(row.name, l10n),
       ),
       (
         Icons.saved_search_outlined,
-        'Size',
+        l10n.detailsSize,
         folder
-            ? (itemCount == null
-                ? '—'
-                : itemCount == 1
-                    ? '1 item'
-                    : '$itemCount items')
+            ? (itemCount == null ? '—' : l10n.itemsCount(itemCount!))
             : (size == null ? '—' : formatBytes(size!)),
       ),
-      (Icons.folder_outlined, 'Location', location),
+      (Icons.folder_outlined, l10n.detailsLocation, location),
       (
         Icons.schedule_outlined,
-        'Modified',
-        formatFullDate(row.updatedPhysical),
+        l10n.detailsModified,
+        formatFullDate(row.updatedPhysical, l10n: l10n),
       ),
-      (Icons.lock_outline, 'Stored', 'Encrypted before storage'),
+      (
+        Icons.lock_outline,
+        l10n.detailsStored,
+        l10n.detailsEncryptedBeforeStorage,
+      ),
     ];
     return SafeArea(
       top: false,
@@ -1597,7 +1603,7 @@ class _DetailsSheet extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Details', style: theme.textTheme.titleLarge),
+              Text(l10n.actionDetails, style: theme.textTheme.titleLarge),
               const SizedBox(height: OrbitSpacing.four),
               Row(
                 children: [
@@ -1668,9 +1674,9 @@ class _DetailsSheet extends StatelessWidget {
     );
   }
 
-  String _fileTypeLabel(String name) {
+  String _fileTypeLabel(String name, AppLocalizations l10n) {
     final ext = p.extension(name).replaceFirst('.', '').toLowerCase();
-    if (ext.isEmpty) return 'File';
-    return '${ext.toUpperCase()} file';
+    if (ext.isEmpty) return l10n.commonFile;
+    return l10n.detailsFileType(ext.toUpperCase());
   }
 }

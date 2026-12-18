@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/ocr/ocr_settings.dart';
 import 'package:orbit/ui/theme_store.dart';
+import 'package:orbit/vault/resilient_channel.dart';
 import 'package:orbit/ui/tokens.dart';
 
 import 'ui_harness.dart';
@@ -70,6 +72,63 @@ void main() {
     expect(await ThemeModeStore(app.db).load(), ThemeMode.light);
     final lightContext = tester.element(find.byType(Scaffold).first);
     expect(Theme.of(lightContext).brightness, Brightness.light);
+    await stopUi(tester);
+  });
+
+  testWidgets('on-device OCR toggle defaults off and persists opt-in',
+      (tester) async {
+    final app = await startUi(tester);
+    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pumpAndSettle();
+
+    final toggle = find.byKey(const ValueKey('settings-ocr-toggle'));
+    expect(toggle, findsOneWidget);
+    expect(find.text('On-device OCR'), findsOneWidget);
+    expect(find.textContaining('on this phone'), findsWidgets);
+    expect(tester.widget<Switch>(toggle).value, isFalse);
+    expect(await OcrSettingsStore(app.db).load(), isFalse);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(toggle).value, isTrue);
+    expect(await OcrSettingsStore(app.db).load(), isTrue);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(toggle).value, isFalse);
+    expect(await OcrSettingsStore(app.db).load(), isFalse);
+    await stopUi(tester);
+  });
+  testWidgets('Resilient mode toggle defaults off and persists opt-in',
+      (tester) async {
+    final app = await startUi(tester);
+    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pumpAndSettle();
+
+    final toggle = find.byKey(const ValueKey('settings-resilient-toggle'));
+    await tester.scrollUntilVisible(
+      toggle,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(toggle, findsOneWidget);
+    expect(find.text('Resilient mode'), findsOneWidget);
+    expect(
+        find.textContaining('second private Telegram channel'), findsWidgets);
+    expect(tester.widget<Switch>(toggle).value, isFalse);
+    expect(await ResilientModeStore(app.db).load(), isFalse);
+
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(toggle).value, isTrue);
+    expect(await ResilientModeStore(app.db).load(), isTrue);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(toggle).value, isFalse);
+    expect(await ResilientModeStore(app.db).load(), isFalse);
     await stopUi(tester);
   });
 }

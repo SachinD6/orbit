@@ -1,0 +1,292 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/ui/components.dart';
+import 'package:orbit/ui/theme.dart';
+import 'package:orbit/ui/tokens.dart';
+import 'package:orbit/viewer/gallery_entry.dart';
+import 'package:orbit/viewer/viewer_screen.dart';
+
+import 'ui_harness.dart';
+
+const _png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
+    '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+double _contrast(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  final hi = math.max(la, lb);
+  final lo = math.min(la, lb);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+void main() {
+  test('palette pairs clear WCAG AA in light and dark', () {
+    addTearDown(() => setOrbitDarkMode(false));
+    for (final dark in [false, true]) {
+      setOrbitDarkMode(dark);
+      final surfaces = [
+        OrbitColors.background,
+        OrbitColors.surface,
+        OrbitColors.surfaceRaised,
+      ];
+      for (final surface in surfaces) {
+        for (final foreground in [
+          OrbitColors.textPrimary,
+          OrbitColors.textSecondary,
+          OrbitColors.accent,
+          OrbitColors.danger,
+          OrbitColors.success,
+          OrbitColors.warning,
+        ]) {
+          expect(
+            _contrast(foreground, surface),
+            greaterThanOrEqualTo(4.5),
+            reason: 'dark=$dark foreground=$foreground surface=$surface',
+          );
+        }
+      }
+      expect(
+        _contrast(OrbitColors.onAccent, OrbitColors.accent),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(OrbitColors.accent, OrbitColors.accentSoft),
+        greaterThanOrEqualTo(4.5),
+      );
+    }
+  });
+
+  test('theme configures page transitions, sheets, dialogs and snackbars', () {
+    addTearDown(() => setOrbitDarkMode(false));
+    for (final dark in [false, true]) {
+      final theme = orbitTheme(dark: dark);
+      expect(theme.brightness, dark ? Brightness.dark : Brightness.light);
+      for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+        expect(
+          theme.pageTransitionsTheme.builders[platform],
+          isA<OrbitPageTransitionsBuilder>(),
+        );
+      }
+      final sheet = theme.bottomSheetTheme;
+      expect(sheet.showDragHandle, isTrue);
+      expect(sheet.elevation, 0);
+      expect(sheet.modalElevation, 0);
+      expect(sheet.backgroundColor, OrbitColors.surfaceRaised);
+      expect(sheet.dragHandleColor, isNotNull);
+      expect(sheet.dragHandleSize, const Size(36, 4));
+      final sheetShape = sheet.shape! as RoundedRectangleBorder;
+      expect(
+        sheetShape.borderRadius,
+        const BorderRadius.vertical(
+          top: Radius.circular(OrbitRadii.sheet),
+        ),
+      );
+      final dialogShape = theme.dialogTheme.shape! as RoundedRectangleBorder;
+      expect(
+        dialogShape.borderRadius,
+        BorderRadius.circular(OrbitRadii.dialog),
+      );
+      expect(theme.dialogTheme.elevation, 0);
+      expect(theme.snackBarTheme.behavior, SnackBarBehavior.floating);
+      expect(theme.snackBarTheme.elevation, 0);
+    }
+  });
+
+  testWidgets('page route fades in and drops to zero duration when reduced',
+      (tester) async {
+    addTearDown(() => setOrbitDarkMode(false));
+    OrbitPageRoute<void>? route;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: orbitTheme(),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () {
+                  route = OrbitPageRoute<void>(
+                    builder: (_) =>
+                        const Scaffold(body: Center(child: Text('Second'))),
+                  );
+                  Navigator.of(context).push(route!);
+                },
+                child: const Text('Go'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Go'));
+    await tester.pump();
+    expect(route!.transitionDuration, const Duration(milliseconds: 260));
+    expect(route!.reverseTransitionDuration, const Duration(milliseconds: 200));
+    expect(find.byType(FadeTransition), findsWidgets);
+    expect(find.byType(SlideTransition), findsWidgets);
+    await tester.pumpAndSettle();
+    expect(find.text('Second'), findsOneWidget);
+
+    route = null;
+    await tester.pumpWidget(const SizedBox.shrink());
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: orbitTheme(),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () {
+                  route = OrbitPageRoute<void>(
+                    builder: (_) =>
+                        const Scaffold(body: Center(child: Text('Instant'))),
+                  );
+                  Navigator.of(context).push(route!);
+                },
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pump();
+    expect(route!.transitionDuration, Duration.zero);
+    expect(route!.reverseTransitionDuration, Duration.zero);
+    await tester.pumpAndSettle();
+    expect(find.text('Instant'), findsOneWidget);
+  });
+
+  testWidgets('empty state, title and grouped divider stay accessible',
+      (tester) async {
+    var taps = 0;
+    var backs = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: orbitTheme(),
+        home: Scaffold(
+          body: Column(
+            children: [
+              PageTitle(
+                'Title',
+                subtitle: 'Quiet subtitle',
+                onBack: () => backs++,
+                trailing: const Icon(Icons.more_horiz_rounded),
+              ),
+              const OrbitRowDivider(indent: 60),
+              Expanded(
+                child: OrbitEmptyState(
+                  icon: Icons.folder_open_outlined,
+                  title: 'Nothing here yet',
+                  body: 'Plain words and one clear action.',
+                  primaryLabel: 'Primary',
+                  onPrimary: () => taps++,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Title'), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pump();
+    expect(backs, 1);
+    expect(find.text('Nothing here yet'), findsOneWidget);
+    await tester.tap(find.text('Primary'));
+    await tester.pump();
+    expect(taps, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('recent image rows pass the image gallery to the viewer',
+      (tester) async {
+    final app = await startUi(tester);
+    final png = base64Decode(_png);
+    final first = await app.service.importFile(null, 'first.png', png);
+    final second = await app.service.importFile(null, 'second.png', png);
+    await app.service.importFile(null, 'note.txt', utf8.encode('hello'));
+    await tester.runAsync(() => app.service.thumbnailFor(first));
+    await tester.runAsync(() => app.service.thumbnailFor(second));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('tab-recent')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('recent-file-$first')));
+    await tester.pumpAndSettle();
+
+    final viewer = tester.widget<ViewerScreen>(find.byType(ViewerScreen));
+    final List<GalleryEntry> gallery = viewer.gallery!;
+    expect(gallery, hasLength(2));
+    expect(
+      gallery.map((entry) => entry.nodeId).toSet(),
+      {first, second},
+    );
+    final expectedIndex = gallery.indexWhere((entry) => entry.nodeId == first);
+    expect(viewer.initialIndex, expectedIndex);
+    expect(find.text('first.png'), findsWidgets);
+    await stopUi(tester);
+  });
+
+  testWidgets('search image results open the viewer with a gallery',
+      (tester) async {
+    final app = await startUi(tester);
+    final png = base64Decode(_png);
+    final a = await app.service.importFile(null, 'photo-a.png', png);
+    final b = await app.service.importFile(null, 'photo-b.png', png);
+    await app.service.importFile(null, 'report.txt', utf8.encode('hello'));
+    await tester.runAsync(() => app.service.thumbnailFor(a));
+    await tester.runAsync(() => app.service.thumbnailFor(b));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('search-field')), 'photo');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('photo-a.png'));
+    await tester.pumpAndSettle();
+
+    final viewer = tester.widget<ViewerScreen>(find.byType(ViewerScreen));
+    final List<GalleryEntry> gallery = viewer.gallery!;
+    expect(gallery, hasLength(2));
+    expect(
+      gallery.map((entry) => entry.nodeId).toSet(),
+      {a, b},
+    );
+    final expectedIndex = gallery.indexWhere((entry) => entry.nodeId == a);
+    expect(viewer.initialIndex, expectedIndex);
+    await stopUi(tester);
+  });
+
+  testWidgets('search shows recent queries after clearing', (tester) async {
+    final app = await startUi(tester);
+    await app.service.importFile(null, 'notes.txt', utf8.encode('hello'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('search-field')),
+      'notes',
+    );
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('search-clear')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Recent searches'), findsOneWidget);
+    final chip = find.widgetWithText(ActionChip, 'notes');
+    expect(chip, findsOneWidget);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(find.text('notes.txt'), findsOneWidget);
+    await stopUi(tester);
+  });
+}

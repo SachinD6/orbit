@@ -18,6 +18,7 @@ import '../telegram_gateway/local_gateway.dart';
 import 'metadata_sync.dart';
 import 'parity.dart';
 import 'parity_collector.dart';
+import 'resilient_channel.dart';
 import 'secret_store.dart';
 import 'thumbnail_cache.dart';
 
@@ -125,9 +126,11 @@ class VaultService {
     required HybridClock Function() clockFactory,
     Directory? appDirectory,
     Directory? vaultRoot,
+    TelegramGateway? parityGateway,
     int metadataCompactionThreshold = 64,
   })  : _db = db,
         _gateway = gateway,
+        _parityGateway = parityGateway,
         _session = session,
         _clock = clockFactory,
         _appDirectory = appDirectory,
@@ -145,6 +148,7 @@ class VaultService {
 
   final OrbitDatabase _db;
   final TelegramGateway _gateway;
+  final TelegramGateway? _parityGateway;
   final VaultSession _session;
   final HybridClock Function() _clock;
   final Directory? _appDirectory;
@@ -154,8 +158,8 @@ class VaultService {
   final Map<String, Future<ThumbnailEntry?>> _thumbnailLoads = {};
   final int _metadataCompactionThreshold;
   final Random _random = Random.secure();
+  final Set<String> _appliedOpIds = <String>{};
   int? _knownOpCount;
-  Set<String>? _knownOpIds;
 
   static MetadataSync _syncFor(
     VaultSession session,
@@ -189,6 +193,9 @@ class VaultService {
 
   /// Vault root holding gateway parts and parity files, when known.
   Directory? get vaultRoot => _vaultRoot;
+
+  /// Optional separate gateway for mirroring and deleting parity shards.
+  TelegramGateway? get parityGateway => _parityGateway;
 
   /// Encrypted thumbnail cache under the vault folder, or null when this
   /// service has no app directory to store it in.
@@ -255,6 +262,7 @@ class VaultService {
       gateway: _gateway,
       clockFactory: () => clock,
     );
+    await _generateParity(upload.version, upload.parts);
     await _db.saveNode(
       OrbitNode(
         id: nodeId,
@@ -266,7 +274,6 @@ class VaultService {
       ),
     );
     await _db.saveVersion(upload.version, upload.parts);
-    await _generateParity(upload.version, upload.parts);
     await _appendOp(
       clock,
       OpKind.putVersion,
@@ -402,12 +409,12 @@ class VaultService {
         ),
       );
     }
+    await _generateParity(upload.version, upload.parts);
     await _db.saveBundle(
       bundleVersion: upload.version,
       bundleParts: upload.parts,
       members: bundleMembers,
     );
-    await _generateParity(upload.version, upload.parts);
     for (var i = 0; i < members.length; i++) {
       final clock = memberClocks[i];
       await _db.saveNode(
@@ -539,41 +546,87 @@ class VaultService {
     );
   }
 
+  bool _isSafeVersionId(String id) =>
+      id.isNotEmpty &&
+      !id.contains('/') &&
+      !id.contains('\\') &&
+      id != '.' &&
+      id != '..';
+
   Future<void> _generateParity(
     FileVersion version,
     List<PartRef> parts, {
     void Function()? checkStop,
     ParityCollection? collected,
   }) async {
-    final root = _vaultRoot;
-    if (root == null || parts.length < 2) return;
-    if (version.id.isEmpty ||
-        version.id.contains('/') ||
-        version.id.contains('\\') ||
-        version.id == '.' ||
-        version.id == '..') {
+    validateVersionParts(version: version, parts: parts);
+    final fileKey = unwrapFileKey(
+      _session.filewrapKey,
+      version.wrappedFileKey,
+    );
+    if (parts.length < 2) {
+      await verifySinglePart(
+        gateway: _gateway,
+        version: version,
+        part: parts.single,
+        fileKey: fileKey,
+        checkStop: checkStop,
+      );
       return;
     }
+    final root = _vaultRoot;
+    if (root == null || !_isSafeVersionId(version.id)) {
+      await _verifyVersionParts(
+        version,
+        parts,
+        fileKey,
+        verified: <int>{},
+        checkStop: checkStop,
+      );
+      return;
+    }
+    await _generateMultiPartParity(
+      version,
+      parts,
+      fileKey,
+      root,
+      checkStop: checkStop,
+      collected: collected,
+    );
+  }
+
+  Future<void> _generateMultiPartParity(
+    FileVersion version,
+    List<PartRef> parts,
+    List<int> fileKey,
+    Directory root, {
+    void Function()? checkStop,
+    ParityCollection? collected,
+  }) async {
+    final verified = <int>{};
+    final captured = collected?.capturedPartNumbers ?? const <int>{};
     Directory? directory;
     var aborted = false;
     var paritySaved = false;
     try {
-      checkStop?.call();
       final sorted = [...parts]
         ..sort((a, b) => a.partNumber.compareTo(b.partNumber));
-      var shardSize = 0;
-      var totalSize = 0;
-      for (final part in sorted) {
-        shardSize = max(shardSize, part.size);
-        totalSize += part.size;
-      }
-      if (shardSize <= 0) return;
+      final geometry = parityGeometryForParts(sorted);
       directory = Directory(p.join(root.path, 'parity', version.id));
       if (collected != null) {
         final finished = await collected.finish(
           gateway: _gateway,
           sortedParts: sorted,
           checkStop: checkStop,
+          onPartDownloaded: (partNumber, bytes) {
+            _verifyDownloadedPart(
+              version,
+              sorted[partNumber - 1],
+              bytes,
+              fileKey,
+            );
+            verified.add(partNumber);
+          },
         );
         checkStop?.call();
         await _db.saveParitySet(
@@ -585,57 +638,33 @@ class VaultService {
           shardPaths: finished.shardPaths,
         );
         paritySaved = true;
+        await _mirrorParityToGateway(version.id, root, finished.shardPaths);
         return;
       }
-      const codec = ReedSolomon();
-      await directory.create(recursive: true);
-      final paths = <String>[];
-      var fileIndex = 0;
-      for (final stripe in parityStripes(sorted.length, parityGroupSize)) {
-        checkStop?.call();
-        // One stripe in memory at a time, so a streamed import bounds
-        // parity memory by the stripe size, not by the file size.
-        final shards = <Uint8List>[];
-        for (final position in stripe) {
-          checkStop?.call();
-          final part = sorted[position];
-          final bytes = await _gateway.downloadRange(
-            part.remoteFileId,
-            0,
-            part.size,
-          );
-          if (bytes.length != part.size) {
-            throw StateError('short part read');
-          }
-          shards.add(
-            bytes.length == shardSize
-                ? bytes
-                : padToShardSize(bytes, shardSize),
-          );
-        }
-        final parity = codec.encode(shards, parityShardCount);
-        for (final shard in parity) {
-          checkStop?.call();
-          final relative = p.join(
-            'parity',
-            version.id,
-            'parity-$fileIndex.bin',
-          );
-          await File(p.join(root.path, relative))
-              .writeAsBytes(shard, flush: true);
-          paths.add(relative);
-          fileIndex++;
-        }
-      }
+      final paths = await _writeDirectParity(
+        version,
+        sorted,
+        fileKey,
+        root,
+        directory,
+        geometry,
+        verified,
+        checkStop,
+      );
       checkStop?.call();
       await _db.saveParitySet(
         versionId: version.id,
         k: parityGroupSize,
         parityCount: parityShardCount,
-        shardSize: shardSize,
-        totalSize: totalSize,
+        shardSize: geometry.shardSize,
+        totalSize: geometry.totalSize,
         shardPaths: paths,
       );
+      paritySaved = true;
+      await _mirrorParityToGateway(version.id, root, paths);
+    } on PartVerificationFailure {
+      aborted = true;
+      rethrow;
     } on TransferCancelled {
       aborted = true;
       rethrow;
@@ -643,8 +672,20 @@ class VaultService {
       aborted = true;
       rethrow;
     } on Object {
-      // Best effort. No row was saved unless every file landed, so the
-      // version reads as unprotected instead of half protected.
+      // Best effort parity: still verify any parts parity could not check.
+      try {
+        await _verifyVersionParts(
+          version,
+          parts,
+          fileKey,
+          verified: verified,
+          skip: captured,
+          checkStop: checkStop,
+        );
+      } on Object {
+        aborted = true;
+        rethrow;
+      }
     } finally {
       if (collected != null && !paritySaved) {
         await collected.discard();
@@ -655,6 +696,180 @@ class VaultService {
           // A partial parity folder without a row is unreadable and harmless.
         }
       }
+    }
+  }
+
+  Future<void> _mirrorParityToGateway(
+    String versionId,
+    Directory root,
+    List<String> shardPaths,
+  ) async {
+    final gateway = _parityGateway;
+    if (gateway == null || shardPaths.isEmpty) return;
+    if (!isSafeParityVersionId(versionId)) return;
+    try {
+      final uploadId = parityUploadIdFor(versionId);
+      final refs = <PartRef>[];
+      for (var index = 0; index < shardPaths.length; index++) {
+        final relative = shardPaths[index];
+        if (p.isAbsolute(relative) ||
+            relative.split(p.separator).contains('..')) {
+          return;
+        }
+        final file = File(p.join(root.path, relative));
+        if (!await file.exists()) return;
+        final bytes = await file.readAsBytes();
+        if (bytes.isEmpty) return;
+        refs.add(
+          await gateway.sendPart(
+            uploadId,
+            index + 1,
+            shardPaths.length,
+            bytes,
+          ),
+        );
+      }
+      await _db.saveRemoteParity(versionId: versionId, refs: refs);
+    } on Object {
+      // Remote parity is an optional mirror; local parity and import stay.
+    }
+  }
+
+  /// Re-reads remote parity refs from the parity gateway after a restore and
+  /// caches them in the database for later repairs and purges.
+  Future<List<PartRef>> rehydrateRemoteParity(String versionId) async {
+    final gateway = _parityGateway;
+    if (gateway == null || !isSafeParityVersionId(versionId)) {
+      return const <PartRef>[];
+    }
+    try {
+      final refs = await gateway.listPartRefs(parityUploadIdFor(versionId));
+      if (refs.isEmpty) return const <PartRef>[];
+      final normalized = [
+        for (final ref in refs)
+          PartRef(
+            versionId: versionId,
+            partNumber: ref.partNumber,
+            chatId: ref.chatId,
+            messageId: ref.messageId,
+            remoteFileId: ref.remoteFileId,
+            remoteUniqueId: ref.remoteUniqueId,
+            offset: ref.offset,
+            size: ref.size,
+            blockCount: ref.blockCount,
+          ),
+      ];
+      await _db.saveRemoteParity(versionId: versionId, refs: normalized);
+      return normalized;
+    } on Object {
+      return const <PartRef>[];
+    }
+  }
+
+  Future<List<String>> _writeDirectParity(
+    FileVersion version,
+    List<PartRef> sorted,
+    List<int> fileKey,
+    Directory root,
+    Directory directory,
+    ParityGeometry geometry,
+    Set<int> verified,
+    void Function()? checkStop,
+  ) async {
+    checkStop?.call();
+    if (geometry.shardSize <= 0) return const <String>[];
+    const codec = ReedSolomon();
+    await directory.create(recursive: true);
+    final paths = <String>[];
+    var fileIndex = 0;
+    for (final stripe in parityStripes(sorted.length, parityGroupSize)) {
+      checkStop?.call();
+      final shards = <Uint8List>[];
+      for (final position in stripe) {
+        checkStop?.call();
+        final part = sorted[position];
+        final bytes = await _gateway.downloadRange(
+          part.remoteFileId,
+          0,
+          part.size,
+        );
+        if (bytes.length != part.size) {
+          throw PartVerificationFailure(
+            'version ${version.id} part ${part.partNumber} read was incomplete',
+          );
+        }
+        _verifyDownloadedPart(version, part, bytes, fileKey);
+        verified.add(part.partNumber);
+        shards.add(
+          bytes.length == geometry.shardSize
+              ? bytes
+              : padToShardSize(bytes, geometry.shardSize),
+        );
+      }
+      final parity = codec.encode(shards, parityShardCount);
+      for (final shard in parity) {
+        checkStop?.call();
+        final relative = p.join(
+          'parity',
+          version.id,
+          'parity-$fileIndex.bin',
+        );
+        await File(p.join(root.path, relative))
+            .writeAsBytes(shard, flush: true);
+        paths.add(relative);
+        fileIndex++;
+      }
+    }
+    return paths;
+  }
+
+  void _verifyDownloadedPart(
+    FileVersion version,
+    PartRef part,
+    Uint8List bytes,
+    List<int> fileKey,
+  ) {
+    verifyPartCipherBytes(
+      cipherBytes: bytes,
+      fileKey: fileKey,
+      blockSize: version.blockSize,
+      totalBlocks: version.totalBlocks,
+      fileSize: version.size,
+      firstBlock: (part.partNumber - 1) * version.partBlockCount,
+      blockCount: part.blockCount,
+      label: 'version ${version.id} part ${part.partNumber}',
+    );
+  }
+
+  Future<void> _verifyVersionParts(
+    FileVersion version,
+    List<PartRef> parts,
+    List<int> fileKey, {
+    required Set<int> verified,
+    Set<int> skip = const <int>{},
+    void Function()? checkStop,
+  }) async {
+    final sorted = [...parts]
+      ..sort((a, b) => a.partNumber.compareTo(b.partNumber));
+    for (final part in sorted) {
+      if (verified.contains(part.partNumber) ||
+          skip.contains(part.partNumber)) {
+        continue;
+      }
+      checkStop?.call();
+      await verifyStoredPart(
+        gateway: _gateway,
+        part: part,
+        fileKey: fileKey,
+        blockSize: version.blockSize,
+        totalBlocks: version.totalBlocks,
+        fileSize: version.size,
+        firstBlock: (part.partNumber - 1) * version.partBlockCount,
+        blockCount: part.blockCount,
+        checkStop: checkStop,
+        label: 'version ${version.id} part ${part.partNumber}',
+      );
+      verified.add(part.partNumber);
     }
   }
 
@@ -765,6 +980,10 @@ class VaultService {
       ...purgedVersionIds,
       for (final bundle in dyingBundles) bundle.version.id,
     };
+    final parityVersionIds = {
+      for (final entry in [...purgedVersions, ...dyingBundles])
+        if (entry.parts.length >= 2) entry.version.id,
+    };
     final stillReferenced = <String>{
       for (final entry in versions)
         if (!deletedVersionIds.contains(entry.version.id))
@@ -807,6 +1026,10 @@ class VaultService {
             .go();
       }
       for (final id in subtree) {
+        await (_db.delete(_db.nodeOcr)..where((row) => row.nodeId.equals(id)))
+            .go();
+        await (_db.delete(_db.nodeTags)..where((row) => row.nodeId.equals(id)))
+            .go();
         await _db.deleteNode(id);
       }
     });
@@ -815,6 +1038,7 @@ class VaultService {
       await gateway.deleteStoredParts(candidates.difference(stillReferenced));
     }
     await _deleteParityFiles(deletedVersionIds);
+    await _deleteRemoteParity(deletedVersionIds, parityVersionIds);
     for (final id in subtree) {
       await _deleteThumbnail(id);
     }
@@ -861,30 +1085,39 @@ class VaultService {
         entry.version.id: contentType,
       },
     );
-    await server.start();
-    final bundled = await _bundledSourceFor(entry.version);
-    server.registerVersion(
-      entry.version,
-      bundled ??
-          GatewayBlockSource(
-            parts: entry.parts,
-            version: entry.version,
-            fileKey: unwrapFileKey(
-              _session.filewrapKey,
-              entry.version.wrappedFileKey,
+    try {
+      await server.start();
+      final bundled = await _bundledSourceFor(entry.version);
+      server.registerVersion(
+        entry.version,
+        bundled ??
+            GatewayBlockSource(
+              parts: entry.parts,
+              version: entry.version,
+              fileKey: unwrapFileKey(
+                _session.filewrapKey,
+                entry.version.wrappedFileKey,
+              ),
+              gateway: _gateway,
             ),
-            gateway: _gateway,
-          ),
-    );
-    final versionId = entry.version.id;
-    return MediaStreamHandle(
-      url: server.streamUrl(versionId),
-      contentType: contentType,
-      stop: () async {
-        server.unregisterVersion(versionId);
+      );
+      final versionId = entry.version.id;
+      return MediaStreamHandle(
+        url: server.streamUrl(versionId),
+        contentType: contentType,
+        stop: () async {
+          server.unregisterVersion(versionId);
+          await server.stop();
+        },
+      );
+    } on Object {
+      try {
         await server.stop();
-      },
-    );
+      } on Object {
+        // Preserve the setup failure; the socket close is best effort.
+      }
+      rethrow;
+    }
   }
 
   Future<Uint8List> readFileBytes(String nodeId) async {
@@ -1018,6 +1251,43 @@ class VaultService {
     }
   }
 
+  Future<void> _deleteRemoteParity(
+    Set<String> deletedVersionIds,
+    Set<String> parityVersionIds,
+  ) async {
+    final gateway = _parityGateway;
+    final PartDeletionGateway? deletionGateway =
+        gateway is PartDeletionGateway ? gateway as PartDeletionGateway : null;
+    if (deletionGateway != null) {
+      for (final versionId in parityVersionIds) {
+        if (!isSafeParityVersionId(versionId)) continue;
+        try {
+          List<PartRef>? refs = await _db.remoteParityFor(versionId);
+          if (refs == null || refs.isEmpty) {
+            final listingGateway = _parityGateway;
+            if (listingGateway != null) {
+              refs = await listingGateway.listPartRefs(
+                parityUploadIdFor(versionId),
+              );
+            }
+          }
+          if (refs != null && refs.isNotEmpty) {
+            await deletionGateway.deletePartRefs(refs);
+          }
+        } on Object {
+          // Best effort. Local cleanup and encrypted metadata still proceed.
+        }
+      }
+    }
+    for (final versionId in deletedVersionIds) {
+      try {
+        await _db.deleteRemoteParity(versionId);
+      } on Object {
+        // Best effort cleanup of an encrypted settings row.
+      }
+    }
+  }
+
   Future<void> _deleteThumbnail(String nodeId) async {
     final cache = _thumbnailCache;
     if (cache == null) return;
@@ -1120,12 +1390,36 @@ class VaultService {
   void _refuseAppDirectory(Directory target) {
     final appDirectory = _appDirectory;
     if (appDirectory == null) return;
-    final appPath = p.normalize(appDirectory.absolute.path);
-    final targetPath = p.normalize(target.absolute.path);
+    final appPath = _canonicalPath(appDirectory.path);
+    final targetPath = _canonicalPath(target.path);
     if (p.equals(appPath, targetPath) || p.isWithin(appPath, targetPath)) {
       throw const VaultServiceException(
         'Choose an export folder outside the Orbit app data.',
       );
+    }
+  }
+
+  /// Resolves symlinks in the existing prefix of [path] and normalizes the
+  /// rest, so a missing export target still gets a stable containment check.
+  String _canonicalPath(String path) {
+    var current = p.normalize(p.absolute(path));
+    final missing = <String>[];
+    while (true) {
+      try {
+        final resolved = File(current).resolveSymbolicLinksSync();
+        return p.normalize(
+          missing.isEmpty
+              ? resolved
+              : p.joinAll([resolved, ...missing.reversed]),
+        );
+      } on FileSystemException {
+        final parent = p.dirname(current);
+        if (parent == current) {
+          return p.normalize(p.joinAll([current, ...missing.reversed]));
+        }
+        missing.add(p.basename(current));
+        current = parent;
+      }
     }
   }
 
@@ -1155,7 +1449,7 @@ class VaultService {
         versionId: versionId,
       ),
     );
-    _knownOpIds?.add(id);
+    _appliedOpIds.add(id);
     final known = _knownOpCount;
     if (known != null) _knownOpCount = known + 1;
   }
@@ -1169,21 +1463,31 @@ class VaultService {
         opCount: opCount,
         bundles: await _db.allBundles(),
         entries: await _db.allBundleEntries(),
-        appliedOpIds: List<String>.unmodifiable(
-          _knownOpIds ?? const <String>{},
-        ),
+        appliedOpIds: List<String>.unmodifiable(_appliedOpIds),
       ),
     );
     if (_metadataCompactionThreshold > 0 &&
         opCount >= _metadataCompactionThreshold) {
+      var removed = 0;
       try {
-        await _sync.compact();
+        final ops = await _sync.loadOps();
+        final allApplied = ops.every((op) => _appliedOpIds.contains(op.id));
+        if (allApplied) removed = await _sync.compact();
       } on Object {
         // Compaction is maintenance. A later snapshot retries it.
       }
       // Reload op ids from what remains in the channel next time.
       _knownOpCount = null;
-      _knownOpIds = null;
+      if (removed > 0) await _pruneAppliedOpIds();
+    }
+  }
+
+  Future<void> _pruneAppliedOpIds() async {
+    try {
+      final remaining = {for (final op in await _sync.loadOps()) op.id};
+      _appliedOpIds.retainAll(remaining);
+    } on Object {
+      // Keep the applied set; compaction retries on the next snapshot.
     }
   }
 
@@ -1193,7 +1497,6 @@ class VaultService {
     final known = _knownOpCount;
     if (known != null) return known;
     final ops = await _sync.loadOps();
-    _knownOpIds = {for (final op in ops) op.id};
     _knownOpCount = ops.length;
     return ops.length;
   }

@@ -4246,6 +4246,545 @@ class ParityShardsCompanion extends UpdateCompanion<ParityShardRow> {
   }
 }
 
+class $NodeOcrTable extends NodeOcr with TableInfo<$NodeOcrTable, NodeOcrRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $NodeOcrTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _nodeIdMeta = const VerificationMeta('nodeId');
+  @override
+  late final GeneratedColumn<String> nodeId = GeneratedColumn<String>(
+      'node_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _versionIdMeta =
+      const VerificationMeta('versionId');
+  @override
+  late final GeneratedColumn<String> versionId = GeneratedColumn<String>(
+      'version_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _contentMeta =
+      const VerificationMeta('content');
+  @override
+  late final GeneratedColumn<String> content = GeneratedColumn<String>(
+      'text', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _updatedAtMeta =
+      const VerificationMeta('updatedAt');
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+      'updated_at', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [nodeId, versionId, content, updatedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'node_ocr';
+  @override
+  VerificationContext validateIntegrity(Insertable<NodeOcrRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('node_id')) {
+      context.handle(_nodeIdMeta,
+          nodeId.isAcceptableOrUnknown(data['node_id']!, _nodeIdMeta));
+    } else if (isInserting) {
+      context.missing(_nodeIdMeta);
+    }
+    if (data.containsKey('version_id')) {
+      context.handle(_versionIdMeta,
+          versionId.isAcceptableOrUnknown(data['version_id']!, _versionIdMeta));
+    }
+    if (data.containsKey('text')) {
+      context.handle(_contentMeta,
+          content.isAcceptableOrUnknown(data['text']!, _contentMeta));
+    } else if (isInserting) {
+      context.missing(_contentMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(_updatedAtMeta,
+          updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {nodeId};
+  @override
+  NodeOcrRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return NodeOcrRow(
+      nodeId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}node_id'])!,
+      versionId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}version_id']),
+      content: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}text'])!,
+      updatedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}updated_at'])!,
+    );
+  }
+
+  @override
+  $NodeOcrTable createAlias(String alias) {
+    return $NodeOcrTable(attachedDatabase, alias);
+  }
+}
+
+class NodeOcrRow extends DataClass implements Insertable<NodeOcrRow> {
+  final String nodeId;
+  final String? versionId;
+  final String content;
+  final int updatedAt;
+  const NodeOcrRow(
+      {required this.nodeId,
+      this.versionId,
+      required this.content,
+      required this.updatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['node_id'] = Variable<String>(nodeId);
+    if (!nullToAbsent || versionId != null) {
+      map['version_id'] = Variable<String>(versionId);
+    }
+    map['text'] = Variable<String>(content);
+    map['updated_at'] = Variable<int>(updatedAt);
+    return map;
+  }
+
+  NodeOcrCompanion toCompanion(bool nullToAbsent) {
+    return NodeOcrCompanion(
+      nodeId: Value(nodeId),
+      versionId: versionId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(versionId),
+      content: Value(content),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory NodeOcrRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return NodeOcrRow(
+      nodeId: serializer.fromJson<String>(json['nodeId']),
+      versionId: serializer.fromJson<String?>(json['versionId']),
+      content: serializer.fromJson<String>(json['content']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'nodeId': serializer.toJson<String>(nodeId),
+      'versionId': serializer.toJson<String?>(versionId),
+      'content': serializer.toJson<String>(content),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+    };
+  }
+
+  NodeOcrRow copyWith(
+          {String? nodeId,
+          Value<String?> versionId = const Value.absent(),
+          String? content,
+          int? updatedAt}) =>
+      NodeOcrRow(
+        nodeId: nodeId ?? this.nodeId,
+        versionId: versionId.present ? versionId.value : this.versionId,
+        content: content ?? this.content,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  NodeOcrRow copyWithCompanion(NodeOcrCompanion data) {
+    return NodeOcrRow(
+      nodeId: data.nodeId.present ? data.nodeId.value : this.nodeId,
+      versionId: data.versionId.present ? data.versionId.value : this.versionId,
+      content: data.content.present ? data.content.value : this.content,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NodeOcrRow(')
+          ..write('nodeId: $nodeId, ')
+          ..write('versionId: $versionId, ')
+          ..write('content: $content, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(nodeId, versionId, content, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is NodeOcrRow &&
+          other.nodeId == this.nodeId &&
+          other.versionId == this.versionId &&
+          other.content == this.content &&
+          other.updatedAt == this.updatedAt);
+}
+
+class NodeOcrCompanion extends UpdateCompanion<NodeOcrRow> {
+  final Value<String> nodeId;
+  final Value<String?> versionId;
+  final Value<String> content;
+  final Value<int> updatedAt;
+  final Value<int> rowid;
+  const NodeOcrCompanion({
+    this.nodeId = const Value.absent(),
+    this.versionId = const Value.absent(),
+    this.content = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  NodeOcrCompanion.insert({
+    required String nodeId,
+    this.versionId = const Value.absent(),
+    required String content,
+    required int updatedAt,
+    this.rowid = const Value.absent(),
+  })  : nodeId = Value(nodeId),
+        content = Value(content),
+        updatedAt = Value(updatedAt);
+  static Insertable<NodeOcrRow> custom({
+    Expression<String>? nodeId,
+    Expression<String>? versionId,
+    Expression<String>? content,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (nodeId != null) 'node_id': nodeId,
+      if (versionId != null) 'version_id': versionId,
+      if (content != null) 'text': content,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  NodeOcrCompanion copyWith(
+      {Value<String>? nodeId,
+      Value<String?>? versionId,
+      Value<String>? content,
+      Value<int>? updatedAt,
+      Value<int>? rowid}) {
+    return NodeOcrCompanion(
+      nodeId: nodeId ?? this.nodeId,
+      versionId: versionId ?? this.versionId,
+      content: content ?? this.content,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (nodeId.present) {
+      map['node_id'] = Variable<String>(nodeId.value);
+    }
+    if (versionId.present) {
+      map['version_id'] = Variable<String>(versionId.value);
+    }
+    if (content.present) {
+      map['text'] = Variable<String>(content.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NodeOcrCompanion(')
+          ..write('nodeId: $nodeId, ')
+          ..write('versionId: $versionId, ')
+          ..write('content: $content, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $NodeTagsTable extends NodeTags
+    with TableInfo<$NodeTagsTable, NodeTagRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $NodeTagsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _nodeIdMeta = const VerificationMeta('nodeId');
+  @override
+  late final GeneratedColumn<String> nodeId = GeneratedColumn<String>(
+      'node_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _tagMeta = const VerificationMeta('tag');
+  @override
+  late final GeneratedColumn<String> tag = GeneratedColumn<String>(
+      'tag', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+      'source', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _createdAtMeta =
+      const VerificationMeta('createdAt');
+  @override
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+      'created_at', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [nodeId, tag, source, createdAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'node_tags';
+  @override
+  VerificationContext validateIntegrity(Insertable<NodeTagRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('node_id')) {
+      context.handle(_nodeIdMeta,
+          nodeId.isAcceptableOrUnknown(data['node_id']!, _nodeIdMeta));
+    } else if (isInserting) {
+      context.missing(_nodeIdMeta);
+    }
+    if (data.containsKey('tag')) {
+      context.handle(
+          _tagMeta, tag.isAcceptableOrUnknown(data['tag']!, _tagMeta));
+    } else if (isInserting) {
+      context.missing(_tagMeta);
+    }
+    if (data.containsKey('source')) {
+      context.handle(_sourceMeta,
+          source.isAcceptableOrUnknown(data['source']!, _sourceMeta));
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(_createdAtMeta,
+          createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {nodeId, tag};
+  @override
+  NodeTagRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return NodeTagRow(
+      nodeId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}node_id'])!,
+      tag: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}tag'])!,
+      source: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}source'])!,
+      createdAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!,
+    );
+  }
+
+  @override
+  $NodeTagsTable createAlias(String alias) {
+    return $NodeTagsTable(attachedDatabase, alias);
+  }
+}
+
+class NodeTagRow extends DataClass implements Insertable<NodeTagRow> {
+  final String nodeId;
+  final String tag;
+  final String source;
+  final int createdAt;
+  const NodeTagRow(
+      {required this.nodeId,
+      required this.tag,
+      required this.source,
+      required this.createdAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['node_id'] = Variable<String>(nodeId);
+    map['tag'] = Variable<String>(tag);
+    map['source'] = Variable<String>(source);
+    map['created_at'] = Variable<int>(createdAt);
+    return map;
+  }
+
+  NodeTagsCompanion toCompanion(bool nullToAbsent) {
+    return NodeTagsCompanion(
+      nodeId: Value(nodeId),
+      tag: Value(tag),
+      source: Value(source),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory NodeTagRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return NodeTagRow(
+      nodeId: serializer.fromJson<String>(json['nodeId']),
+      tag: serializer.fromJson<String>(json['tag']),
+      source: serializer.fromJson<String>(json['source']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'nodeId': serializer.toJson<String>(nodeId),
+      'tag': serializer.toJson<String>(tag),
+      'source': serializer.toJson<String>(source),
+      'createdAt': serializer.toJson<int>(createdAt),
+    };
+  }
+
+  NodeTagRow copyWith(
+          {String? nodeId, String? tag, String? source, int? createdAt}) =>
+      NodeTagRow(
+        nodeId: nodeId ?? this.nodeId,
+        tag: tag ?? this.tag,
+        source: source ?? this.source,
+        createdAt: createdAt ?? this.createdAt,
+      );
+  NodeTagRow copyWithCompanion(NodeTagsCompanion data) {
+    return NodeTagRow(
+      nodeId: data.nodeId.present ? data.nodeId.value : this.nodeId,
+      tag: data.tag.present ? data.tag.value : this.tag,
+      source: data.source.present ? data.source.value : this.source,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NodeTagRow(')
+          ..write('nodeId: $nodeId, ')
+          ..write('tag: $tag, ')
+          ..write('source: $source, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(nodeId, tag, source, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is NodeTagRow &&
+          other.nodeId == this.nodeId &&
+          other.tag == this.tag &&
+          other.source == this.source &&
+          other.createdAt == this.createdAt);
+}
+
+class NodeTagsCompanion extends UpdateCompanion<NodeTagRow> {
+  final Value<String> nodeId;
+  final Value<String> tag;
+  final Value<String> source;
+  final Value<int> createdAt;
+  final Value<int> rowid;
+  const NodeTagsCompanion({
+    this.nodeId = const Value.absent(),
+    this.tag = const Value.absent(),
+    this.source = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  NodeTagsCompanion.insert({
+    required String nodeId,
+    required String tag,
+    required String source,
+    required int createdAt,
+    this.rowid = const Value.absent(),
+  })  : nodeId = Value(nodeId),
+        tag = Value(tag),
+        source = Value(source),
+        createdAt = Value(createdAt);
+  static Insertable<NodeTagRow> custom({
+    Expression<String>? nodeId,
+    Expression<String>? tag,
+    Expression<String>? source,
+    Expression<int>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (nodeId != null) 'node_id': nodeId,
+      if (tag != null) 'tag': tag,
+      if (source != null) 'source': source,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  NodeTagsCompanion copyWith(
+      {Value<String>? nodeId,
+      Value<String>? tag,
+      Value<String>? source,
+      Value<int>? createdAt,
+      Value<int>? rowid}) {
+    return NodeTagsCompanion(
+      nodeId: nodeId ?? this.nodeId,
+      tag: tag ?? this.tag,
+      source: source ?? this.source,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (nodeId.present) {
+      map['node_id'] = Variable<String>(nodeId.value);
+    }
+    if (tag.present) {
+      map['tag'] = Variable<String>(tag.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NodeTagsCompanion(')
+          ..write('nodeId: $nodeId, ')
+          ..write('tag: $tag, ')
+          ..write('source: $source, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$OrbitDatabase extends GeneratedDatabase {
   _$OrbitDatabase(QueryExecutor e) : super(e);
   $OrbitDatabaseManager get managers => $OrbitDatabaseManager(this);
@@ -4260,6 +4799,8 @@ abstract class _$OrbitDatabase extends GeneratedDatabase {
   late final $SettingsTable settings = $SettingsTable(this);
   late final $ParitySetsTable paritySets = $ParitySetsTable(this);
   late final $ParityShardsTable parityShards = $ParityShardsTable(this);
+  late final $NodeOcrTable nodeOcr = $NodeOcrTable(this);
+  late final $NodeTagsTable nodeTags = $NodeTagsTable(this);
   late final Index nodesParentId = Index(
       'nodes_parent_id', 'CREATE INDEX nodes_parent_id ON nodes (parent_id)');
   late final Index nodesName =
@@ -4272,6 +4813,8 @@ abstract class _$OrbitDatabase extends GeneratedDatabase {
       'CREATE INDEX file_versions_node_created ON file_versions (node_id, created_physical, created_counter, created_device)');
   late final Index partsVersionNumber = Index('parts_version_number',
       'CREATE INDEX parts_version_number ON parts (version_id, part_number)');
+  late final Index nodeTagsTag =
+      Index('node_tags_tag', 'CREATE INDEX node_tags_tag ON node_tags (tag)');
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4288,12 +4831,15 @@ abstract class _$OrbitDatabase extends GeneratedDatabase {
         settings,
         paritySets,
         parityShards,
+        nodeOcr,
+        nodeTags,
         nodesParentId,
         nodesName,
         nodesParentKindName,
         nodesKindUpdated,
         fileVersionsNodeCreated,
-        partsVersionNumber
+        partsVersionNumber,
+        nodeTagsTag
       ];
 }
 
@@ -6463,6 +7009,306 @@ typedef $$ParityShardsTableProcessedTableManager = ProcessedTableManager<
     ),
     ParityShardRow,
     PrefetchHooks Function()>;
+typedef $$NodeOcrTableCreateCompanionBuilder = NodeOcrCompanion Function({
+  required String nodeId,
+  Value<String?> versionId,
+  required String content,
+  required int updatedAt,
+  Value<int> rowid,
+});
+typedef $$NodeOcrTableUpdateCompanionBuilder = NodeOcrCompanion Function({
+  Value<String> nodeId,
+  Value<String?> versionId,
+  Value<String> content,
+  Value<int> updatedAt,
+  Value<int> rowid,
+});
+
+class $$NodeOcrTableFilterComposer
+    extends Composer<_$OrbitDatabase, $NodeOcrTable> {
+  $$NodeOcrTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get nodeId => $composableBuilder(
+      column: $table.nodeId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get versionId => $composableBuilder(
+      column: $table.versionId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get content => $composableBuilder(
+      column: $table.content, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$NodeOcrTableOrderingComposer
+    extends Composer<_$OrbitDatabase, $NodeOcrTable> {
+  $$NodeOcrTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get nodeId => $composableBuilder(
+      column: $table.nodeId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get versionId => $composableBuilder(
+      column: $table.versionId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get content => $composableBuilder(
+      column: $table.content, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$NodeOcrTableAnnotationComposer
+    extends Composer<_$OrbitDatabase, $NodeOcrTable> {
+  $$NodeOcrTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get nodeId =>
+      $composableBuilder(column: $table.nodeId, builder: (column) => column);
+
+  GeneratedColumn<String> get versionId =>
+      $composableBuilder(column: $table.versionId, builder: (column) => column);
+
+  GeneratedColumn<String> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$NodeOcrTableTableManager extends RootTableManager<
+    _$OrbitDatabase,
+    $NodeOcrTable,
+    NodeOcrRow,
+    $$NodeOcrTableFilterComposer,
+    $$NodeOcrTableOrderingComposer,
+    $$NodeOcrTableAnnotationComposer,
+    $$NodeOcrTableCreateCompanionBuilder,
+    $$NodeOcrTableUpdateCompanionBuilder,
+    (NodeOcrRow, BaseReferences<_$OrbitDatabase, $NodeOcrTable, NodeOcrRow>),
+    NodeOcrRow,
+    PrefetchHooks Function()> {
+  $$NodeOcrTableTableManager(_$OrbitDatabase db, $NodeOcrTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$NodeOcrTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$NodeOcrTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$NodeOcrTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> nodeId = const Value.absent(),
+            Value<String?> versionId = const Value.absent(),
+            Value<String> content = const Value.absent(),
+            Value<int> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              NodeOcrCompanion(
+            nodeId: nodeId,
+            versionId: versionId,
+            content: content,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String nodeId,
+            Value<String?> versionId = const Value.absent(),
+            required String content,
+            required int updatedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              NodeOcrCompanion.insert(
+            nodeId: nodeId,
+            versionId: versionId,
+            content: content,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$NodeOcrTableProcessedTableManager = ProcessedTableManager<
+    _$OrbitDatabase,
+    $NodeOcrTable,
+    NodeOcrRow,
+    $$NodeOcrTableFilterComposer,
+    $$NodeOcrTableOrderingComposer,
+    $$NodeOcrTableAnnotationComposer,
+    $$NodeOcrTableCreateCompanionBuilder,
+    $$NodeOcrTableUpdateCompanionBuilder,
+    (NodeOcrRow, BaseReferences<_$OrbitDatabase, $NodeOcrTable, NodeOcrRow>),
+    NodeOcrRow,
+    PrefetchHooks Function()>;
+typedef $$NodeTagsTableCreateCompanionBuilder = NodeTagsCompanion Function({
+  required String nodeId,
+  required String tag,
+  required String source,
+  required int createdAt,
+  Value<int> rowid,
+});
+typedef $$NodeTagsTableUpdateCompanionBuilder = NodeTagsCompanion Function({
+  Value<String> nodeId,
+  Value<String> tag,
+  Value<String> source,
+  Value<int> createdAt,
+  Value<int> rowid,
+});
+
+class $$NodeTagsTableFilterComposer
+    extends Composer<_$OrbitDatabase, $NodeTagsTable> {
+  $$NodeTagsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get nodeId => $composableBuilder(
+      column: $table.nodeId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get tag => $composableBuilder(
+      column: $table.tag, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get source => $composableBuilder(
+      column: $table.source, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$NodeTagsTableOrderingComposer
+    extends Composer<_$OrbitDatabase, $NodeTagsTable> {
+  $$NodeTagsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get nodeId => $composableBuilder(
+      column: $table.nodeId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get tag => $composableBuilder(
+      column: $table.tag, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get source => $composableBuilder(
+      column: $table.source, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$NodeTagsTableAnnotationComposer
+    extends Composer<_$OrbitDatabase, $NodeTagsTable> {
+  $$NodeTagsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get nodeId =>
+      $composableBuilder(column: $table.nodeId, builder: (column) => column);
+
+  GeneratedColumn<String> get tag =>
+      $composableBuilder(column: $table.tag, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$NodeTagsTableTableManager extends RootTableManager<
+    _$OrbitDatabase,
+    $NodeTagsTable,
+    NodeTagRow,
+    $$NodeTagsTableFilterComposer,
+    $$NodeTagsTableOrderingComposer,
+    $$NodeTagsTableAnnotationComposer,
+    $$NodeTagsTableCreateCompanionBuilder,
+    $$NodeTagsTableUpdateCompanionBuilder,
+    (NodeTagRow, BaseReferences<_$OrbitDatabase, $NodeTagsTable, NodeTagRow>),
+    NodeTagRow,
+    PrefetchHooks Function()> {
+  $$NodeTagsTableTableManager(_$OrbitDatabase db, $NodeTagsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$NodeTagsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$NodeTagsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$NodeTagsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> nodeId = const Value.absent(),
+            Value<String> tag = const Value.absent(),
+            Value<String> source = const Value.absent(),
+            Value<int> createdAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              NodeTagsCompanion(
+            nodeId: nodeId,
+            tag: tag,
+            source: source,
+            createdAt: createdAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String nodeId,
+            required String tag,
+            required String source,
+            required int createdAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              NodeTagsCompanion.insert(
+            nodeId: nodeId,
+            tag: tag,
+            source: source,
+            createdAt: createdAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$NodeTagsTableProcessedTableManager = ProcessedTableManager<
+    _$OrbitDatabase,
+    $NodeTagsTable,
+    NodeTagRow,
+    $$NodeTagsTableFilterComposer,
+    $$NodeTagsTableOrderingComposer,
+    $$NodeTagsTableAnnotationComposer,
+    $$NodeTagsTableCreateCompanionBuilder,
+    $$NodeTagsTableUpdateCompanionBuilder,
+    (NodeTagRow, BaseReferences<_$OrbitDatabase, $NodeTagsTable, NodeTagRow>),
+    NodeTagRow,
+    PrefetchHooks Function()>;
 
 class $OrbitDatabaseManager {
   final _$OrbitDatabase _db;
@@ -6487,4 +7333,8 @@ class $OrbitDatabaseManager {
       $$ParitySetsTableTableManager(_db, _db.paritySets);
   $$ParityShardsTableTableManager get parityShards =>
       $$ParityShardsTableTableManager(_db, _db.parityShards);
+  $$NodeOcrTableTableManager get nodeOcr =>
+      $$NodeOcrTableTableManager(_db, _db.nodeOcr);
+  $$NodeTagsTableTableManager get nodeTags =>
+      $$NodeTagsTableTableManager(_db, _db.nodeTags);
 }

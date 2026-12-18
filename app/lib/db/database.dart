@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -11,6 +12,9 @@ import 'package:sqlite3/sqlite3.dart' show Database, sqlite3;
 import '../core_crypto/block_crypto.dart';
 import '../core_models/file_kinds.dart';
 import '../core_models/models.dart';
+import '../ocr/ocr_service.dart' show maxOcrTextChars;
+import '../ocr/tagging.dart';
+import '../ui/format.dart';
 
 part 'database.g.dart';
 
@@ -216,6 +220,35 @@ class ParityShards extends Table {
   Set<Column> get primaryKey => {versionId, shardIndex};
 }
 
+@DataClassName('NodeOcrRow')
+class NodeOcr extends Table {
+  TextColumn get nodeId => text()();
+  TextColumn get versionId => text().nullable()();
+  // Named `content` in Dart so the getter does not shadow drift's text()
+  // builder; the SQL column stays `text`.
+  TextColumn get content => text().named('text')();
+  IntColumn get updatedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {nodeId};
+}
+
+extension NodeOcrRowText on NodeOcrRow {
+  String get text => content;
+}
+
+@DataClassName('NodeTagRow')
+@TableIndex(name: 'node_tags_tag', columns: {#tag})
+class NodeTags extends Table {
+  TextColumn get nodeId => text()();
+  TextColumn get tag => text()();
+  TextColumn get source => text()();
+  IntColumn get createdAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {nodeId, tag};
+}
+
 /// One paged folder row with the metadata the Library row shows: child count
 /// for folders, newest version size for files. Fetching these with the page
 /// removes the separate counts and sizes watchers and their IN lists.
@@ -224,6 +257,14 @@ class ChildPageEntry {
 
   final NodeRow row;
   final int? childCount;
+  final int? size;
+}
+
+/// One live file row in a category page with its newest version size.
+class CategoryFileEntry {
+  const CategoryFileEntry({required this.row, this.size});
+
+  final NodeRow row;
   final int? size;
 }
 
@@ -295,6 +336,8 @@ String childrenPageCursorOf(NodeRow row) =>
     Settings,
     ParitySets,
     ParityShards,
+    NodeOcr,
+    NodeTags,
   ],
 )
 class OrbitDatabase extends _$OrbitDatabase {
@@ -321,7 +364,7 @@ class OrbitDatabase extends _$OrbitDatabase {
   }
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -354,6 +397,11 @@ class OrbitDatabase extends _$OrbitDatabase {
             for (final statement in _partialIndexStatements) {
               await customStatement(statement);
             }
+          }
+          if (from < 5) {
+            await m.createTable(nodeOcr);
+            await m.createTable(nodeTags);
+            await m.createIndex(nodeTagsTag);
           }
         },
       );
@@ -676,6 +724,127 @@ class OrbitDatabase extends _$OrbitDatabase {
     }
   }
 
+  static const int _categoryPageCandidates = 1000;
+  static const int _categoryMaxScan = 10000;
+  static const int _categoryMaxLimit = 1000;
+
+  /// Live files in one category across the whole vault, newest first, capped
+  /// at [limit] visible rows. A null filter (or [FileFilter.all]) returns
+  /// every live file. Candidates come from the live (kind, ext) index in pages
+  /// of 1000, and trashed ancestors are filtered with [_visibleBatch] so files
+  /// inside trashed folders stay hidden. Sizes come from the newest version
+  /// row and update the stream too.
+  Stream<List<CategoryFileEntry>> watchCategoryFiles(
+    FileFilter? filter, {
+    int limit = 500,
+  }) {
+    if (limit <= 0) throw ArgumentError.value(limit, 'limit');
+    final capped = limit > _categoryMaxLimit ? _categoryMaxLimit : limit;
+    final query = _categoryFilesQuery(filter, _categoryPageCandidates, 0);
+    final rows = customSelect(
+      query.sql,
+      variables: query.variables,
+      readsFrom: {nodes, fileVersions},
+    ).map(_categoryEntryFromRow).watch();
+    return rows.asyncMap(
+      (candidates) => _visibleCategoryFiles(candidates, filter, capped),
+    );
+  }
+
+  CategoryFileEntry _categoryEntryFromRow(QueryRow row) => CategoryFileEntry(
+        row: nodes.map(row.data),
+        size: row.readNullable<int>('size'),
+      );
+
+  Future<List<CategoryFileEntry>> _categoryCandidates(
+    FileFilter? filter,
+    int offset,
+  ) async {
+    final query = _categoryFilesQuery(filter, _categoryPageCandidates, offset);
+    final rows = await customSelect(
+      query.sql,
+      variables: query.variables,
+      readsFrom: {nodes, fileVersions},
+    ).get();
+    return [for (final row in rows) _categoryEntryFromRow(row)];
+  }
+
+  Future<List<CategoryFileEntry>> _visibleCategoryFiles(
+    List<CategoryFileEntry> candidates,
+    FileFilter? filter,
+    int limit,
+  ) async {
+    final visible = <CategoryFileEntry>[];
+    var page = candidates;
+    var offset = 0;
+    while (page.isNotEmpty) {
+      final alive = await _visibleBatch([for (final e in page) e.row]);
+      final aliveIds = {for (final row in alive) row.id};
+      for (final entry in page) {
+        if (!aliveIds.contains(entry.row.id)) continue;
+        if (visible.length >= limit) return visible;
+        visible.add(entry);
+      }
+      if (page.length < _categoryPageCandidates || offset >= _categoryMaxScan) {
+        break;
+      }
+      offset += page.length;
+      if (offset >= _categoryMaxScan) break;
+      page = await _categoryCandidates(filter, offset);
+    }
+    return visible;
+  }
+
+  List<String> _extensionsForFilter(FileFilter? filter) => switch (filter) {
+        null || FileFilter.all => const <String>[],
+        FileFilter.images => photoExtensions.toList()..sort(),
+        FileFilter.videos => videoExtensions.toList()..sort(),
+        FileFilter.audio => audioExtensions.toList()..sort(),
+        FileFilter.documents => documentExtensions.toList()..sort(),
+        FileFilter.other => {
+            ...photoExtensions,
+            ...videoExtensions,
+            ...audioExtensions,
+            ...documentExtensions,
+          }.toList()
+            ..sort(),
+      };
+
+  ({String sql, List<Variable<Object>> variables}) _categoryFilesQuery(
+    FileFilter? filter,
+    int limit,
+    int offset,
+  ) {
+    final variables = <Variable<Object>>[
+      Variable.withInt(NodeKind.fileNode.index),
+    ];
+    var extClause = '';
+    final extensions = _extensionsForFilter(filter);
+    if (extensions.isNotEmpty) {
+      final placeholders = List.filled(extensions.length, '?').join(', ');
+      final operator = filter == FileFilter.other ? 'NOT IN' : 'IN';
+      extClause = ' AND n.ext $operator ($placeholders)';
+      variables
+          .addAll([for (final ext in extensions) Variable.withString(ext)]);
+    }
+    variables.addAll([
+      Variable.withInt(limit),
+      Variable.withInt(offset),
+    ]);
+    return (
+      sql: 'SELECT n.*, ('
+          'SELECT fv.size FROM file_versions fv WHERE fv.node_id = n.id '
+          'ORDER BY fv.created_physical DESC, fv.created_counter DESC, '
+          'fv.created_device DESC LIMIT 1'
+          ') AS size '
+          'FROM nodes n WHERE n.kind = ? AND n.deleted_physical IS NULL'
+          '$extClause '
+          'ORDER BY n.updated_physical DESC, n.updated_counter DESC, '
+          'n.updated_device DESC, n.id ASC LIMIT ? OFFSET ?',
+      variables: variables,
+    );
+  }
+
   /// Live child counts for the given folders in one grouped query.
   Stream<Map<String, int>> watchChildCountsOf(List<String> parentIds) {
     if (parentIds.isEmpty) {
@@ -835,6 +1004,133 @@ class OrbitDatabase extends _$OrbitDatabase {
       variables: [Variable.withString(query)],
       readsFrom: {nodes},
     ).map((row) => nodes.map(row.data)).get();
+  }
+
+  /// Case-insensitive combined search over live names (FTS prefix), tag
+  /// values, and stored OCR text. Name matches keep [searchByName]'s prefix
+  /// behavior; tag and OCR matches are substring LIKE matches on file nodes.
+  /// Candidate rows are capped per source and hidden descendants of trashed
+  /// folders are filtered out before applying [limit].
+  Future<List<NodeRow>> searchByTextOrTags(
+    String query, {
+    int limit = 200,
+  }) async {
+    final term = query.trim();
+    if (term.isEmpty || limit <= 0) return const <NodeRow>[];
+    final fts = '"${term.replaceAll('"', '""')}"*';
+    final like = _likeContainsPattern(term);
+    final rows = await customSelect(
+      'SELECT n.* FROM nodes n '
+      'WHERE n.deleted_physical IS NULL AND ('
+      'n.rowid IN (SELECT nodes_fts.rowid FROM nodes_fts '
+      'WHERE nodes_fts MATCH ? LIMIT $_combinedSearchCandidates) '
+      'OR (n.kind = ? AND n.id IN (SELECT node_id FROM node_tags '
+      "WHERE tag LIKE ? ESCAPE '\\' LIMIT $_combinedTagCandidates)) "
+      'OR (n.kind = ? AND n.id IN (SELECT node_id FROM node_ocr '
+      "WHERE text LIKE ? ESCAPE '\\' LIMIT $_combinedOcrCandidates))"
+      ') '
+      'ORDER BY n.kind ASC, n.name COLLATE NOCASE ASC, n.id ASC LIMIT ?',
+      variables: [
+        Variable.withString(fts),
+        Variable.withInt(NodeKind.fileNode.index),
+        Variable.withString(like),
+        Variable.withInt(NodeKind.fileNode.index),
+        Variable.withString(like),
+        Variable.withInt(_combinedSearchCandidates),
+      ],
+      readsFrom: {nodes, nodeOcr, nodeTags},
+    ).map((row) => nodes.map(row.data)).get();
+    final visible = await _visibleBatch(rows);
+    return visible.take(limit).toList();
+  }
+
+  Future<void> saveOcr({
+    required String nodeId,
+    String? versionId,
+    required String text,
+    required int updatedAt,
+  }) {
+    final bounded = truncateText(text, maxOcrTextChars);
+    return into(nodeOcr).insertOnConflictUpdate(
+      NodeOcrCompanion.insert(
+        nodeId: nodeId,
+        versionId: Value(versionId),
+        content: bounded,
+        updatedAt: updatedAt,
+      ),
+    );
+  }
+
+  Future<NodeOcrRow?> ocrFor(String nodeId) {
+    return (select(nodeOcr)..where((row) => row.nodeId.equals(nodeId)))
+        .getSingleOrNull();
+  }
+
+  Future<List<NodeTagRow>> tagsFor(String nodeId) {
+    return (select(nodeTags)
+          ..where((row) => row.nodeId.equals(nodeId))
+          ..orderBy([
+            (row) => OrderingTerm.asc(row.createdAt),
+            (row) => OrderingTerm.asc(row.tag),
+          ]))
+        .get();
+  }
+
+  /// Replaces every tag on [nodeId] with the normalized, deduplicated set.
+  Future<void> replaceTags(
+    String nodeId,
+    Iterable<({String tag, String source, int createdAt})> tags,
+  ) {
+    final entries = _normalizedTagEntries(tags);
+    return transaction(() async {
+      await (delete(nodeTags)..where((row) => row.nodeId.equals(nodeId))).go();
+      await _insertTagEntries(nodeId, entries);
+    });
+  }
+
+  /// Adds or updates tags on [nodeId] up to [maxTagsPerNode] total tags.
+  Future<void> upsertTags(
+    String nodeId,
+    Iterable<({String tag, String source, int createdAt})> tags,
+  ) async {
+    final entries = _normalizedTagEntries(tags);
+    if (entries.isEmpty) return;
+    await transaction(() async {
+      final existing = await (select(nodeTags)
+            ..where((row) => row.nodeId.equals(nodeId)))
+          .get();
+      final names = {for (final row in existing) row.tag};
+      final accepted = <({String tag, String source, int createdAt})>[];
+      for (final entry in entries) {
+        if (!names.contains(entry.tag)) {
+          if (names.length >= maxTagsPerNode) continue;
+          names.add(entry.tag);
+        }
+        accepted.add(entry);
+      }
+      await _insertTagEntries(nodeId, accepted);
+    });
+  }
+
+  Future<void> _insertTagEntries(
+    String nodeId,
+    List<({String tag, String source, int createdAt})> entries,
+  ) async {
+    if (entries.isEmpty) return;
+    await batch((b) {
+      for (final entry in entries) {
+        b.insert(
+          nodeTags,
+          NodeTagsCompanion.insert(
+            nodeId: nodeId,
+            tag: entry.tag,
+            source: entry.source,
+            createdAt: entry.createdAt,
+          ),
+          mode: InsertMode.insertOrReplace,
+        );
+      }
+    });
   }
 
   Future<void> saveNode(OrbitNode node) =>
@@ -1021,6 +1317,122 @@ class OrbitDatabase extends _$OrbitDatabase {
       set: set,
       shardPaths: [for (final row in rows) row.path],
     );
+  }
+
+  /// Settings key prefix for the remote parity refs of one version. Stored in
+  /// the existing settings table so no schema change is needed.
+  static const String remoteParitySettingsKeyPrefix = 'remote_parity_v1:';
+
+  static String remoteParitySettingsKey(String versionId) =>
+      '$remoteParitySettingsKeyPrefix$versionId';
+
+  /// Persists the parity gateway references for [versionId] as minimal JSON.
+  Future<void> saveRemoteParity({
+    required String versionId,
+    required List<PartRef> refs,
+  }) async {
+    if (!_isSafeRemoteParityVersionId(versionId)) {
+      throw ArgumentError.value(versionId, 'versionId');
+    }
+    final entries = <Map<String, Object?>>[];
+    for (final ref in refs) {
+      if (ref.partNumber < 1 ||
+          ref.messageId < 0 ||
+          ref.offset < 0 ||
+          ref.size < 0 ||
+          ref.blockCount < 0 ||
+          ref.chatId.isEmpty ||
+          ref.remoteFileId.isEmpty) {
+        throw ArgumentError.value(ref.partNumber, 'refs');
+      }
+      entries.add({
+        'partNumber': ref.partNumber,
+        'chatId': ref.chatId,
+        'messageId': ref.messageId,
+        'remoteFileId': ref.remoteFileId,
+        'remoteUniqueId': ref.remoteUniqueId,
+        'offset': ref.offset,
+        'size': ref.size,
+        'blockCount': ref.blockCount,
+      });
+    }
+    await into(settings).insertOnConflictUpdate(
+      SettingsCompanion.insert(
+        key: remoteParitySettingsKey(versionId),
+        value: jsonEncode(entries),
+      ),
+    );
+  }
+
+  /// Parsed remote parity refs for [versionId], or null when absent/corrupt.
+  Future<List<PartRef>?> remoteParityFor(String versionId) async {
+    if (!_isSafeRemoteParityVersionId(versionId)) return null;
+    final row = await (select(settings)
+          ..where(
+              (table) => table.key.equals(remoteParitySettingsKey(versionId))))
+        .getSingleOrNull();
+    if (row == null) return null;
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(row.value);
+    } on FormatException {
+      return null;
+    }
+    if (decoded is! List) return null;
+    final refs = <PartRef>[];
+    final seenNumbers = <int>{};
+    for (final item in decoded) {
+      if (item is! Map) return null;
+      final partNumber = item['partNumber'];
+      final chatId = item['chatId'];
+      final messageId = item['messageId'];
+      final remoteFileId = item['remoteFileId'];
+      final remoteUniqueId = item['remoteUniqueId'];
+      final offset = item['offset'];
+      final size = item['size'];
+      final blockCount = item['blockCount'];
+      if (partNumber is! int ||
+          partNumber < 1 ||
+          !seenNumbers.add(partNumber) ||
+          chatId is! String ||
+          chatId.isEmpty ||
+          messageId is! int ||
+          messageId < 0 ||
+          remoteFileId is! String ||
+          remoteFileId.isEmpty ||
+          remoteUniqueId is! String ||
+          offset is! int ||
+          offset < 0 ||
+          size is! int ||
+          size < 0 ||
+          blockCount is! int ||
+          blockCount < 0) {
+        return null;
+      }
+      refs.add(
+        PartRef(
+          versionId: versionId,
+          partNumber: partNumber,
+          chatId: chatId,
+          messageId: messageId,
+          remoteFileId: remoteFileId,
+          remoteUniqueId: remoteUniqueId,
+          offset: offset,
+          size: size,
+          blockCount: blockCount,
+        ),
+      );
+    }
+    refs.sort((a, b) => a.partNumber.compareTo(b.partNumber));
+    return refs;
+  }
+
+  Future<void> deleteRemoteParity(String versionId) async {
+    if (!_isSafeRemoteParityVersionId(versionId)) return;
+    await (delete(settings)
+          ..where(
+              (table) => table.key.equals(remoteParitySettingsKey(versionId))))
+        .go();
   }
 
   Future<List<OrbitNode>> allNodes() async =>
@@ -1263,6 +1675,52 @@ PartRef _toPart(PartRow row) => PartRef(
       blockCount: row.blockCount,
     );
 
+bool _isSafeRemoteParityVersionId(String versionId) {
+  if (versionId.isEmpty ||
+      versionId.length > 64 ||
+      versionId == '.' ||
+      versionId.contains('..') ||
+      versionId.contains('/') ||
+      versionId.contains('\\')) {
+    return false;
+  }
+  for (final unit in versionId.codeUnits) {
+    if (unit < 0x20 || unit == 0x7f) return false;
+  }
+  return true;
+}
+
+const int _combinedSearchCandidates = 1000;
+const int _combinedTagCandidates = 500;
+const int _combinedOcrCandidates = 500;
+
+String _likeContainsPattern(String term) {
+  final escaped = term
+      .replaceAll('\\', '\\\\')
+      .replaceAll('%', '\\%')
+      .replaceAll('_', '\\_');
+  return '%$escaped%';
+}
+
+List<({String tag, String source, int createdAt})> _normalizedTagEntries(
+  Iterable<({String tag, String source, int createdAt})> tags,
+) {
+  final seen = <String>{};
+  final result = <({String tag, String source, int createdAt})>[];
+  for (final entry in tags) {
+    final tag = normalizeTag(entry.tag);
+    if (tag.isEmpty || !seen.add(tag)) continue;
+    final source = entry.source.trim();
+    result.add((
+      tag: tag,
+      source: source.isEmpty ? 'user' : source,
+      createdAt: entry.createdAt,
+    ));
+    if (result.length >= maxTagsPerNode) break;
+  }
+  return result;
+}
+
 const _ftsStatements = <String>[
   "CREATE VIRTUAL TABLE IF NOT EXISTS nodes_fts USING fts5("
       "name, content='nodes', content_rowid='rowid')",
@@ -1445,17 +1903,25 @@ _PlainSchema _readPlainSchema(String path) {
   }
 }
 
+/// Test seam around the atomic replace in [_migratePlaintext].
+typedef DatabaseMigrationReplace = void Function(File temp, File target);
+
+/// Failure-injection hook for database migration tests. Production leaves
+/// this null and uses [File.renameSync].
+DatabaseMigrationReplace? debugDatabaseMigrationReplace;
+
 /// Converts a plaintext database to SQLCipher in place.
 ///
 /// The plaintext file is attached as `plain_db` (with an empty key, so the
 /// cipher does not try to decrypt it with the main key) to a fresh encrypted
-/// file, every regular table is copied with its rowids, indexes, FTS virtual
-/// tables, and triggers are recreated, and FTS indexes are rebuilt from
-/// their content tables. Shadow tables of virtual tables are never copied,
-/// since creating the virtual table recreates them. The encrypted file is
-/// verified by row count, then replaces the original. Zeroing the plaintext
-/// file before the rename is best effort only. On any failure the original
-/// file is left untouched and a [DatabaseEncryptionError] is thrown.
+/// `.migrating` file, every regular table is copied with its rowids, indexes,
+/// FTS virtual tables, and triggers are recreated, and FTS indexes are
+/// rebuilt from their content tables. Shadow tables of virtual tables are
+/// never copied, since creating the virtual table recreates them. The
+/// encrypted temp file is verified by row count, atomically renamed over the
+/// original, verified again, and only then are the old sidecars scrubbed.
+/// On failure before the replace the original and the temp file are kept so
+/// the next open can retry; [DatabaseEncryptionError] is thrown.
 void _migratePlaintext(File file, String databaseKeyHex) {
   final tempFile = File('${file.path}.migrating');
   _deleteDatabaseFiles(tempFile);
@@ -1500,32 +1966,60 @@ void _migratePlaintext(File file, String databaseKeyHex) {
       encDb.execute(trigger.sql);
     }
     encDb.execute('PRAGMA user_version = ${schema.userVersion}');
-    for (final entry in schema.countsByTable.entries) {
-      final count = encDb
-          .select('SELECT COUNT(*) AS c FROM ${_quoteIdent(entry.key)}')
-          .single
-          .values
-          .first as int;
-      if (count != entry.value) {
-        throw const DatabaseEncryptionError(
-          'The local database could not be encrypted',
-        );
-      }
-    }
+    _checkEncryptedRowCounts(encDb, schema);
     encDb.execute('DETACH DATABASE plain_db');
     encDb.dispose();
     encDb = null;
-    _overwriteWithZeros(file);
-    _deleteSidecars(file);
-    tempFile.renameSync(file.path);
-    _deleteSidecars(tempFile);
+    final replace = debugDatabaseMigrationReplace ??
+        (File temp, File target) => temp.renameSync(target.path);
+    replace(tempFile, file);
+    _verifyEncryptedDatabase(file, databaseKeyHex, schema);
+    _scrubAndDeleteSidecars(file);
+    try {
+      _deleteSidecars(tempFile);
+    } on Object {
+      // Sidecars of the temp name are harmless after a successful replace.
+    }
   } on Object catch (error) {
     encDb?.dispose();
-    _deleteDatabaseFiles(tempFile);
     if (error is DatabaseEncryptionError) rethrow;
     throw const DatabaseEncryptionError(
       'The local database could not be encrypted',
     );
+  }
+}
+
+void _checkEncryptedRowCounts(Database db, _PlainSchema schema) {
+  for (final entry in schema.countsByTable.entries) {
+    final count = db
+        .select('SELECT COUNT(*) AS c FROM ${_quoteIdent(entry.key)}')
+        .single
+        .values
+        .first as int;
+    if (count != entry.value) {
+      throw const DatabaseEncryptionError(
+        'The local database could not be encrypted',
+      );
+    }
+  }
+}
+
+void _verifyEncryptedDatabase(
+  File file,
+  String databaseKeyHex,
+  _PlainSchema schema,
+) {
+  final db = sqlite3.open(file.path);
+  try {
+    db.execute('PRAGMA key = "x\'$databaseKeyHex\'"');
+    if (db.select('PRAGMA cipher_version').isEmpty) {
+      throw const DatabaseEncryptionError(
+        'SQLCipher is not available on this device',
+      );
+    }
+    _checkEncryptedRowCounts(db, schema);
+  } finally {
+    db.dispose();
   }
 }
 
@@ -1560,6 +2054,21 @@ void _deleteSidecars(File file) {
   }
 }
 
+/// Best effort scrub and unlink of plaintext journal sidecars after the
+/// encrypted database is confirmed at the live path.
+void _scrubAndDeleteSidecars(File file) {
+  for (final suffix in _sidecarSuffixes) {
+    final sidecar = File('${file.path}$suffix');
+    if (!sidecar.existsSync()) continue;
+    _overwriteWithZeros(sidecar);
+    try {
+      sidecar.deleteSync();
+    } on Object {
+      // Best effort only. The encrypted database is already confirmed.
+    }
+  }
+}
+
 void _deleteDatabaseFiles(File file) {
   _deleteSidecars(file);
   if (file.existsSync()) file.deleteSync();
@@ -1584,6 +2093,6 @@ void _overwriteWithZeros(File file) {
       raf.closeSync();
     }
   } on Object {
-    // Best effort only. The rename below replaces the file either way.
+    // Best effort only. Callers delete the scrubbed file or sidecar after.
   }
 }

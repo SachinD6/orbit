@@ -14,6 +14,10 @@ import 'app_shell.dart';
 import 'core_crypto/block_crypto.dart' show cipherBlockOverhead;
 import 'core_models/models.dart';
 import 'db/database.dart';
+import 'l10n/l10n.dart';
+import 'ocr/mlkit_ocr_service.dart';
+import 'ocr/ocr_service.dart';
+import 'ocr/ocr_settings.dart';
 import 'settings/backup_rules.dart';
 import 'onboarding/onboarding_screen.dart';
 import 'onboarding/telegram_signin_screen.dart';
@@ -29,11 +33,14 @@ import 'ui/components.dart';
 import 'updates/update_controller.dart';
 import 'ui/theme.dart';
 import 'ui/tokens.dart';
+import 'ui/locale_store.dart';
 import 'ui/theme_store.dart';
 import 'sharing/orbit_picker.dart';
 import 'sharing/share_inbox.dart';
 import 'vault/metadata_sync.dart';
+import 'vault/resilient_channel.dart';
 import 'vault/secret_store.dart';
+import 'vault/startup_cleanup.dart';
 import 'vault/vault_environment.dart';
 import 'vault/vault_service.dart';
 
@@ -55,9 +62,49 @@ final themeModeProvider = StreamProvider<ThemeMode>(
   (ref) => ref.watch(themeModeStoreProvider).watch(),
 );
 
+final localeStoreProvider = Provider<LocaleStore>(
+  (ref) => LocaleStore(ref.watch(databaseProvider)),
+);
+
+final localeProvider = StreamProvider<String>(
+  (ref) => ref.watch(localeStoreProvider).watch(),
+);
+
+final ocrSettingsStoreProvider = Provider<OcrSettingsStore>(
+  (ref) => OcrSettingsStore(ref.watch(databaseProvider)),
+);
+
+final ocrEnabledProvider = StreamProvider<bool>(
+  (ref) => ref.watch(ocrSettingsStoreProvider).watch(),
+);
+
+final resilientModeStoreProvider = Provider<ResilientModeStore>(
+  (ref) => ResilientModeStore(ref.watch(databaseProvider)),
+);
+
+final resilientModeEnabledProvider = StreamProvider<bool>(
+  (ref) => ref.watch(resilientModeStoreProvider).watch(),
+);
+
+/// Android uses the bundled ML Kit recognizer. Tests and other platforms get
+/// the unavailable service so widget tests never touch a platform channel;
+/// tests override this provider with a fake.
+final ocrServiceProvider = Provider<OcrService>((ref) {
+  if (Platform.isAndroid) {
+    final service = MlKitOcrService();
+    ref.onDispose(() => unawaited(service.dispose()));
+    return service;
+  }
+  return const OcrUnavailableService();
+});
+
 final telegramGatewayProvider = Provider<TelegramGateway>(
   (ref) => throw StateError('telegramGatewayProvider must be overridden'),
 );
+
+/// Separate gateway for Resilient mode parity shards. Null unless the vault
+/// environment resolved an active parity channel.
+final parityGatewayProvider = Provider<TelegramGateway?>((ref) => null);
 
 final metadataGatewayProvider = Provider<MetadataGateway>(
   (ref) => throw StateError('metadataGatewayProvider must be overridden'),
@@ -95,6 +142,7 @@ final vaultServiceProvider = Provider<VaultService>((ref) {
   return VaultService(
     db: ref.watch(databaseProvider),
     gateway: ref.watch(telegramGatewayProvider),
+    parityGateway: ref.watch(parityGatewayProvider),
     metadataGateway: ref.watch(metadataGatewayProvider),
     session: session,
     clockFactory: ref.watch(deviceClockProvider),
@@ -241,6 +289,7 @@ final transferQueueProvider = Provider<TransferQueue>((ref) {
     waitReason: () => gate.waitReason,
     uriStage: picker.stage,
     uriCancel: picker.cancelStage,
+    uriRelease: picker.release,
   );
   unawaited(queue.start());
   final foregroundService = TransferForegroundService();
@@ -276,7 +325,11 @@ final sharedFilesProvider = StreamProvider<SharedFile>(
 
 final _shareScaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
-Future<void> _enqueueSharedFile(WidgetRef ref, SharedFile file) async {
+Future<void> _enqueueSharedFile(
+  WidgetRef ref,
+  SharedFile file,
+  AppLocalizations l10n,
+) async {
   final messenger = _shareScaffoldMessengerKey.currentState;
   final source = File(file.path);
   try {
@@ -288,16 +341,21 @@ Future<void> _enqueueSharedFile(WidgetRef ref, SharedFile file) async {
           moveSource: true,
         );
   } on Object {
+    try {
+      if (await source.exists()) await source.delete();
+    } on FileSystemException {
+      // The native cache sweep removes a leftover share copy later.
+    }
     messenger?.showSnackBar(
-      const SnackBar(content: Text('Could not add that file.')),
+      SnackBar(content: Text(l10n.shareAddFailed)),
     );
     return;
   }
   messenger?.showSnackBar(
     SnackBar(
-      content: const Text('Added to Transfers'),
+      content: Text(l10n.addedToTransfers),
       action: SnackBarAction(
-        label: 'View',
+        label: l10n.actionView,
         onPressed: () => ref.read(transfersOpenProvider.notifier).state = true,
       ),
     ),
@@ -418,6 +476,9 @@ class _OrbitRootState extends State<OrbitRoot> {
     return MaterialApp(
       title: 'Orbit',
       debugShowCheckedModeBanner: false,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localeResolutionCallback: resolveAppLocale,
       theme: orbitTheme(dark: dark),
       themeMode: ThemeMode.light,
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
@@ -439,6 +500,7 @@ class _SupportFailureScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -451,13 +513,13 @@ class _SupportFailureScreen extends StatelessWidget {
                     size: 48, color: theme.colorScheme.primary),
                 const SizedBox(height: 16),
                 Text(
-                  'Orbit could not open app storage',
+                  l10n.storageOpenFailureTitle,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.headlineSmall,
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Free up a little space or restart the app, then try again.',
+                  l10n.storageOpenFailureBody,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyLarge,
                 ),
@@ -465,7 +527,7 @@ class _SupportFailureScreen extends StatelessWidget {
                 FilledButton(
                   key: const ValueKey('support-retry'),
                   onPressed: onRetry,
-                  child: const Text('Retry'),
+                  child: Text(l10n.actionRetry),
                 ),
               ],
             ),
@@ -538,11 +600,16 @@ class _OrbitAppState extends ConsumerState<OrbitApp>
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(vaultSessionProvider);
+    final l10n = context.l10n;
     ref.listen<AsyncValue<SharedFile>>(sharedFilesProvider, (_, value) {
       final file = value.valueOrNull;
-      if (file != null) unawaited(_enqueueSharedFile(ref, file));
+      if (file != null) unawaited(_enqueueSharedFile(ref, file, l10n));
     });
     final mode = ref.watch(themeModeProvider).valueOrNull ?? ThemeMode.system;
+    final localePreference =
+        ref.watch(localeProvider).valueOrNull ?? localeSystem;
+    final locale =
+        localePreference == localeSystem ? null : Locale(localePreference);
     final platformDark =
         WidgetsBinding.instance.platformDispatcher.platformBrightness ==
             Brightness.dark;
@@ -552,6 +619,10 @@ class _OrbitAppState extends ConsumerState<OrbitApp>
       scaffoldMessengerKey: _shareScaffoldMessengerKey,
       title: 'Orbit',
       debugShowCheckedModeBanner: false,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localeResolutionCallback: resolveAppLocale,
+      locale: locale,
       theme: orbitTheme(dark: dark),
       themeMode: ThemeMode.light,
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
@@ -669,8 +740,17 @@ Future<TelegramGatewayBundle> buildTelegramEnvironment({
     blockInfoFor: _telegramBlockInfoFor,
     vaultChatId: chatId,
   );
+  final parityGateway = TdlibGateway(
+    router: openedRouter,
+    vaultId: session.vaultId,
+    metadataKey: session.metadataKey,
+    tempDirectory: tempDirectory,
+    blockInfoFor: _telegramBlockInfoFor,
+    channelTitle: orbitParityChannelTitle,
+  );
   return TelegramGatewayBundle(
     gateway: gateway,
+    parityGateway: parityGateway,
     buildMetadata: (resolvedChatId) => TdlibMetadataGateway(
       router: openedRouter,
       vaultChatId: resolvedChatId,
@@ -777,6 +857,11 @@ class _BootstrapState extends State<Bootstrap> {
   @override
   void initState() {
     super.initState();
+    try {
+      sweepStalePlaintextTemp(widget.supportDirectory);
+    } on Object {
+      // A cleanup failure must not block opening the vault.
+    }
     final start = widget.start;
     if (start == null) {
       _readKey();
@@ -883,25 +968,36 @@ class _BootstrapState extends State<Bootstrap> {
       p.join(widget.supportDirectory.absolute.path, 'orbit'),
     );
     final session = _session;
-    try {
-      if (session != null) {
-        final targetPath = p.normalize(p.join(orbitRoot, session.vaultId));
-        if (p.equals(targetPath, orbitRoot) ||
-            !p.isWithin(orbitRoot, targetPath)) {
-          _setState(
-            const BootstrapFailure(
-                'The local vault folder could not be found.'),
-          );
-          return;
-        }
-        final target = Directory(targetPath);
-        if (target.existsSync()) target.deleteSync(recursive: true);
+    String? vaultPath;
+    if (session != null) {
+      vaultPath = p.normalize(p.join(orbitRoot, session.vaultId));
+      if (p.equals(vaultPath, orbitRoot) || !p.isWithin(orbitRoot, vaultPath)) {
+        _setState(
+          const BootstrapFailure('The local vault folder could not be found.'),
+        );
+        return;
       }
-      // With no known vault, never guess which directories to delete.
-      // Removing the key is enough to reach onboarding again.
+    }
+    final environment = _environment;
+    try {
+      // Close the database and TDLib before removing their files.
+      if (environment != null) {
+        await environment.close();
+        _environment = null;
+      }
+      if (vaultPath != null) {
+        _deletePathIfPresent(vaultPath);
+      }
+      // TDLib state is shared across vaults, so reset removes it even when
+      // there is no known vault folder.
+      _deletePathIfPresent(p.join(orbitRoot, 'telegram-tdlib'));
+      _deletePathIfPresent(p.join(orbitRoot, 'telegram-tmp'));
       await widget.secretStore.deleteMasterKey();
       final telegramStore = widget.telegramCredentialStore;
-      if (telegramStore != null) await telegramStore.clear();
+      if (telegramStore != null) {
+        await telegramStore.clear();
+        await telegramStore.deleteTdlibDatabaseKey();
+      }
     } on Object {
       if (!mounted) return;
       _setState(
@@ -909,10 +1005,7 @@ class _BootstrapState extends State<Bootstrap> {
       );
       return;
     }
-    final environment = _environment;
-    _environment = null;
     _session = null;
-    if (environment != null) await environment.close();
     _setState(const BootstrapNeedsVault());
   }
 
@@ -936,6 +1029,8 @@ class _BootstrapState extends State<Bootstrap> {
           databaseProvider.overrideWithValue(environment.db),
           vaultSessionProvider.overrideWith((ref) => environment.session),
           telegramGatewayProvider.overrideWithValue(environment.gateway),
+          if (environment.parityGateway != null)
+            parityGatewayProvider.overrideWithValue(environment.parityGateway),
           metadataGatewayProvider.overrideWithValue(environment.metadata),
           appDirectoryProvider.overrideWithValue(widget.supportDirectory),
         ],
@@ -949,6 +1044,9 @@ class _BootstrapState extends State<Bootstrap> {
       key: ValueKey(state),
       title: 'Orbit',
       debugShowCheckedModeBanner: false,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localeResolutionCallback: resolveAppLocale,
       theme: orbitTheme(dark: bootstrapDark),
       themeMode: ThemeMode.light,
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
@@ -969,12 +1067,7 @@ class _BootstrapState extends State<Bootstrap> {
             message: message,
             onRetry: _retry,
             onStartOver: _startOver,
-            startOverDetail: _session == null
-                ? 'This removes the saved key on this device. Vault files '
-                    'stay until you restore a phrase or clear app storage.'
-                : 'This deletes this vault’s local data on this device and '
-                    'the saved key. You can restore it later with your '
-                    'recovery phrase.',
+            hasSession: _session != null,
           ),
         BootstrapReady() => const SizedBox.shrink(),
       },
@@ -995,12 +1088,13 @@ class _BootstrapLoadingScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: OrbitBackdrop(
         child: Center(
           child: Semantics(
-            label: 'Opening your vault',
+            label: l10n.bootstrapOpeningSemantics,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1033,7 +1127,7 @@ class _BootstrapLoadingScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: OrbitSpacing.three),
                 Text(
-                  'Unlocking your vault',
+                  l10n.bootstrapUnlocking,
                   style: theme.textTheme.bodySmall,
                 ),
               ],
@@ -1050,38 +1144,61 @@ class _BootstrapFailureScreen extends StatelessWidget {
     required this.message,
     required this.onRetry,
     required this.onStartOver,
-    required this.startOverDetail,
+    required this.hasSession,
   });
 
   final String message;
   final VoidCallback onRetry;
   final VoidCallback onStartOver;
-  final String startOverDetail;
+  final bool hasSession;
 
-  Future<void> _confirmStartOver(BuildContext context) async {
+  String _localizedMessage(AppLocalizations l10n) => switch (message) {
+        'The saved vault key could not be read.' =>
+          l10n.bootstrapFailureKeyRead,
+        'The vault files could not be read. Try again.' =>
+          l10n.bootstrapFailureVaultRead,
+        'Telegram is not ready. Try again.' =>
+          l10n.bootstrapFailureTelegramNotReady,
+        'Something went wrong while opening the vault.' =>
+          l10n.bootstrapFailureGeneric,
+        'The local vault folder could not be found.' =>
+          l10n.bootstrapFailureVaultFolderMissing,
+        'The local vault could not be reset.' =>
+          l10n.bootstrapFailureResetFailed,
+        _ => message,
+      };
+
+  Future<void> _confirmStartOver(
+    BuildContext context,
+    AppLocalizations l10n,
+  ) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Start over?'),
-        content: Text(startOverDetail),
+        title: Text(l10n.startOverTitle),
+        content: Text(
+          hasSession
+              ? l10n.startOverDetailWithSession
+              : l10n.startOverDetailNoSession,
+        ),
         actions: [
           SizedBox(
             height: 48,
             child: TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
+              child: Text(l10n.actionCancel),
             ),
           ),
           Semantics(
             container: true,
             button: true,
-            label: 'Remove local access and start over',
+            label: l10n.bootstrapStartOverRemoveSemantics,
             child: SizedBox(
               height: 48,
               child: FilledButton(
                 key: const ValueKey('confirm-start-over'),
                 onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: const Text('Start over'),
+                child: Text(l10n.actionStartOver),
               ),
             ),
           ),
@@ -1094,6 +1211,7 @@ class _BootstrapFailureScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -1111,14 +1229,14 @@ class _BootstrapFailureScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'Orbit could not open your vault',
+                    l10n.bootstrapFailureTitle,
                     key: const ValueKey('bootstrap-failure-title'),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.headlineSmall,
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    message,
+                    _localizedMessage(l10n),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyLarge,
                   ),
@@ -1126,13 +1244,13 @@ class _BootstrapFailureScreen extends StatelessWidget {
                   Semantics(
                     container: true,
                     button: true,
-                    label: 'Retry opening the vault',
+                    label: l10n.bootstrapRetrySemantics,
                     child: SizedBox(
                       height: 48,
                       child: FilledButton(
                         key: const ValueKey('bootstrap-retry'),
                         onPressed: onRetry,
-                        child: const Text('Retry'),
+                        child: Text(l10n.actionRetry),
                       ),
                     ),
                   ),
@@ -1140,13 +1258,13 @@ class _BootstrapFailureScreen extends StatelessWidget {
                   Semantics(
                     container: true,
                     button: true,
-                    label: 'Start over and remove local access',
+                    label: l10n.bootstrapStartOverSemantics,
                     child: SizedBox(
                       height: 48,
                       child: TextButton(
                         key: const ValueKey('bootstrap-start-over'),
-                        onPressed: () => _confirmStartOver(context),
-                        child: const Text('Start over'),
+                        onPressed: () => _confirmStartOver(context, l10n),
+                        child: Text(l10n.actionStartOver),
                       ),
                     ),
                   ),
@@ -1157,6 +1275,18 @@ class _BootstrapFailureScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+void _deletePathIfPresent(String path) {
+  final type = FileSystemEntity.typeSync(path, followLinks: false);
+  if (type == FileSystemEntityType.notFound) return;
+  if (type == FileSystemEntityType.directory) {
+    Directory(path).deleteSync(recursive: true);
+  } else if (type == FileSystemEntityType.link) {
+    Link(path).deleteSync();
+  } else {
+    File(path).deleteSync();
   }
 }
 

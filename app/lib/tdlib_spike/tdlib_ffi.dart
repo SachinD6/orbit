@@ -47,10 +47,12 @@ class TdJsonClient {
     _free = libc.lookupFunction<_FreeNative, _Free>('free');
   }
 
-  /// Sanity bound on a single TDLib C string. Chat objects and chat lists
-  /// run past 8 KiB, so this must be generous. A missing terminator throws
-  /// instead of silently truncating a response and hanging its caller.
-  static const int _maxStringBytes = 64 * 1024 * 1024;
+  /// Sanity bound on a single TDLib C string. TDLib returns NUL-terminated
+  /// strings but exposes no allocation length, so a corrupt buffer could
+  /// otherwise be scanned far past its end. Chat objects and chat lists run
+  /// past 8 KiB, so this is still generous while keeping the worst-case
+  /// overread bounded. A missing terminator throws instead of hanging.
+  static const int maxStringBytes = 8 * 1024 * 1024;
 
   late final _Create _create;
   late final _Send _send;
@@ -132,7 +134,11 @@ class TdJsonClient {
 
   Pointer<Char> _alloc(String text) {
     final bytes = utf8.encode(text);
-    final buffer = _malloc(bytes.length + 1).cast<Char>();
+    final raw = _malloc(bytes.length + 1);
+    if (raw == nullptr) {
+      throw StateError('could not allocate TDLib request buffer');
+    }
+    final buffer = raw.cast<Char>();
     final units = buffer.cast<Uint8>().asTypedList(bytes.length + 1);
     units.setRange(0, bytes.length, bytes);
     units[bytes.length] = 0;
@@ -143,8 +149,8 @@ class TdJsonClient {
     final bytes = pointer.cast<Uint8>();
     final length = nulTerminatedLength(
       (i) => bytes[i],
-      maxBytes: _maxStringBytes,
-      available: _maxStringBytes,
+      maxBytes: maxStringBytes,
+      available: maxStringBytes,
     );
     return utf8.decode(bytes.asTypedList(length), allowMalformed: true);
   }

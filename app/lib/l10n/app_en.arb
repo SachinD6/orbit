@@ -1,0 +1,768 @@
+{
+  "@@locale": "en",
+  "actionRetry": "Retry",
+  "actionCancel": "Cancel",
+  "actionBack": "Back",
+  "actionDelete": "Delete",
+  "actionRestore": "Restore",
+  "actionView": "View",
+  "actionUndo": "Undo",
+  "actionCreate": "Create",
+  "actionRename": "Rename",
+  "actionDetails": "Details",
+  "actionUpdate": "Update",
+  "actionTryAgain": "Try again",
+  "actionOk": "OK",
+  "actionStartOver": "Start over",
+  "actionClose": "Close",
+  "commonFolder": "Folder",
+  "commonFile": "File",
+  "itemsCount": "{count, plural, =1{1 item} other{{count} items}}",
+  "@itemsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filesCount": "{count, plural, =1{1 file} other{{count} files}}",
+  "@filesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "foldersCount": "{count, plural, =1{1 folder} other{{count} folders}}",
+  "@foldersCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bootstrapOpeningSemantics": "Opening your vault",
+  "bootstrapUnlocking": "Unlocking your vault",
+  "storageOpenFailureTitle": "Orbit could not open app storage",
+  "storageOpenFailureBody": "Free up a little space or restart the app, then try again.",
+  "shareAddFailed": "Could not add that file.",
+  "addedToTransfers": "Added to Transfers",
+  "bootstrapFailureTitle": "Orbit could not open your vault",
+  "bootstrapRetrySemantics": "Retry opening the vault",
+  "bootstrapStartOverSemantics": "Start over and remove local access",
+  "bootstrapStartOverRemoveSemantics": "Remove local access and start over",
+  "startOverTitle": "Start over?",
+  "startOverDetailNoSession": "This removes the saved key and Telegram session data on this device. Vault files stay until you restore a phrase or clear app storage.",
+  "startOverDetailWithSession": "This deletes this vault’s local data, the saved key, and Telegram session data on this device. You can restore it later with your recovery phrase.",
+  "bootstrapFailureKeyRead": "The saved vault key could not be read.",
+  "bootstrapFailureVaultRead": "The vault files could not be read. Try again.",
+  "bootstrapFailureTelegramNotReady": "Telegram is not ready. Try again.",
+  "bootstrapFailureGeneric": "Something went wrong while opening the vault.",
+  "bootstrapFailureVaultFolderMissing": "The local vault folder could not be found.",
+  "bootstrapFailureResetFailed": "The local vault could not be reset.",
+  "tabLibrary": "Library",
+  "tabRecent": "Recent",
+  "tabSettings": "Settings",
+  "updateBannerTitle": "Orbit {version} is available",
+  "@updateBannerTitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateBannerDismissTooltip": "Dismiss update",
+  "transfersPillHint": "Opens Transfers",
+  "transfersPillLabel": "Uploading {count, plural, =1{1 file} other{{count} files}} · {percent}%",
+  "@transfersPillLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsAppearanceSection": "Appearance",
+  "themeSystem": "System",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "themeFollowingPhone": "Following this phone. Choose Light or Dark to override.",
+  "themeDarkOn": "Dark colors are on for Orbit.",
+  "themeLightOn": "Light colors are on for Orbit.",
+  "themeSaveFailed": "Could not save the appearance.",
+  "settingsLanguageSection": "Language",
+  "languageSystem": "System",
+  "languageEnglish": "English",
+  "languageSpanish": "Español",
+  "languageHindi": "हिन्दी",
+  "languageSaveFailed": "Could not save the language.",
+  "settingsSecuritySection": "Security",
+  "recoveryPhraseTitle": "Recovery phrase",
+  "settingsRecoveryPhraseSubtitle": "Show or copy the 24 words that restore this vault.",
+  "settingsLocalIndexTitle": "Local index",
+  "settingsLocalIndexSubtitle": "Names, sizes, and folders sit in an encrypted SQLCipher database on this phone. File contents stay sealed.",
+  "settingsBackupSection": "Backup",
+  "settingsBackupWifiTitle": "Wi-Fi only",
+  "settingsBackupWifiSubtitle": "Upload only while connected to Wi-Fi.",
+  "settingsBackupWifiSemantics": "Wi-Fi only uploads",
+  "settingsBackupChargingTitle": "Charging only",
+  "settingsBackupChargingSubtitle": "Upload only while charging.",
+  "settingsBackupChargingSemantics": "Charging only uploads",
+  "settingsBackupCameraTitle": "Camera folder",
+  "settingsBackupCameraNotSet": "Not set",
+  "settingsBackupCameraRemove": "Remove",
+  "settingsDataSection": "Data",
+  "settingsTrashTitle": "Trash",
+  "settingsTrashSubtitle": "Restore items or delete them permanently.",
+  "transfersTitle": "Transfers",
+  "settingsTransfersSubtitle": "See uploads, pause or cancel them, and check completed files.",
+  "settingsExportTitle": "Export decrypted",
+  "settingsExportSubtitleProgress": "Writing files to the folder you chose...",
+  "settingsExportSubtitle": "Write every file as plaintext into a folder you pick.",
+  "settingsVaultSection": "Vault",
+  "settingsHealthTitle": "Health",
+  "settingsHealthSubtitle": "Verify that stored parts still decrypt.",
+  "settingsAboutSection": "About",
+  "settingsUpdatesTitle": "App updates",
+  "settingsWhereFilesTitle": "Where files live",
+  "settingsWhereFilesSubtitle": "Local vaults stay on this phone. Signing in with Telegram during setup stores encrypted files in your own channel.",
+  "settingsDesignGalleryTitle": "Design gallery",
+  "settingsDesignGallerySubtitle": "Colour, type, buttons, chips, tiles, and states.",
+  "settingsSourceCodeTitle": "Source code",
+  "settingsMitTitle": "MIT license",
+  "settingsMitSubtitle": "Orbit is released under the MIT license. The full text ships in the source repository.",
+  "settingsTelegramApiTitle": "Telegram API",
+  "settingsTelegramApiSubtitle": "Telegram sign-in uses the Telegram API. Orbit is not affiliated with or endorsed by Telegram.",
+  "settingsSourceCopied": "Source link copied.",
+  "folderPickerFailed": "Could not open the folder picker.",
+  "exportFailedCount": "Exported {exported} files to {path}.",
+  "@exportFailedCount": {
+    "placeholders": {
+      "exported": {
+        "type": "int"
+      },
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "exportFailedPartial": "Exported {exported} files. {failed} could not be written.",
+  "@exportFailedPartial": {
+    "placeholders": {
+      "exported": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "exportVaultFailed": "Could not export the vault.",
+  "cameraFolderSaveFailed": "Could not save the camera folder.",
+  "updateStatusCheck": "Check for updates",
+  "updateStatusChecking": "Checking...",
+  "updateStatusUpToDate": "You're on the latest version",
+  "updateStatusAvailableGeneric": "Update available",
+  "updateStatusAvailableVersion": "Update to {version} available",
+  "@updateStatusAvailableVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateStatusDownloading": "Downloading update...",
+  "updateStatusDownloaded": "Update downloaded",
+  "updateStatusAwaitingPermission": "Allow app installs to continue",
+  "updateStatusInstalling": "Opening installer...",
+  "updateStatusError": "Couldn't check for updates. Tap to retry.",
+  "updateSheetTitle": "Update Orbit",
+  "updateWhatsNew": "What's new",
+  "updateVersionOnly": "Version {version}",
+  "@updateVersionOnly": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateVersionFrom": "Version {current} → {version}",
+  "@updateVersionFrom": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateChecking": "Checking for updates...",
+  "updateUpToDate": "You're on the latest version.",
+  "updateCheckFailed": "Couldn't check for updates.",
+  "updateCheckPrompt": "Check for the latest Orbit release.",
+  "updateReadyToInstall": "The update is ready to install.",
+  "updateInstall": "Install",
+  "updatePermissionMessage": "Allow Orbit to install apps in the next screen, then return here. Installation continues automatically.",
+  "updatePermissionSettings": "Open permission settings",
+  "updateInstalling": "Opening the system installer...",
+  "updateErrorFallback": "Couldn't update Orbit.",
+  "updateDownloading": "Downloading... {received}",
+  "@updateDownloading": {
+    "placeholders": {
+      "received": {
+        "type": "String"
+      }
+    }
+  },
+  "updateDownloadProgress": "{percent}% · {received} of {total}",
+  "@updateDownloadProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      },
+      "received": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "recoveryNoKey": "No vault key is stored on this device.",
+  "recoveryReadFailed": "Could not read the vault key. Try again.",
+  "recoveryReading": "Reading...",
+  "recoveryShowButton": "Show recovery phrase",
+  "recoveryNeedWords": "You need these words to open the vault on another phone. Orbit cannot reset them for you.",
+  "recoveryCopied": "Copied recovery phrase",
+  "recoveryCopy": "Copy recovery phrase",
+  "recoveryHide": "Hide recovery phrase",
+  "recoveryWarning": "Anyone with these 24 words can read your vault. Keep them private and never share them.",
+  "onboardingCreateFailed": "Could not create the vault. Try again.",
+  "onboardingPhraseReadFailed": "That phrase could not be read. Try again.",
+  "onboardingSaveKeyFailed": "Could not save the vault key. Try again.",
+  "restoreErrorWrongWordCount": "A recovery phrase has 24 words. Check the count and try again.",
+  "restoreErrorUnknownWord": "One of those words is not in the recovery word list.",
+  "restoreErrorBadChecksum": "Those words do not form a valid recovery phrase.",
+  "welcomeTagline": "Your private files, encrypted on your phone.",
+  "welcomeNoAccount": "No account. No server.",
+  "welcomeCreateVault": "Create vault",
+  "welcomeCreatingVault": "Creating vault...",
+  "welcomeRestoreVault": "Restore vault",
+  "welcomeTelegramSignIn": "Sign in with Telegram",
+  "welcomeCreateVaultNote": "Create vault stores files on this phone. Sign in with Telegram to store them in your own channel. Your recovery phrase is always available in Settings.",
+  "restoreBackTooltip": "Back to welcome",
+  "restoreTitle": "Restore a vault",
+  "restoreSubtitle": "Enter the 24 word recovery phrase you saved when you created this vault.",
+  "restorePhraseHelper": "24 words, separated by spaces.",
+  "restoringVault": "Restoring vault...",
+  "restoreTelegramConnectedDetail": "Telegram account connected. Restore to open your vault.",
+  "restoreTelegramConnectDetail": "Saved in a Telegram channel? Connect the same account first, then enter your phrase.",
+  "restoreTelegramConnected": "Telegram connected",
+  "restoreTelegramConnect": "Connect Telegram account",
+  "telegramFilledFromClipboard": "Filled from clipboard.",
+  "telegramBrowserFailed": "Could not open a browser. Visit my.telegram.org/apps",
+  "telegramCouldNotContinue": "Telegram could not continue. Try again.",
+  "telegramEnterApiId": "Enter a valid API ID.",
+  "telegramEnterApiHash": "Enter your API hash.",
+  "telegramMissingCredentials": "Telegram sign-in is missing its app credentials.",
+  "telegramSaveCredentialsFailed": "Could not save your Telegram credentials. Try again.",
+  "telegramEnterPhone": "Enter your phone number.",
+  "telegramEnterCode": "Enter the code Telegram sent.",
+  "telegramCodeResent": "Code sent again. Check Telegram.",
+  "telegramEnterPassword": "Enter your password.",
+  "telegramOtherDeviceTitle": "Sign in another way",
+  "telegramOtherDeviceMessage": "QR sign-in is not supported yet. Go back and sign in with a phone code.",
+  "telegramRegistrationTitle": "Registration needed",
+  "telegramRegistrationMessage": "Telegram asked you to register this number. This version cannot finish registration. Go back and try another number.",
+  "telegramFinishingSignIn": "Finishing sign-in...",
+  "telegramSignInEndedTitle": "Telegram sign-in ended",
+  "telegramSignInEndedMessage": "This sign-in attempt ended. Go back and try again.",
+  "telegramConnecting": "Connecting to Telegram...",
+  "telegramCredentialsSubtitle": "Orbit uses the Telegram API to store an encrypted vault in a channel you own. Orbit is not affiliated with Telegram.",
+  "telegramOpenApiPage": "Open my.telegram.org",
+  "telegramApiSteps": "1. Sign in in the browser.\n2. Open API development tools and create an app.\n3. Copy the API ID, then the API hash. Orbit fills the boxes when you return.",
+  "telegramApiIdLabel": "API ID",
+  "telegramApiHashLabel": "API Hash",
+  "telegramApiFreeNote": "Get these free at my.telegram.org for your own app",
+  "telegramContinue": "Continue",
+  "telegramPhoneTitle": "Enter your phone number",
+  "telegramPhoneSubtitle": "Telegram sends a code to this number.",
+  "telegramPhoneLabel": "Phone number",
+  "telegramSendCode": "Send code",
+  "telegramCodeTitle": "Enter the code",
+  "telegramCodeSubtitle": "Type the code Telegram sent you.",
+  "telegramCodeLabel": "Code",
+  "telegramResendCode": "Resend code",
+  "telegramVerifyCode": "Verify code",
+  "telegramPasswordTitle": "Enter your password",
+  "telegramPasswordSubtitle": "Your account has a two-step password.",
+  "telegramPasswordHint": "Hint: {hint}",
+  "@telegramPasswordHint": {
+    "placeholders": {
+      "hint": {
+        "type": "String"
+      }
+    }
+  },
+  "telegramPasswordLabel": "Password",
+  "telegramSignInButton": "Sign in",
+  "telegramConnectingButton": "Connecting...",
+  "libraryImportTooltip": "Import file",
+  "libraryImport": "Import",
+  "libraryLoadMoreFailed": "Could not load more. Tap to retry.",
+  "libraryOptionsTooltip": "Library options",
+  "libraryNewFolder": "New folder",
+  "libraryRewindThisFolder": "Rewind this folder",
+  "librarySearchTooltip": "Search",
+  "librarySearchPlaceholder": "Search files",
+  "libraryEncryptedOnPhone": "Encrypted on this phone",
+  "libraryEncryptedSemantics": "Encrypted on this phone, {files}, {folders}. Opens Health.",
+  "@libraryEncryptedSemantics": {
+    "placeholders": {
+      "files": {
+        "type": "String"
+      },
+      "folders": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryCategorySemantics": "{label}, {count}. Opens the {page} page.",
+  "@libraryCategorySemantics": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "count": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryShowListTooltip": "Show list",
+  "libraryShowGridTooltip": "Show grid",
+  "libraryVaultOpenFailed": "Could not open the saved vault.",
+  "libraryLoadFailed": "Could not load the library.",
+  "libraryEmptyTitle": "Nothing here yet",
+  "libraryEmptyBody": "Tap Import to add files. They are encrypted on this phone before they are stored, so your folder stays private to this device.",
+  "libraryMoreActionsTooltip": "More actions for {name}",
+  "@libraryMoreActionsTooltip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "librarySaveCopy": "Save a copy",
+  "libraryRenameNameLabel": "Name",
+  "libraryRenamed": "Renamed.",
+  "libraryRenameFailed": "Could not rename that item.",
+  "librarySaveCopyDialogTitle": "Save a copy to",
+  "librarySaved": "Saved {name}.",
+  "@librarySaved": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "librarySaveFailed": "Could not save that file.",
+  "libraryFilePickerFailed": "Could not open the file picker.",
+  "libraryCouldNotReadFile": "Could not read that file.",
+  "libraryAddedFiles": "Added {added} files to Transfers",
+  "@libraryAddedFiles": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryAddedSomeFiles": "Added {added} of {total} files to Transfers",
+  "@libraryAddedSomeFiles": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryFolderNameLabel": "Folder name",
+  "libraryFolderCreated": "Folder created.",
+  "libraryFolderCreateFailed": "Could not create the folder.",
+  "movedToTrash": "Moved to Trash.",
+  "libraryDeleteFailed": "Could not delete that item.",
+  "libraryRestored": "Restored {name}.",
+  "@libraryRestored": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryRestoreFailed": "Could not restore that item.",
+  "detailsType": "Type",
+  "detailsSize": "Size",
+  "detailsLocation": "Location",
+  "detailsModified": "Modified",
+  "detailsStored": "Stored",
+  "detailsEncryptedBeforeStorage": "Encrypted before storage",
+  "detailsFileType": "{type} file",
+  "@detailsFileType": {
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "categoryLoadFailedTitle": "Could not load files",
+  "categoryLoadFailedBody": "The library could not be read on this phone. Try again.",
+  "categoryBackToLibrary": "Back to library",
+  "categoryEmptyBody": "Files in this category show up here, newest first, across all your folders.",
+  "categoryEmptyImages": "No images yet",
+  "categoryEmptyVideos": "No videos yet",
+  "categoryEmptyAudio": "No audio yet",
+  "categoryEmptyDocuments": "No documents yet",
+  "categoryEmptyOther": "No other files yet",
+  "categoryEmptyAll": "No files yet",
+  "categoryToday": "Today",
+  "categoryYesterday": "Yesterday",
+  "recentEarlier": "Earlier",
+  "daysAgo": "{days} days ago",
+  "@daysAgo": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "monthJan": "Jan",
+  "monthFeb": "Feb",
+  "monthMar": "Mar",
+  "monthApr": "Apr",
+  "monthMay": "May",
+  "monthJun": "Jun",
+  "monthJul": "Jul",
+  "monthAug": "Aug",
+  "monthSep": "Sep",
+  "monthOct": "Oct",
+  "monthNov": "Nov",
+  "monthDec": "Dec",
+  "recentLoadFailed": "Could not load recent files.",
+  "recentEmptyTitle": "No recent files",
+  "recentEmptyBody": "Every file you import lands here, newest first, across all your folders.",
+  "recentBrowseLibrary": "Browse Library",
+  "searchHint": "Search names",
+  "searchClearTooltip": "Clear search",
+  "searchEmptyTitle": "Search your vault",
+  "searchEmptyBody": "Type a name to search. Matching stays on this phone.",
+  "searchRecent": "Recent searches",
+  "searchFailedTitle": "Could not search.",
+  "searchFailedBody": "Try again in a moment.",
+  "searchNoMatchesTitle": "No matches.",
+  "searchNoMatchesBody": "Try a shorter prefix or another name.",
+  "trashLoadFailed": "Could not load Trash.",
+  "trashEmptyTitle": "Trash is empty.",
+  "trashEmptyBody": "Deleted files wait here until you restore or remove them permanently.",
+  "trashPurge": "Purge",
+  "trashDeleteConfirmTitle": "Delete permanently?",
+  "trashDeleteConfirmBody": "{name} and everything inside it will be removed. This cannot be undone.",
+  "@trashDeleteConfirmBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "trashDeleted": "Deleted {name}.",
+  "@trashDeleted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "trashPurgeFailed": "Could not purge that item.",
+  "rewindTitle": "Rewind",
+  "rewindLoadFailed": "Could not load history.",
+  "rewindEmptyTitle": "No history yet.",
+  "rewindEmptyBody": "Changes to this folder will appear here once you make them.",
+  "rewindNothingAtTime": "Nothing in this folder at this time.",
+  "rewindRestoreName": "Restore name",
+  "rewindDeleted": "Deleted",
+  "rewindRenamedTo": "Renamed to {name}.",
+  "@rewindRenamedTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "rewindRenameFailed": "Could not rename that item.",
+  "healthRepairNone": "No parts could be repaired. Parity may be missing or damaged.",
+  "healthRepairedOne": "Repaired 1 part from parity.",
+  "healthRepairedMany": "Repaired {count} parts from parity.",
+  "@healthRepairedMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "healthRepairFailed": "Repair could not finish. Try again.",
+  "healthUnknownFile": "Unknown file",
+  "healthScanningButton": "Scanning...",
+  "healthScanAgain": "Scan again",
+  "healthPartsChecked": "Parts checked",
+  "healthMissing": "Missing",
+  "healthUnreadable": "Unreadable",
+  "healthMissingStatus": "Missing",
+  "healthUnreadableStatus": "Unreadable",
+  "healthIssuesSection": "Issues",
+  "healthParityInfo": "Orbit stores parity for multi-part files. Repair rebuilds a missing part from surviving parts and parity. If parity is missing or too many parts are gone, Orbit says so and changes nothing.",
+  "healthRepairing": "Repairing...",
+  "healthRepairButton": "Repair missing parts",
+  "healthStatusFailed": "The scan could not finish. Try again.",
+  "healthStatusChecking": "Checking stored parts...",
+  "healthStatusNotChecked": "Not checked yet.",
+  "healthStatusNothingToCheck": "Nothing to check yet.",
+  "healthStatusAllIntact": "All checked parts are intact.",
+  "healthStatusOneNeedsAttention": "1 part needs attention.",
+  "healthStatusManyNeedAttention": "{count} parts need attention.",
+  "@healthStatusManyNeedAttention": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "healthLastCheckedReading": "Reading local ciphertext only.",
+  "healthLastCheckedImportThenScan": "Import a file, then scan again.",
+  "healthLastChecked": "Last checked {time}",
+  "@healthLastChecked": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "healthRingSemanticsNoParts": "Vault health, no parts checked",
+  "healthRingSemanticsPercent": "Vault health, {percent} percent verified",
+  "@healthRingSemanticsPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "healthVerified": "verified",
+  "healthPartStatus": "Part {number} · {status}",
+  "@healthPartStatus": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "healthPartStatusWithDetail": "Part {number} · {status} · {detail}",
+  "@healthPartStatusWithDetail": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "status": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "viewerOpenFailed": "Could not open this file.",
+  "viewerOpeningFile": "Opening file",
+  "viewerShowImageFailed": "Could not show this image.",
+  "viewerReadFileFailed": "Could not read this file.",
+  "viewerReadingDocument": "Reading document",
+  "viewerPreviousImage": "Previous image",
+  "viewerNextImage": "Next image",
+  "viewerDoubleTapZoom": "Double tap to zoom",
+  "viewerResetZoom": "Reset zoom",
+  "viewerPageIndicator": "{current} of {total}",
+  "@viewerPageIndicator": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "viewerPageSemantics": "Image {current} of {total}, {name}",
+  "@viewerPageSemantics": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "viewerDeleteFailed": "Could not delete that file.",
+  "viewerRestoreFailed": "Could not restore that file.",
+  "transfersActiveCount": "{count, plural, =1{1 active} other{{count} active}}",
+  "@transfersActiveCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "transfersLoadFailed": "Could not load transfers.",
+  "transfersEmptyTitle": "Nothing in transit",
+  "transfersEmptyBody": "Files you import appear here. Uploads run while Orbit is open and keep their place if you leave this screen.",
+  "transfersBrowseLibrary": "Browse library",
+  "transfersActionUnavailable": "That action is not available right now.",
+  "transfersCompletedSection": "Completed",
+  "transfersPreparing": "Preparing",
+  "transfersStateUploading": "Uploading",
+  "transfersStateWaiting": "Waiting",
+  "transfersStatePaused": "Paused",
+  "transfersStateFailed": "Failed",
+  "transfersStateComplete": "Complete",
+  "transfersStateCancelled": "Cancelled",
+  "transfersEstimating": "Estimating",
+  "transfersSpeedLeft": "{speed} · {eta} left",
+  "@transfersSpeedLeft": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      },
+      "eta": {
+        "type": "String"
+      }
+    }
+  },
+  "transfersPartsProgress": "{done} of {total} parts",
+  "@transfersPartsProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "transfersBytesProgress": "{done} of {total}",
+  "@transfersBytesProgress": {
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "transfersPausing": "Pausing…",
+  "transfersResuming": "Resuming…",
+  "transfersCancelling": "Cancelling…",
+  "transfersRetrying": "Retrying…",
+  "transfersPrioritizing": "Prioritizing…",
+  "transferPause": "Pause",
+  "transferResume": "Resume",
+  "transferPrioritize": "Prioritize",
+  "transferCancelSemantics": "Cancel upload of {name}",
+  "@transferCancelSemantics": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "transferPauseSemantics": "Pause upload of {name}",
+  "@transferPauseSemantics": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "transferPrioritizeSemantics": "Prioritize upload of {name}",
+  "@transferPrioritizeSemantics": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "transferResumeSemantics": "Resume upload of {name}",
+  "@transferResumeSemantics": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "transferRetrySemantics": "Retry upload of {name}",
+  "@transferRetrySemantics": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "filterAll": "All",
+  "filterImages": "Images",
+  "filterVideos": "Videos",
+  "filterAudio": "Audio",
+  "filterDocuments": "Documents",
+  "filterOther": "Other",
+  "settingsOcrTitle": "On-device OCR",
+  "settingsOcrSubtitle": "Recognize text in photos and PDFs on this phone. Text and tags stay in your encrypted database and nothing is sent to a server.",
+  "settingsOcrSemantics": "On-device OCR",
+  "settingsOcrSaveFailed": "Could not save the OCR setting.",
+  "settingsResilienceSection": "Resilience",
+  "settingsResilientTitle": "Resilient mode",
+  "settingsResilientSubtitle": "Stores encrypted parity shards in a second private Telegram channel so missing parts can be rebuilt. Available for Telegram-backed vaults. Reopen the vault to apply.",
+  "settingsResilientSemantics": "Resilient mode",
+  "settingsResilientSaveFailed": "Could not save the Resilient mode setting.",
+  "viewerOcrTooltip": "Recognize text",
+  "ocrSheetTitle": "On-device OCR",
+  "ocrNotice": "Runs on this phone. Recognized text and tags stay in your encrypted vault database.",
+  "ocrScanning": "Reading text on this device...",
+  "ocrUnavailable": "On-device OCR is not available on this device.",
+  "ocrFailed": "Could not read text from this file.",
+  "ocrEmpty": "No text found in this file.",
+  "ocrBusy": "OCR is already running.",
+  "ocrRecognizedText": "Recognized text",
+  "ocrTagsLabel": "Tags",
+  "ocrTagFieldHint": "Add a tag",
+  "ocrTagAddTooltip": "Add tag",
+  "ocrRemoveTagSemantics": "Remove tag {tag}",
+  "@ocrRemoveTagSemantics": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "ocrScanAgain": "Scan again",
+  "ocrSaveFailed": "Could not save tags on this phone.",
+  "ocrSave": "Save",
+  "ocrSaved": "Saved on this phone."
+}

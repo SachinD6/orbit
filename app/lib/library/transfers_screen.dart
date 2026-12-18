@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core_models/models.dart';
 import '../db/database.dart';
+import '../l10n/l10n.dart';
 import '../main.dart';
 import '../transfers/transfer_queue.dart';
 import '../transfers/transfer_ui.dart';
@@ -44,118 +46,127 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     final active = activeTransferJobs(views);
     final completed = completedTransferJobs(views);
     final theme = Theme.of(context);
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 112),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            OrbitSpacing.two,
-            OrbitSpacing.two,
-            OrbitSpacing.four,
-            OrbitSpacing.three,
-          ),
-          child: Row(
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: OrbitColors.surfaceRaised,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: OrbitColors.hairline),
-                ),
-                child: IconButton(
-                  key: const ValueKey('transfers-back'),
-                  tooltip: 'Back',
-                  onPressed: () =>
-                      ref.read(transfersOpenProvider.notifier).state = false,
-                  icon: const Icon(Icons.arrow_back_rounded),
-                ),
+    final l10n = context.l10n;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final inset =
+            constraints.maxWidth > 720 ? (constraints.maxWidth - 720) / 2 : 0.0;
+        return ListView(
+          padding: EdgeInsets.fromLTRB(inset, 0, inset, 112),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                OrbitSpacing.two,
+                OrbitSpacing.three,
+                OrbitSpacing.four,
+                OrbitSpacing.three,
               ),
-              const SizedBox(width: OrbitSpacing.two),
-              Expanded(
-                child: Text(
-                  'Transfers',
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.6,
-                  ),
-                ),
-              ),
-              if (active.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: OrbitSpacing.three,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: OrbitColors.accentSoft,
-                    borderRadius: BorderRadius.circular(OrbitRadii.full),
-                  ),
-                  child: Text(
-                    active.length == 1 ? '1 active' : '${active.length} active',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: OrbitColors.accent,
-                      fontWeight: FontWeight.w700,
+              child: Row(
+                children: [
+                  Material(
+                    color: OrbitColors.surfaceRaised,
+                    shape: CircleBorder(
+                      side: BorderSide(color: OrbitColors.hairline),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: IconButton(
+                      key: const ValueKey('transfers-back'),
+                      tooltip: l10n.actionBack,
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        ref.read(transfersOpenProvider.notifier).state = false;
+                      },
+                      icon: const Icon(Icons.arrow_back_rounded),
                     ),
                   ),
-                ),
-            ],
-          ),
-        ),
-        if (jobsAsync.hasError)
-          _message(context, 'Could not load transfers.')
-        else if (rows == null)
-          const SizedBox.shrink()
-        else if (active.isEmpty && completed.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: OrbitSpacing.eight),
-            child: OrbitEmptyState(
-              icon: Icons.cloud_upload_outlined,
-              title: 'Nothing in transit',
-              body: 'Files you import appear here. Uploads run while Orbit '
-                  'is open and keep their place if you leave this screen.',
-              primaryLabel: 'Browse library',
-              onPrimary: _browseLibrary,
+                  const SizedBox(width: OrbitSpacing.three),
+                  Expanded(
+                    child: Text(
+                      l10n.transfersTitle,
+                      style: theme.textTheme.displaySmall?.copyWith(
+                        fontSize: 30,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.7,
+                      ),
+                    ),
+                  ),
+                  if (active.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: OrbitSpacing.three,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: OrbitColors.accentSoft,
+                        borderRadius: BorderRadius.circular(OrbitRadii.full),
+                      ),
+                      child: Text(
+                        l10n.transfersActiveCount(active.length),
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: OrbitColors.accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
-          )
-        else ...[
-          if (active.isNotEmpty)
-            for (final view in active)
+            if (jobsAsync.hasError)
+              _message(context, l10n.transfersLoadFailed)
+            else if (rows == null)
+              const SizedBox.shrink()
+            else if (active.isEmpty && completed.isEmpty)
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  OrbitSpacing.four,
-                  0,
-                  OrbitSpacing.four,
-                  OrbitSpacing.three,
+                padding: const EdgeInsets.only(top: OrbitSpacing.eight),
+                child: OrbitEmptyState(
+                  icon: Icons.cloud_upload_outlined,
+                  title: l10n.transfersEmptyTitle,
+                  body: l10n.transfersEmptyBody,
+                  primaryLabel: l10n.transfersBrowseLibrary,
+                  onPrimary: _browseLibrary,
                 ),
-                child: _TransferJobCard(
-                  key: ValueKey('transfer-job-${view.id}'),
-                  view: view,
-                  onPause: () => _act(() => _queue.pause(view.id)),
-                  onResume: () => _act(() => _queue.resume(view.id)),
-                  onCancel: () => _act(() => _queue.cancel(view.id)),
-                  onRetry: () => _act(() => _queue.retry(view.id)),
-                  onPrioritize: () => _act(() => _queue.prioritize(view.id)),
-                ),
-              ),
-          if (completed.isNotEmpty) ...[
-            const SectionHeading('Completed'),
-            for (final view in completed)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  OrbitSpacing.four,
-                  0,
-                  OrbitSpacing.four,
-                  OrbitSpacing.three,
-                ),
-                child: _TransferJobCard(
-                  key: ValueKey('transfer-job-${view.id}'),
-                  view: view,
-                ),
-              ),
+              )
+            else ...[
+              if (active.isNotEmpty)
+                for (final view in active)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      OrbitSpacing.four,
+                      0,
+                      OrbitSpacing.four,
+                      OrbitSpacing.three,
+                    ),
+                    child: _TransferJobCard(
+                      key: ValueKey('transfer-job-${view.id}'),
+                      view: view,
+                      onPause: () => _act(() => _queue.pause(view.id)),
+                      onResume: () => _act(() => _queue.resume(view.id)),
+                      onCancel: () => _act(() => _queue.cancel(view.id)),
+                      onRetry: () => _act(() => _queue.retry(view.id)),
+                      onPrioritize: () =>
+                          _act(() => _queue.prioritize(view.id)),
+                    ),
+                  ),
+              if (completed.isNotEmpty) ...[
+                SectionHeading(l10n.transfersCompletedSection),
+                for (final view in completed)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      OrbitSpacing.four,
+                      0,
+                      OrbitSpacing.four,
+                      OrbitSpacing.three,
+                    ),
+                    child: _TransferJobCard(
+                      key: ValueKey('transfer-job-${view.id}'),
+                      view: view,
+                    ),
+                  ),
+              ],
+            ],
           ],
-        ],
-      ],
+        );
+      },
     );
   }
 
@@ -187,9 +198,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
       _messenger.showSnackBar(
         SnackBar(
           content: Text(
-            message.isEmpty
-                ? 'That action is not available right now.'
-                : message,
+            message.isEmpty ? context.l10n.transfersActionUnavailable : message,
           ),
         ),
       );
@@ -262,6 +271,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
     Future<void> Function() callback,
   ) async {
     if (_pending != null) return;
+    HapticFeedback.selectionClick();
     setState(() => _pending = action);
     try {
       await callback();
@@ -270,17 +280,22 @@ class _TransferJobCardState extends State<_TransferJobCard> {
     }
   }
 
-  String _label(_PendingAction action, String idle) => switch (_pending) {
-        _PendingAction.pause when action == _PendingAction.pause => 'Pausing…',
-        _PendingAction.resume when action == _PendingAction.resume =>
-          'Resuming…',
-        _PendingAction.cancel when action == _PendingAction.cancel =>
-          'Cancelling…',
-        _PendingAction.retry when action == _PendingAction.retry => 'Retrying…',
-        _PendingAction.prioritize when action == _PendingAction.prioritize =>
-          'Prioritizing…',
-        _ => idle,
-      };
+  String _label(_PendingAction action, String idle) {
+    final l10n = context.l10n;
+    return switch (_pending) {
+      _PendingAction.pause when action == _PendingAction.pause =>
+        l10n.transfersPausing,
+      _PendingAction.resume when action == _PendingAction.resume =>
+        l10n.transfersResuming,
+      _PendingAction.cancel when action == _PendingAction.cancel =>
+        l10n.transfersCancelling,
+      _PendingAction.retry when action == _PendingAction.retry =>
+        l10n.transfersRetrying,
+      _PendingAction.prioritize when action == _PendingAction.prioritize =>
+        l10n.transfersPrioritizing,
+      _ => idle,
+    };
+  }
 
   void _startSample() {
     _sampleTime = DateTime.now();
@@ -295,13 +310,16 @@ class _TransferJobCardState extends State<_TransferJobCard> {
   }
 
   String _speedLabel(UploadJob job) {
+    final l10n = context.l10n;
     final speed = _bytesPerSecond;
-    if (speed == null || speed <= 0) return 'Estimating';
+    if (speed == null || speed <= 0) return l10n.transfersEstimating;
     final remaining =
         job.bytesTotal > job.bytesDone ? job.bytesTotal - job.bytesDone : 0;
     final etaSeconds = (remaining / speed).ceil();
-    return '${formatTransferSpeed(speed)} · '
-        '${formatTransferEta(etaSeconds)} left';
+    return l10n.transfersSpeedLeft(
+      formatTransferSpeed(speed),
+      formatTransferEta(etaSeconds),
+    );
   }
 
   Color _stateColor(JobState state) => switch (state) {
@@ -316,6 +334,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final view = widget.view;
     final job = view.job;
     final error = job.error;
@@ -326,7 +345,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
     final color = job.staging ? OrbitColors.accent : _stateColor(view.state);
     return OrbitCard(
       child: Padding(
-        padding: const EdgeInsets.all(OrbitSpacing.four),
+        padding: const EdgeInsets.all(OrbitSpacing.four + 2),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -391,13 +410,18 @@ class _TransferJobCardState extends State<_TransferJobCard> {
               children: [
                 Expanded(
                   child: Text(
-                    '${job.partsDone} of ${job.partCount} parts',
+                    l10n.transfersPartsProgress(
+                      job.partsDone,
+                      job.partCount,
+                    ),
                     style: theme.textTheme.bodySmall,
                   ),
                 ),
                 Text(
-                  '${formatBytes(job.bytesDone)} of '
-                  '${formatBytes(job.bytesTotal)}',
+                  l10n.transfersBytesProgress(
+                    formatBytes(job.bytesDone),
+                    formatBytes(job.bytesTotal),
+                  ),
                   style: theme.textTheme.bodySmall,
                 ),
               ],
@@ -427,18 +451,21 @@ class _TransferJobCardState extends State<_TransferJobCard> {
     );
   }
 
-  String _stateLabel(JobState state, {bool staging = false}) => staging
-      ? 'Preparing'
-      : switch (state) {
-          JobState.active => 'Uploading',
-          JobState.queued => 'Waiting',
-          JobState.paused => 'Paused',
-          JobState.failed => 'Failed',
-          JobState.complete => 'Complete',
-          JobState.cancelled => 'Cancelled',
-        };
+  String _stateLabel(JobState state, {bool staging = false}) {
+    final l10n = context.l10n;
+    if (staging) return l10n.transfersPreparing;
+    return switch (state) {
+      JobState.active => l10n.transfersStateUploading,
+      JobState.queued => l10n.transfersStateWaiting,
+      JobState.paused => l10n.transfersStatePaused,
+      JobState.failed => l10n.transfersStateFailed,
+      JobState.complete => l10n.transfersStateComplete,
+      JobState.cancelled => l10n.transfersStateCancelled,
+    };
+  }
 
   List<Widget> _controls() {
+    final l10n = context.l10n;
     final view = widget.view;
     final id = view.id;
     final name = view.job.name;
@@ -448,8 +475,8 @@ class _TransferJobCardState extends State<_TransferJobCard> {
         _actionButton(
           key: ValueKey('transfer-cancel-$id'),
           icon: Icons.close,
-          label: _label(_PendingAction.cancel, 'Cancel'),
-          semanticLabel: 'Cancel upload of $name',
+          label: _label(_PendingAction.cancel, l10n.actionCancel),
+          semanticLabel: l10n.transferCancelSemantics(name),
           onPressed:
               busy ? null : _callback(_PendingAction.cancel, widget.onCancel),
           secondary: true,
@@ -462,16 +489,16 @@ class _TransferJobCardState extends State<_TransferJobCard> {
           _actionButton(
             key: ValueKey('transfer-pause-$id'),
             icon: Icons.pause,
-            label: _label(_PendingAction.pause, 'Pause'),
-            semanticLabel: 'Pause upload of $name',
+            label: _label(_PendingAction.pause, l10n.transferPause),
+            semanticLabel: l10n.transferPauseSemantics(name),
             onPressed:
                 busy ? null : _callback(_PendingAction.pause, widget.onPause),
           ),
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
             icon: Icons.close,
-            label: _label(_PendingAction.cancel, 'Cancel'),
-            semanticLabel: 'Cancel upload of $name',
+            label: _label(_PendingAction.cancel, l10n.actionCancel),
+            semanticLabel: l10n.transferCancelSemantics(name),
             onPressed:
                 busy ? null : _callback(_PendingAction.cancel, widget.onCancel),
             secondary: true,
@@ -482,8 +509,11 @@ class _TransferJobCardState extends State<_TransferJobCard> {
           _actionButton(
             key: ValueKey('transfer-prioritize-$id'),
             icon: Icons.vertical_align_top,
-            label: _label(_PendingAction.prioritize, 'Prioritize'),
-            semanticLabel: 'Prioritize upload of $name',
+            label: _label(
+              _PendingAction.prioritize,
+              l10n.transferPrioritize,
+            ),
+            semanticLabel: l10n.transferPrioritizeSemantics(name),
             onPressed: busy
                 ? null
                 : _callback(_PendingAction.prioritize, widget.onPrioritize),
@@ -491,8 +521,8 @@ class _TransferJobCardState extends State<_TransferJobCard> {
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
             icon: Icons.close,
-            label: _label(_PendingAction.cancel, 'Cancel'),
-            semanticLabel: 'Cancel upload of $name',
+            label: _label(_PendingAction.cancel, l10n.actionCancel),
+            semanticLabel: l10n.transferCancelSemantics(name),
             onPressed:
                 busy ? null : _callback(_PendingAction.cancel, widget.onCancel),
             secondary: true,
@@ -503,16 +533,16 @@ class _TransferJobCardState extends State<_TransferJobCard> {
           _actionButton(
             key: ValueKey('transfer-resume-$id'),
             icon: Icons.play_arrow,
-            label: _label(_PendingAction.resume, 'Resume'),
-            semanticLabel: 'Resume upload of $name',
+            label: _label(_PendingAction.resume, l10n.transferResume),
+            semanticLabel: l10n.transferResumeSemantics(name),
             onPressed:
                 busy ? null : _callback(_PendingAction.resume, widget.onResume),
           ),
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
             icon: Icons.close,
-            label: _label(_PendingAction.cancel, 'Cancel'),
-            semanticLabel: 'Cancel upload of $name',
+            label: _label(_PendingAction.cancel, l10n.actionCancel),
+            semanticLabel: l10n.transferCancelSemantics(name),
             onPressed:
                 busy ? null : _callback(_PendingAction.cancel, widget.onCancel),
             secondary: true,
@@ -523,16 +553,16 @@ class _TransferJobCardState extends State<_TransferJobCard> {
           _actionButton(
             key: ValueKey('transfer-retry-$id'),
             icon: Icons.refresh,
-            label: _label(_PendingAction.retry, 'Retry'),
-            semanticLabel: 'Retry upload of $name',
+            label: _label(_PendingAction.retry, l10n.actionRetry),
+            semanticLabel: l10n.transferRetrySemantics(name),
             onPressed:
                 busy ? null : _callback(_PendingAction.retry, widget.onRetry),
           ),
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
             icon: Icons.close,
-            label: _label(_PendingAction.cancel, 'Cancel'),
-            semanticLabel: 'Cancel upload of $name',
+            label: _label(_PendingAction.cancel, l10n.actionCancel),
+            semanticLabel: l10n.transferCancelSemantics(name),
             onPressed:
                 busy ? null : _callback(_PendingAction.cancel, widget.onCancel),
             secondary: true,

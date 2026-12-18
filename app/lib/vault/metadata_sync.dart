@@ -201,13 +201,19 @@ class MetadataSync {
     if (snapshots.isEmpty) return 0;
     final latest = snapshots.last;
     final applied = latest.snap.appliedOpIds.toSet();
+    final unseenOpIds = {
+      for (final entry in ops)
+        if (!applied.contains(entry.op.id)) entry.op.id,
+    };
     final remove = <String>{
       for (final entry in ops)
         if (applied.contains(entry.op.id) && entry.message.id != null)
           entry.message.id!,
       for (final entry in snapshots)
         if (!identical(entry.message, latest.message) &&
-            entry.message.id != null)
+            entry.message.id != null &&
+            !entry.snap.appliedOpIds.any(unseenOpIds.contains) &&
+            !(unseenOpIds.isNotEmpty && entry.snap.appliedOpIds.isEmpty))
           entry.message.id!,
     };
     if (remove.isEmpty) return 0;

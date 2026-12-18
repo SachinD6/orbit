@@ -47,30 +47,45 @@ class TdlibSentDocument {
 /// Production [TelegramGateway] over TDLib. Telegram holds ciphertext only;
 /// captions carry encrypted [PartHeader]s. Only remote file ids, unique ids,
 /// chat ids, and message ids are treated as durable references.
-class TdlibGateway implements TelegramGateway {
+class TdlibGateway implements TelegramGateway, PartDeletionGateway {
   TdlibGateway({
     required UpdateRouter router,
     required String vaultId,
     required List<int> metadataKey,
     required Directory tempDirectory,
     required PartBlockInfoFor blockInfoFor,
+    String channelTitle = orbitVaultChannelTitle,
     String? vaultChatId,
     PartNonceSource? nonceSource,
     Duration uploadTimeout = const Duration(seconds: 60),
     Duration downloadTimeout = const Duration(seconds: 60),
     Duration pollInterval = const Duration(milliseconds: 40),
+    int historyMaxPages = 50,
+    int historyMaxMessages = 2000,
   })  : _router = router,
         _vaultId = vaultId,
         _metadataKey = Uint8List.fromList(metadataKey),
         _tempDirectory = tempDirectory,
         _blockInfoFor = blockInfoFor,
+        _channelTitle = channelTitle,
         _vaultChatId = vaultChatId,
         _nonceSource = nonceSource,
         _uploadTimeout = uploadTimeout,
         _downloadTimeout = downloadTimeout,
-        _pollInterval = pollInterval {
+        _pollInterval = pollInterval,
+        _historyMaxPages = historyMaxPages,
+        _historyMaxMessages = historyMaxMessages {
     if (metadataKey.length != 32) {
       throw ArgumentError.value(metadataKey.length, 'metadataKey');
+    }
+    if (historyMaxPages <= 0) {
+      throw ArgumentError.value(historyMaxPages, 'historyMaxPages');
+    }
+    if (historyMaxMessages <= 0) {
+      throw ArgumentError.value(historyMaxMessages, 'historyMaxMessages');
+    }
+    if (channelTitle.trim().isEmpty) {
+      throw ArgumentError.value(channelTitle, 'channelTitle');
     }
   }
 
@@ -79,10 +94,13 @@ class TdlibGateway implements TelegramGateway {
   final Uint8List _metadataKey;
   final Directory _tempDirectory;
   final PartBlockInfoFor _blockInfoFor;
+  final String _channelTitle;
   final PartNonceSource? _nonceSource;
   final Duration _uploadTimeout;
   final Duration _downloadTimeout;
   final Duration _pollInterval;
+  final int _historyMaxPages;
+  final int _historyMaxMessages;
   final Random _random = Random.secure();
   final Map<String, int> _localIdByRemoteId = {};
 
@@ -91,9 +109,9 @@ class TdlibGateway implements TelegramGateway {
 
   @override
   Future<String> createVaultChannel() async {
-    final response = await _router.sendRequest(const {
+    final response = await _router.sendRequest({
       '@type': 'createNewSupergroupChat',
-      'title': orbitVaultChannelTitle,
+      'title': _channelTitle,
       'is_forum': false,
       'is_channel': true,
       'description': 'Encrypted vault storage',
@@ -126,7 +144,7 @@ class TdlibGateway implements TelegramGateway {
     _vaultChatId = chatId.trim();
   }
 
-  /// Chat ids of channels titled exactly [orbitVaultChannelTitle] whose
+  /// Chat ids of channels titled exactly [_channelTitle] whose
   /// type is a supergroup channel, in the order the main chat list
   /// returns them. Pages `getChats` with the last chat of each full page
   /// as the next offset, as td_api requires. Duplicates across pages
@@ -174,7 +192,7 @@ class TdlibGateway implements TelegramGateway {
       try {
         response = await _router.sendRequest({
           '@type': type,
-          'query': orbitVaultChannelTitle,
+          'query': _channelTitle,
           'type_filter': {'@type': 'searchChatTypeFilterChannel'},
           'limit': limit,
         });
@@ -265,7 +283,7 @@ class TdlibGateway implements TelegramGateway {
   }
 
   bool _isVaultChannel(Map<String, dynamic> chat) {
-    if (tdlibAsString(chat['title']) != orbitVaultChannelTitle) return false;
+    if (tdlibAsString(chat['title']) != _channelTitle) return false;
     final type = tdlibAsMap(chat['type']);
     return type?['@type'] == 'chatTypeSupergroup' &&
         type?['is_channel'] == true;
@@ -456,15 +474,29 @@ class TdlibGateway implements TelegramGateway {
 
   @override
   Future<List<PartRef>> listPartRefs(String uploadId) async {
-    final messages = await fetchTdlibChatHistory(
+    final byNumber = <int, PartRef>{};
+    int? expectedPartCount;
+    await fetchTdlibChatHistory(
       router: _router,
       chatId: _requireChatId(),
+      maxPages: _historyMaxPages,
+      maxMessages: _historyMaxMessages,
+      stopWhen: (message) {
+        final header = _decodeHeader(tdlibMessageCaption(message));
+        if (header == null ||
+            header.uploadId != uploadId ||
+            header.vaultId != _vaultId) {
+          return false;
+        }
+        if (header.partCount > 0) {
+          expectedPartCount ??= header.partCount;
+        }
+        final ref = _partRefFromMessage(message, uploadId);
+        if (ref != null) byNumber.putIfAbsent(ref.partNumber, () => ref);
+        final expected = expectedPartCount;
+        return expected != null && byNumber.length >= expected;
+      },
     );
-    final byNumber = <int, PartRef>{};
-    for (final message in messages) {
-      final ref = _partRefFromMessage(message, uploadId);
-      if (ref != null) byNumber.putIfAbsent(ref.partNumber, () => ref);
-    }
     return byNumber.values.toList()
       ..sort((a, b) => a.partNumber.compareTo(b.partNumber));
   }
@@ -503,6 +535,32 @@ class TdlibGateway implements TelegramGateway {
       return decodePartHeader(caption, _metadataKey);
     } on Object {
       return null;
+    }
+  }
+
+  @override
+  Future<void> deletePartRefs(Iterable<PartRef> refs) async {
+    final grouped = <int, List<int>>{};
+    for (final ref in refs) {
+      final chatId = int.tryParse(ref.chatId);
+      if (chatId == null || chatId == 0) {
+        throw ArgumentError.value(ref.chatId, 'ref.chatId');
+      }
+      if (ref.messageId <= 0) {
+        throw ArgumentError.value(ref.messageId, 'ref.messageId');
+      }
+      final messageIds = grouped.putIfAbsent(chatId, () => <int>[]);
+      if (!messageIds.contains(ref.messageId)) {
+        messageIds.add(ref.messageId);
+      }
+    }
+    for (final entry in grouped.entries) {
+      await _router.sendRequest({
+        '@type': 'deleteMessages',
+        'chat_id': entry.key,
+        'message_ids': entry.value,
+        'revoke': true,
+      });
     }
   }
 
@@ -783,32 +841,48 @@ Future<void> _cancelIfActive(UpdateRouter router, int localId) async {
   }
 }
 
-/// Pages the full chat history, newest first, until a short or empty page.
+/// Pages the chat history, newest first, until a short or empty page, the
+/// page or message cap is reached, or [stopWhen] accepts a message.
 Future<List<Map<String, dynamic>>> fetchTdlibChatHistory({
   required UpdateRouter router,
   required int chatId,
   int pageLimit = 100,
+  int maxPages = 50,
+  int maxMessages = 2000,
+  bool Function(Map<String, dynamic> message)? stopWhen,
 }) async {
+  if (pageLimit <= 0) throw ArgumentError.value(pageLimit, 'pageLimit');
+  if (maxPages <= 0) throw ArgumentError.value(maxPages, 'maxPages');
+  if (maxMessages <= 0) {
+    throw ArgumentError.value(maxMessages, 'maxMessages');
+  }
   final all = <Map<String, dynamic>>[];
   var fromMessageId = 0;
-  while (true) {
+  for (var pageNumber = 0; pageNumber < maxPages; pageNumber++) {
+    final remaining = maxMessages - all.length;
+    if (remaining <= 0) return all;
+    final limit = pageLimit < remaining ? pageLimit : remaining;
     final response = await router.sendRequest({
       '@type': 'getChatHistory',
       'chat_id': chatId,
       'from_message_id': fromMessageId,
       'offset': 0,
-      'limit': pageLimit,
+      'limit': limit,
       'only_local': false,
     });
     final page = _messagePage(response);
     if (page.isEmpty) return all;
-    all.addAll(page);
-    final lastId = tdlibAsInt(page.last['id']);
-    if (page.length < pageLimit || lastId == 0 || lastId == fromMessageId) {
-      return all;
+    for (final message in page) {
+      if (all.length >= maxMessages) return all;
+      all.add(message);
+      if (stopWhen?.call(message) ?? false) return all;
     }
+    if (page.length < limit) return all;
+    final lastId = tdlibAsInt(page.last['id']);
+    if (lastId == 0 || lastId == fromMessageId) return all;
     fromMessageId = lastId;
   }
+  return all;
 }
 
 List<Map<String, dynamic>> _messagePage(Map<String, dynamic> response) {

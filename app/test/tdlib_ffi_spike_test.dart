@@ -50,4 +50,29 @@ void main() {
       throwsStateError,
     );
   });
+
+  test('nulTerminatedLength stops at the smaller available bound', () {
+    final bytes = Uint8List.fromList(List<int>.filled(128, 1));
+    expect(
+      () => nulTerminatedLength(
+        (i) => bytes[i],
+        maxBytes: 1024,
+        available: 64,
+      ),
+      throwsStateError,
+    );
+    bytes[63] = 0;
+    expect(
+      nulTerminatedLength(
+        (i) => bytes[i],
+        maxBytes: 1024,
+        available: 64,
+      ),
+      63,
+    );
+  });
+
+  test('TDLib single string bound stays below 16 MiB', () {
+    expect(TdJsonClient.maxStringBytes, lessThanOrEqualTo(16 * 1024 * 1024));
+  });
 }

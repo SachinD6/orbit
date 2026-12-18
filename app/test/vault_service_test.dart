@@ -313,6 +313,31 @@ void main() {
     );
   });
 
+  test('export refuses symlinks and missing paths inside app data', () async {
+    final harness = await _harness();
+    final link = Link(p.join(harness.root.path, 'into-app'))
+      ..createSync(harness.appDirectory.path);
+    addTearDown(() {
+      if (link.existsSync()) link.deleteSync();
+    });
+
+    await expectLater(
+      harness.service.exportAll(Directory(link.path)),
+      throwsA(isA<VaultServiceException>()),
+    );
+    final nested = Directory(p.join(link.path, 'orbit', 'new-export'));
+    await expectLater(
+      harness.service.exportAll(nested),
+      throwsA(isA<VaultServiceException>()),
+    );
+    expect(harness.appDirectory.listSync(), isEmpty);
+
+    final outside = Directory(p.join(harness.root.path, 'new-outside'));
+    final manifest = await harness.service.exportAll(outside);
+    expect(outside.existsSync(), isTrue);
+    expect(manifest.failed, isEmpty);
+  });
+
   test('a second service over the same database sees the same children',
       () async {
     final harness = await _harness();

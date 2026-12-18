@@ -1,10 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../l10n/l10n.dart';
 import '../ui/format.dart';
 import '../ui/tokens.dart';
 import 'update_controller.dart';
 import 'update_service.dart';
+
+String localizedUpdateTileSubtitle(AppLocalizations l10n, UpdateState state) {
+  return switch (state.phase) {
+    UpdatePhase.idle => l10n.updateStatusCheck,
+    UpdatePhase.checking => l10n.updateStatusChecking,
+    UpdatePhase.upToDate => l10n.updateStatusUpToDate,
+    UpdatePhase.available => state.release == null
+        ? l10n.updateStatusAvailableGeneric
+        : l10n.updateStatusAvailableVersion(state.release!.version),
+    UpdatePhase.downloading => l10n.updateStatusDownloading,
+    UpdatePhase.readyToInstall => l10n.updateStatusDownloaded,
+    UpdatePhase.awaitingPermission => l10n.updateStatusAwaitingPermission,
+    UpdatePhase.installing => l10n.updateStatusInstalling,
+    UpdatePhase.error => l10n.updateStatusError,
+  };
+}
 
 /// Opens the update bottom sheet over the current screen.
 Future<void> showUpdateSheet(BuildContext context) {
@@ -51,6 +68,7 @@ class UpdateSheet extends ConsumerWidget {
     final controller = ref.read(updateControllerProvider.notifier);
     final release = state.release;
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: ConstrainedBox(
@@ -75,13 +93,13 @@ class UpdateSheet extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        'Update Orbit',
+                        l10n.updateSheetTitle,
                         style: theme.textTheme.titleLarge,
                       ),
                     ),
                     IconButton(
                       key: const ValueKey('update-sheet-close'),
-                      tooltip: 'Close',
+                      tooltip: l10n.actionClose,
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.close_rounded),
                     ),
@@ -96,14 +114,14 @@ class UpdateSheet extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            _versionLine(state, release),
+                            _versionLine(state, release, l10n),
                             key: const ValueKey('update-versions'),
                             style: theme.textTheme.titleSmall,
                           ),
                           const SizedBox(height: OrbitSpacing.four),
                           if (release.body.trim().isNotEmpty) ...[
                             Text(
-                              "What's new",
+                              l10n.updateWhatsNew,
                               style: theme.textTheme.labelLarge,
                             ),
                             const SizedBox(height: OrbitSpacing.two),
@@ -129,10 +147,17 @@ class UpdateSheet extends ConsumerWidget {
     );
   }
 
-  String _versionLine(UpdateState state, UpdateRelease release) {
+  String _versionLine(
+    UpdateState state,
+    UpdateRelease release,
+    AppLocalizations l10n,
+  ) {
     final current = state.currentVersion;
-    if (current == null) return 'Version ${release.version}';
-    return 'Version ${displayOrbitVersion(current)} → ${release.version}';
+    if (current == null) return l10n.updateVersionOnly(release.version);
+    return l10n.updateVersionFrom(
+      displayOrbitVersion(current),
+      release.version,
+    );
   }
 }
 
@@ -145,11 +170,12 @@ class _NoReleaseBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final message = switch (state.phase) {
-      UpdatePhase.checking => 'Checking for updates...',
-      UpdatePhase.upToDate => "You're on the latest version.",
-      UpdatePhase.error => state.error ?? "Couldn't check for updates.",
-      _ => 'Check for the latest Orbit release.',
+      UpdatePhase.checking => l10n.updateChecking,
+      UpdatePhase.upToDate => l10n.updateUpToDate,
+      UpdatePhase.error => state.error ?? l10n.updateCheckFailed,
+      _ => l10n.updateCheckPrompt,
     };
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -161,13 +187,13 @@ class _NoReleaseBody extends StatelessWidget {
           FilledButton(
             key: const ValueKey('update-retry'),
             onPressed: () => controller.retry(),
-            child: const Text('Retry'),
+            child: Text(l10n.actionRetry),
           )
         else if (state.phase != UpdatePhase.checking)
           FilledButton(
             key: const ValueKey('update-check'),
             onPressed: () => controller.checkForUpdate(),
-            child: const Text('Check for updates'),
+            child: Text(l10n.updateStatusCheck),
           ),
       ],
     );
@@ -183,6 +209,7 @@ class _UpdateActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     switch (state.phase) {
       case UpdatePhase.idle:
       case UpdatePhase.checking:
@@ -194,8 +221,8 @@ class _UpdateActions extends StatelessWidget {
               : () => controller.checkForUpdate(),
           child: Text(
             state.phase == UpdatePhase.checking
-                ? 'Checking...'
-                : 'Check for updates',
+                ? l10n.updateStatusChecking
+                : l10n.updateStatusCheck,
           ),
         );
       case UpdatePhase.available:
@@ -207,14 +234,14 @@ class _UpdateActions extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'The update is ready to install.',
+              l10n.updateReadyToInstall,
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: OrbitSpacing.three),
             FilledButton(
               key: const ValueKey('update-install'),
               onPressed: () => controller.installDownloaded(),
-              child: const Text('Install'),
+              child: Text(l10n.updateInstall),
             ),
           ],
         );
@@ -223,8 +250,7 @@ class _UpdateActions extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Allow Orbit to install apps in the next screen, then return '
-              'here. Installation continues automatically.',
+              l10n.updatePermissionMessage,
               key: const ValueKey('update-permission-message'),
               style: theme.textTheme.bodyMedium,
             ),
@@ -232,7 +258,7 @@ class _UpdateActions extends StatelessWidget {
             OutlinedButton(
               key: const ValueKey('update-permission-settings'),
               onPressed: () => controller.openPermissionSettings(),
-              child: const Text('Open permission settings'),
+              child: Text(l10n.updatePermissionSettings),
             ),
           ],
         );
@@ -247,7 +273,7 @@ class _UpdateActions extends StatelessWidget {
             const SizedBox(width: OrbitSpacing.three),
             Expanded(
               child: Text(
-                'Opening the system installer...',
+                l10n.updateInstalling,
                 key: const ValueKey('update-installing-message'),
                 style: theme.textTheme.bodyMedium,
               ),
@@ -259,7 +285,7 @@ class _UpdateActions extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              state.error ?? "Couldn't update Orbit.",
+              state.error ?? l10n.updateErrorFallback,
               key: const ValueKey('update-error'),
               style: theme.textTheme.bodyMedium
                   ?.copyWith(color: OrbitColors.danger),
@@ -268,7 +294,7 @@ class _UpdateActions extends StatelessWidget {
             FilledButton(
               key: const ValueKey('update-retry'),
               onPressed: () => controller.retry(),
-              child: const Text('Retry'),
+              child: Text(l10n.actionRetry),
             ),
           ],
         );
@@ -286,7 +312,7 @@ class _AvailableActions extends StatelessWidget {
     return FilledButton(
       key: const ValueKey('update-download'),
       onPressed: () => controller.startUpdate(),
-      child: const Text('Update'),
+      child: Text(context.l10n.actionUpdate),
     );
   }
 }
@@ -298,16 +324,20 @@ class _DownloadProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final total = state.totalBytes;
     final received = state.downloadedBytes;
     final progress = state.progress;
     final String label;
     if (progress == null || total == null) {
-      label = 'Downloading... ${formatBytes(received)}';
+      label = l10n.updateDownloading(formatBytes(received));
     } else {
       final percent = (progress * 100).round().clamp(0, 100);
-      label = '$percent% · ${formatBytes(received)} of '
-          '${formatBytes(total)}';
+      label = l10n.updateDownloadProgress(
+        percent,
+        formatBytes(received),
+        formatBytes(total),
+      );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

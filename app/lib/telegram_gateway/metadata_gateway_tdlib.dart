@@ -10,9 +10,15 @@ import 'part_envelope.dart';
 import 'tdlib_gateway.dart';
 import 'tdlib_transport.dart';
 
+/// Caption marker on new metadata documents. Legacy Orbit metadata documents
+/// have an empty caption and an `orbit-meta-*.bin` file name; both forms are
+/// accepted so old vaults keep restoring.
+const String orbitMetadataCaption = 'orbit-meta-v1';
+
 /// [MetadataGateway] over the vault chat. Metadata messages are documents
-/// with no part caption, so part documents in the same chat are separable:
-/// their captions start with the part header marker and are skipped here.
+/// with the metadata caption marker, or legacy documents with an empty
+/// caption and an `orbit-meta-*.bin` file name. Part captions and unrelated
+/// documents are skipped.
 class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
   TdlibMetadataGateway({
     required UpdateRouter router,
@@ -21,12 +27,38 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
     Duration uploadTimeout = const Duration(seconds: 60),
     Duration downloadTimeout = const Duration(seconds: 60),
     Duration pollInterval = const Duration(milliseconds: 100),
+    int maxDocumentCount = 500,
+    int maxDocumentBytes = 8 * 1024 * 1024,
+    int maxTotalBytes = 32 * 1024 * 1024,
+    int historyMaxPages = 50,
+    int historyMaxMessages = 2000,
   })  : _router = router,
         _vaultChatId = vaultChatId,
         _tempDirectory = tempDirectory,
         _uploadTimeout = uploadTimeout,
         _downloadTimeout = downloadTimeout,
-        _pollInterval = pollInterval;
+        _pollInterval = pollInterval,
+        _maxDocumentCount = maxDocumentCount,
+        _maxDocumentBytes = maxDocumentBytes,
+        _maxTotalBytes = maxTotalBytes,
+        _historyMaxPages = historyMaxPages,
+        _historyMaxMessages = historyMaxMessages {
+    if (maxDocumentCount <= 0) {
+      throw ArgumentError.value(maxDocumentCount, 'maxDocumentCount');
+    }
+    if (maxDocumentBytes <= 0) {
+      throw ArgumentError.value(maxDocumentBytes, 'maxDocumentBytes');
+    }
+    if (maxTotalBytes <= 0) {
+      throw ArgumentError.value(maxTotalBytes, 'maxTotalBytes');
+    }
+    if (historyMaxPages <= 0) {
+      throw ArgumentError.value(historyMaxPages, 'historyMaxPages');
+    }
+    if (historyMaxMessages <= 0) {
+      throw ArgumentError.value(historyMaxMessages, 'historyMaxMessages');
+    }
+  }
 
   final UpdateRouter _router;
   final String _vaultChatId;
@@ -34,6 +66,11 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
   final Duration _uploadTimeout;
   final Duration _downloadTimeout;
   final Duration _pollInterval;
+  final int _maxDocumentCount;
+  final int _maxDocumentBytes;
+  final int _maxTotalBytes;
+  final int _historyMaxPages;
+  final int _historyMaxMessages;
   final Random _random = Random.secure();
 
   @override
@@ -44,7 +81,7 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
         router: _router,
         chatId: _requireChatId(),
         path: file.path,
-        caption: '',
+        caption: orbitMetadataCaption,
         timeout: _uploadTimeout,
       );
     } finally {
@@ -62,19 +99,37 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
     final messages = await fetchTdlibChatHistory(
       router: _router,
       chatId: _requireChatId(),
+      maxPages: _historyMaxPages,
+      maxMessages: _historyMaxMessages,
     );
-    final documents = [
-      for (final message in messages)
-        if (_isMetadataDocument(message)) message,
-    ];
-    final oldestFirst = documents.reversed.toList();
-    return [
-      for (final message in oldestFirst)
+    final selected = <({Map<String, dynamic> message, int size})>[];
+    var plannedBytes = 0;
+    for (final message in messages) {
+      if (selected.length >= _maxDocumentCount) break;
+      if (!_isMetadataDocument(message)) continue;
+      final document = tdlibMessageDocument(message)!;
+      if (tdlibAsInt(document['id']) == 0) continue;
+      final size = _declaredDocumentSize(document);
+      if (size <= 0 || size > _maxDocumentBytes) continue;
+      if (plannedBytes + size > _maxTotalBytes) continue;
+      selected.add((message: message, size: size));
+      plannedBytes += size;
+    }
+    final loaded = <StoredMetadataMessage>[];
+    var loadedBytes = 0;
+    for (final entry in selected.reversed) {
+      final bytes = await _downloadDocument(entry.message, entry.size);
+      if (bytes.length > _maxDocumentBytes) continue;
+      if (loadedBytes + bytes.length > _maxTotalBytes) continue;
+      loaded.add(
         StoredMetadataMessage(
-          id: '${tdlibAsInt(message['id'])}',
-          bytes: await _downloadDocument(message),
+          id: '${tdlibAsInt(entry.message['id'])}',
+          bytes: bytes,
         ),
-    ];
+      );
+      loadedBytes += bytes.length;
+    }
+    return loaded;
   }
 
   @override
@@ -93,23 +148,45 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
   }
 
   bool _isMetadataDocument(Map<String, dynamic> message) {
-    if (tdlibMessageDocument(message) == null) return false;
-    return !tdlibMessageCaption(message).startsWith(partHeaderMarker);
+    final document = tdlibMessageDocument(message);
+    if (document == null) return false;
+    final caption = tdlibMessageCaption(message);
+    if (caption.startsWith(partHeaderMarker)) return false;
+    if (caption == orbitMetadataCaption) return true;
+    if (caption.isNotEmpty) return false;
+    final info = tdlibAsMap(tdlibAsMap(message['content'])?['document']);
+    return _isLegacyMetadataFileName(tdlibAsString(info?['file_name']));
   }
 
-  Future<Uint8List> _downloadDocument(Map<String, dynamic> message) async {
+  bool _isLegacyMetadataFileName(String fileName) {
+    final base = p.basename(fileName);
+    const prefix = 'orbit-meta-';
+    const suffix = '.bin';
+    return base.startsWith(prefix) &&
+        base.endsWith(suffix) &&
+        base.length > prefix.length + suffix.length;
+  }
+
+  int _declaredDocumentSize(Map<String, dynamic> document) {
+    final size = tdlibAsInt(document['size']);
+    return size > 0 ? size : tdlibAsInt(document['expected_size']);
+  }
+
+  Future<Uint8List> _downloadDocument(
+    Map<String, dynamic> message,
+    int size,
+  ) async {
     final document = tdlibMessageDocument(message)!;
     final localId = tdlibAsInt(document['id']);
     if (localId == 0) {
       throw const GatewayFailure('metadata document has no local file');
     }
-    final size = tdlibAsInt(document['size']);
     return downloadTdlibRange(
       router: _router,
       localFileId: localId,
       offset: 0,
-      limit: 0,
-      expectedSize: size > 0 ? size : null,
+      limit: size,
+      expectedSize: size,
       timeout: _downloadTimeout,
       pollInterval: _pollInterval,
     );

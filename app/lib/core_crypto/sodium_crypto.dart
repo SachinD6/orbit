@@ -62,21 +62,43 @@ typedef _Malloc = Pointer<Void> Function(int);
 typedef _FreeNative = Void Function(Pointer<Void>);
 typedef _Free = void Function(Pointer<Void>);
 
+typedef _MemzeroNative = Void Function(Pointer<Void>, Size);
+typedef _Memzero = void Function(Pointer<Void>, int);
+typedef _Wipe = void Function(Pointer<Uint8>, int);
+
+_Wipe _resolveWipe(DynamicLibrary library) {
+  try {
+    final memzero =
+        library.lookupFunction<_MemzeroNative, _Memzero>('sodium_memzero');
+    return (Pointer<Uint8> pointer, int length) {
+      if (pointer == nullptr || length <= 0) return;
+      memzero(pointer.cast<Void>(), length);
+    };
+  } on Object {
+    return (Pointer<Uint8> pointer, int length) {
+      if (pointer == nullptr || length <= 0) return;
+      pointer.asTypedList(length).fillRange(0, length, 0);
+    };
+  }
+}
+
 /// Reusable native scratch space for one [SodiumCrypto] instance.
 ///
 /// Reusing the input, output, key, nonce, and AAD buffers removes six
 /// malloc/free pairs and repeated page faults from every block seal/open.
 class _SodiumArena {
-  _SodiumArena(this._malloc, this._free)
+  _SodiumArena(this._malloc, this._free, this._wipe)
       : key = _alloc(_malloc, _keyBytes),
         nonce = _alloc(_malloc, _nonceBytes),
         written = _alloc(_malloc, 8).cast<Uint64>();
 
   static const int _keyBytes = 32;
   static const int _nonceBytes = 24;
+  static const int _writtenBytes = 8;
 
   final _Malloc _malloc;
   final _Free _free;
+  final _Wipe _wipe;
   final Pointer<Uint8> key;
   final Pointer<Uint8> nonce;
   final Pointer<Uint64> written;
@@ -87,32 +109,63 @@ class _SodiumArena {
   int outputCap = 0;
   Pointer<Uint8> aad = nullptr;
   int aadCap = 0;
+  bool _released = false;
 
   Pointer<Uint8> ensureInput(int length) {
     final needed = length < 1 ? 1 : length;
     if (input != nullptr && inputCap >= needed) return input;
-    if (input != nullptr) _free(input.cast<Void>());
-    input = _alloc(_malloc, needed < 1024 ? 1024 : needed);
-    inputCap = needed < 1024 ? 1024 : needed;
+    _freeBuffer(input, inputCap);
+    input = nullptr;
+    inputCap = 0;
+    final cap = needed < 1024 ? 1024 : needed;
+    input = _alloc(_malloc, cap);
+    inputCap = cap;
     return input;
   }
 
   Pointer<Uint8> ensureOutput(int length) {
     final needed = length < 1 ? 1 : length;
     if (output != nullptr && outputCap >= needed) return output;
-    if (output != nullptr) _free(output.cast<Void>());
-    output = _alloc(_malloc, needed < 1024 ? 1024 : needed);
-    outputCap = needed < 1024 ? 1024 : needed;
+    _freeBuffer(output, outputCap);
+    output = nullptr;
+    outputCap = 0;
+    final cap = needed < 1024 ? 1024 : needed;
+    output = _alloc(_malloc, cap);
+    outputCap = cap;
     return output;
   }
 
   Pointer<Uint8> ensureAad(int length) {
     final needed = length < 1 ? 1 : length;
     if (aad != nullptr && aadCap >= needed) return aad;
-    if (aad != nullptr) _free(aad.cast<Void>());
-    aad = _alloc(_malloc, needed < 1024 ? 1024 : needed);
-    aadCap = needed < 1024 ? 1024 : needed;
+    _freeBuffer(aad, aadCap);
+    aad = nullptr;
+    aadCap = 0;
+    final cap = needed < 1024 ? 1024 : needed;
+    aad = _alloc(_malloc, cap);
+    aadCap = cap;
     return aad;
+  }
+
+  void _freeBuffer(Pointer<Uint8> pointer, int cap) {
+    if (pointer == nullptr) return;
+    _wipe(pointer, cap);
+    _free(pointer.cast<Void>());
+  }
+
+  /// Wipes the secrets left by one seal/open call while keeping the scratch
+  /// allocations available for reuse.
+  void wipeCall({
+    required int inputLength,
+    required int aadLength,
+    required int outputLength,
+  }) {
+    _wipe(key, _keyBytes);
+    _wipe(nonce, _nonceBytes);
+    _wipe(written.cast<Uint8>(), _writtenBytes);
+    _wipe(input, inputLength);
+    _wipe(aad, aadLength);
+    _wipe(output, outputLength);
   }
 
   static Pointer<Uint8> _alloc(_Malloc malloc, int length) {
@@ -124,19 +177,23 @@ class _SodiumArena {
   }
 
   void release() {
-    for (final pointer in <Pointer<Void>>[
-      input.cast(),
-      output.cast(),
-      aad.cast(),
-      key.cast(),
-      nonce.cast(),
-      written.cast(),
-    ]) {
-      if (pointer != nullptr) _free(pointer);
-    }
+    if (_released) return;
+    _released = true;
+    _wipe(key, _keyBytes);
+    _wipe(nonce, _nonceBytes);
+    _wipe(written.cast<Uint8>(), _writtenBytes);
+    _freeBuffer(input, inputCap);
+    _freeBuffer(output, outputCap);
+    _freeBuffer(aad, aadCap);
     input = nullptr;
     output = nullptr;
     aad = nullptr;
+    inputCap = 0;
+    outputCap = 0;
+    aadCap = 0;
+    _free(key.cast<Void>());
+    _free(nonce.cast<Void>());
+    _free(written.cast<Void>());
   }
 }
 
@@ -170,6 +227,7 @@ class SodiumCrypto implements BlockCipher {
     final libc = DynamicLibrary.process();
     final malloc = libc.lookupFunction<_MallocNative, _Malloc>('malloc');
     final free = libc.lookupFunction<_FreeNative, _Free>('free');
+    final wipe = _resolveWipe(library);
     if (!_sodiumReady) {
       if (_init() < 0) {
         throw const CryptoFailure('sodium_init failed');
@@ -181,7 +239,7 @@ class SodiumCrypto implements BlockCipher {
     if (_tagBytes != 16 || _nonceBytes != 24) {
       throw const CryptoFailure('unexpected libsodium AEAD parameters');
     }
-    _arena = _SodiumArena(malloc, free);
+    _arena = _SodiumArena(malloc, free, wipe);
     _arenaFinalizer.attach(this, _arena, detach: this);
   }
 
@@ -214,39 +272,47 @@ class SodiumCrypto implements BlockCipher {
     _checkKey(key);
     _checkNonce(nonce);
     final outLength = plaintext.length + _tagBytes;
-    _copyInto(_arena.key, key);
-    _copyInto(_arena.nonce, nonce);
-    final message = _arena.ensureInput(plaintext.length);
-    _copyInto(message, plaintext);
-    final aadPtr = _arena.ensureAad(aad.length);
-    _copyInto(aadPtr, aad);
-    final out = _arena.ensureOutput(outLength);
-    final result = _encrypt(
-      out,
-      _arena.written,
-      message,
-      plaintext.length,
-      aadPtr,
-      aad.length,
-      nullptr,
-      _arena.nonce,
-      _arena.key,
-    );
-    if (result != 0) {
-      throw const CryptoFailure('sodium encrypt failed');
+    try {
+      _copyInto(_arena.key, key);
+      _copyInto(_arena.nonce, nonce);
+      final message = _arena.ensureInput(plaintext.length);
+      _copyInto(message, plaintext);
+      final aadPtr = _arena.ensureAad(aad.length);
+      _copyInto(aadPtr, aad);
+      final out = _arena.ensureOutput(outLength);
+      final result = _encrypt(
+        out,
+        _arena.written,
+        message,
+        plaintext.length,
+        aadPtr,
+        aad.length,
+        nullptr,
+        _arena.nonce,
+        _arena.key,
+      );
+      if (result != 0) {
+        throw const CryptoFailure('sodium encrypt failed');
+      }
+      if (_arena.written.value != outLength) {
+        throw const CryptoFailure('sodium encrypt length mismatch');
+      }
+      if (prefix.isEmpty) return _read(out, outLength);
+      final prefixed = Uint8List(prefix.length + outLength);
+      prefixed.setAll(0, prefix);
+      prefixed.setRange(
+        prefix.length,
+        prefix.length + outLength,
+        out.asTypedList(outLength),
+      );
+      return prefixed;
+    } finally {
+      _arena.wipeCall(
+        inputLength: plaintext.length,
+        aadLength: aad.length,
+        outputLength: outLength,
+      );
     }
-    if (_arena.written.value != outLength) {
-      throw const CryptoFailure('sodium encrypt length mismatch');
-    }
-    if (prefix.isEmpty) return _read(out, outLength);
-    final prefixed = Uint8List(prefix.length + outLength);
-    prefixed.setAll(0, prefix);
-    prefixed.setRange(
-      prefix.length,
-      prefix.length + outLength,
-      out.asTypedList(outLength),
-    );
-    return prefixed;
   }
 
   @override
@@ -262,28 +328,36 @@ class SodiumCrypto implements BlockCipher {
       throw const CryptoFailure('sodium decrypt failed');
     }
     final outLength = ciphertext.length - _tagBytes;
-    _copyInto(_arena.key, key);
-    _copyInto(_arena.nonce, nonce);
-    final sealed = _arena.ensureInput(ciphertext.length);
-    _copyInto(sealed, ciphertext);
-    final aadPtr = _arena.ensureAad(aad.length);
-    _copyInto(aadPtr, aad);
-    final out = _arena.ensureOutput(outLength);
-    final result = _decrypt(
-      out,
-      _arena.written,
-      nullptr,
-      sealed,
-      ciphertext.length,
-      aadPtr,
-      aad.length,
-      _arena.nonce,
-      _arena.key,
-    );
-    if (result != 0 || _arena.written.value != outLength) {
-      throw const CryptoFailure('sodium decrypt failed');
+    try {
+      _copyInto(_arena.key, key);
+      _copyInto(_arena.nonce, nonce);
+      final sealed = _arena.ensureInput(ciphertext.length);
+      _copyInto(sealed, ciphertext);
+      final aadPtr = _arena.ensureAad(aad.length);
+      _copyInto(aadPtr, aad);
+      final out = _arena.ensureOutput(outLength);
+      final result = _decrypt(
+        out,
+        _arena.written,
+        nullptr,
+        sealed,
+        ciphertext.length,
+        aadPtr,
+        aad.length,
+        _arena.nonce,
+        _arena.key,
+      );
+      if (result != 0 || _arena.written.value != outLength) {
+        throw const CryptoFailure('sodium decrypt failed');
+      }
+      return _read(out, outLength);
+    } finally {
+      _arena.wipeCall(
+        inputLength: ciphertext.length,
+        aadLength: aad.length,
+        outputLength: outLength,
+      );
     }
-    return _read(out, outLength);
   }
 
   void _checkKey(List<int> key) {

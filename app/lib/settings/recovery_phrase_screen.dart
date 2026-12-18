@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
 import '../ui/tokens.dart';
@@ -35,7 +36,7 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
         if (!mounted) return;
         setState(() {
           _revealing = false;
-          _error = 'No vault key is stored on this device.';
+          _error = context.l10n.recoveryNoKey;
         });
         return;
       }
@@ -53,7 +54,7 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
       if (!mounted) return;
       setState(() {
         _revealing = false;
-        _error = 'Could not read the vault key. Try again.';
+        _error = context.l10n.recoveryReadFailed;
       });
     }
   }
@@ -78,10 +79,11 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final phrase = _phrase;
     return Scaffold(
       backgroundColor: OrbitColors.background,
-      appBar: AppBar(title: const Text('Recovery phrase')),
+      appBar: AppBar(title: Text(l10n.recoveryPhraseTitle)),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
@@ -101,14 +103,15 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
                           key: const ValueKey('show-recovery-phrase'),
                           onPressed: _revealing ? null : _reveal,
                           child: Text(
-                            _revealing ? 'Reading...' : 'Show recovery phrase',
+                            _revealing
+                                ? l10n.recoveryReading
+                                : l10n.recoveryShowButton,
                           ),
                         ),
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'You need these words to open the vault on another '
-                        'phone. Orbit cannot reset them for you.',
+                        l10n.recoveryNeedWords,
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodySmall,
                       ),
@@ -127,9 +130,7 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
                             size: 20,
                           ),
                           label: Text(
-                            _copied
-                                ? 'Copied recovery phrase'
-                                : 'Copy recovery phrase',
+                            _copied ? l10n.recoveryCopied : l10n.recoveryCopy,
                           ),
                         ),
                       ),
@@ -137,7 +138,7 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
                       TextButton(
                         key: const ValueKey('hide-recovery-phrase'),
                         onPressed: _hide,
-                        child: const Text('Hide recovery phrase'),
+                        child: Text(l10n.recoveryHide),
                       ),
                     ],
                     if (_error != null) ...[
@@ -179,8 +180,7 @@ class _RevealWarning extends StatelessWidget {
             const SizedBox(width: OrbitSpacing.three),
             Expanded(
               child: Text(
-                'Anyone with these 24 words can read your vault. Keep them '
-                'private and never share them.',
+                context.l10n.recoveryWarning,
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),

@@ -113,6 +113,7 @@ class _Harness {
     int partConcurrency = 1,
     UriStageCallback? uriStage,
     UriCancelCallback? uriCancel,
+    UriReleaseCallback? uriRelease,
   }) {
     return TransferQueue(
       db: db,
@@ -129,6 +130,7 @@ class _Harness {
       partConcurrency: partConcurrency,
       uriStage: uriStage,
       uriCancel: uriCancel,
+      uriRelease: uriRelease,
     );
   }
 }
@@ -1219,5 +1221,69 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
     expect(_stagedFiles(harness), isEmpty);
+  });
+
+  test('failed enqueue removes an owned cache source copy', () async {
+    final harness = await _openHarness();
+    final source = _writeSource(harness, 'cache-copy.bin', const [1, 2, 3]);
+    final queue = harness.queue(_ControlGateway(harness.gateway));
+    addTearDown(queue.dispose);
+
+    await expectLater(
+      queue.enqueueUpload(
+        name: '   ',
+        source: source,
+        stageInBackground: true,
+        moveSource: true,
+      ),
+      throwsA(isA<VaultServiceException>()),
+    );
+    expect(source.existsSync(), isFalse);
+  });
+
+  test('failed uri enqueue and background staging release persistable grant',
+      () async {
+    final harness = await _openHarness();
+    final released = <String>[];
+    Future<String> stage({
+      required String jobId,
+      required String uri,
+      required String destinationPath,
+      required List<int> hashKey,
+      required void Function(int bytes) onProgress,
+    }) async {
+      throw StateError('copy failed');
+    }
+
+    final queue = harness.queue(
+      _ControlGateway(harness.gateway),
+      uriStage: stage,
+      uriCancel: (jobId) async {},
+      uriRelease: (uri) async => released.add(uri),
+    );
+    addTearDown(queue.dispose);
+
+    await expectLater(
+      queue.enqueuePickedUri(
+        name: 'too-big.bin',
+        uri: 'content://docs/too-big',
+        size: maxUploadBytes + 1,
+      ),
+      throwsA(isA<VaultServiceException>()),
+    );
+    expect(released, ['content://docs/too-big']);
+
+    final jobId = await queue.enqueuePickedUri(
+      name: 'fail.bin',
+      uri: 'content://docs/fail',
+      size: 64,
+    );
+    final failed = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.failed.index,
+    );
+    expect(_payload(failed).staging, isFalse);
+    expect(released, ['content://docs/too-big', 'content://docs/fail']);
   });
 }

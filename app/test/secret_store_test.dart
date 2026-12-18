@@ -79,6 +79,30 @@ void main() {
     expect(await store.readOrCreateTdlibDatabaseKeyHex(), first);
   });
 
+  test('deleting the tdlib database key leaves other credentials intact',
+      () async {
+    final store = InMemoryTelegramCredentialStore();
+    await store.saveCredentials(
+      apiId: 4242,
+      apiHash: 'hash',
+      chatId: '777',
+      backend: vaultBackendTelegram,
+    );
+    final key = await store.readOrCreateTdlibDatabaseKeyHex();
+    expect(store.values[telegramTdlibDbKeyStorageKey], key);
+
+    await store.deleteTdlibDatabaseKey();
+    expect(store.values.containsKey(telegramTdlibDbKeyStorageKey), isFalse);
+    expect(await store.readApiId(), 4242);
+    expect(await store.readApiHash(), 'hash');
+    expect(await store.readChatId(), '777');
+    expect(await store.readBackend(), vaultBackendTelegram);
+
+    final next = await store.readOrCreateTdlibDatabaseKeyHex();
+    expect(next, hasLength(64));
+    expect(next, isNot(key));
+  });
+
   test('rejects a master key of the wrong length', () {
     expect(
       () => VaultSession.fromMasterKey([1, 2, 3]),

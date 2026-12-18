@@ -54,6 +54,9 @@ typedef UriStageCallback = Future<String> Function({
 /// Asks the native stager to stop copying one job.
 typedef UriCancelCallback = Future<void> Function(String jobId);
 
+/// Releases the persistable read grant for one abandoned content URI.
+typedef UriReleaseCallback = Future<void> Function(String uri);
+
 /// Upload job payload stored as JSON in [JobRow.payload].
 ///
 /// [wrappedFileKey] is base64 of wrapFileKey(session.filewrapKey, fileKey).
@@ -331,6 +334,7 @@ class TransferQueue {
     int partConcurrency = 2,
     UriStageCallback? uriStage,
     UriCancelCallback? uriCancel,
+    UriReleaseCallback? uriRelease,
   })  : _db = db,
         _vault = vault,
         _gateway = gateway,
@@ -347,7 +351,8 @@ class TransferQueue {
         _maxConcurrentJobs = maxConcurrentJobs,
         _partConcurrency = partConcurrency,
         _uriStage = uriStage,
-        _uriCancel = uriCancel {
+        _uriCancel = uriCancel,
+        _uriRelease = uriRelease {
     if (bundleThresholdBytes != null && bundleThresholdBytes < 0) {
       throw ArgumentError.value(
         bundleThresholdBytes,
@@ -387,6 +392,7 @@ class TransferQueue {
   final int _partConcurrency;
   final UriStageCallback? _uriStage;
   final UriCancelCallback? _uriCancel;
+  final UriReleaseCallback? _uriRelease;
 
   final Map<String?, List<_PendingBundleMember>> _pendingBundles = {};
   final Map<String?, Timer> _bundleIdleTimers = {};
@@ -449,6 +455,7 @@ class TransferQueue {
         final pending = _pendingFile(row.id);
         if (await pending.exists() && await pending.length() == payload.size) {
           await _deleteFileQuietly(File('${pending.path}.tmp'));
+          await _releaseUri(payload.sourceUri);
           final ready = payload.copyWith(
             staging: false,
             sourcePath: null,
@@ -484,6 +491,7 @@ class TransferQueue {
           );
           continue;
         }
+        await _releaseUri(sourceUri);
         await _db.deleteJob(row.id);
         await _deleteStagingFiles(row.id);
         continue;
@@ -537,6 +545,33 @@ class TransferQueue {
     int partBlockCount = importPartBlockCount,
     bool stageInBackground = false,
     bool moveSource = false,
+  }) async {
+    try {
+      return await _enqueueUpload(
+        parentId: parentId,
+        name: name,
+        source: source,
+        blockSize: blockSize,
+        partBlockCount: partBlockCount,
+        stageInBackground: stageInBackground,
+        moveSource: moveSource,
+      );
+    } on Object {
+      // moveSource marks an Orbit-owned cache copy, so a failed enqueue
+      // removes it instead of leaving another plaintext file behind.
+      if (moveSource) await _deleteFileQuietly(source);
+      rethrow;
+    }
+  }
+
+  Future<String> _enqueueUpload({
+    String? parentId,
+    required String name,
+    required File source,
+    required int blockSize,
+    required int partBlockCount,
+    required bool stageInBackground,
+    required bool moveSource,
   }) async {
     _ensureUsable();
     final fileName = name.trim();
@@ -619,7 +654,12 @@ class TransferQueue {
       return jobId;
     }
     if (stageInBackground) {
-      _launchStagingTask(jobId, source, payload);
+      _launchStagingTask(
+        jobId,
+        source,
+        payload,
+        deleteSource: moveSource,
+      );
       return jobId;
     }
     final staged = _stageQueuedJob(
@@ -629,6 +669,7 @@ class TransferQueue {
     );
     try {
       await staged;
+      if (moveSource) await _deleteFileQuietly(source);
       return jobId;
     } catch (_) {
       await _synchronized(() async {
@@ -651,6 +692,27 @@ class TransferQueue {
     required String uri,
     required int size,
     bool stageInBackground = true,
+  }) async {
+    try {
+      return await _enqueuePickedUri(
+        parentId: parentId,
+        name: name,
+        uri: uri,
+        size: size,
+        stageInBackground: stageInBackground,
+      );
+    } on Object {
+      await _releaseUri(uri);
+      rethrow;
+    }
+  }
+
+  Future<String> _enqueuePickedUri({
+    String? parentId,
+    required String name,
+    required String uri,
+    required int size,
+    required bool stageInBackground,
   }) async {
     _ensureUsable();
     final fileName = name.trim();
@@ -721,7 +783,12 @@ class TransferQueue {
     }
   }
 
-  void _launchStagingTask(String jobId, File source, UploadJob payload) {
+  void _launchStagingTask(
+    String jobId,
+    File source,
+    UploadJob payload, {
+    bool deleteSource = false,
+  }) {
     final staged = _stageQueuedJob(
       jobId: jobId,
       source: source,
@@ -731,9 +798,10 @@ class TransferQueue {
     unawaited(
       staged.catchError((Object error, StackTrace stack) async {
         await _markStagingFailed(jobId, error);
-      }).whenComplete(() {
+      }).whenComplete(() async {
         _stagingTasks.remove(jobId);
         _stagingCancelled.remove(jobId);
+        if (deleteSource) await _deleteFileQuietly(source);
       }),
     );
   }
@@ -893,6 +961,7 @@ class TransferQueue {
   }
 
   Future<void> _promoteStagedJob(String jobId, UploadJob payload) async {
+    await _releaseUri(payload.sourceUri);
     final ready = payload.copyWith(
       staging: false,
       sourcePath: null,
@@ -970,6 +1039,7 @@ class TransferQueue {
       if (state == JobState.cancelled || state == JobState.complete) return;
       final payload = _tryDecodePayload(row.payload);
       if (payload == null) return;
+      await _releaseUri(payload.sourceUri);
       final failed = payload.copyWith(
         staging: false,
         sourcePath: null,
@@ -1309,6 +1379,8 @@ class TransferQueue {
       if (state == JobState.complete) {
         throw StateError('A completed job cannot be cancelled.');
       }
+      final payload = _tryDecodePayload(row.payload);
+      await _releaseUri(payload?.sourceUri);
       await _db.updateJob(
         row.copyWith(
           state: JobState.cancelled.index,
@@ -1767,6 +1839,7 @@ class TransferQueue {
   }
 
   Future<void> _markCancelled(_RunningJob running) async {
+    await _releaseUri(running.payload.sourceUri);
     await _synchronized(() async {
       final cancelled = running.row.copyWith(
         state: JobState.cancelled.index,
@@ -1824,6 +1897,16 @@ class TransferQueue {
       if (await file.exists()) await file.delete();
     } on FileSystemException {
       // A leftover staging file is harmless; cancel retries deletion.
+    }
+  }
+
+  Future<void> _releaseUri(String? uri) async {
+    final release = _uriRelease;
+    if (release == null || uri == null || uri.isEmpty) return;
+    try {
+      await release(uri);
+    } on Object {
+      // A missing or already released grant is harmless.
     }
   }
 

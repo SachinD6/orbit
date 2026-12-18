@@ -6,16 +6,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../health/health_screen.dart';
+import '../l10n/l10n.dart';
 import '../library/trash_screen.dart';
 import '../main.dart';
 import '../ui/components.dart';
 import '../ui/gallery.dart';
-import 'backup_rules.dart';
-import 'recovery_phrase_screen.dart';
+import '../ui/locale_store.dart';
+import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../updates/update_controller.dart';
 import '../updates/update_sheet.dart';
 import '../vault/vault_service.dart';
+import 'backup_rules.dart';
+import 'recovery_phrase_screen.dart';
 
 const String orbitSourceUrl = 'https://github.com/SachinD6/orbit';
 
@@ -32,141 +35,176 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
+    final l10n = context.l10n;
     final mode = ref.watch(themeModeProvider).valueOrNull ?? ThemeMode.system;
+    final localePreference =
+        ref.watch(localeProvider).valueOrNull ?? localeSystem;
+    final ocrEnabled = ref.watch(ocrEnabledProvider).valueOrNull ?? false;
+    final resilientEnabled =
+        ref.watch(resilientModeEnabledProvider).valueOrNull ?? false;
     final update = ref.watch(updateControllerProvider);
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 112),
-          children: [
-            const PageTitle('Settings'),
-            _appearanceSection(mode),
-            const _SecuritySection(),
-            const _BackupSection(),
-            _section(
-              'Data',
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final inset = constraints.maxWidth > 720
+                ? (constraints.maxWidth - 720) / 2
+                : 0.0;
+            return ListView(
+              padding: EdgeInsets.fromLTRB(inset, 0, inset, 112),
               children: [
-                _SettingsTile(
-                  key: const ValueKey('settings-trash'),
-                  icon: Icons.delete_outline,
-                  tint: OrbitColors.danger,
-                  title: 'Trash',
-                  subtitle: 'Restore items or delete them permanently.',
-                  onTap: _openTrash,
-                ),
-                _SettingsTile(
-                  key: const ValueKey('settings-transfers'),
-                  icon: Icons.swap_vert,
-                  tint: OrbitColors.accent,
-                  title: 'Transfers',
-                  subtitle:
-                      'See uploads, pause or cancel them, and check completed files.',
-                  onTap: () =>
-                      ref.read(transfersOpenProvider.notifier).state = true,
-                ),
-                _SettingsTile(
-                  key: const ValueKey('settings-export'),
-                  icon: Icons.download_outlined,
-                  tint: OrbitColors.success,
-                  title: 'Export decrypted',
-                  subtitle: _exporting
-                      ? 'Writing files to the folder you chose...'
-                      : 'Write every file as plaintext into a folder you pick.',
-                  onTap: _exporting ? null : _exportAll,
-                ),
-              ],
-            ),
-            _section(
-              'Vault',
-              children: [
-                _SettingsTile(
-                  key: const ValueKey('settings-health'),
-                  icon: Icons.health_and_safety_outlined,
-                  tint: OrbitColors.success,
-                  title: 'Health',
-                  subtitle: 'Verify that stored parts still decrypt.',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => const HealthScreen(),
+                PageTitle(l10n.tabSettings),
+                _appearanceSection(mode),
+                _languageSection(localePreference),
+                const _SecuritySection(),
+                const _BackupSection(),
+                _section(
+                  l10n.settingsDataSection,
+                  children: [
+                    _BackupSwitchTile(
+                      switchKey: const ValueKey('settings-ocr-toggle'),
+                      icon: Icons.document_scanner_outlined,
+                      tint: OrbitColors.accent,
+                      title: l10n.settingsOcrTitle,
+                      subtitle: l10n.settingsOcrSubtitle,
+                      semanticsLabel: l10n.settingsOcrSemantics,
+                      value: ocrEnabled,
+                      onChanged: _setOcrEnabled,
                     ),
-                  ),
+                    _SettingsTile(
+                      key: const ValueKey('settings-trash'),
+                      icon: Icons.delete_outline,
+                      tint: OrbitColors.danger,
+                      title: l10n.settingsTrashTitle,
+                      subtitle: l10n.settingsTrashSubtitle,
+                      onTap: _openTrash,
+                    ),
+                    _SettingsTile(
+                      key: const ValueKey('settings-transfers'),
+                      icon: Icons.swap_vert,
+                      tint: OrbitColors.accent,
+                      title: l10n.transfersTitle,
+                      subtitle: l10n.settingsTransfersSubtitle,
+                      onTap: () =>
+                          ref.read(transfersOpenProvider.notifier).state = true,
+                    ),
+                    _SettingsTile(
+                      key: const ValueKey('settings-export'),
+                      icon: Icons.download_outlined,
+                      tint: OrbitColors.success,
+                      title: l10n.settingsExportTitle,
+                      subtitle: _exporting
+                          ? l10n.settingsExportSubtitleProgress
+                          : l10n.settingsExportSubtitle,
+                      onTap: _exporting ? null : _exportAll,
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            _section(
-              'About',
-              children: [
-                _SettingsTile(
-                  key: const ValueKey('settings-updates'),
-                  icon: Icons.system_update_alt_rounded,
-                  tint: OrbitColors.accent,
-                  title: 'App updates',
-                  subtitle: updateTileSubtitle(update),
-                  trailing: update.currentVersion == null
-                      ? null
-                      : Text(
-                          'v${displayOrbitVersion(update.currentVersion!)}',
-                          style: Theme.of(context).textTheme.labelMedium,
+                _section(
+                  l10n.settingsVaultSection,
+                  children: [
+                    _SettingsTile(
+                      key: const ValueKey('settings-health'),
+                      icon: Icons.health_and_safety_outlined,
+                      tint: OrbitColors.success,
+                      title: l10n.settingsHealthTitle,
+                      subtitle: l10n.settingsHealthSubtitle,
+                      onTap: () => Navigator.of(context).push(
+                        OrbitPageRoute<void>(
+                          builder: (context) => const HealthScreen(),
                         ),
-                  trailingIcon: update.currentVersion == null
-                      ? Icons.chevron_right_rounded
-                      : null,
-                  onTap: _openUpdates,
-                ),
-                _SettingsTile(
-                  icon: Icons.info_outline,
-                  tint: OrbitColors.accent,
-                  title: 'Where files live',
-                  subtitle: 'Local vaults stay on this phone. Signing in with '
-                      'Telegram during setup stores encrypted files in your '
-                      'own channel.',
-                ),
-                _SettingsTile(
-                  key: const ValueKey('settings-design-gallery'),
-                  icon: Icons.palette_outlined,
-                  tint: OrbitColors.accent,
-                  title: 'Design gallery',
-                  subtitle: 'Colour, type, buttons, chips, tiles, and states.',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => const DesignGalleryScreen(),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-                _SettingsTile(
-                  icon: Icons.code,
-                  tint: OrbitColors.accent,
-                  title: 'Source code',
-                  subtitle: orbitSourceUrl,
-                  trailingIcon: Icons.content_copy,
-                  onTap: _copySource,
+                _section(
+                  l10n.settingsAboutSection,
+                  children: [
+                    _SettingsTile(
+                      key: const ValueKey('settings-updates'),
+                      icon: Icons.system_update_alt_rounded,
+                      tint: OrbitColors.accent,
+                      title: l10n.settingsUpdatesTitle,
+                      subtitle: localizedUpdateTileSubtitle(l10n, update),
+                      trailing: update.currentVersion == null
+                          ? null
+                          : Text(
+                              'v${displayOrbitVersion(update.currentVersion!)}',
+                              style: Theme.of(context).textTheme.labelMedium,
+                            ),
+                      trailingIcon: update.currentVersion == null
+                          ? Icons.chevron_right_rounded
+                          : null,
+                      onTap: _openUpdates,
+                    ),
+                    _SettingsTile(
+                      icon: Icons.info_outline,
+                      tint: OrbitColors.accent,
+                      title: l10n.settingsWhereFilesTitle,
+                      subtitle: l10n.settingsWhereFilesSubtitle,
+                    ),
+                    _SettingsTile(
+                      key: const ValueKey('settings-design-gallery'),
+                      icon: Icons.palette_outlined,
+                      tint: OrbitColors.accent,
+                      title: l10n.settingsDesignGalleryTitle,
+                      subtitle: l10n.settingsDesignGallerySubtitle,
+                      onTap: () => Navigator.of(context).push(
+                        OrbitPageRoute<void>(
+                          builder: (context) => const DesignGalleryScreen(),
+                        ),
+                      ),
+                    ),
+                    _SettingsTile(
+                      icon: Icons.code,
+                      tint: OrbitColors.accent,
+                      title: l10n.settingsSourceCodeTitle,
+                      subtitle: orbitSourceUrl,
+                      trailingIcon: Icons.content_copy,
+                      onTap: _copySource,
+                    ),
+                    _SettingsTile(
+                      icon: Icons.balance_outlined,
+                      tint: OrbitColors.textSecondary,
+                      title: l10n.settingsMitTitle,
+                      subtitle: l10n.settingsMitSubtitle,
+                    ),
+                    _SettingsTile(
+                      icon: Icons.cloud_outlined,
+                      tint: OrbitColors.accent,
+                      title: l10n.settingsTelegramApiTitle,
+                      subtitle: l10n.settingsTelegramApiSubtitle,
+                    ),
+                  ],
                 ),
-                _SettingsTile(
-                  icon: Icons.balance_outlined,
-                  tint: OrbitColors.textSecondary,
-                  title: 'MIT license',
-                  subtitle: 'Orbit is released under the MIT license. The full '
-                      'text ships in the source repository.',
-                ),
-                _SettingsTile(
-                  icon: Icons.cloud_outlined,
-                  tint: OrbitColors.accent,
-                  title: 'Telegram API',
-                  subtitle: 'Telegram sign-in uses the Telegram API. Orbit is '
-                      'not affiliated with or endorsed by Telegram.',
+                _section(
+                  l10n.settingsResilienceSection,
+                  children: [
+                    _BackupSwitchTile(
+                      switchKey: const ValueKey('settings-resilient-toggle'),
+                      icon: Icons.shield_outlined,
+                      tint: OrbitColors.success,
+                      title: l10n.settingsResilientTitle,
+                      subtitle: l10n.settingsResilientSubtitle,
+                      semanticsLabel: l10n.settingsResilientSemantics,
+                      value: resilientEnabled,
+                      onChanged: _setResilientEnabled,
+                    ),
+                  ],
                 ),
               ],
-            ),
-          ],
+            );
+          },
         ),
       ),
     );
   }
 
   Widget _appearanceSection(ThemeMode mode) {
+    final l10n = context.l10n;
     return _section(
-      'Appearance',
+      l10n.settingsAppearanceSection,
       children: [
         Padding(
           padding: const EdgeInsets.all(OrbitSpacing.four),
@@ -177,14 +215,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 spacing: OrbitSpacing.two,
                 runSpacing: OrbitSpacing.two,
                 children: [
-                  for (final option in const [
-                    (ThemeMode.system, 'System', Icons.brightness_auto_rounded),
+                  for (final option in [
+                    (
+                      ThemeMode.system,
+                      l10n.themeSystem,
+                      Icons.brightness_auto_rounded,
+                    ),
                     (
                       ThemeMode.light,
-                      'Light',
+                      l10n.themeLight,
                       Icons.light_mode_outlined,
                     ),
-                    (ThemeMode.dark, 'Dark', Icons.dark_mode_outlined),
+                    (
+                      ThemeMode.dark,
+                      l10n.themeDark,
+                      Icons.dark_mode_outlined,
+                    ),
                   ])
                     ChoiceChip(
                       key: ValueKey('theme-${option.$1.name}'),
@@ -197,19 +243,68 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       label: Text(option.$2),
                       selected: mode == option.$1,
-                      onSelected: (_) => _setThemeMode(option.$1),
+                      onSelected: (_) {
+                        HapticFeedback.selectionClick();
+                        _setThemeMode(option.$1);
+                      },
                     ),
                 ],
               ),
               const SizedBox(height: OrbitSpacing.three),
-              Text(
-                mode == ThemeMode.system
-                    ? 'Following this phone. Choose Light or Dark to override.'
-                    : mode == ThemeMode.dark
-                        ? 'Dark colors are on for Orbit.'
-                        : 'Light colors are on for Orbit.',
-                style: Theme.of(context).textTheme.bodySmall,
+              AnimatedSwitcher(
+                duration: MediaQuery.of(context).disableAnimations
+                    ? Duration.zero
+                    : const Duration(milliseconds: 160),
+                child: Text(
+                  mode == ThemeMode.system
+                      ? l10n.themeFollowingPhone
+                      : mode == ThemeMode.dark
+                          ? l10n.themeDarkOn
+                          : l10n.themeLightOn,
+                  key: ValueKey(mode),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _languageSection(String preference) {
+    final l10n = context.l10n;
+    return _section(
+      l10n.settingsLanguageSection,
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(OrbitSpacing.four),
+          child: Wrap(
+            spacing: OrbitSpacing.two,
+            runSpacing: OrbitSpacing.two,
+            children: [
+              for (final option in [
+                (localeSystem, l10n.languageSystem),
+                ('en', l10n.languageEnglish),
+                ('es', l10n.languageSpanish),
+                ('hi', l10n.languageHindi),
+              ])
+                ChoiceChip(
+                  key: ValueKey('language-${option.$1}'),
+                  avatar: Icon(
+                    Icons.language_rounded,
+                    size: 18,
+                    color: preference == option.$1
+                        ? OrbitColors.onAccent
+                        : OrbitColors.textSecondary,
+                  ),
+                  label: Text(option.$2),
+                  selected: preference == option.$1,
+                  onSelected: (_) {
+                    HapticFeedback.selectionClick();
+                    _setLocale(option.$1);
+                  },
+                ),
             ],
           ),
         ),
@@ -223,7 +318,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     } on Object {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not save the appearance.')),
+        SnackBar(content: Text(context.l10n.themeSaveFailed)),
+      );
+    }
+  }
+
+  Future<void> _setLocale(String preference) async {
+    try {
+      await ref.read(localeStoreProvider).save(preference);
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.languageSaveFailed)),
+      );
+    }
+  }
+
+  Future<void> _setOcrEnabled(bool enabled) async {
+    try {
+      await ref.read(ocrSettingsStoreProvider).save(enabled);
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.settingsOcrSaveFailed)),
+      );
+    }
+  }
+
+  Future<void> _setResilientEnabled(bool enabled) async {
+    try {
+      await ref.read(resilientModeStoreProvider).save(enabled);
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.settingsResilientSaveFailed)),
       );
     }
   }
@@ -241,7 +369,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               child: Column(
                 children: [
                   for (var i = 0; i < children.length; i++) ...[
-                    if (i > 0) const Divider(),
+                    if (i > 0) const OrbitRowDivider(indent: 68),
                     children[i],
                   ],
                 ],
@@ -270,7 +398,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   void _openTrash() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (context) => const TrashScreen()),
+      OrbitPageRoute<void>(builder: (context) => const TrashScreen()),
     );
   }
 
@@ -278,19 +406,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await Clipboard.setData(const ClipboardData(text: orbitSourceUrl));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Source link copied.')),
+      SnackBar(content: Text(context.l10n.settingsSourceCopied)),
     );
   }
 
   Future<void> _exportAll() async {
     if (_exporting) return;
+    final l10n = context.l10n;
     String? target;
     try {
       target = await FilePicker.platform.getDirectoryPath();
     } on Object {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open the folder picker.')),
+          SnackBar(content: Text(l10n.folderPickerFailed)),
         );
       }
       return;
@@ -306,9 +435,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         SnackBar(
           content: Text(
             failed == 0
-                ? 'Exported ${manifest.exported.length} files to $target.'
-                : 'Exported ${manifest.exported.length} files. '
-                    '$failed could not be written.',
+                ? l10n.exportFailedCount(manifest.exported.length, target)
+                : l10n.exportFailedPartial(
+                    manifest.exported.length,
+                    failed,
+                  ),
           ),
         ),
       );
@@ -316,7 +447,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       messenger.showSnackBar(SnackBar(content: Text(error.message)));
     } on Object {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Could not export the vault.')),
+        SnackBar(content: Text(l10n.exportVaultFailed)),
       );
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -330,12 +461,13 @@ class _SecuritySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
+    final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionHeading('Security'),
+          SectionHeading(l10n.settingsSecuritySection),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
             child: OrbitCard(
@@ -345,23 +477,20 @@ class _SecuritySection extends StatelessWidget {
                     key: const ValueKey('settings-recovery-phrase'),
                     icon: Icons.key_outlined,
                     tint: OrbitColors.accent,
-                    title: 'Recovery phrase',
-                    subtitle: 'Show or copy the 24 words that restore this '
-                        'vault.',
+                    title: l10n.recoveryPhraseTitle,
+                    subtitle: l10n.settingsRecoveryPhraseSubtitle,
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
+                      OrbitPageRoute<void>(
                         builder: (context) => const RecoveryPhraseScreen(),
                       ),
                     ),
                   ),
-                  const Divider(),
+                  const OrbitRowDivider(indent: 68),
                   _SettingsTile(
                     icon: Icons.lock_outline,
                     tint: OrbitColors.success,
-                    title: 'Local index',
-                    subtitle: 'Names, sizes, and folders sit in an encrypted '
-                        'SQLCipher database on this phone. File contents '
-                        'stay sealed.',
+                    title: l10n.settingsLocalIndexTitle,
+                    subtitle: l10n.settingsLocalIndexSubtitle,
                   ),
                 ],
               ),
@@ -378,6 +507,7 @@ class _BackupSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final rules =
         ref.watch(backupRulesProvider).valueOrNull ?? const BackupRules();
     final cameraPath = rules.cameraFolderPath;
@@ -386,7 +516,7 @@ class _BackupSection extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionHeading('Backup'),
+          SectionHeading(l10n.settingsBackupSection),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
             child: OrbitCard(
@@ -396,30 +526,30 @@ class _BackupSection extends ConsumerWidget {
                     switchKey: const ValueKey('backup-wifi-only'),
                     icon: Icons.wifi_outlined,
                     tint: OrbitColors.accent,
-                    title: 'Wi-Fi only',
-                    subtitle: 'Upload only while connected to Wi-Fi.',
-                    semanticsLabel: 'Wi-Fi only uploads',
+                    title: l10n.settingsBackupWifiTitle,
+                    subtitle: l10n.settingsBackupWifiSubtitle,
+                    semanticsLabel: l10n.settingsBackupWifiSemantics,
                     value: rules.wifiOnly,
                     onChanged: (value) => _saveWifi(ref, value),
                   ),
-                  const Divider(),
+                  const OrbitRowDivider(indent: 68),
                   _BackupSwitchTile(
                     switchKey: const ValueKey('backup-charging-only'),
                     icon: Icons.battery_charging_full_outlined,
                     tint: OrbitColors.success,
-                    title: 'Charging only',
-                    subtitle: 'Upload only while charging.',
-                    semanticsLabel: 'Charging only uploads',
+                    title: l10n.settingsBackupChargingTitle,
+                    subtitle: l10n.settingsBackupChargingSubtitle,
+                    semanticsLabel: l10n.settingsBackupChargingSemantics,
                     value: rules.chargingOnly,
                     onChanged: (value) => _saveCharging(ref, value),
                   ),
-                  const Divider(),
+                  const OrbitRowDivider(indent: 68),
                   _SettingsTile(
                     key: const ValueKey('backup-camera-folder'),
                     icon: Icons.photo_library_outlined,
                     tint: OrbitColors.accent,
-                    title: 'Camera folder',
-                    subtitle: cameraPath ?? 'Not set',
+                    title: l10n.settingsBackupCameraTitle,
+                    subtitle: cameraPath ?? l10n.settingsBackupCameraNotSet,
                     trailingIcon:
                         cameraPath == null ? Icons.chevron_right : null,
                     trailing: cameraPath == null
@@ -429,7 +559,7 @@ class _BackupSection extends ConsumerWidget {
                             child: TextButton(
                               key: const ValueKey('backup-camera-remove'),
                               onPressed: () => _removeCameraFolder(ref),
-                              child: const Text('Remove'),
+                              child: Text(l10n.settingsBackupCameraRemove),
                             ),
                           ),
                     onTap: () => _pickCameraFolder(context, ref),
@@ -475,13 +605,14 @@ class _BackupSection extends ConsumerWidget {
 
   Future<void> _pickCameraFolder(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
     final store = ref.read(backupRulesStoreProvider);
     String? target;
     try {
       target = await FilePicker.platform.getDirectoryPath();
     } on Object {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Could not open the folder picker.')),
+        SnackBar(content: Text(l10n.folderPickerFailed)),
       );
       return;
     }
@@ -491,7 +622,7 @@ class _BackupSection extends ConsumerWidget {
       await store.save(current.copyWith(cameraFolderPath: target));
     } on Object {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Could not save the camera folder.')),
+        SnackBar(content: Text(l10n.cameraFolderSaveFailed)),
       );
     }
   }
@@ -632,6 +763,12 @@ class _SettingsTile extends StatelessWidget {
       ),
     );
     if (onTap == null) return content;
-    return InkWell(onTap: onTap, child: content);
+    return InkWell(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap!();
+      },
+      child: content,
+    );
   }
 }

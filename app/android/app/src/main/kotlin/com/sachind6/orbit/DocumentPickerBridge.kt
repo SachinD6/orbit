@@ -39,6 +39,7 @@ class DocumentPickerBridge(
                 "pickFiles" -> openPicker(result)
                 "stageUri" -> stageUri(call, result)
                 "cancelStage" -> cancelStage(call, result)
+                "releaseUri" -> releaseUri(call, result)
                 else -> result.notImplemented()
             }
         }
@@ -117,6 +118,7 @@ class DocumentPickerBridge(
                         )
                     } catch (_: Exception) {
                         dest.delete()
+                        releasePermission(uri.toString())
                     }
                 }
             }
@@ -161,14 +163,25 @@ class DocumentPickerBridge(
             result.error("bad_args", "Missing staging arguments.", null)
             return
         }
+        val destination = try {
+            File(destinationPath).canonicalFile
+        } catch (_: IOException) {
+            result.error("bad_dest", "Staging path is outside app storage.", null)
+            return
+        }
+        if (!isAllowedDestination(destination)) {
+            result.error("bad_dest", "Staging path is outside app storage.", null)
+            return
+        }
         val cancel = AtomicBoolean(false)
         cancelFlags[jobId] = cancel
         jobUris[jobId] = uriText
         Thread {
-            val destination = File(destinationPath)
-            val progress = HashMap<String, Any?>()
             try {
                 destination.parentFile?.mkdirs()
+                if (!isAllowedDestination(destination)) {
+                    throw IOException("Staging path is outside app storage.")
+                }
                 val uri = Uri.parse(uriText)
                 val mac = Mac.getInstance("HmacSHA256")
                 mac.init(SecretKeySpec(hashKey, "HmacSHA256"))
@@ -195,10 +208,12 @@ class DocumentPickerBridge(
                             val now = System.currentTimeMillis()
                             if (now - lastProgress >= PROGRESS_MS) {
                                 lastProgress = now
-                                progress["jobId"] = jobId
-                                progress["bytes"] = copied
+                                val progressArgs = mapOf(
+                                    "jobId" to jobId,
+                                    "bytes" to copied,
+                                )
                                 mainHandler.post {
-                                    channel.invokeMethod("onStageProgress", HashMap(progress))
+                                    channel.invokeMethod("onStageProgress", progressArgs)
                                 }
                             }
                         }
@@ -214,16 +229,15 @@ class DocumentPickerBridge(
                         append(String.format("%02x", byte.toInt() and 0xff))
                     }
                 }
-                releasePermission(uriText)
                 val payload = mapOf("bytes" to copied, "hash" to hash)
                 mainHandler.post { result.success(payload) }
             } catch (error: Exception) {
                 destination.delete()
-                releasePermission(uriText)
                 mainHandler.post {
                     result.error("stage_failed", error.message ?: "Copy failed.", null)
                 }
             } finally {
+                releasePermission(uriText)
                 cancelFlags.remove(jobId)
                 jobUris.remove(jobId)
             }
@@ -237,6 +251,31 @@ class DocumentPickerBridge(
             jobUris[jobId]?.let { releasePermission(it) }
         }
         result.success(true)
+    }
+
+    private fun releaseUri(call: MethodCall, result: MethodChannel.Result) {
+        val uriText = call.argument<String>("uri")
+        if (!uriText.isNullOrBlank()) releasePermission(uriText)
+        result.success(true)
+    }
+
+    private fun isAllowedDestination(file: File): Boolean {
+        val destination = try {
+            file.canonicalFile
+        } catch (_: IOException) {
+            return false
+        }
+        return isInside(destination, appContext.filesDir) ||
+            isInside(destination, appContext.cacheDir)
+    }
+
+    private fun isInside(file: File, root: File): Boolean {
+        val canonicalRoot = try {
+            root.canonicalFile
+        } catch (_: IOException) {
+            return false
+        }
+        return file.path.startsWith(canonicalRoot.path + File.separator)
     }
 
     private fun releasePermission(uriText: String) {

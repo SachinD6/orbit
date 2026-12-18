@@ -53,6 +53,8 @@ class LocalStreamServer {
   Future<void> stop() async {
     final server = _server;
     _server = null;
+    _token = '';
+    _versions.clear();
     if (server != null) {
       await server.close(force: true);
     }

@@ -9,6 +9,7 @@ import '../db/database.dart';
 import '../telegram_gateway/gateway.dart';
 import '../telegram_gateway/local_gateway.dart';
 import 'parity.dart';
+import 'resilient_channel.dart';
 
 /// One scanned part and what the gateway returned for it.
 class PartHealth {
@@ -75,15 +76,18 @@ class HealthScanner {
     required TelegramGateway gateway,
     required List<int> filewrapKey,
     Directory? vaultRoot,
+    TelegramGateway? parityGateway,
   })  : _db = db,
         _gateway = gateway,
         _filewrapKey = Uint8List.fromList(filewrapKey),
-        _vaultRoot = vaultRoot;
+        _vaultRoot = vaultRoot,
+        _parityGateway = parityGateway;
 
   final OrbitDatabase _db;
   final TelegramGateway _gateway;
   final Uint8List _filewrapKey;
   final Directory? _vaultRoot;
+  final TelegramGateway? _parityGateway;
 
   Future<HealthReport> scan({
     Future<bool> Function()? shouldStop,
@@ -140,13 +144,22 @@ class HealthScanner {
       );
     }
     final root = _vaultRoot;
-    final parity = root == null ? null : await _db.parityFor(versionId);
-    if (root == null || parity == null) {
+    final parityGateway = _parityGateway;
+    VersionParity? parity;
+    if (root != null || parityGateway != null) {
+      parity = await _db.parityFor(versionId);
+    }
+    if (parity == null && parityGateway != null && entry.parts.length >= 2) {
+      parity = _deriveRemoteParity(entry.version, entry.parts.length);
+    }
+    if (parity == null) {
       return RepairReport(
         versionId: versionId,
         repairedPartNumbers: const [],
         unrepairedPartNumbers: _sortedPartNumbers({...missing, ...unreadable}),
-        detail: root == null ? 'vault root unavailable' : 'parity absent',
+        detail: root == null && parityGateway == null
+            ? 'vault root unavailable'
+            : 'parity absent',
       );
     }
     if (!_isUsableParitySet(parity.set)) {
@@ -157,6 +170,9 @@ class HealthScanner {
         detail: 'invalid parity set',
       );
     }
+    final remoteRefs = parityGateway == null
+        ? null
+        : await _loadRemoteParityRefs(versionId, parityGateway);
     final repaired = <int>[];
     final unrepaired = <int>{...unreadable};
     final details = <String>{};
@@ -180,6 +196,8 @@ class HealthScanner {
         parity: parity,
         root: root,
         stripeIndex: stripeIndex,
+        parityGateway: parityGateway,
+        remoteRefs: remoteRefs,
       );
       repaired.addAll(result.repairedPartNumbers);
       unrepaired.addAll(result.unrepairedPartNumbers);
@@ -234,6 +252,61 @@ class HealthScanner {
       left.chatId == right.chatId &&
       left.remoteUniqueId == right.remoteUniqueId;
 
+  VersionParity? _deriveRemoteParity(FileVersion version, int partCount) {
+    try {
+      final geometry = parityGeometryForVersion(
+        version,
+        partCount: partCount,
+      );
+      return VersionParity(
+        set: ParitySetRow(
+          versionId: version.id,
+          k: geometry.k,
+          parityCount: geometry.parityCount,
+          shardSize: geometry.shardSize,
+          totalSize: geometry.totalSize,
+        ),
+        shardPaths: const <String>[],
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<Map<int, PartRef>?> _loadRemoteParityRefs(
+    String versionId,
+    TelegramGateway gateway,
+  ) async {
+    if (!isSafeParityVersionId(versionId)) return null;
+    List<PartRef>? refs;
+    try {
+      refs = await _db.remoteParityFor(versionId);
+    } on Object {
+      refs = null;
+    }
+    if (refs == null || refs.isEmpty) {
+      try {
+        refs = await gateway.listPartRefs(parityUploadIdFor(versionId));
+        if (refs.isNotEmpty) {
+          try {
+            await _db.saveRemoteParity(versionId: versionId, refs: refs);
+          } on Object {
+            // Caching is optional; repair can still use the fresh refs.
+          }
+        }
+      } on Object {
+        return null;
+      }
+    }
+    if (refs.isEmpty) return null;
+    final byPartNumber = <int, PartRef>{};
+    for (final ref in refs) {
+      if (ref.partNumber < 1) continue;
+      byPartNumber.putIfAbsent(ref.partNumber, () => ref);
+    }
+    return byPartNumber;
+  }
+
   Future<_StripeRepair> _repairStripe({
     required FileVersion version,
     required int totalPartCount,
@@ -241,8 +314,10 @@ class HealthScanner {
     required Set<int> missing,
     required Set<int> unreadable,
     required VersionParity parity,
-    required Directory root,
+    required Directory? root,
     required int stripeIndex,
+    Map<int, PartRef>? remoteRefs,
+    TelegramGateway? parityGateway,
   }) async {
     final localMissing = {
       for (final part in stripeParts)
@@ -266,12 +341,14 @@ class HealthScanner {
       shardSize: parity.set.shardSize,
       available: available,
     );
-    _loadStripeParity(
+    await _loadStripeParity(
       parity: parity,
       root: root,
       stripeIndex: stripeIndex,
       stripeLength: stripeParts.length,
       available: available,
+      remoteRefs: remoteRefs,
+      parityGateway: parityGateway,
     );
     if (available.length < stripeParts.length) {
       return _StripeRepair(
@@ -334,31 +411,65 @@ class HealthScanner {
     }
   }
 
-  void _loadStripeParity({
+  Future<void> _loadStripeParity({
     required VersionParity parity,
-    required Directory root,
+    required Directory? root,
     required int stripeIndex,
     required int stripeLength,
     required Map<int, Uint8List> available,
-  }) {
+    Map<int, PartRef>? remoteRefs,
+    TelegramGateway? parityGateway,
+  }) async {
+    final localRoot = root;
+    if (localRoot != null) {
+      for (var parityIndex = 0;
+          parityIndex < parity.set.parityCount;
+          parityIndex++) {
+        final fileIndex = stripeIndex * parity.set.parityCount + parityIndex;
+        if (fileIndex >= parity.shardPaths.length) continue;
+        final relative = parity.shardPaths[fileIndex];
+        if (p.isAbsolute(relative) ||
+            relative.split(p.separator).contains('..')) {
+          continue;
+        }
+        try {
+          final file = File(p.join(localRoot.path, relative));
+          if (!file.existsSync()) continue;
+          final bytes = file.readAsBytesSync();
+          if (bytes.length != parity.set.shardSize) continue;
+          available[stripeLength + parityIndex] = bytes;
+        } on FileSystemException {
+          // A missing parity file just leaves fewer shards to repair from.
+        }
+      }
+    }
+    if (parityGateway == null || remoteRefs == null) return;
     for (var parityIndex = 0;
         parityIndex < parity.set.parityCount;
         parityIndex++) {
-      final fileIndex = stripeIndex * parity.set.parityCount + parityIndex;
-      if (fileIndex >= parity.shardPaths.length) continue;
-      final relative = parity.shardPaths[fileIndex];
-      if (p.isAbsolute(relative) ||
-          relative.split(p.separator).contains('..')) {
+      final slot = stripeLength + parityIndex;
+      if (available.containsKey(slot)) continue;
+      final shardIndex = stripeIndex * parity.set.parityCount + parityIndex;
+      final ref = remoteRefs[shardIndex + 1];
+      if (ref == null || ref.size <= 0 || ref.size > parity.set.shardSize) {
         continue;
       }
       try {
-        final file = File(p.join(root.path, relative));
-        if (!file.existsSync()) continue;
-        final bytes = file.readAsBytesSync();
-        if (bytes.length != parity.set.shardSize) continue;
-        available[stripeLength + parityIndex] = bytes;
-      } on FileSystemException {
-        // A missing parity file just leaves fewer shards to repair from.
+        final bytes = await parityGateway.downloadRange(
+          ref.remoteFileId,
+          0,
+          ref.size,
+        );
+        if (bytes.length != ref.size) continue;
+        final shard = bytes.length == parity.set.shardSize
+            ? bytes
+            : padToShardSize(bytes, parity.set.shardSize);
+        if (shard.length != parity.set.shardSize) continue;
+        available[slot] = shard;
+      } on GatewayFailure {
+        // A missing remote shard just leaves fewer shards to repair from.
+      } on ArgumentError {
+        // An invalid remote ref is ignored like a missing local shard.
       }
     }
   }

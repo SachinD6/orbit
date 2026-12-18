@@ -28,6 +28,18 @@ HybridClock Function() _clock() {
   };
 }
 
+HybridClock Function() _clockFor(String device, int base) {
+  var tick = 0;
+  return () {
+    tick++;
+    return HybridClock(
+      physicalMillis: base + tick,
+      counter: tick,
+      deviceId: device,
+    );
+  };
+}
+
 void main() {
   test('metadata sync compacts applied ops and older snapshots', () async {
     final gateway = InMemoryMetadataGateway();
@@ -105,6 +117,93 @@ void main() {
     expect(gateway.messageCount, 1);
     expect(await sync.loadOps(), isEmpty);
     expect((await sync.loadLatestSnapshot())!.nodes.single.id, 'node-a');
+  });
+
+  test('two devices sharing a channel do not compact unseen remote ops',
+      () async {
+    ensureHostSqlCipherForTests();
+    final root = Directory.systemTemp.createTempSync('orbit-compact-two-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final dataDirectory = Directory(p.join(root.path, 'data'))
+      ..createSync(recursive: true);
+    final appA = Directory(p.join(root.path, 'app-a'))
+      ..createSync(recursive: true);
+    final appB = Directory(p.join(root.path, 'app-b'))
+      ..createSync(recursive: true);
+    final gateway = await LocalGateway.open(dataDirectory);
+    final metadata = LocalMetadataGateway(dataDirectory);
+    final session = VaultSession.fromMasterKey(_key(13));
+    final dbA = OrbitDatabase.memory();
+    final dbB = OrbitDatabase.memory();
+    addTearDown(() async {
+      await dbA.close();
+      await dbB.close();
+    });
+    final clockA = _clockFor('device-a', 1700000000000);
+    final clockB = _clockFor('device-b', 1700000005000);
+    final serviceA = VaultService(
+      db: dbA,
+      gateway: gateway,
+      metadataGateway: metadata,
+      session: session,
+      clockFactory: clockA,
+      appDirectory: appA,
+      metadataCompactionThreshold: 4,
+    );
+    final serviceB = VaultService(
+      db: dbB,
+      gateway: gateway,
+      metadataGateway: metadata,
+      session: session,
+      clockFactory: clockB,
+      appDirectory: appB,
+      metadataCompactionThreshold: 0,
+    );
+
+    final deviceAFolder = await serviceA.createFolder(null, 'Device A');
+    final deviceBNames = <String>[];
+    for (var i = 1; i <= 5; i++) {
+      final name = 'B$i';
+      deviceBNames.add(name);
+      await serviceB.createFolder(null, name);
+    }
+    final messagesBefore = (await metadata.loadStoredMessages()).length;
+
+    await serviceA.rename(deviceAFolder, 'Device A2');
+    for (var i = 1; i <= 3; i++) {
+      await serviceA.createFolder(null, 'A-extra-$i');
+    }
+
+    // Device A reaches its threshold but must not prune B's ops or snapshots.
+    final stored = await metadata.loadStoredMessages();
+    expect(stored.length, greaterThanOrEqualTo(messagesBefore));
+    final sync = MetadataSync(
+      gateway: metadata,
+      metadataKey: session.metadataKey,
+      snapshotKey: session.snapshotKey,
+      vaultId: session.vaultId,
+    );
+    final ops = await sync.loadOps();
+    final bOps = ops
+        .where((op) => op.deviceId == 'device-b')
+        .map((op) => op.name)
+        .toSet();
+    expect(bOps, containsAll(deviceBNames));
+
+    final freshDb = OrbitDatabase.memory();
+    addTearDown(freshDb.close);
+    await VaultService.restore(freshDb, session, gateway, metadata);
+    final restored = VaultService(
+      db: freshDb,
+      gateway: gateway,
+      metadataGateway: metadata,
+      session: session,
+      clockFactory: clockA,
+      appDirectory: appA,
+    );
+    final names =
+        (await restored.childrenOf(null)).map((node) => node.name).toSet();
+    expect(names, containsAll(['Device A2', ...deviceBNames]));
   });
 
   test('vault service compacts at the threshold and restore still matches',

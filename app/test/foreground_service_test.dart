@@ -105,23 +105,28 @@ void main() {
     expect(platform.updates, isEmpty);
   });
 
-  test('notification text carries the current file name and percent', () async {
+  test('notification text stays generic and carries percent', () async {
     final job = _job(bytesDone: _job().bytesTotal ~/ 2);
     final expectedPercent = (job.bytesDone * 100 / job.bytesTotal).round();
 
     expect(await service.update([_row(JobState.active, job)]), isTrue);
 
     expect(platform.lastTitle, 'Orbit is transferring');
-    expect(platform.starts.single, 'holiday.mp4 · $expectedPercent%');
+    expect(
+      platform.starts.single,
+      'Orbit is transferring · $expectedPercent%',
+    );
+    expect(platform.starts.single, isNot(contains('holiday.mp4')));
   });
 
-  test('a queued job also starts the service', () async {
+  test('a queued job also starts the generic service', () async {
     expect(
       await service.update([_row(JobState.queued, _job(name: 'queued.bin'))]),
       isTrue,
     );
 
-    expect(platform.starts.single, startsWith('queued.bin'));
+    expect(platform.starts.single, startsWith('Orbit is transferring'));
+    expect(platform.starts.single, isNot(contains('queued.bin')));
   });
 
   test('stops when jobs complete and stays stopped', () async {

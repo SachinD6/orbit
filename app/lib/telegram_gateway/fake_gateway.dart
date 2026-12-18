@@ -17,7 +17,7 @@ class _StoredPart {
 ///   FloodWaitException(7) exactly once.
 /// * [failAfterSends] makes sends throw GatewayFailure once that many
 ///   sends have succeeded, until it is set back to null.
-class FakeGateway implements TelegramGateway {
+class FakeGateway implements TelegramGateway, PartDeletionGateway {
   FakeGateway({this.chatId = 'chat-1'});
 
   final String chatId;
@@ -28,6 +28,9 @@ class FakeGateway implements TelegramGateway {
   final Map<String, Map<int, _StoredPart>> _byUpload = {};
   int _nextMessageId = 1;
   int _successfulSends = 0;
+
+  /// Every ref passed to [deletePartRefs], in call order.
+  final List<PartRef> deletedRefs = [];
 
   int get storedPartCount => _byRemoteFileId.length;
 
@@ -110,5 +113,32 @@ class FakeGateway implements TelegramGateway {
     final refs = parts.values.map((p) => p.ref).toList()
       ..sort((a, b) => a.partNumber.compareTo(b.partNumber));
     return refs;
+  }
+
+  @override
+  Future<void> deletePartRefs(Iterable<PartRef> refs) async {
+    final requested = refs.toList();
+    if (requested.isEmpty) return;
+    deletedRefs.addAll(requested);
+    for (final ref in requested) {
+      _removeStoredPart(ref);
+    }
+  }
+
+  void _removeStoredPart(PartRef ref) {
+    final removedRemoteIds = <String>{ref.remoteFileId};
+    for (final upload in _byUpload.values) {
+      upload.removeWhere((_, stored) {
+        final matches = stored.ref.remoteFileId == ref.remoteFileId ||
+            (stored.ref.chatId == ref.chatId &&
+                stored.ref.messageId == ref.messageId);
+        if (matches) removedRemoteIds.add(stored.ref.remoteFileId);
+        return matches;
+      });
+    }
+    _byUpload.removeWhere((_, upload) => upload.isEmpty);
+    for (final id in removedRemoteIds) {
+      _byRemoteFileId.remove(id);
+    }
   }
 }

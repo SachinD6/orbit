@@ -51,7 +51,10 @@ Map<String, dynamic> releaseJson({
   String tag = 'v0.19.0',
   String name = 'Orbit 0.19.0',
   String body = '# Orbit 0.19.0\n\n- Faster sync',
-  String digest = '',
+  String digest =
+      'sha256:0000000000000000000000000000000000000000000000000000000000000000',
+  String downloadUrl =
+      'https://github.com/SachinD6/orbit/releases/download/v0.19.0/Orbit.apk',
   List<Map<String, dynamic>>? assets,
 }) {
   return {
@@ -62,7 +65,7 @@ Map<String, dynamic> releaseJson({
         [
           {
             'name': 'Orbit.apk',
-            'browser_download_url': 'https://example.test/Orbit.apk',
+            'browser_download_url': downloadUrl,
             'size': 4,
             'digest': digest,
           },
@@ -80,7 +83,9 @@ UpdateRelease makeRelease({
     name: 'Orbit $version',
     body: body,
     assetName: 'Orbit.apk',
-    downloadUrl: Uri.parse('https://example.test/Orbit.apk'),
+    downloadUrl: Uri.parse(
+      'https://github.com/SachinD6/orbit/releases/download/v$version/Orbit.apk',
+    ),
     expectedSha256: 'a' * 64,
     assetSize: 100,
   );
@@ -94,8 +99,8 @@ class FakeUpdateService extends UpdateService {
     this.downloadError,
     this.installError,
     this.allowed = true,
-    this.filePath = '/tmp/orbit-updates/Orbit-0.19.0.apk',
-  });
+    String? filePath,
+  }) : _filePath = filePath;
 
   String? version;
   UpdateRelease? release;
@@ -103,7 +108,11 @@ class FakeUpdateService extends UpdateService {
   Object? downloadError;
   Object? installError;
   bool allowed;
-  String filePath;
+  String? _filePath;
+  String get filePath => _filePath ??= p.join(
+        Directory.systemTemp.createTempSync('orbit-update-fake-').path,
+        'Orbit-0.19.0.apk',
+      );
   int checkCalls = 0;
   int downloadCalls = 0;
   int installCalls = 0;
@@ -131,7 +140,10 @@ class FakeUpdateService extends UpdateService {
     final error = downloadError;
     if (error != null) throw error;
     onProgress?.call(100, 100);
-    return File(filePath);
+    final file = File(filePath);
+    file.parent.createSync(recursive: true);
+    file.writeAsBytesSync(const [1]);
+    return file;
   }
 
   @override
@@ -174,6 +186,21 @@ void main() {
       expect(OrbitVersion.parse('nightly'), isNull);
       expect(OrbitVersion.parse('1.2'), isNull);
     });
+
+    test('rejects unsafe pre-release strings', () {
+      expect(OrbitVersion.parse('0.19.0-rc.1')?.canonical, '0.19.0-rc.1');
+      for (final value in [
+        '0.19.0-../escape',
+        '0.19.0-..',
+        '0.19.0-rc/1',
+        r'0.19.0-rc\1',
+        '0.19.0-',
+        '0.19.0-a..b',
+        '0.19.0-${'a' * 65}',
+      ]) {
+        expect(OrbitVersion.parse(value), isNull, reason: value);
+      }
+    });
   });
 
   group('release parsing and version checks', () {
@@ -208,12 +235,14 @@ void main() {
             assets: [
               {
                 'name': 'Other.apk',
-                'browser_download_url': 'https://example.test/Other.apk',
+                'browser_download_url':
+                    'https://github.com/SachinD6/orbit/releases/download/v0.19.0/Other.apk',
                 'size': 10,
               },
               {
                 'name': 'Orbit.apk',
-                'browser_download_url': 'https://example.test/Orbit.apk',
+                'browser_download_url':
+                    'https://github.com/SachinD6/orbit/releases/download/v0.19.0/Orbit.apk',
                 'size': 20,
               },
             ],
@@ -224,7 +253,10 @@ void main() {
           await UpdateService(httpClient: client).checkForUpdate('0.18.0');
       expect(release!.expectedSha256, digest);
       expect(release.assetName, 'Orbit.apk');
-      expect(release.downloadUrl.toString(), 'https://example.test/Orbit.apk');
+      expect(
+        release.downloadUrl.toString(),
+        'https://github.com/SachinD6/orbit/releases/download/v0.19.0/Orbit.apk',
+      );
     });
 
     test('falls back to the first apk asset', () async {
@@ -234,15 +266,19 @@ void main() {
             assets: [
               {
                 'name': 'notes.txt',
-                'browser_download_url': 'https://example.test/notes.txt',
+                'browser_download_url':
+                    'https://github.com/SachinD6/orbit/releases/download/v0.19.0/notes.txt',
               },
               {
                 'name': 'Custom.apk',
-                'browser_download_url': 'https://example.test/Custom.apk',
+                'browser_download_url':
+                    'https://github.com/SachinD6/orbit/releases/download/v0.19.0/Custom.apk',
+                'digest': 'sha256:${'c' * 64}',
               },
               {
                 'name': 'Later.apk',
-                'browser_download_url': 'https://example.test/Later.apk',
+                'browser_download_url':
+                    'https://github.com/SachinD6/orbit/releases/download/v0.19.0/Later.apk',
               },
             ],
           ),
@@ -251,6 +287,64 @@ void main() {
       final release =
           await UpdateService(httpClient: client).checkForUpdate('0.18.0');
       expect(release!.assetName, 'Custom.apk');
+    });
+
+    test('rejects release without digest or secure download host', () async {
+      final missingDigest = FakeHttpClient(
+        (uri, headers) async => jsonResponse(releaseJson(digest: '')),
+      );
+      await expectLater(
+        UpdateService(httpClient: missingDigest).checkForUpdate('0.18.0'),
+        throwsA(isA<UpdateException>()),
+      );
+
+      for (final url in [
+        'http://github.com/SachinD6/orbit/releases/download/v0.19.0/Orbit.apk',
+        'https://example.test/Orbit.apk',
+        'https://github.com.evil.test/Orbit.apk',
+      ]) {
+        final badHost = FakeHttpClient(
+          (uri, headers) async => jsonResponse(releaseJson(downloadUrl: url)),
+        );
+        await expectLater(
+          UpdateService(httpClient: badHost).checkForUpdate('0.18.0'),
+          throwsA(isA<UpdateException>()),
+          reason: url,
+        );
+      }
+    });
+
+    test('rejects release bodies over 1 MiB and times out stalled streams',
+        () async {
+      final oversizedBytes = List<int>.filled(1024 * 1024 + 1, 0x20);
+      final oversized = FakeHttpClient(
+        (uri, headers) async => UpdateHttpResponse(
+          statusCode: 200,
+          contentLength: oversizedBytes.length,
+          body: Stream<List<int>>.value(oversizedBytes),
+        ),
+      );
+      await expectLater(
+        UpdateService(httpClient: oversized).checkForUpdate('0.18.0'),
+        throwsA(isA<UpdateException>()),
+      );
+
+      final stalledBody = StreamController<List<int>>();
+      addTearDown(stalledBody.close);
+      final stalled = FakeHttpClient(
+        (uri, headers) async => UpdateHttpResponse(
+          statusCode: 200,
+          body: stalledBody.stream,
+        ),
+      );
+      final service = UpdateService(
+        httpClient: stalled,
+        streamTimeout: const Duration(milliseconds: 50),
+      );
+      await expectLater(
+        service.checkForUpdate('0.18.0'),
+        throwsA(isA<UpdateException>()),
+      );
     });
 
     test('ignores older and equal versions', () async {
@@ -305,6 +399,26 @@ void main() {
   group('download', () {
     late Directory temp;
 
+    UpdateRelease buildRelease({
+      String version = '0.19.0',
+      bool omitSha = false,
+      String? expectedSha256,
+      String downloadUrl =
+          'https://github.com/SachinD6/orbit/releases/download/v0.19.0/Orbit.apk',
+      int? assetSize = 100,
+    }) {
+      return UpdateRelease(
+        version: version,
+        tagName: 'v$version',
+        name: 'Orbit $version',
+        body: '',
+        assetName: 'Orbit.apk',
+        downloadUrl: Uri.parse(downloadUrl),
+        expectedSha256: omitSha ? null : (expectedSha256 ?? 'a' * 64),
+        assetSize: assetSize,
+      );
+    }
+
     setUp(() {
       temp = Directory.systemTemp.createTempSync('orbit-update-test-');
     });
@@ -332,13 +446,7 @@ void main() {
         httpClient: client,
         temporaryDirectory: () async => temp,
       );
-      final release = UpdateRelease(
-        version: '0.19.0',
-        tagName: 'v0.19.0',
-        name: 'Orbit 0.19.0',
-        body: '',
-        assetName: 'Orbit.apk',
-        downloadUrl: Uri.parse('https://example.test/Orbit.apk'),
+      final release = buildRelease(
         expectedSha256: digest,
         assetSize: bytes.length,
       );
@@ -377,13 +485,7 @@ void main() {
         httpClient: client,
         temporaryDirectory: () async => temp,
       );
-      final release = UpdateRelease(
-        version: '0.19.0',
-        tagName: 'v0.19.0',
-        name: 'Orbit 0.19.0',
-        body: '',
-        assetName: 'Orbit.apk',
-        downloadUrl: Uri.parse('https://example.test/Orbit.apk'),
+      final release = buildRelease(
         expectedSha256: '0' * 64,
         assetSize: bytes.length,
       );
@@ -393,6 +495,128 @@ void main() {
         throwsA(isA<UpdateException>()),
       );
       final target = File(p.join(temp.path, 'updates', 'Orbit-0.19.0.apk'));
+      expect(target.existsSync(), isFalse);
+      expect(File('${target.path}.part').existsSync(), isFalse);
+    });
+
+    test('rejects missing digest, unsafe links, and malicious versions',
+        () async {
+      final client = FakeHttpClient(
+        (uri, headers) async => throw StateError('unexpected request'),
+      );
+      final service = UpdateService(
+        httpClient: client,
+        temporaryDirectory: () async => temp,
+      );
+      final invalid = [
+        buildRelease(omitSha: true),
+        buildRelease(expectedSha256: 'not-a-sha'),
+        buildRelease(
+          downloadUrl:
+              'http://github.com/SachinD6/orbit/releases/download/v0.19.0/Orbit.apk',
+        ),
+        buildRelease(
+          downloadUrl: 'https://example.test/Orbit.apk',
+        ),
+        buildRelease(
+          downloadUrl: 'https://github.com.evil.test/Orbit.apk',
+        ),
+        buildRelease(version: '0.19.0-../escape'),
+        buildRelease(version: '0.19.0-..'),
+      ];
+      for (final release in invalid) {
+        await expectLater(
+          service.download(release),
+          throwsA(isA<UpdateException>()),
+          reason: release.version,
+        );
+      }
+      expect(client.requests, isEmpty);
+      expect(
+        Directory(p.join(temp.path, 'updates')).existsSync(),
+        isFalse,
+      );
+    });
+
+    test('rejects oversized, mismatched, and timed out downloads', () async {
+      final bytes = List<int>.generate(100, (i) => i % 97);
+      final digest = sha256.convert(bytes).toString();
+      final target = File(p.join(temp.path, 'updates', 'Orbit-0.19.0.apk'));
+
+      final metadataClient = FakeHttpClient(
+        (uri, headers) async => throw StateError('unexpected request'),
+      );
+      await expectLater(
+        UpdateService(
+          httpClient: metadataClient,
+          temporaryDirectory: () async => temp,
+        ).download(
+          buildRelease(
+            expectedSha256: digest,
+            assetSize: 256 * 1024 * 1024 + 1,
+          ),
+        ),
+        throwsA(isA<UpdateException>()),
+      );
+      expect(metadataClient.requests, isEmpty);
+
+      final mismatchClient = FakeHttpClient(
+        (uri, headers) async => UpdateHttpResponse(
+          statusCode: 200,
+          body: Stream<List<int>>.value(bytes),
+        ),
+      );
+      await expectLater(
+        UpdateService(
+          httpClient: mismatchClient,
+          temporaryDirectory: () async => temp,
+        ).download(
+          buildRelease(
+            expectedSha256: digest,
+            assetSize: bytes.length + 1,
+          ),
+        ),
+        throwsA(isA<UpdateException>()),
+      );
+      expect(target.existsSync(), isFalse);
+      expect(File('${target.path}.part').existsSync(), isFalse);
+
+      final capClient = FakeHttpClient(
+        (uri, headers) async => UpdateHttpResponse(
+          statusCode: 200,
+          body: Stream<List<int>>.value(List<int>.filled(4096, 1)),
+        ),
+      );
+      await expectLater(
+        UpdateService(
+          httpClient: capClient,
+          temporaryDirectory: () async => temp,
+        ).download(
+          buildRelease(expectedSha256: digest, assetSize: 4),
+        ),
+        throwsA(isA<UpdateException>()),
+      );
+      expect(target.existsSync(), isFalse);
+
+      final stalledBody = StreamController<List<int>>();
+      addTearDown(stalledBody.close);
+      final timeoutClient = FakeHttpClient(
+        (uri, headers) async => UpdateHttpResponse(
+          statusCode: 200,
+          contentLength: 4,
+          body: stalledBody.stream,
+        ),
+      );
+      await expectLater(
+        UpdateService(
+          httpClient: timeoutClient,
+          temporaryDirectory: () async => temp,
+          streamTimeout: const Duration(milliseconds: 50),
+        ).download(
+          buildRelease(expectedSha256: digest, assetSize: 4),
+        ),
+        throwsA(isA<UpdateException>()),
+      );
       expect(target.existsSync(), isFalse);
       expect(File('${target.path}.part').existsSync(), isFalse);
     });
@@ -407,25 +631,45 @@ void main() {
         request.response.add(bytes);
         await request.response.close();
       });
-      final service = UpdateService(
-        httpClient: const IoUpdateHttpClient(),
-        temporaryDirectory: () async => temp,
+      final received = await HttpOverrides.runWithHttpOverrides(() async {
+        final response = await const IoUpdateHttpClient().get(
+          Uri.parse('http://127.0.0.1:${server.port}/Orbit.apk'),
+        );
+        try {
+          expect(response.statusCode, 200);
+          expect(response.contentLength, bytes.length);
+          final result = <int>[];
+          await for (final chunk in response.body) {
+            result.addAll(chunk);
+          }
+          return result;
+        } finally {
+          response.close?.call();
+        }
+      }, _RealHttpOverrides());
+      expect(received, bytes);
+    });
+
+    test('real http client rejects redirects to untrusted hosts', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      server.listen((request) async {
+        request.response.statusCode = 302;
+        request.response.headers.set(
+          HttpHeaders.locationHeader,
+          'https://evil.example/Orbit.apk',
+        );
+        await request.response.close();
+      });
+      await expectLater(
+        HttpOverrides.runWithHttpOverrides(
+          () => const IoUpdateHttpClient().get(
+            Uri.parse('http://127.0.0.1:${server.port}/Orbit.apk'),
+          ),
+          _RealHttpOverrides(),
+        ),
+        throwsA(isA<UpdateException>()),
       );
-      final release = UpdateRelease(
-        version: '0.19.0',
-        tagName: 'v0.19.0',
-        name: 'Orbit 0.19.0',
-        body: '',
-        assetName: 'Orbit.apk',
-        downloadUrl: Uri.parse('http://127.0.0.1:${server.port}/Orbit.apk'),
-        expectedSha256: sha256.convert(bytes).toString(),
-        assetSize: bytes.length,
-      );
-      final file = await HttpOverrides.runWithHttpOverrides(
-        () => service.download(release),
-        _RealHttpOverrides(),
-      );
-      expect(await file.readAsBytes(), bytes);
     });
   });
 
@@ -625,6 +869,31 @@ void main() {
       expect(service.installCalls, 2);
     });
 
+    test('redownloads when the cached apk is missing on retry', () async {
+      final service = FakeUpdateService(
+        release: makeRelease(),
+        installError: PlatformException(code: 'ERR'),
+      );
+      final container = makeContainer(service);
+      final controller = container.read(updateControllerProvider.notifier);
+      await controller.checkForUpdate();
+      await controller.startUpdate();
+      var state = container.read(updateControllerProvider);
+      expect(state.phase, UpdatePhase.error);
+      expect(service.downloadCalls, 1);
+      expect(File(service.filePath).existsSync(), isTrue);
+
+      await File(service.filePath).delete();
+      service.installError = null;
+      await controller.retry();
+      state = container.read(updateControllerProvider);
+      expect(service.downloadCalls, 2);
+      expect(service.installCalls, 2);
+      expect(service.installedPaths, [service.filePath]);
+      expect(state.phase, UpdatePhase.installing);
+      expect(state.apkPath, service.filePath);
+    });
+
     test('silent check stays idle and skips http when version is null',
         () async {
       final service = FakeUpdateService(
@@ -698,6 +967,10 @@ void main() {
       expect(find.text('Update to 0.19.0 available'), findsOneWidget);
       expect(find.text('v0.18.0'), findsOneWidget);
 
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('settings-updates')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('settings-updates')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('update-sheet')), findsOneWidget);
@@ -749,6 +1022,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text("You're on the latest version"), findsOneWidget);
 
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('settings-updates')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('settings-updates')));
       await tester.pumpAndSettle();
       expect(service.checkCalls, 2);

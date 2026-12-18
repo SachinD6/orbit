@@ -69,14 +69,15 @@ Done.
 - 0.17.0 performance pass. Instant picker and share staging with source resume, parity built from upload parts on a background isolate, libsodium workspace reuse and prefix output, native HMAC dedup hashing, schema v4 indexes, indexed summary and recent, bounded search, page query counts and sizes, cached ThemeData, lazy tabs, preserved tab state under Transfers, thumbnail dedup and LRU, immediate branded first frame.
 - 0.17.0 premium UX refresh. CRED-inspired aurora backdrop, three-stop gradients, glass cards, bold category tiles, press-scale haptics, gradient progress bars, floating glass navigation, animated Transfers overlay, stacked-sheet welcome logo, gradient onboarding CTA, and refreshed screenshots.
 - 0.17.1 large import fix. Native Android Storage Access Framework picker streams straight into staging with a 1 MiB buffer, fused HMAC-SHA256 dedup hash, 150 ms byte progress, persistable URI grants, and crash resume. Parity collector caps out-of-order buffered parts at four and falls back to one download pass on overflow. Dart staging copies fuse the dedup hash into the copy loop.
+- 0.20.0 gallery, polish, localization, OCR, resilience, and hardening. Dedicated category pages with date grouping and sizes, swipeable photo viewer with preloading/page counter/accessible controls, iOS/One UI-inspired UI polish and motion, English/Spanish/Hindi localization, opt-in on-device ML Kit OCR plus SQLCipher v5 encrypted tags and combined search, optional encrypted parity in a bound separate `Orbit Parity` channel with remote repair/restore/purge, internal security audit hardening (updater, compaction, import resume, TDLib caps/timeouts, migration ordering, reset cleanup, temp sweeps, native buffer wiping), and the phone benchmark integration gate harness.
 - 0.19.0 security and updates. Android backup and device transfer disabled in the manifest and backup rules for all app data domains. Release builds fail without key.properties and the Orbit signing key, with no debug fallback. In-app updater checks the latest GitHub release, shows a banner and Settings tile, streams the APK with SHA-256 verification, and installs through Android's package installer with the unknown-sources permission flow.
 - 0.18.0 liquid glass UI. Flat neutral palette with a single blue accent, GlassSurface/GlassPill/GlassIconButton floating chrome with clamped backdrop blur and high-contrast fallback, flat cards and type tiles, refreshed design gallery golden and device screenshots in light and dark.
 - 0.17.2 video playback pass. Decrypted block LRU cache, contiguous ciphertext range reads, binary-search part lookup, yields between block decrypts, streaming backpressure, controls-only player updates, RepaintBoundary video isolation, faster TDLib polling, and expanded video/audio container MIME routing.
 
 Remaining.
 
-- Phone benchmark gates for the 1M node targets. Desktop gates exist and pass for root open and selective search.
-- Physical arm64 phone proof. PDF rendering and background transfer completion now pass on an x86_64 emulator.
+- Run the 1M-node phone benchmark integration gate on a physical device; harness landed and a 100k emulator smoke passed.
+- Physical arm64 proof of the new benchmark gate and live TDLib Resilient parity channel. The project owner reported physical-device app testing working.
 
 ## Phase 3. Signature features. Complete except live proof.
 
@@ -95,10 +96,11 @@ Done.
 - Android share target.
 - Offline CLI that recovers a vault from a phrase file.
 - Live Telegram sign-in, channel provisioning, encrypted upload, metadata sync, and decrypted read-back on an emulator.
+- Optional Resilient mode. Encrypted parity shards mirror to a separate bound `Orbit Parity` channel, remote repair and fresh-restore parity recovery work, and purge deletes parity shards. Fake-gateway tests cover binding, repair, restore, and purge.
 
 Remaining.
 
-- Optional Resilient mode with erasure coded parity in a separate channel.
+- Live Telegram proof for Resilient parity channel provisioning and discovery.
 - Live proof for multi-GB uploads, resume after process kill, FloodWait, and second-device restore.
 
 ## Phase 4. Extras. In progress.
@@ -106,14 +108,15 @@ Remaining.
 Done.
 
 - Adaptive wide layouts with a NavigationRail from 720 px width.
+- Localization to English, Español, and हिन्दी with Settings > Language.
+- On-device opt-in OCR and encrypted tags with combined search (bundled ML Kit Latin model).
 
 Remaining.
 
-- Localization.
-- On device OCR and tagging.
-- Optional open folders readable inside Telegram.
+- Optional open folders readable inside Telegram. Deliberately not shipped yet: plaintext upload conflicts with the zero-knowledge model and needs terms review plus an explicit opt-in design.
 
 ## Hard blockers
 
-- Physical arm64 hardware is needed to prove the packaged `libtdjson.so`, PDF rendering, background transfer completion, and phone benchmarks. Live Telegram ran on an x86_64 emulator debug build.
+- Physical arm64 hardware is needed to run the full 1M-node phone benchmark gate and live Telegram Resilient parity channel proof. The project owner reported physical-device app testing working; automated proofs in this repo ran on an x86_64 emulator and desktop.
 - Terms risk reviewed in ADR-005 against official API terms. Clauses 1.3 and 3.3 still need a written answer from Telegram before promoting the storage backend broadly.
+- Independent third-party security audit still pending; docs/SECURITY_AUDIT.md is an internal static audit.

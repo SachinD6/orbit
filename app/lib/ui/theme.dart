@@ -16,6 +16,71 @@ SystemUiOverlayStyle orbitOverlayStyle({required bool dark}) =>
           dark ? Brightness.light : Brightness.dark,
     );
 
+/// Subtle fade-through and slide used for every push and pop. Incoming pages
+/// fade in over a short horizontal slide while the page underneath eases
+/// back. Reduced motion drops the transition completely.
+class OrbitPageTransitionsBuilder extends PageTransitionsBuilder {
+  const OrbitPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.of(context).disableAnimations) return child;
+    return FadeTransition(
+      opacity: animation.drive(
+        CurveTween(
+          curve: const Interval(0.12, 1, curve: Curves.easeOut),
+        ),
+      ),
+      child: SlideTransition(
+        position: animation.drive(
+          Tween<Offset>(
+            begin: const Offset(0.035, 0),
+            end: Offset.zero,
+          ).chain(CurveTween(curve: Curves.easeOutCubic)),
+        ),
+        child: SlideTransition(
+          position: secondaryAnimation.drive(
+            Tween<Offset>(
+              begin: Offset.zero,
+              end: const Offset(-0.012, 0),
+            ).chain(CurveTween(curve: Curves.easeOutCubic)),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Material route with Orbit's faster timings. Zero duration when the system
+/// asks for reduced motion so both the visuals and test clocks settle at once.
+class OrbitPageRoute<T> extends MaterialPageRoute<T> {
+  OrbitPageRoute({required super.builder, super.settings});
+
+  bool _reduceMotion = false;
+
+  @override
+  void install() {
+    final context = navigator?.context;
+    _reduceMotion = context != null && MediaQuery.of(context).disableAnimations;
+    super.install();
+  }
+
+  @override
+  Duration get transitionDuration =>
+      _reduceMotion ? Duration.zero : const Duration(milliseconds: 260);
+
+  @override
+  Duration get reverseTransitionDuration =>
+      _reduceMotion ? Duration.zero : const Duration(milliseconds: 200);
+}
+
 ThemeData? _lightThemeCache;
 ThemeData? _darkThemeCache;
 
@@ -62,22 +127,22 @@ ThemeData _buildOrbitTheme({required bool dark}) {
     displaySmall: TextStyle(
       fontSize: 34,
       height: 1.08,
-      fontWeight: FontWeight.w800,
-      letterSpacing: -1.1,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.9,
       color: OrbitColors.textPrimary,
     ),
     headlineSmall: TextStyle(
-      fontSize: 26,
-      height: 1.16,
-      fontWeight: FontWeight.w800,
-      letterSpacing: -0.7,
+      fontSize: 24,
+      height: 1.18,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.5,
       color: OrbitColors.textPrimary,
     ),
     titleLarge: TextStyle(
-      fontSize: 22,
-      height: 1.22,
-      fontWeight: FontWeight.w800,
-      letterSpacing: -0.4,
+      fontSize: 20,
+      height: 1.25,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.3,
       color: OrbitColors.textPrimary,
     ),
     titleMedium: TextStyle(
@@ -90,7 +155,7 @@ ThemeData _buildOrbitTheme({required bool dark}) {
     titleSmall: TextStyle(
       fontSize: 14,
       height: 1.35,
-      fontWeight: FontWeight.w700,
+      fontWeight: FontWeight.w600,
       color: OrbitColors.textPrimary,
     ),
     bodyLarge: TextStyle(
@@ -124,7 +189,7 @@ ThemeData _buildOrbitTheme({required bool dark}) {
       fontSize: 11,
       height: 1.3,
       fontWeight: FontWeight.w700,
-      letterSpacing: 1.2,
+      letterSpacing: 0.9,
       color: OrbitColors.textSecondary,
     ),
   );
@@ -140,6 +205,16 @@ ThemeData _buildOrbitTheme({required bool dark}) {
     brightness: brightness,
     colorScheme: scheme,
     textTheme: textTheme,
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: OrbitPageTransitionsBuilder(),
+        TargetPlatform.fuchsia: OrbitPageTransitionsBuilder(),
+        TargetPlatform.iOS: OrbitPageTransitionsBuilder(),
+        TargetPlatform.linux: OrbitPageTransitionsBuilder(),
+        TargetPlatform.macOS: OrbitPageTransitionsBuilder(),
+        TargetPlatform.windows: OrbitPageTransitionsBuilder(),
+      },
+    ),
     primaryColor: OrbitColors.accent,
     scaffoldBackgroundColor: OrbitColors.background,
     canvasColor: OrbitColors.background,
@@ -180,7 +255,7 @@ ThemeData _buildOrbitTheme({required bool dark}) {
         return TextStyle(
           fontSize: 12,
           height: 1.2,
-          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
           color: selected ? OrbitColors.accent : OrbitColors.textSecondary,
         );
       }),
@@ -206,7 +281,7 @@ ThemeData _buildOrbitTheme({required bool dark}) {
       selectedLabelTextStyle: TextStyle(
         fontSize: 12,
         height: 1.2,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
         color: OrbitColors.accent,
       ),
       unselectedLabelTextStyle: TextStyle(
@@ -362,14 +437,16 @@ ThemeData _buildOrbitTheme({required bool dark}) {
     dialogTheme: DialogTheme(
       backgroundColor: OrbitColors.surfaceRaised,
       surfaceTintColor: Colors.transparent,
-      elevation: 2,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(OrbitRadii.xl),
+        borderRadius: BorderRadius.circular(OrbitRadii.dialog),
         side: BorderSide(color: OrbitColors.hairline),
       ),
       titleTextStyle: TextStyle(
         fontSize: 20,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.2,
         color: OrbitColors.textPrimary,
       ),
       contentTextStyle: TextStyle(
@@ -383,22 +460,31 @@ ThemeData _buildOrbitTheme({required bool dark}) {
       backgroundColor: OrbitColors.surfaceRaised,
       modalBackgroundColor: OrbitColors.surfaceRaised,
       surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      modalElevation: 0,
       showDragHandle: true,
-      dragHandleColor: OrbitColors.hairline,
+      dragHandleColor: OrbitColors.textSecondary.withOpacity(0.42),
+      dragHandleSize: const Size(36, 4),
+      clipBehavior: Clip.antiAlias,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
-          top: Radius.circular(OrbitRadii.xl),
+          top: Radius.circular(OrbitRadii.sheet),
         ),
       ),
     ),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: snackBackground,
-      contentTextStyle: TextStyle(fontSize: 14, color: snackForeground),
+      contentTextStyle: TextStyle(
+        fontSize: 14,
+        height: 1.35,
+        fontWeight: FontWeight.w500,
+        color: snackForeground,
+      ),
       actionTextColor: snackAction,
       behavior: SnackBarBehavior.floating,
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(OrbitRadii.medium),
+        borderRadius: BorderRadius.circular(16),
       ),
       insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
     ),
@@ -447,6 +533,7 @@ ThemeData _buildOrbitTheme({required bool dark}) {
     progressIndicatorTheme: ProgressIndicatorThemeData(
       color: OrbitColors.accent,
       linearTrackColor: OrbitColors.hairline,
+      circularTrackColor: OrbitColors.hairline,
     ),
   );
 }

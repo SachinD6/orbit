@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../ui/components.dart';
 import '../ui/liquid_glass.dart';
 import 'onboarding_theme.dart';
@@ -23,6 +24,7 @@ class WelcomeStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -37,14 +39,14 @@ class WelcomeStep extends StatelessWidget {
             textAlign: TextAlign.center,
             style: textTheme.displaySmall?.copyWith(
               fontSize: 44,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -1.4,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -1.3,
             ),
           ),
         ),
         const SizedBox(height: 8),
         Text(
-          'Your private files, encrypted on your phone.',
+          l10n.welcomeTagline,
           textAlign: TextAlign.center,
           style: textTheme.bodyLarge?.copyWith(
             color: OrbitColors.textSecondary,
@@ -76,7 +78,7 @@ class WelcomeStep extends StatelessWidget {
                 const SizedBox(width: 7),
                 Flexible(
                   child: Text(
-                    'No account. No server.',
+                    l10n.welcomeNoAccount,
                     style: textTheme.labelMedium?.copyWith(
                       color: OrbitColors.accent,
                       fontWeight: FontWeight.w600,
@@ -91,8 +93,8 @@ class WelcomeStep extends StatelessWidget {
         const SizedBox(height: 28),
         _PrimaryButton(
           key: const ValueKey('create-vault'),
-          label: 'Create vault',
-          busyLabel: 'Creating vault...',
+          label: l10n.welcomeCreateVault,
+          busyLabel: l10n.welcomeCreatingVault,
           busy: saving,
           onPressed: saving ? null : onCreateVault,
         ),
@@ -102,7 +104,7 @@ class WelcomeStep extends StatelessWidget {
           child: OutlinedButton(
             key: const ValueKey('restore-instead'),
             onPressed: saving ? null : onRestore,
-            child: const Text('Restore vault'),
+            child: Text(l10n.welcomeRestoreVault),
           ),
         ),
         if (onTelegramSignIn != null) ...[
@@ -111,7 +113,7 @@ class WelcomeStep extends StatelessWidget {
             key: const ValueKey('telegram-sign-in'),
             onPressed: saving ? null : onTelegramSignIn,
             icon: const Icon(Icons.send_outlined, size: 17),
-            label: const Text('Sign in with Telegram'),
+            label: Text(l10n.welcomeTelegramSignIn),
           ),
         ],
         if (error != null) ...[
@@ -123,16 +125,14 @@ class WelcomeStep extends StatelessWidget {
         ],
         const SizedBox(height: 22),
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(OrbitSpacing.four),
           decoration: BoxDecoration(
             color: OrbitColors.surfaceRaised,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(OrbitRadii.large),
             border: Border.all(color: OrbitColors.hairline),
           ),
           child: Text(
-            'Create vault stores files on this phone. Sign in with Telegram '
-            'to store them in your own channel. Your recovery phrase is '
-            'always available in Settings.',
+            l10n.welcomeCreateVaultNote,
             textAlign: TextAlign.center,
             style: textTheme.bodySmall?.copyWith(
               height: 1.45,
@@ -151,13 +151,13 @@ class _LogoFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GlassSurface(
-      borderRadius: BorderRadius.circular(32),
+      borderRadius: BorderRadius.circular(34),
       blur: 14,
       tint: OrbitColors.glassTint,
       opacity: OrbitColors.isDark ? 0.72 : 0.78,
       padding: const EdgeInsets.all(16),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(24),
         child: Image.asset(
           'assets/img/logo.png',
           key: const ValueKey('welcome-logo'),
@@ -194,21 +194,22 @@ class RestoreStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: OrbitColors.surfaceRaised,
-                shape: BoxShape.circle,
-                border: Border.all(color: OrbitColors.hairline),
+            Material(
+              color: OrbitColors.surfaceRaised,
+              shape: CircleBorder(
+                side: BorderSide(color: OrbitColors.hairline),
               ),
+              clipBehavior: Clip.antiAlias,
               child: IconButton(
                 key: const ValueKey('restore-back'),
                 onPressed: saving ? null : onBack,
-                tooltip: 'Back to welcome',
+                tooltip: l10n.restoreBackTooltip,
                 icon: const Icon(Icons.arrow_back_rounded),
               ),
             ),
@@ -218,15 +219,14 @@ class RestoreStep extends StatelessWidget {
         Semantics(
           header: true,
           child: Text(
-            'Restore a vault',
+            l10n.restoreTitle,
             key: const ValueKey('restore-title'),
             style: textTheme.headlineSmall,
           ),
         ),
         const SizedBox(height: 8),
         Text(
-          'Enter the 24 word recovery phrase you saved when you created this '
-          'vault.',
+          l10n.restoreSubtitle,
           style:
               textTheme.bodyLarge?.copyWith(color: OrbitColors.textSecondary),
         ),
@@ -235,7 +235,7 @@ class RestoreStep extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: OrbitColors.surfaceRaised,
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(OrbitRadii.large),
             border: Border.all(color: OrbitColors.hairline),
           ),
           child: TextField(
@@ -248,9 +248,9 @@ class RestoreStep extends StatelessWidget {
             textCapitalization: TextCapitalization.none,
             autocorrect: false,
             enableSuggestions: false,
-            decoration: const InputDecoration(
-              labelText: 'Recovery phrase',
-              helperText: '24 words, separated by spaces.',
+            decoration: InputDecoration(
+              labelText: l10n.recoveryPhraseTitle,
+              helperText: l10n.restorePhraseHelper,
             ),
           ),
         ),
@@ -264,15 +264,15 @@ class RestoreStep extends StatelessWidget {
         const SizedBox(height: 20),
         _PrimaryButton(
           key: const ValueKey('restore-vault-submit'),
-          label: 'Restore vault',
-          busyLabel: 'Restoring vault...',
+          label: l10n.welcomeRestoreVault,
+          busyLabel: l10n.restoringVault,
           busy: saving,
           onPressed: saving ? null : onRestore,
         ),
         const SizedBox(height: 4),
         TextButton(
           onPressed: saving ? null : onBack,
-          child: const Text('Back'),
+          child: Text(l10n.actionBack),
         ),
         if (onTelegramSignIn != null) ...[
           const SizedBox(height: 20),
@@ -299,9 +299,8 @@ class RestoreStep extends StatelessWidget {
                 const SizedBox(height: OrbitSpacing.three),
                 Text(
                   telegramConnected
-                      ? 'Telegram account connected. Restore to open your vault.'
-                      : 'Saved in a Telegram channel? Connect the same account '
-                          'first, then enter your phrase.',
+                      ? l10n.restoreTelegramConnectedDetail
+                      : l10n.restoreTelegramConnectDetail,
                   textAlign: TextAlign.center,
                   style: textTheme.bodySmall,
                 ),
@@ -317,8 +316,8 @@ class RestoreStep extends StatelessWidget {
                   ),
                   label: Text(
                     telegramConnected
-                        ? 'Telegram connected'
-                        : 'Connect Telegram account',
+                        ? l10n.restoreTelegramConnected
+                        : l10n.restoreTelegramConnect,
                   ),
                 ),
               ],

@@ -96,6 +96,8 @@ class SecureStorageSecretStore implements SecretStore {
 const String telegramApiIdStorageKey = 'orbit_api_id_v1';
 const String telegramApiHashStorageKey = 'orbit_api_hash_v1';
 const String telegramChatIdStorageKey = 'orbit_telegram_chat_id_v1';
+const String telegramParityChatIdStorageKey =
+    'orbit_telegram_parity_chat_id_v1';
 const String telegramBackendStorageKey = 'orbit_backend_v1';
 const String telegramTdlibDbKeyStorageKey = 'orbit_tdlib_db_key_v1';
 
@@ -192,6 +194,20 @@ class TelegramCredentialStore {
 
   Future<void> clearChatId() => deleteValue(telegramChatIdStorageKey);
 
+  Future<String?> readParityChatId() async {
+    final value = await readValue(telegramParityChatIdStorageKey);
+    return value == null || value.isEmpty ? null : value;
+  }
+
+  Future<void> saveParityChatId(String chatId) async {
+    final trimmed = chatId.trim();
+    if (trimmed.isEmpty) throw ArgumentError.value(chatId, 'chatId');
+    await writeValue(telegramParityChatIdStorageKey, trimmed);
+  }
+
+  Future<void> clearParityChatId() =>
+      deleteValue(telegramParityChatIdStorageKey);
+
   Future<String?> readBackend() async {
     final value = await readValue(telegramBackendStorageKey);
     return value == vaultBackendLocal || value == vaultBackendTelegram
@@ -209,7 +225,8 @@ class TelegramCredentialStore {
   /// Random 32 byte key for the TDLib database, generated once per install
   /// and stored as lowercase hex. It must stay stable across sign-in and
   /// later opens or TDLib cannot unlock its database. clear() keeps it on
-  /// purpose since the TDLib database folder outlives a vault reset.
+  /// purpose so normal sign-in reopens the existing database. Start over
+  /// deletes the TDLib folders and then calls [deleteTdlibDatabaseKey].
   Future<String> readOrCreateTdlibDatabaseKeyHex() async {
     final existing = await readValue(telegramTdlibDbKeyStorageKey);
     if (existing != null && _isHex64(existing)) return existing;
@@ -226,14 +243,19 @@ class TelegramCredentialStore {
       value.length == 64 &&
       value.codeUnits.every(
         (unit) =>
-            (unit >= 0x30 && unit <= 0x39) ||
-            (unit >= 0x61 && unit <= 0x66),
+            (unit >= 0x30 && unit <= 0x39) || (unit >= 0x61 && unit <= 0x66),
       );
+
+  /// Deletes only the TDLib database key. Used together with removing the
+  /// TDLib folders on a full local reset so no session material remains.
+  Future<void> deleteTdlibDatabaseKey() =>
+      deleteValue(telegramTdlibDbKeyStorageKey);
 
   Future<void> clear() async {
     await deleteValue(telegramApiIdStorageKey);
     await deleteValue(telegramApiHashStorageKey);
     await deleteValue(telegramChatIdStorageKey);
+    await deleteValue(telegramParityChatIdStorageKey);
     await deleteValue(telegramBackendStorageKey);
   }
 }
@@ -256,6 +278,11 @@ class InMemoryTelegramCredentialStore extends TelegramCredentialStore {
   @override
   Future<void> deleteValue(String key) async {
     values.remove(key);
+  }
+
+  @override
+  Future<void> deleteTdlibDatabaseKey() async {
+    values.remove(telegramTdlibDbKeyStorageKey);
   }
 }
 

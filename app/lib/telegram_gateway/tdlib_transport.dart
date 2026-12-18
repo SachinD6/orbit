@@ -56,24 +56,57 @@ class TdJsonTransport implements TdlibTransport {
 Stream<Map<String, dynamic>> tdlibDecodedUpdates(
   TdlibTransport transport, {
   Duration pollInterval = const Duration(milliseconds: 10),
+  int maxQueuedEvents = 1024,
 }) {
+  if (maxQueuedEvents <= 0) {
+    throw ArgumentError.value(maxQueuedEvents, 'maxQueuedEvents');
+  }
   const burst = 16;
   Timer? timer;
   var cancelled = false;
   var yieldScheduled = false;
+  var dispatchScheduled = false;
+  var sequence = 0;
+  // File progress updates coalesce per file so bursts stay small; other
+  // updates keep FIFO order under the queue cap.
+  final pending = <Object, Map<String, dynamic>>{};
   late final StreamController<Map<String, dynamic>> controller;
+
+  void dispatch() {
+    if (cancelled || !controller.hasListener || controller.isPaused) return;
+    var sent = 0;
+    while (sent < burst && pending.isNotEmpty && !controller.isPaused) {
+      final key = pending.keys.first;
+      controller.add(pending.remove(key)!);
+      sent++;
+    }
+    if (pending.isNotEmpty && !controller.isPaused && !dispatchScheduled) {
+      dispatchScheduled = true;
+      Future<void>.delayed(Duration.zero, () {
+        dispatchScheduled = false;
+        dispatch();
+      });
+    }
+  }
+
+  void enqueue(Map<String, dynamic> decoded) {
+    final key = _progressCoalesceKey(decoded) ?? ++sequence;
+    pending[key] = decoded;
+  }
 
   void drain() {
     if (cancelled || yieldScheduled) return;
     var processed = 0;
     while (processed < burst && !cancelled) {
+      if (pending.length >= maxQueuedEvents) break;
       final raw = _receiveQuietly(transport);
       if (raw == null) break;
+      processed++;
       final decoded = _tryDecode(raw);
       if (decoded == null) continue;
-      processed++;
-      controller.add(decoded);
+      enqueue(decoded);
     }
+    dispatch();
     if (processed == burst && !cancelled) {
       yieldScheduled = true;
       Future<void>.delayed(Duration.zero, () {
@@ -88,12 +121,32 @@ Stream<Map<String, dynamic>> tdlibDecodedUpdates(
       timer = Timer.periodic(pollInterval, (_) => drain());
       drain();
     },
+    onResume: () {
+      dispatch();
+      drain();
+    },
     onCancel: () {
       cancelled = true;
       timer?.cancel();
+      pending.clear();
     },
   );
   return controller.stream;
+}
+
+Object? _progressCoalesceKey(Map<String, dynamic> message) {
+  if (message['@extra'] != null) return null;
+  final type = message['@type'];
+  if (type == 'updateFile') {
+    final file = _asMap(message['file']);
+    final id = _asInt(file?['id']);
+    return id == 0 ? null : 'file:$id';
+  }
+  if (type == 'file') {
+    final id = _asInt(message['id']);
+    return id == 0 ? null : 'file:$id';
+  }
+  return null;
 }
 
 String? _receiveQuietly(TdlibTransport transport) {
@@ -168,7 +221,9 @@ class UpdateRouter {
   UpdateRouter(
     Stream<Map<String, dynamic>> source, {
     required TdlibRequestSender sender,
-  }) : _sender = sender {
+    Duration requestTimeout = const Duration(seconds: 30),
+  })  : _sender = sender,
+        _requestTimeout = requestTimeout {
     _subscription = source.listen(handleDecoded);
   }
 
@@ -181,7 +236,8 @@ class UpdateRouter {
   }
 
   final TdlibRequestSender _sender;
-  final Map<String, Completer<Map<String, dynamic>>> _pending = {};
+  final Duration _requestTimeout;
+  final Map<String, _PendingRequest> _pending = {};
   final Map<int, TdlibFileProgress> _fileProgress = {};
   final List<_FileWaiter> _waiters = [];
   final StreamController<Map<String, dynamic>> _updates =
@@ -201,7 +257,8 @@ class UpdateRouter {
 
   /// Sends [request] with a fresh `@extra` and completes when the matching
   /// response arrives. Flood errors complete with [FloodWaitException];
-  /// other errors complete with a sanitized [GatewayFailure].
+  /// other errors complete with a sanitized [GatewayFailure]. Unanswered
+  /// requests time out after the router's request timeout.
   Future<Map<String, dynamic>> sendRequest(
     Map<String, Object?> request,
   ) {
@@ -212,10 +269,19 @@ class UpdateRouter {
     }
     final extra = 'orbit-${++_counter}';
     final copy = Map<String, Object?>.from(request)..['@extra'] = extra;
-    final completer = Completer<Map<String, dynamic>>();
-    _pending[extra] = completer;
-    _sendOrFail(extra, copy, completer);
-    return completer.future;
+    final pending = _PendingRequest(Completer<Map<String, dynamic>>());
+    _pending[extra] = pending;
+    pending.timer = Timer(_requestTimeout, () => _expirePending(extra));
+    _sendOrFail(extra, copy, pending.completer);
+    return pending.completer.future;
+  }
+
+  void _expirePending(String extra) {
+    final pending = _pending.remove(extra);
+    if (pending == null || pending.completer.isCompleted) return;
+    pending.completer.completeError(
+      const GatewayFailure('tdlib request timed out'),
+    );
   }
 
   void _sendOrFail(
@@ -226,10 +292,13 @@ class UpdateRouter {
     try {
       _sender(copy);
     } on Object {
-      _pending.remove(extra);
-      completer.completeError(
-        const GatewayFailure('tdlib transport send failed'),
-      );
+      final pending = _pending.remove(extra);
+      pending?.timer?.cancel();
+      if (!completer.isCompleted) {
+        completer.completeError(
+          const GatewayFailure('tdlib transport send failed'),
+        );
+      }
     }
   }
 
@@ -244,7 +313,8 @@ class UpdateRouter {
     final extra = message['@extra'];
     final pending = extra is String ? _pending.remove(extra) : null;
     if (pending != null) {
-      _completePending(pending, message);
+      pending.timer?.cancel();
+      _completePending(pending.completer, message);
       return;
     }
     _updates.add(message);
@@ -254,6 +324,7 @@ class UpdateRouter {
     Completer<Map<String, dynamic>> completer,
     Map<String, dynamic> message,
   ) {
+    if (completer.isCompleted) return;
     if (message['@type'] == 'error') {
       completer.completeError(tdlibExceptionForError(message));
     } else {
@@ -304,9 +375,11 @@ class UpdateRouter {
     if (_closed) return;
     _closed = true;
     await _subscription.cancel();
-    for (final completer in _pending.values) {
-      if (!completer.isCompleted) {
-        completer.completeError(const GatewayFailure('update router closed'));
+    for (final pending in _pending.values) {
+      pending.timer?.cancel();
+      if (!pending.completer.isCompleted) {
+        pending.completer
+            .completeError(const GatewayFailure('update router closed'));
       }
     }
     _pending.clear();
@@ -319,6 +392,13 @@ class UpdateRouter {
     _waiters.clear();
     await _updates.close();
   }
+}
+
+class _PendingRequest {
+  _PendingRequest(this.completer);
+
+  final Completer<Map<String, dynamic>> completer;
+  Timer? timer;
 }
 
 class _FileWaiter {

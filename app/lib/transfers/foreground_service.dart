@@ -174,7 +174,7 @@ class TransferForegroundService {
         continue;
       }
       final percent = (view.progress * 100).round().clamp(0, 100);
-      return '${view.job.name} · $percent%';
+      return '$_notificationTitle · $percent%';
     }
     return null;
   }
@@ -191,6 +191,7 @@ void _initPlatformOnce() {
       channelName: 'Transfers',
       channelDescription: 'Shown while an import is running.',
       onlyAlertOnce: true,
+      visibility: NotificationVisibility.VISIBILITY_PRIVATE,
     ),
     iosNotificationOptions: const IOSNotificationOptions(
       showNotification: false,

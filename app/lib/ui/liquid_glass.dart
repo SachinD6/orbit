@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// A translucent glass surface with a backdrop blur and a bright top-left rim.
 ///
@@ -51,10 +52,10 @@ class GlassSurface extends StatelessWidget {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
-                      Colors.white.withOpacity(darkGlass ? 0.16 : 0.35),
+                      Colors.white.withOpacity(darkGlass ? 0.14 : 0.50),
                       Colors.white.withOpacity(0),
                     ],
-                    stops: const [0, 0.5],
+                    stops: const [0, 0.55],
                   ),
                 ),
               ),
@@ -64,6 +65,19 @@ class GlassSurface extends StatelessWidget {
           padding: padding ?? EdgeInsets.zero,
           child: child,
         ),
+        if (!highContrast)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: borderRadius,
+                  border: Border.all(
+                    color: Colors.white.withOpacity(darkGlass ? 0.10 : 0.55),
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
     if (useBlur) {
@@ -112,7 +126,7 @@ class GlassSurface extends StatelessWidget {
             ? tint!.opacity
             : (themeDark ? 0.55 : 0.45);
     final rim = (darkGlass ? Colors.white : Colors.black)
-        .withOpacity(darkGlass ? 0.20 : 0.10);
+        .withOpacity(darkGlass ? 0.18 : 0.08);
     return BoxDecoration(
       gradient: LinearGradient(
         begin: Alignment.topLeft,
@@ -201,12 +215,18 @@ class GlassPill extends StatelessWidget {
       opacity: effectiveOpacity,
       child: inner,
     );
+    final handleTap = onTap == null
+        ? null
+        : () {
+            HapticFeedback.selectionClick();
+            onTap!();
+          };
     pill = _PressScale(
       enabled: onTap != null,
       reduceMotion: reduceMotion,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
+        onTap: handleTap,
         child: pill,
       ),
     );
@@ -215,7 +235,7 @@ class GlassPill extends StatelessWidget {
       enabled: onTap != null ? true : null,
       selected: selected,
       label: semanticsLabel,
-      onTap: onTap,
+      onTap: handleTap,
       child: pill,
     );
   }
@@ -252,13 +272,19 @@ class GlassIconButton extends StatelessWidget {
         foregroundColor ?? IconTheme.of(context).color ?? scheme.onSurface;
     final label = semanticLabel ?? tooltip;
     final diameter = (size + 16).clamp(48.0, 100000.0).toDouble();
+    final handleTap = onPressed == null
+        ? null
+        : () {
+            HapticFeedback.selectionClick();
+            onPressed!();
+          };
 
     final button = _PressScale(
       enabled: onPressed != null,
       reduceMotion: reduceMotion,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onPressed,
+        onTap: handleTap,
         child: SizedBox.square(
           dimension: diameter,
           child: GlassSurface(
@@ -278,7 +304,7 @@ class GlassIconButton extends StatelessWidget {
       enabled: onPressed != null,
       label: label != null && label.isNotEmpty ? label : null,
       tooltip: tooltip,
-      onTap: onPressed,
+      onTap: handleTap,
       child: Tooltip(message: tooltip ?? '', child: button),
     );
   }
@@ -319,9 +345,9 @@ class _PressScaleState extends State<_PressScale> {
       onPointerUp: (_) => _setPressed(false),
       onPointerCancel: (_) => _setPressed(false),
       child: AnimatedScale(
-        scale: _pressed ? 0.92 : 1,
-        duration: const Duration(milliseconds: 120),
-        curve: Curves.easeOut,
+        scale: _pressed ? 0.94 : 1,
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOutCubic,
         child: widget.child,
       ),
     );

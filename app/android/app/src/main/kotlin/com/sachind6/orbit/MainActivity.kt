@@ -31,6 +31,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Thread { cleanupStaleCache() }.start()
         handleShareIntent(intent)
     }
 
@@ -99,17 +100,55 @@ class MainActivity : FlutterActivity() {
                 val url = call.argument<String>("url")
                 if (url.isNullOrBlank()) {
                     result.success(false)
-                    return@setMethodCallHandler
-                }
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                    result.success(true)
-                } catch (_: Exception) {
-                    result.success(false)
+                } else {
+                    result.success(openAllowlistedUrl(url))
                 }
             } else {
                 result.notImplemented()
             }
+        }
+    }
+
+    private fun openAllowlistedUrl(url: String): Boolean {
+        val uri = try {
+            Uri.parse(url)
+        } catch (_: Exception) {
+            return false
+        }
+        if (!uri.scheme.equals("https", ignoreCase = true)) return false
+        val host = uri.host?.lowercase() ?: return false
+        if (host !in ALLOWED_OPEN_URL_HOSTS) return false
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun cleanupStaleCache() {
+        try {
+            val cutoff = System.currentTimeMillis() - STALE_CACHE_MILLIS
+            for (name in STALE_CACHE_DIRS) {
+                val files = File(cacheDir, name).listFiles() ?: continue
+                for (file in files) {
+                    if (file.isFile && file.lastModified() < cutoff) {
+                        file.delete()
+                    }
+                }
+            }
+            // Legacy PDF previews were written directly into the cache dir.
+            val rootFiles = cacheDir.listFiles() ?: return
+            for (file in rootFiles) {
+                if (file.isFile &&
+                    file.name.endsWith(".pdf", ignoreCase = true) &&
+                    file.lastModified() < cutoff
+                ) {
+                    file.delete()
+                }
+            }
+        } catch (_: Exception) {
+            // Cache cleanup is best effort and must never block startup.
         }
     }
 
@@ -278,5 +317,8 @@ class MainActivity : FlutterActivity() {
         private const val CHANNEL_NAME = "orbit/share_inbox"
         private const val ENGINE_ID = "orbit-main-engine"
         private val MAX_TOTAL_BYTES = 4L * 1024 * 1024 * 1024
+        private const val STALE_CACHE_MILLIS = 24L * 60L * 60L * 1000L
+        private val STALE_CACHE_DIRS = listOf("shared", "picked")
+        private val ALLOWED_OPEN_URL_HOSTS = setOf("my.telegram.org")
     }
 }

@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +11,26 @@ import 'package:path_provider/path_provider.dart';
 const String updateChannelName = 'orbit/updater';
 const String updateLatestReleaseUrl =
     'https://api.github.com/repos/SachinD6/orbit/releases/latest';
+
+const int _maxReleaseBytes = 1024 * 1024;
+const int _maxApkBytes = 256 * 1024 * 1024;
+const int _downloadSlackBytes = 1024;
+const Set<String> _allowedUpdateHosts = {
+  'github.com',
+  'api.github.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+  'github-releases.githubusercontent.com',
+};
+const Set<int> _redirectStatusCodes = {301, 302, 303, 307, 308};
+
+final RegExp _sha256Pattern = RegExp(r'^[0-9a-f]{64}$');
+
+bool _isAllowedUpdateUri(Uri uri) {
+  if (!uri.isScheme('https')) return false;
+  if (uri.userInfo.isNotEmpty) return false;
+  return _allowedUpdateHosts.contains(uri.host.toLowerCase());
+}
 
 class UpdateException implements Exception {
   const UpdateException(this.message);
@@ -29,6 +51,10 @@ class OrbitVersion implements Comparable<OrbitVersion> {
   final int patch;
   final String preRelease;
 
+  static const int _maxPreReleaseLength = 64;
+  static final RegExp _preReleasePattern =
+      RegExp(r'^[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*$');
+
   static OrbitVersion? parse(String input) {
     var value = input.trim();
     if (value.startsWith('v') || value.startsWith('V')) {
@@ -41,6 +67,10 @@ class OrbitVersion implements Comparable<OrbitVersion> {
     if (dash >= 0) {
       preRelease = value.substring(dash + 1);
       value = value.substring(0, dash);
+      if (preRelease.length > _maxPreReleaseLength ||
+          !_preReleasePattern.hasMatch(preRelease)) {
+        return null;
+      }
     }
     final match = RegExp(r'^(\d+)\.(\d+)\.(\d+)$').firstMatch(value);
     if (match == null) return null;
@@ -156,7 +186,13 @@ class UpdateRelease {
     if (url.isEmpty || downloadUri == null) {
       throw const UpdateException('Release APK has no download link.');
     }
+    if (!_isAllowedUpdateUri(downloadUri)) {
+      throw const UpdateException('Release APK download link is not allowed.');
+    }
     final digest = _shaFromDigest(asset['digest']) ?? _shaFromBody(body);
+    if (digest == null) {
+      throw const UpdateException('Release APK has no SHA-256 checksum.');
+    }
     final size = asset['size'];
     return UpdateRelease(
       version: parsed.canonical,
@@ -225,24 +261,55 @@ abstract class UpdateHttpClient {
 class IoUpdateHttpClient implements UpdateHttpClient {
   const IoUpdateHttpClient();
 
+  static const Duration _connectionTimeout = Duration(seconds: 15);
+  static const Duration _idleTimeout = Duration(seconds: 30);
+  static const int _maxRedirects = 5;
+
   @override
   Future<UpdateHttpResponse> get(
     Uri uri, {
     Map<String, String> headers = const {},
   }) async {
     final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 15);
+      ..connectionTimeout = _connectionTimeout
+      ..idleTimeout = _idleTimeout;
     try {
-      final request = await client.getUrl(uri);
-      headers.forEach((key, value) => request.headers.set(key, value));
-      final response = await request.close();
-      return UpdateHttpResponse(
-        statusCode: response.statusCode,
-        contentLength:
-            response.contentLength >= 0 ? response.contentLength : null,
-        body: response,
-        close: () => client.close(force: true),
-      );
+      var current = uri;
+      for (var redirects = 0;; redirects++) {
+        final request = await client.getUrl(current);
+        request.followRedirects = false;
+        headers.forEach((key, value) => request.headers.set(key, value));
+        final response = await request.close();
+        if (_redirectStatusCodes.contains(response.statusCode)) {
+          final location = response.headers.value(HttpHeaders.locationHeader);
+          try {
+            await response.drain<void>();
+          } on Object {
+            // Draining the redirect body is best effort.
+          }
+          if (location == null || location.trim().isEmpty) {
+            throw const UpdateException('Request redirect was not valid.');
+          }
+          final next = current.resolve(location.trim());
+          if (!_isAllowedUpdateUri(next)) {
+            throw const UpdateException(
+              'Request redirected to an untrusted host.',
+            );
+          }
+          if (redirects >= _maxRedirects) {
+            throw const UpdateException('Too many request redirects.');
+          }
+          current = next;
+          continue;
+        }
+        return UpdateHttpResponse(
+          statusCode: response.statusCode,
+          contentLength:
+              response.contentLength >= 0 ? response.contentLength : null,
+          body: response,
+          close: () => client.close(force: true),
+        );
+      }
     } on Object {
       client.close(force: true);
       rethrow;
@@ -268,6 +335,7 @@ class UpdateService {
     Future<Directory> Function()? temporaryDirectory,
     MethodChannel? channel,
     this.latestReleaseUrl = updateLatestReleaseUrl,
+    this.streamTimeout = const Duration(seconds: 30),
   })  : _http = httpClient ?? const IoUpdateHttpClient(),
         _temporaryDirectory = temporaryDirectory ?? getTemporaryDirectory,
         _channel = channel ?? const MethodChannel(updateChannelName);
@@ -282,6 +350,7 @@ class UpdateService {
   final Future<Directory> Function() _temporaryDirectory;
   final MethodChannel _channel;
   final String latestReleaseUrl;
+  final Duration streamTimeout;
 
   Future<String?> getCurrentVersion() async {
     try {
@@ -332,18 +401,23 @@ class UpdateService {
     if (current == null) {
       throw const UpdateException('Current app version is not valid.');
     }
-    final response = await _http.get(
-      Uri.parse(latestReleaseUrl),
-      headers: _releaseHeaders,
-    );
+    UpdateHttpResponse? response;
     try {
+      response = await _http.get(
+        Uri.parse(latestReleaseUrl),
+        headers: _releaseHeaders,
+      );
       if (response.statusCode != 200) {
         throw UpdateException(
           'Release check failed with status ${response.statusCode}.',
         );
       }
-      final raw = await response.body.transform(utf8.decoder).join();
-      final decoded = jsonDecode(raw);
+      final contentLength = response.contentLength;
+      if (contentLength != null && contentLength > _maxReleaseBytes) {
+        throw const UpdateException('Release response is too large.');
+      }
+      final rawBytes = await _readReleaseBody(response.body);
+      final decoded = jsonDecode(utf8.decode(rawBytes));
       if (decoded is! Map) {
         throw const UpdateException('Release response is not valid.');
       }
@@ -355,23 +429,58 @@ class UpdateService {
       return releaseVersion > current ? release : null;
     } on FormatException {
       throw const UpdateException('Release response is not valid.');
+    } on TimeoutException {
+      throw const UpdateException('Release check timed out.');
     } finally {
-      response.close?.call();
+      response?.close?.call();
     }
+  }
+
+  Future<List<int>> _readReleaseBody(Stream<List<int>> body) async {
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in body.timeout(streamTimeout)) {
+      if (chunk.isEmpty) continue;
+      if (builder.length + chunk.length > _maxReleaseBytes) {
+        throw const UpdateException('Release response is too large.');
+      }
+      builder.add(chunk);
+    }
+    return builder.takeBytes();
   }
 
   Future<File> download(
     UpdateRelease release, {
     void Function(int received, int? total)? onProgress,
   }) async {
+    final expected = release.expectedSha256?.trim().toLowerCase();
+    if (expected == null || !_sha256Pattern.hasMatch(expected)) {
+      throw const UpdateException('Update checksum is missing or invalid.');
+    }
+    if (!_isAllowedUpdateUri(release.downloadUrl)) {
+      throw const UpdateException('Update download link is not allowed.');
+    }
+    final version = OrbitVersion.parse(release.version);
+    if (version == null) {
+      throw const UpdateException('Update version is not valid.');
+    }
+    final assetSize = release.assetSize;
+    if (assetSize != null && (assetSize <= 0 || assetSize > _maxApkBytes)) {
+      throw const UpdateException('Update file size is not valid.');
+    }
     final root = await _temporaryDirectory();
     final directory = Directory(p.join(root.path, 'updates'));
     await directory.create(recursive: true);
-    final target = File(p.join(directory.path, 'Orbit-${release.version}.apk'));
-    final expected = release.expectedSha256?.toLowerCase();
+    final target =
+        File(p.join(directory.path, 'Orbit-${version.canonical}.apk'));
+    if (!p.isWithin(
+      p.canonicalize(directory.path),
+      p.canonicalize(target.path),
+    )) {
+      throw const UpdateException('Update path is not valid.');
+    }
 
     if (await target.exists()) {
-      if (expected != null && await _fileDigest(target) == expected) {
+      if (await _fileDigest(target) == expected) {
         final size = await target.length();
         onProgress?.call(size, size);
         return target;
@@ -384,9 +493,12 @@ class UpdateService {
     UpdateHttpResponse? response;
     IOSink? sink;
     var received = 0;
-    int? total = release.assetSize != null && release.assetSize! > 0
-        ? release.assetSize
-        : null;
+    final maxBytes = assetSize != null
+        ? (assetSize + _downloadSlackBytes > _maxApkBytes
+            ? _maxApkBytes
+            : assetSize + _downloadSlackBytes)
+        : _maxApkBytes;
+    int? total = assetSize;
     final digestSink = _DigestSink();
     final hash = sha256.startChunkedConversion(digestSink);
     try {
@@ -399,10 +511,22 @@ class UpdateService {
           'Download failed with status ${response.statusCode}.',
         );
       }
-      total = response.contentLength ?? total;
+      final contentLength = response.contentLength;
+      if (contentLength != null && contentLength > maxBytes) {
+        throw const UpdateException('The update file is too large.');
+      }
+      if (contentLength != null &&
+          assetSize != null &&
+          contentLength != assetSize) {
+        throw const UpdateException('The update file size did not match.');
+      }
+      total = contentLength ?? total;
       sink = partial.openWrite();
-      await for (final chunk in response.body) {
+      await for (final chunk in response.body.timeout(streamTimeout)) {
         if (chunk.isEmpty) continue;
+        if (received + chunk.length > maxBytes) {
+          throw const UpdateException('The update file is too large.');
+        }
         sink.add(chunk);
         hash.add(chunk);
         received += chunk.length;
@@ -416,10 +540,16 @@ class UpdateService {
       if (digest == null) {
         throw const UpdateException('Could not verify the update.');
       }
-      if (expected != null && digest != expected) {
+      if (digest != expected) {
         throw const UpdateException(
           'The update file did not match its checksum.',
         );
+      }
+      if (assetSize != null && received != assetSize) {
+        throw const UpdateException('The update file size did not match.');
+      }
+      if (contentLength != null && received != contentLength) {
+        throw const UpdateException('The update file size did not match.');
       }
       if (await target.exists()) await _deleteQuietly(target);
       await partial.rename(target.path);

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core_models/models.dart';
+import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/liquid_glass.dart';
 import '../ui/tokens.dart';
@@ -30,9 +31,16 @@ class TransfersButton extends ConsumerWidget {
       blur: 14,
       tint: OrbitColors.glassTint,
       opacity: OrbitColors.isDark ? 0.68 : 0.72,
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withOpacity(OrbitColors.isDark ? 0.28 : 0.06),
+          blurRadius: 12,
+          offset: const Offset(0, 4),
+        ),
+      ],
       child: IconButton(
         key: const ValueKey('open-transfers'),
-        tooltip: 'Transfers',
+        tooltip: context.l10n.transfersTitle,
         onPressed: () {
           HapticFeedback.selectionClick();
           ref.read(transfersOpenProvider.notifier).state = true;

@@ -719,6 +719,60 @@ void main() {
     expect(back, plain);
   });
 
+  test('resume rejects a corrupt existing part instead of trusting it',
+      () async {
+    final harness = await _harness();
+    final plain = _patternBytes(300, 71);
+    final file = _writeSource(harness.root, plain);
+    const totalBlocks = 19;
+    const partCount = 10;
+    final corrupt = _cipherPart(plain, totalBlocks, 16, 0, 2);
+    corrupt[corrupt.length - 1] ^= 0xff;
+    await harness.gateway.sendPart('up-corrupt', 1, partCount, corrupt);
+    final gateway = _CountingGateway(harness.gateway);
+
+    await expectLater(
+      _upload(
+        file: file,
+        size: 300,
+        gateway: gateway,
+        uploadId: 'up-corrupt',
+        blockSize: 16,
+        partBlockCount: 2,
+      ),
+      throwsA(isA<GatewayFailure>()),
+    );
+    expect(gateway.sentParts, isEmpty);
+  });
+
+  test('resume rejects an existing part with wrong size geometry', () async {
+    final harness = await _harness();
+    final plain = _patternBytes(300, 73);
+    final file = _writeSource(harness.root, plain);
+    const totalBlocks = 19;
+    const partCount = 10;
+    await harness.gateway.sendPart(
+      'up-short-existing',
+      1,
+      partCount,
+      _cipherPart(plain, totalBlocks, 16, 0, 1),
+    );
+    final gateway = _CountingGateway(harness.gateway);
+
+    await expectLater(
+      _upload(
+        file: file,
+        size: 300,
+        gateway: gateway,
+        uploadId: 'up-short-existing',
+        blockSize: 16,
+        partBlockCount: 2,
+      ),
+      throwsA(isA<GatewayFailure>()),
+    );
+    expect(gateway.sentParts, isEmpty);
+  });
+
   test('fresh upload skips part lookup and resume lists existing parts',
       () async {
     final harness = await _harness();

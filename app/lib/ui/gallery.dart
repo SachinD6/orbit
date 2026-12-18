@@ -50,6 +50,87 @@ class DesignGalleryScreen extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
               child: _HeroPreview(),
             ),
+            const SectionHeading('Grouped rows'),
+            Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
+              child: OrbitCard(
+                child: Column(
+                  children: [
+                    OrbitPressable(
+                      onTap: () {},
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 64),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: OrbitSpacing.four,
+                            vertical: OrbitSpacing.three,
+                          ),
+                          child: Row(
+                            children: [
+                              IconBadge(
+                                icon: Icons.lock_outline_rounded,
+                                color: OrbitColors.accent,
+                                size: 40,
+                              ),
+                              const SizedBox(width: OrbitSpacing.three),
+                              Expanded(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Encrypted index',
+                                      style: theme.textTheme.titleSmall,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Names and folders stay sealed.',
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 20,
+                                color: OrbitColors.textSecondary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const OrbitRowDivider(),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 64),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: OrbitSpacing.four,
+                          vertical: OrbitSpacing.three,
+                        ),
+                        child: Row(
+                          children: [
+                            IconBadge(
+                              icon: Icons.health_and_safety_outlined,
+                              color: OrbitColors.success,
+                              size: 40,
+                            ),
+                            const SizedBox(width: OrbitSpacing.three),
+                            Expanded(
+                              child: Text(
+                                'Tinted icon tiles and inset dividers',
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
             const SectionHeading('Liquid glass'),
             Padding(
               padding:
@@ -269,6 +350,17 @@ class DesignGalleryScreen extends StatelessWidget {
                     ],
                   ),
                 ),
+              ),
+            ),
+            const SectionHeading('Large title'),
+            PageTitle(
+              'Large title',
+              subtitle: 'Back affordance and a trailing action.',
+              onBack: () {},
+              trailing: GlassIconButton(
+                icon: Icons.add_rounded,
+                tooltip: 'Add',
+                onPressed: () {},
               ),
             ),
             const SectionHeading('Empty state'),

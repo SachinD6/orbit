@@ -72,6 +72,7 @@ Future<TestVaultOpener> pumpBootstrap(
   required SecretStore store,
   required Directory support,
   BootstrapStart? start,
+  TelegramCredentialStore? telegramCredentialStore,
 }) async {
   ensureHostSqlCipherForTests();
   tester.view.physicalSize = const Size(600, 1600);
@@ -84,6 +85,7 @@ Future<TestVaultOpener> pumpBootstrap(
       supportDirectory: support,
       start: start,
       openEnvironment: opener.call,
+      telegramCredentialStore: telegramCredentialStore,
     ),
   );
   await settleOpen(tester, opener);

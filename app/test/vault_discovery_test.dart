@@ -198,7 +198,7 @@ class _Script {
     final file = _file(id: localId, size: bytes.length);
     final document = <String, dynamic>{
       '@type': 'document',
-      'file_name': 'metadata.bin',
+      'file_name': 'orbit-meta-legacy.bin',
       'mime_type': 'application/octet-stream',
       'document': file,
     };

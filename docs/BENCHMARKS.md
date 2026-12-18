@@ -146,3 +146,34 @@ No new phone frame-rate claim. The video path was changed at three structural po
 - **Cache and backpressure limits.** Plaintext block cache is capped at 48 blocks, 12 MiB per playback stream, with 256 KiB blocks. `test/stream_server_test.dart` covers requests larger than a small cache staying byte exact. `LocalStreamServer` sets `bufferOutput = false` and awaits `response.flush()` per 1 MiB chunk, so a paused or seeking client applies backpressure instead of allowing unbounded decrypt-ahead buffering.
 - **UI update scope.** The old player called `setState` on the whole `MediaView` for every 100 ms video_player position tick. Controls and time now rebuild through `ValueListenableBuilder`, with the `VideoPlayer` texture and control bar in separate `RepaintBoundary` widgets. Emulator software playback verified MP4, MKV, and MOV reach `0:12 / 0:12`; per-format routing tests cover MKV, MOV, WebM, TS, 3GP, and FLV.
 - **TDLib poll default.** Constructor default changed from 100 ms to 40 ms. This is a latency tune, not a measured live-network improvement; Telegram-backed video still needs live proof.
+
+## Phone benchmark gate
+
+Status. Harness landed in `app/integration_test/phone_benchmark_test.dart`. A 100,000-node smoke run (`--dart-define=ORBIT_BENCH_NODES=100000 --dart-define=ORBIT_BENCH_SURFACE=android_emulator`) passed on an Android 14 x86_64 emulator with the same 50 ms / 50 ms / 100 ms thresholds and `full_gate=false`. Full 1M-node numbers and physical arm64 proof are still required.
+
+How to run. On a connected Android device:
+
+```
+cd app && flutter test integration_test/phone_benchmark_test.dart -d <device-id>
+```
+
+Smoke run with fewer nodes for build and harness checks:
+
+```
+cd app && flutter test integration_test/phone_benchmark_test.dart -d <device-id> --dart-define=ORBIT_BENCH_NODES=100000
+```
+
+Omit `ORBIT_BENCH_NODES` or set it to `1000000` for the full 1M gate. The smoke run asserts the same thresholds and prints `full_gate=false`, so it is not a 1M result. The desktop CI gate command is unchanged: `ORBIT_BENCH=1 flutter test test/benchmark_gate_test.dart` from `app/`.
+
+What is measured. Each run seeds a fresh file-backed SQLCipher `OrbitDatabase.at` under a temp directory with `seedDriftDatabase` (`fanOut=32`, `seed=42`), 1,000,000 nodes by default. It runs one untimed warmup, then 50 timed runs each for:
+
+- Root folder paged open: `childrenPageWithMeta(benchRootId, limit: 100, afterKindNameId: null)`. Target p95 under 50 ms.
+- Wide folder first page: `childrenPageWithMeta(seed.wideFolderId, limit: 100, afterKindNameId: null)`. Target p95 under 50 ms. At 1M nodes the wide folder holds 100,000 children.
+- Selective search: take a seeded sample name, drop the last character, run `searchByName(prefix, limit: 200)`. Target p95 under 100 ms.
+- Recent first emission: first event from `watchRecentFiles()`. Informational only, printed as `recent_first_ms`, with no hard timing gate.
+
+Every timed query must return rows or the harness throws. It prints one `bench phone_gate` line with the surface, node count, wide children count, p95 values, `targets=50/50/100`, `full_gate`, `phone_targets_met`, hit counts, and seed time. The temp database and directory are deleted in `finally`.
+
+Surface naming. `ORBIT_BENCH_SURFACE` defaults to `android_device` and is printed on the result line. Pass `--dart-define=ORBIT_BENCH_SURFACE=<label>` on an emulator, for example `emulator_api34_software`, and never report emulator numbers as phone numbers. A phone claim needs a physical arm64 run with the device surface named.
+
+Expectations. On `desktop_v1`, seeding 1M nodes took 53.2 s. Phone and emulator seeding will take longer, so the harness timeout is 20 minutes and the device should stay plugged in and awake. Budget hundreds of MB of free app-cache space for the 1M encrypted database plus FTS index, and transient process memory for seeding and the 50 query runs. Neither disk nor memory has been measured on a phone yet.

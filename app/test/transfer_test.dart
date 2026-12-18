@@ -6,6 +6,7 @@ import 'package:orbit/core_crypto/block_crypto.dart';
 import 'package:orbit/core_models/models.dart';
 import 'package:orbit/core_transfer/transfer.dart';
 import 'package:orbit/telegram_gateway/fake_gateway.dart';
+import 'package:orbit/telegram_gateway/gateway.dart';
 
 final _fileKey = Uint8List.fromList(List<int>.generate(32, (i) => i * 3 + 2));
 final _masterKey = Uint8List.fromList(List<int>.generate(32, (i) => 200 - i));
@@ -29,8 +30,92 @@ Uint8List _plain(int length) {
   );
 }
 
+class _CorruptReadGateway implements TelegramGateway {
+  _CorruptReadGateway(this.inner);
+
+  final TelegramGateway inner;
+
+  @override
+  Future<String> createVaultChannel() => inner.createVaultChannel();
+
+  @override
+  Future<int> captionLengthMax() => inner.captionLengthMax();
+
+  @override
+  Future<List<PartRef>> listPartRefs(String uploadId) =>
+      inner.listPartRefs(uploadId);
+
+  @override
+  Future<PartRef> sendPart(
+    String uploadId,
+    int partNumber,
+    int partCount,
+    List<int> bytes,
+  ) =>
+      inner.sendPart(uploadId, partNumber, partCount, bytes);
+
+  @override
+  Future<Uint8List> downloadRange(
+    String remoteFileId,
+    int offset,
+    int limit,
+  ) async {
+    final bytes = await inner.downloadRange(remoteFileId, offset, limit);
+    if (bytes.isEmpty) return bytes;
+    return Uint8List.fromList(bytes)..[0] ^= 0xff;
+  }
+}
+
+class _WrongGeometryGateway implements TelegramGateway {
+  _WrongGeometryGateway(this.inner);
+
+  final TelegramGateway inner;
+
+  @override
+  Future<String> createVaultChannel() => inner.createVaultChannel();
+
+  @override
+  Future<int> captionLengthMax() => inner.captionLengthMax();
+
+  @override
+  Future<List<PartRef>> listPartRefs(String uploadId) async {
+    final refs = await inner.listPartRefs(uploadId);
+    return [
+      for (final ref in refs)
+        PartRef(
+          versionId: ref.versionId,
+          partNumber: ref.partNumber,
+          chatId: ref.chatId,
+          messageId: ref.messageId,
+          remoteFileId: ref.remoteFileId,
+          remoteUniqueId: ref.remoteUniqueId,
+          offset: ref.offset,
+          size: ref.size,
+          blockCount: 99,
+        ),
+    ];
+  }
+
+  @override
+  Future<PartRef> sendPart(
+    String uploadId,
+    int partNumber,
+    int partCount,
+    List<int> bytes,
+  ) =>
+      inner.sendPart(uploadId, partNumber, partCount, bytes);
+
+  @override
+  Future<Uint8List> downloadRange(
+    String remoteFileId,
+    int offset,
+    int limit,
+  ) =>
+      inner.downloadRange(remoteFileId, offset, limit);
+}
+
 Future<UploadResult> _upload(
-  FakeGateway gateway,
+  TelegramGateway gateway,
   Uint8List plain, {
   String uploadId = 'up-1',
 }) {
@@ -133,6 +218,39 @@ void main() {
       gateway: gateway,
     );
     expect(back, plain);
+  });
+
+  test('resume rejects a corrupt existing part before sending the rest',
+      () async {
+    final inner = FakeGateway()..failAfterSends = 1;
+    final plain = _plain(100);
+    await expectLater(
+      _upload(inner, plain),
+      throwsA(isA<GatewayFailure>()),
+    );
+    expect(inner.storedPartCount, 1);
+
+    inner.failAfterSends = null;
+    await expectLater(
+      _upload(_CorruptReadGateway(inner), plain),
+      throwsA(isA<GatewayFailure>()),
+    );
+    expect(inner.storedPartCount, 1);
+  });
+
+  test('resume rejects an existing part with mismatched block count', () async {
+    final inner = FakeGateway()..failAfterSends = 1;
+    final plain = _plain(100);
+    await expectLater(
+      _upload(inner, plain),
+      throwsA(isA<GatewayFailure>()),
+    );
+    inner.failAfterSends = null;
+    await expectLater(
+      _upload(_WrongGeometryGateway(inner), plain),
+      throwsA(isA<GatewayFailure>()),
+    );
+    expect(inner.storedPartCount, 1);
   });
 
   test('duplicate send returns existing ref without storing twice', () async {

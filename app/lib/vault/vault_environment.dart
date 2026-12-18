@@ -8,6 +8,7 @@ import '../telegram_gateway/local_gateway.dart';
 import '../telegram_gateway/tdlib_gateway.dart';
 import 'local_metadata_gateway.dart';
 import 'metadata_sync.dart';
+import 'resilient_channel.dart';
 import 'secret_store.dart';
 
 /// Gateways opened for a telegram-backed vault. [buildMetadata] runs once
@@ -18,11 +19,15 @@ class TelegramGatewayBundle {
     required this.gateway,
     required this.buildMetadata,
     this.onClose,
+    this.parityGateway,
   });
 
   final TelegramGateway gateway;
   final MetadataGateway Function(String chatId) buildMetadata;
   final Future<void> Function()? onClose;
+
+  /// Separate gateway for Resilient mode parity shards, when available.
+  final TelegramGateway? parityGateway;
 }
 
 /// Opens the telegram gateways for [VaultEnvironment.open]. Tests inject
@@ -47,6 +52,7 @@ class VaultEnvironment {
     required this.db,
     required this.gateway,
     required this.metadata,
+    this.parityGateway,
     Future<void> Function()? onClose,
   }) : _onClose = onClose;
 
@@ -55,6 +61,9 @@ class VaultEnvironment {
   final OrbitDatabase db;
   final TelegramGateway gateway;
   final MetadataGateway metadata;
+
+  /// Parity gateway when Resilient mode is enabled and its binding is valid.
+  final TelegramGateway? parityGateway;
   final Future<void> Function()? _onClose;
 
   /// Opens the local environment by default. When [credentialStore] records
@@ -83,6 +92,7 @@ class VaultEnvironment {
     try {
       final TelegramGateway gateway;
       final MetadataGateway metadata;
+      TelegramGateway? parityGateway;
       final credentials = await _telegramCredentials(
         credentialStore,
         telegramEnvironmentOpener,
@@ -111,6 +121,13 @@ class VaultEnvironment {
           }
         }
         metadata = bundle.buildMetadata(chatId);
+        parityGateway = await _resolveParityGateway(
+          db: db,
+          session: session,
+          store: store,
+          primaryChatId: chatId,
+          bundle: bundle,
+        );
       } else {
         gateway = await LocalGateway.open(root);
         metadata = LocalMetadataGateway(root);
@@ -121,6 +138,7 @@ class VaultEnvironment {
         db: db,
         gateway: gateway,
         metadata: metadata,
+        parityGateway: parityGateway,
         onClose: bundle?.onClose,
       );
     } on Object {
@@ -132,6 +150,128 @@ class VaultEnvironment {
       await db.close();
       rethrow;
     }
+  }
+
+  /// Resolves the parity gateway when Resilient mode is on and a binding
+  /// authenticates the parity chat against this vault and primary channel.
+  /// The optional mode never blocks opening the vault.
+  static Future<TelegramGateway?> _resolveParityGateway({
+    required OrbitDatabase db,
+    required VaultSession session,
+    required TelegramCredentialStore store,
+    required String primaryChatId,
+    required TelegramGatewayBundle bundle,
+  }) async {
+    final parityGateway = bundle.parityGateway;
+    if (parityGateway == null) return null;
+    try {
+      if (!await ResilientModeStore(db).load()) return null;
+      final parityChatId = await _resolveParityChatId(
+        bundle: bundle,
+        session: session,
+        store: store,
+        primaryChatId: primaryChatId,
+        parityGateway: parityGateway,
+      );
+      if (parityChatId == null) return null;
+      if (parityGateway is TdlibGateway) {
+        parityGateway.setVaultChatId(parityChatId);
+      }
+      return parityGateway;
+    } on Object {
+      return null;
+    }
+  }
+
+  static Future<String?> _resolveParityChatId({
+    required TelegramGatewayBundle bundle,
+    required VaultSession session,
+    required TelegramCredentialStore store,
+    required String primaryChatId,
+    required TelegramGateway parityGateway,
+  }) async {
+    final candidates = <String>{};
+    final stored = await store.readParityChatId();
+    if (stored != null) {
+      final trimmed = stored.trim();
+      if (trimmed.isNotEmpty && trimmed != primaryChatId) {
+        candidates.add(trimmed);
+      }
+    }
+    if (parityGateway is TdlibGateway) {
+      try {
+        final discovered = await parityGateway.findVaultChannelCandidates();
+        for (final candidate in discovered) {
+          final trimmed = candidate.trim();
+          if (trimmed.isNotEmpty && trimmed != primaryChatId) {
+            candidates.add(trimmed);
+          }
+        }
+      } on Object {
+        // Discovery is only an optimization; a stored or new channel works.
+      }
+    }
+    for (final candidate in candidates) {
+      if (await _parityBindingMatches(
+        bundle: bundle,
+        session: session,
+        primaryChatId: primaryChatId,
+        parityChatId: candidate,
+      )) {
+        await store.saveParityChatId(candidate);
+        return candidate;
+      }
+    }
+    final created = (await parityGateway.createVaultChannel()).trim();
+    if (created.isEmpty || created == primaryChatId) return null;
+    final sealed = await sealParityBinding(
+      metadataKey: session.metadataKey,
+      vaultId: session.vaultId,
+      primaryChatId: primaryChatId,
+      parityChatId: created,
+    );
+    final metadata = bundle.buildMetadata(created);
+    await metadata.postMessage(sealed);
+    if (!await _parityBindingMatches(
+      bundle: bundle,
+      session: session,
+      primaryChatId: primaryChatId,
+      parityChatId: created,
+    )) {
+      return null;
+    }
+    await store.saveParityChatId(created);
+    return created;
+  }
+
+  /// True only when a message in the parity channel opens and authenticates
+  /// as a binding for this vault, primary chat, and parity chat.
+  static Future<bool> _parityBindingMatches({
+    required TelegramGatewayBundle bundle,
+    required VaultSession session,
+    required String primaryChatId,
+    required String parityChatId,
+  }) async {
+    try {
+      final messages = await bundle.buildMetadata(parityChatId).loadMessages();
+      for (final message in messages) {
+        try {
+          final opened = tryOpenParityBinding(
+            message,
+            session.metadataKey,
+            vaultId: session.vaultId,
+            primaryChatId: primaryChatId,
+            parityChatId: parityChatId,
+          );
+          if (opened != null) return true;
+        } on ArgumentError {
+          return false;
+        }
+      }
+    } on Object {
+      return false;
+    }
+    return false;
   }
 
   /// First existing vault channel whose metadata decrypts for [session],

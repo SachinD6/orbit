@@ -21,7 +21,7 @@ const String _indexFileName = 'index.json';
 ///
 /// File operations are synchronous because the local demo backend writes
 /// small parts and the widget tests drive it without a real event loop.
-class LocalGateway implements TelegramGateway {
+class LocalGateway implements TelegramGateway, PartDeletionGateway {
   LocalGateway._(this._gatewayDirectory, this._partsDirectory);
 
   final Directory _gatewayDirectory;
@@ -148,6 +148,10 @@ class LocalGateway implements TelegramGateway {
     return parts.values.toList()
       ..sort((a, b) => a.partNumber.compareTo(b.partNumber));
   }
+
+  @override
+  Future<void> deletePartRefs(Iterable<PartRef> refs) =>
+      deleteStoredParts(refs.map((ref) => ref.remoteFileId));
 
   /// Removes stored ciphertext for the given remote file ids and drops their
   /// index entries. Used by vault purge once references are checked.

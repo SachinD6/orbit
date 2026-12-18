@@ -42,27 +42,31 @@ class _OrbitPalette {
   final Color heroBorder;
 }
 
+// Palette pairs are tuned so body, secondary, accent, danger, success and
+// warning text all clear WCAG AA (4.5:1) on every surface they sit on.
 const _lightPalette = _OrbitPalette(
   background: Color(0xFFF3F4F6),
   surface: Color(0xFFEAECF0),
   surfaceRaised: Color(0xFFFFFFFF),
-  hairline: Color(0xFFDDE1E8),
+  hairline: Color(0xFFD8DDE5),
   textPrimary: Color(0xFF14171C),
-  textSecondary: Color(0xFF667085),
-  accent: Color(0xFF2563EB),
+  textSecondary: Color(0xFF5F6B7B),
+  accent: Color(0xFF1F5AE0),
   onAccent: Color(0xFFFFFFFF),
   accentSoft: Color(0xFFE6EEFF),
   accentAlt: Color(0xFF3B82F6),
   accentEdge: Color(0xFF60A5FA),
-  danger: Color(0xFFDC2626),
-  success: Color(0xFF12805C),
-  warning: Color(0xFFB45309),
+  danger: Color(0xFFC81E1E),
+  success: Color(0xFF0E7352),
+  warning: Color(0xFFA14A07),
   heroStart: Color(0xFFF7F8FA),
   heroMid: Color(0xFFF2F4F7),
   heroEnd: Color(0xFFEDF1F6),
-  heroBorder: Color(0xFFDDE1E8),
+  heroBorder: Color(0xFFD8DDE5),
 );
 
+// Dark accent is bright enough to read on charcoal surfaces, so content on
+// top of it switches to a deep navy instead of white.
 const _darkPalette = _OrbitPalette(
   background: Color(0xFF111317),
   surface: Color(0xFF1A1D22),
@@ -71,8 +75,8 @@ const _darkPalette = _OrbitPalette(
   textPrimary: Color(0xFFF3F5F8),
   textSecondary: Color(0xFF9AA3B2),
   accent: Color(0xFF4C8DFF),
-  onAccent: Color(0xFFFFFFFF),
-  accentSoft: Color(0xFF1B2C4B),
+  onAccent: Color(0xFF0A1220),
+  accentSoft: Color(0xFF16243D),
   accentAlt: Color(0xFF6AA5FF),
   accentEdge: Color(0xFF8BB8FF),
   danger: Color(0xFFFF6B6B),
@@ -151,8 +155,10 @@ abstract final class OrbitColors {
 abstract final class OrbitRadii {
   static const small = 10.0;
   static const medium = 14.0;
-  static const large = 20.0;
+  static const large = 22.0;
+  static const dialog = 24.0;
   static const xl = 26.0;
+  static const sheet = 28.0;
   static const full = 999.0;
 }
 

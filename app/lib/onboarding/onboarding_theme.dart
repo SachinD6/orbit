@@ -32,15 +32,15 @@ ThemeData orbitOnboardingTheme() {
       displaySmall: TextStyle(
         fontSize: 36,
         height: 1.12,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -1.0,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.9,
         color: OrbitColors.textPrimary,
       ),
       headlineSmall: TextStyle(
-        fontSize: 27,
-        height: 1.16,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.6,
+        fontSize: 26,
+        height: 1.18,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.5,
         color: OrbitColors.textPrimary,
       ),
       titleMedium: TextStyle(
@@ -152,6 +152,48 @@ ThemeData orbitOnboardingTheme() {
     progressIndicatorTheme: ProgressIndicatorThemeData(
       color: OrbitColors.accent,
       linearTrackColor: OrbitColors.hairline,
+      circularTrackColor: OrbitColors.hairline,
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: OrbitColors.surfaceRaised,
+      modalBackgroundColor: OrbitColors.surfaceRaised,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      modalElevation: 0,
+      showDragHandle: true,
+      dragHandleColor: OrbitColors.textSecondary.withOpacity(0.42),
+      dragHandleSize: const Size(36, 4),
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(OrbitRadii.sheet),
+        ),
+      ),
+    ),
+    dialogTheme: DialogTheme(
+      backgroundColor: OrbitColors.surfaceRaised,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(OrbitRadii.dialog),
+        side: BorderSide(color: OrbitColors.hairline),
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: dark ? const Color(0xFFE8EAEE) : const Color(0xFF1B1E24),
+      contentTextStyle: TextStyle(
+        fontSize: 14,
+        height: 1.35,
+        fontWeight: FontWeight.w500,
+        color: dark ? const Color(0xFF15181D) : const Color(0xFFF3F5F8),
+      ),
+      behavior: SnackBarBehavior.floating,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
+      insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
     ),
   );
 }

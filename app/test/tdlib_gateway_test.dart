@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
-import 'package:orbit/telegram_gateway/gateway.dart';
+import 'package:orbit/core_models/models.dart';
 import 'package:orbit/telegram_gateway/metadata_gateway_tdlib.dart';
 import 'package:orbit/telegram_gateway/part_envelope.dart';
 import 'package:orbit/telegram_gateway/tdlib_auth.dart';
@@ -107,6 +107,7 @@ Map<String, dynamic> _documentMessage({
   String uniqueId = 'unique-1',
   int size = 4,
   bool uploadingDone = true,
+  String fileName = 'part.bin',
 }) {
   final file = _file(
     id: localId,
@@ -117,7 +118,7 @@ Map<String, dynamic> _documentMessage({
   );
   final document = <String, dynamic>{
     '@type': 'document',
-    'file_name': 'part.bin',
+    'file_name': fileName,
     'mime_type': 'application/octet-stream',
     'document': file,
   };
@@ -139,6 +140,43 @@ Map<String, dynamic> _documentMessage({
 
 Map<String, dynamic> _filePart(List<int> bytes) =>
     {'@type': 'filePart', 'data': base64Encode(bytes)};
+
+Map<String, dynamic> _channelChat({
+  required int id,
+  required String title,
+  bool isChannel = true,
+}) {
+  return {
+    '@type': 'chat',
+    'id': id,
+    'title': title,
+    'type': {
+      '@type': 'chatTypeSupergroup',
+      'is_channel': isChannel,
+    },
+    'positions': [
+      {
+        '@type': 'chatPosition',
+        'list': {'@type': 'chatListMain'},
+        'order': 100,
+      },
+    ],
+  };
+}
+
+PartRef _partRef({required String chatId, required int messageId}) {
+  return PartRef(
+    versionId: 'version-$_uploadId',
+    partNumber: 1,
+    chatId: chatId,
+    messageId: messageId,
+    remoteFileId: 'remote-$messageId',
+    remoteUniqueId: 'unique-$messageId',
+    offset: 0,
+    size: 4,
+    blockCount: 1,
+  );
+}
 
 String _requestCaption(Map<String, dynamic> request) {
   final content = request['input_message_content'] as Map<String, dynamic>;
@@ -206,12 +244,15 @@ class _Harness {
   factory _Harness.make(
     _Responder responder, {
     String? vaultChatId = '$_chatId',
+    String channelTitle = orbitVaultChannelTitle,
     Duration downloadTimeout = const Duration(seconds: 5),
+    Duration? requestTimeout,
   }) {
     final transport = _FakeTransport(responder: responder);
     final router = UpdateRouter(
       const Stream<Map<String, dynamic>>.empty(),
       sender: (request) => transport.send(jsonEncode(request)),
+      requestTimeout: requestTimeout ?? const Duration(seconds: 30),
     );
     transport.router = router;
     final tempDir = Directory.systemTemp.createTempSync('orbit-tdlib-test-');
@@ -221,6 +262,7 @@ class _Harness {
       metadataKey: _key,
       tempDirectory: tempDir,
       blockInfoFor: _blockInfo,
+      channelTitle: channelTitle,
       vaultChatId: vaultChatId,
       nonceSource: () => _nonce,
       downloadTimeout: downloadTimeout,
@@ -339,8 +381,124 @@ void main() {
       expect(request['is_forum'], isFalse);
       expect(request['message_auto_delete_time'], 0);
       expect(request['for_import'], isFalse);
+      expect(request.containsKey('username'), isFalse);
       final location = request['location'] as Map<String, dynamic>;
       expect(location['@type'], 'chatLocation');
+    });
+
+    test('createVaultChannel uses custom channel title for a private channel',
+        () async {
+      final harness = _Harness.make(
+        (request) => request['@type'] == 'createNewSupergroupChat'
+            ? [
+                {'@type': 'chat', 'id': _chatId, 'title': 'Orbit Parity'},
+              ]
+            : const [],
+        vaultChatId: null,
+        channelTitle: 'Orbit Parity',
+      );
+      addTearDown(harness.dispose);
+
+      final chatId = await harness.gateway.createVaultChannel();
+
+      expect(chatId, '$_chatId');
+      final request = harness.transport.sent.single;
+      expect(request['title'], 'Orbit Parity');
+      expect(request['is_channel'], isTrue);
+      expect(request.containsKey('username'), isFalse);
+    });
+
+    test('custom channel title filters channel candidates', () async {
+      final chats = {
+        1001: _channelChat(id: 1001, title: 'Orbit Parity'),
+        1002: _channelChat(id: 1002, title: 'Orbit Vault'),
+        1003: _channelChat(id: 1003, title: 'Orbit Parity', isChannel: false),
+      };
+      final harness = _Harness.make(
+        (request) {
+          switch (request['@type']) {
+            case 'getChats':
+              return [
+                {
+                  '@type': 'chats',
+                  'chat_ids': [1001, 1002, 1003],
+                },
+              ];
+            case 'getChat':
+              return [chats[request['chat_id']]!];
+            case 'searchChats':
+            case 'searchChatsOnServer':
+              return [
+                {
+                  '@type': 'chats',
+                  'chat_ids': [1002, 1001],
+                },
+              ];
+            default:
+              return const [];
+          }
+        },
+        channelTitle: 'Orbit Parity',
+      );
+      addTearDown(harness.dispose);
+
+      final listed = await harness.gateway.listVaultChannelCandidates();
+      expect(listed, ['1001']);
+
+      final found = await harness.gateway.findVaultChannelCandidates();
+      expect(found, ['1001']);
+      final searches = harness.transport.requestsOfType('searchChats').single;
+      expect(searches['query'], 'Orbit Parity');
+    });
+
+    test('deletePartRefs groups refs by chat and revokes messages', () async {
+      final harness = _Harness.make((request) {
+        if (request['@type'] == 'deleteMessages') {
+          return [
+            {'@type': 'ok'}
+          ];
+        }
+        return const [];
+      });
+      addTearDown(harness.dispose);
+
+      await harness.gateway.deletePartRefs([
+        _partRef(chatId: '10', messageId: 5),
+        _partRef(chatId: '10', messageId: 3),
+        _partRef(chatId: '20', messageId: 7),
+        _partRef(chatId: '10', messageId: 5),
+      ]);
+
+      final requests = harness.transport.requestsOfType('deleteMessages');
+      expect(requests, hasLength(2));
+      expect(requests[0]['chat_id'], 10);
+      expect(requests[0]['message_ids'], [5, 3]);
+      expect(requests[0]['revoke'], isTrue);
+      expect(requests[1]['chat_id'], 20);
+      expect(requests[1]['message_ids'], [7]);
+      expect(requests[1]['revoke'], isTrue);
+
+      await harness.gateway.deletePartRefs(const []);
+      expect(harness.transport.requestsOfType('deleteMessages'), hasLength(2));
+    });
+
+    test('deletePartRefs rejects malformed refs before sending', () async {
+      final harness = _Harness.make((_) => const []);
+      addTearDown(harness.dispose);
+
+      await expectLater(
+        harness.gateway.deletePartRefs([
+          _partRef(chatId: 'not-a-chat', messageId: 1),
+        ]),
+        throwsArgumentError,
+      );
+      await expectLater(
+        harness.gateway.deletePartRefs([
+          _partRef(chatId: '10', messageId: 0),
+        ]),
+        throwsArgumentError,
+      );
+      expect(harness.transport.requestsOfType('deleteMessages'), isEmpty);
     });
 
     test('sendPart captions, uploads, and deletes the temp file', () async {
@@ -672,6 +830,132 @@ void main() {
       expect(history[0]['only_local'], isFalse);
       expect(history[1]['from_message_id'], 101);
     });
+
+    test('listPartRefs stops after finding every part of the upload', () async {
+      final messages = [
+        _documentMessage(
+          id: 300,
+          localId: 9300,
+          caption: _captionFor(1),
+          remoteId: 'remote-part-1',
+        ),
+        _documentMessage(
+          id: 299,
+          localId: 9299,
+          caption: _captionFor(2),
+          remoteId: 'remote-part-2',
+        ),
+        _documentMessage(
+          id: 298,
+          localId: 9298,
+          caption: _captionFor(3),
+          remoteId: 'remote-part-3',
+        ),
+        for (var id = 297; id >= 200; id--) _historyEntry(id),
+      ];
+      final harness = _Harness.make((request) {
+        if (request['@type'] != 'getChatHistory') return const [];
+        if (request['from_message_id'] as int != 0) return const [];
+        return [
+          {'@type': 'messages', 'messages': messages},
+        ];
+      });
+      addTearDown(harness.dispose);
+
+      final refs = await harness.gateway.listPartRefs(_uploadId);
+
+      expect(refs.map((ref) => ref.partNumber), [1, 2, 3]);
+      expect(harness.transport.requestsOfType('getChatHistory'), hasLength(1));
+    });
+
+    test('downloadRange getRemoteFile timeout fails without hanging', () async {
+      final harness = _Harness.make(
+        (_) => const [],
+        requestTimeout: const Duration(milliseconds: 30),
+      );
+      addTearDown(harness.dispose);
+
+      await expectLater(
+        harness.gateway.downloadRange('remote-missing', 0, 3),
+        throwsA(
+          isA<GatewayFailure>().having(
+            (error) => error.message,
+            'message',
+            contains('timed out'),
+          ),
+        ),
+      );
+    });
+
+    test('downloadRange wait survives a lost prefix-size response', () async {
+      final harness = _Harness.make(
+        (request) {
+          switch (request['@type']) {
+            case 'getRemoteFile':
+              return [_file(id: 77, remoteId: 'remote-9', size: 5)];
+            case 'downloadFile':
+              return [_file(id: 77, size: 5, downloadingActive: true)];
+            case 'cancelDownloadFile':
+              return [_file(id: 77, size: 5)];
+            default:
+              return const [];
+          }
+        },
+        requestTimeout: const Duration(milliseconds: 20),
+        downloadTimeout: const Duration(milliseconds: 100),
+      );
+      addTearDown(harness.dispose);
+
+      await expectLater(
+        harness.gateway.downloadRange('remote-9', 0, 3),
+        throwsA(
+          isA<GatewayFailure>().having(
+            (error) => error.message,
+            'message',
+            contains('timed out'),
+          ),
+        ),
+      );
+      expect(
+        harness.transport.requestsOfType('cancelDownloadFile'),
+        hasLength(1),
+      );
+    });
+  });
+
+  test('fetchTdlibChatHistory caps pages and messages', () async {
+    final transport = _FakeTransport(responder: (request) {
+      final from = request['from_message_id'] as int;
+      final limit = request['limit'] as int;
+      final start = from == 0 ? 1000 : from - 1;
+      return [
+        {
+          '@type': 'messages',
+          'messages': [
+            for (var i = 0; i < limit; i++) _historyEntry(start - i),
+          ],
+        },
+      ];
+    });
+    final router = UpdateRouter(
+      const Stream<Map<String, dynamic>>.empty(),
+      sender: (request) => transport.send(jsonEncode(request)),
+    );
+    transport.router = router;
+    addTearDown(router.close);
+
+    final messages = await fetchTdlibChatHistory(
+      router: router,
+      chatId: _chatId,
+      pageLimit: 100,
+      maxPages: 2,
+      maxMessages: 150,
+    );
+
+    expect(messages, hasLength(150));
+    final requests = transport.requestsOfType('getChatHistory');
+    expect(requests, hasLength(2));
+    expect(requests.map((request) => request['limit']), [100, 50]);
   });
 
   group('TdlibMetadataGateway', () {
@@ -679,6 +963,7 @@ void main() {
       final stored = <Uint8List>[];
       final localIds = <int>[];
       final deleteRequests = <Map<String, dynamic>>[];
+      final postedCaptions = <String>[];
       var nextLocalId = 500;
       final harness = _Harness.make((request) {
         switch (request['@type']) {
@@ -690,6 +975,7 @@ void main() {
           case 'sendMessage':
             final path = _requestPath(request);
             final bytes = Uint8List.fromList(File(path).readAsBytesSync());
+            postedCaptions.add(_requestCaption(request));
             stored.add(bytes);
             final localId = ++nextLocalId;
             localIds.add(localId);
@@ -697,7 +983,8 @@ void main() {
               _documentMessage(
                 id: 6000 + stored.length,
                 localId: localId,
-                caption: '',
+                caption: _requestCaption(request),
+                fileName: p.basename(path),
                 remoteId: 'meta-remote-${stored.length}',
                 size: bytes.length,
               ),
@@ -743,6 +1030,7 @@ void main() {
 
       await metadata.postMessage([1, 2, 3]);
       await metadata.postMessage([9, 8]);
+      expect(postedCaptions, [orbitMetadataCaption, orbitMetadataCaption]);
       expect(harness.tempDir.listSync(), isEmpty);
 
       final loaded = await metadata.loadMessages();
@@ -759,6 +1047,193 @@ void main() {
       expect(deleteRequests.single['chat_id'], _chatId);
       expect(deleteRequests.single['message_ids'], [6001, 6002]);
       expect(deleteRequests.single['revoke'], isTrue);
+    });
+
+    test('loadStoredMessages skips unrelated and oversized documents',
+        () async {
+      final downloads = <int>[];
+      final files = <int, List<int>>{
+        11: [1, 2, 3, 4],
+        10: [5, 6],
+        12: [7, 8, 9, 10, 11],
+      };
+      final history = [
+        _documentMessage(
+          id: 706,
+          localId: 15,
+          caption: '',
+          fileName: 'notes.pdf',
+          size: 1,
+        ),
+        _documentMessage(
+          id: 705,
+          localId: 14,
+          caption: 'o1:garbage',
+          fileName: 'orbit-part-x.bin',
+          size: 1,
+        ),
+        _documentMessage(
+          id: 704,
+          localId: 13,
+          caption: 'forwarded file',
+          fileName: 'orbit-meta-other.bin',
+          size: 1,
+        ),
+        _documentMessage(
+          id: 703,
+          localId: 12,
+          caption: orbitMetadataCaption,
+          fileName: 'orbit-meta-big.bin',
+          size: 5,
+        ),
+        _documentMessage(
+          id: 702,
+          localId: 10,
+          caption: '',
+          fileName: 'orbit-meta-legacy.bin',
+          size: 2,
+        ),
+        _documentMessage(
+          id: 701,
+          localId: 11,
+          caption: orbitMetadataCaption,
+          fileName: 'metadata.bin',
+          size: 4,
+        ),
+      ];
+      final harness = _Harness.make((request) {
+        switch (request['@type']) {
+          case 'getChatHistory':
+            if (request['from_message_id'] as int != 0) return const [];
+            return [
+              {'@type': 'messages', 'messages': history},
+            ];
+          case 'downloadFile':
+            final localId = request['file_id'] as int;
+            downloads.add(localId);
+            final bytes = files[localId]!;
+            return [
+              _file(
+                id: localId,
+                size: bytes.length,
+                prefix: bytes.length,
+                downloadingDone: true,
+              ),
+            ];
+          case 'readFilePart':
+            final localId = request['file_id'] as int;
+            final bytes = files[localId]!;
+            final offset = request['offset'] as int;
+            final count = request['count'] as int;
+            return [_filePart(bytes.sublist(offset, offset + count))];
+          default:
+            return const [];
+        }
+      });
+      addTearDown(harness.dispose);
+      final metadata = TdlibMetadataGateway(
+        router: harness.router,
+        vaultChatId: '$_chatId',
+        tempDirectory: harness.tempDir,
+        maxDocumentBytes: 4,
+        pollInterval: const Duration(milliseconds: 10),
+      );
+
+      final loaded = await metadata.loadMessages();
+
+      expect(loaded, [
+        [1, 2, 3, 4],
+        [5, 6],
+      ]);
+      expect(downloads, [11, 10]);
+    });
+
+    test('loadStoredMessages caps document count and aggregate bytes',
+        () async {
+      final downloads = <int>[];
+      final files = <int, List<int>>{
+        21: [1, 2, 3, 4],
+        20: [5, 6, 7, 8],
+        19: [9, 10, 11, 12],
+      };
+      final history = [
+        for (var i = 0; i < 3; i++)
+          _documentMessage(
+            id: 720 - i,
+            localId: 21 - i,
+            caption: orbitMetadataCaption,
+            fileName: 'orbit-meta-$i.bin',
+            size: 4,
+          ),
+      ];
+      final harness = _Harness.make((request) {
+        switch (request['@type']) {
+          case 'getChatHistory':
+            if (request['from_message_id'] as int != 0) return const [];
+            return [
+              {'@type': 'messages', 'messages': history},
+            ];
+          case 'downloadFile':
+            final localId = request['file_id'] as int;
+            downloads.add(localId);
+            final bytes = files[localId]!;
+            return [
+              _file(
+                id: localId,
+                size: bytes.length,
+                prefix: bytes.length,
+                downloadingDone: true,
+              ),
+            ];
+          case 'readFilePart':
+            final localId = request['file_id'] as int;
+            final bytes = files[localId]!;
+            final offset = request['offset'] as int;
+            final count = request['count'] as int;
+            return [_filePart(bytes.sublist(offset, offset + count))];
+          default:
+            return const [];
+        }
+      });
+      addTearDown(harness.dispose);
+      final metadata = TdlibMetadataGateway(
+        router: harness.router,
+        vaultChatId: '$_chatId',
+        tempDirectory: harness.tempDir,
+        maxDocumentCount: 2,
+        maxTotalBytes: 6,
+        pollInterval: const Duration(milliseconds: 10),
+      );
+
+      final loaded = await metadata.loadStoredMessages();
+
+      expect(loaded.map((message) => message.id), ['720']);
+      expect(loaded.single.bytes, [1, 2, 3, 4]);
+      expect(downloads, [21]);
+    });
+
+    test('deleteMessages times out on a lost response', () async {
+      final harness = _Harness.make(
+        (_) => const [],
+        requestTimeout: const Duration(milliseconds: 30),
+      );
+      addTearDown(harness.dispose);
+      final metadata = TdlibMetadataGateway(
+        router: harness.router,
+        vaultChatId: '$_chatId',
+        tempDirectory: harness.tempDir,
+      );
+
+      await expectLater(
+        metadata.deleteMessages(['6001']),
+        throwsA(
+          isA<GatewayFailure>().having(
+            (error) => error.message,
+            'message',
+            contains('timed out'),
+          ),
+        ),
+      );
     });
   });
 }
@@ -796,6 +1271,7 @@ List<Map<String, dynamic>> _metadataHistory(
         id: 6001 + i,
         localId: localIds[i],
         caption: '',
+        fileName: 'orbit-meta-legacy-${i + 1}.bin',
         remoteId: 'meta-remote-${i + 1}',
         size: stored[i].length,
       ),

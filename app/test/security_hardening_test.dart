@@ -1,0 +1,41 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+String _read(String relativePath) => File(relativePath).readAsStringSync();
+
+void main() {
+  test('network config denies cleartext by default with loopback allowlist',
+      () {
+    final xml =
+        _read('android/app/src/main/res/xml/network_security_config.xml');
+    expect(
+      xml,
+      contains('<base-config cleartextTrafficPermitted="false" />'),
+    );
+    expect(xml, contains('127.0.0.1'));
+    expect(xml, contains('localhost'));
+  });
+
+  test('MainActivity only opens allowlisted https URLs and sweeps cache', () {
+    final source =
+        _read('android/app/src/main/kotlin/com/sachind6/orbit/MainActivity.kt');
+    expect(
+        source, contains('ALLOWED_OPEN_URL_HOSTS = setOf("my.telegram.org")'));
+    expect(source, contains('openAllowlistedUrl'));
+    expect(source, contains('equals("https", ignoreCase = true)'));
+    expect(source, contains('cleanupStaleCache'));
+    expect(source, contains('STALE_CACHE_DIRS = listOf("shared", "picked")'));
+  });
+
+  test('picker bridge guards destination paths, progress maps, and grants', () {
+    final source = _read(
+      'android/app/src/main/kotlin/com/sachind6/orbit/DocumentPickerBridge.kt',
+    );
+    expect(source, contains('isAllowedDestination'));
+    expect(source, contains('canonicalFile'));
+    expect(source, contains('progressArgs'));
+    expect(source, isNot(contains('HashMap(progress)')));
+    expect(source, contains('releaseUri'));
+  });
+}

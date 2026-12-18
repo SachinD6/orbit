@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core_models/file_kinds.dart' as kinds;
+import '../l10n/l10n.dart';
 import 'tokens.dart';
 
 enum FileFilter { all, images, videos, audio, documents, other }
@@ -15,6 +16,16 @@ extension FileFilterLabel on FileFilter {
         FileFilter.other => 'Other',
       };
 }
+
+String localizedFilterLabel(FileFilter filter, AppLocalizations l10n) =>
+    switch (filter) {
+      FileFilter.all => l10n.filterAll,
+      FileFilter.images => l10n.filterImages,
+      FileFilter.videos => l10n.filterVideos,
+      FileFilter.audio => l10n.filterAudio,
+      FileFilter.documents => l10n.filterDocuments,
+      FileFilter.other => l10n.filterOther,
+    };
 
 /// True when [name] belongs in [filter]. Folders have no extension and are
 /// never matched, so callers decide separately whether to keep them.
@@ -79,32 +90,33 @@ String formatBytes(int bytes) {
   return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }
 
-const _months = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
+String monthShort(AppLocalizations l10n, int month) => switch (month) {
+      1 => l10n.monthJan,
+      2 => l10n.monthFeb,
+      3 => l10n.monthMar,
+      4 => l10n.monthApr,
+      5 => l10n.monthMay,
+      6 => l10n.monthJun,
+      7 => l10n.monthJul,
+      8 => l10n.monthAug,
+      9 => l10n.monthSep,
+      10 => l10n.monthOct,
+      11 => l10n.monthNov,
+      _ => l10n.monthDec,
+    };
 
 DateTime _dayOf(DateTime time) => DateTime(time.year, time.month, time.day);
 
 /// "Today", "Yesterday", "3 days ago", then a short date.
-String relativeDate(int millis, {DateTime? now}) {
+String relativeDate(int millis, {DateTime? now, AppLocalizations? l10n}) {
+  final strings = l10n ?? fallbackLocalizations();
   final date = DateTime.fromMillisecondsSinceEpoch(millis);
   final today = _dayOf(now ?? DateTime.now());
   final days = today.difference(_dayOf(date)).inDays;
-  if (days <= 0) return 'Today';
-  if (days == 1) return 'Yesterday';
-  if (days < 7) return '$days days ago';
-  return '${date.day} ${_months[date.month - 1]} ${date.year}';
+  if (days <= 0) return strings.categoryToday;
+  if (days == 1) return strings.categoryYesterday;
+  if (days < 7) return strings.daysAgo(days);
+  return '${date.day} ${monthShort(strings, date.month)} ${date.year}';
 }
 
 /// Time of day for labels that already sit under a day heading.
@@ -114,14 +126,19 @@ String formatClock(DateTime time) {
 }
 
 /// Full local date and time for details sheets.
-String formatFullDate(int millis) {
+String formatFullDate(int millis, {AppLocalizations? l10n}) {
+  final strings = l10n ?? fallbackLocalizations();
   final time = DateTime.fromMillisecondsSinceEpoch(millis);
   final minute = time.minute.toString().padLeft(2, '0');
-  return '${time.day} ${_months[time.month - 1]} ${time.year}, '
+  return '${time.day} ${monthShort(strings, time.month)} ${time.year}, '
       '${time.hour}:$minute';
 }
 
-String formatCheckedAt(DateTime time, {DateTime? now}) {
-  return '${relativeDate(time.millisecondsSinceEpoch, now: now)}, '
+String formatCheckedAt(
+  DateTime time, {
+  DateTime? now,
+  AppLocalizations? l10n,
+}) {
+  return '${relativeDate(time.millisecondsSinceEpoch, now: now, l10n: l10n)}, '
       '${formatClock(time)}';
 }

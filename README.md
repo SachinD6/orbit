@@ -33,14 +33,14 @@
 </p>
 
 > [!NOTE]
-> Orbit is an early preview. Version 0.19.0 turns Android backup off, makes release builds require the Orbit signing key, and adds in-app updates: Orbit checks the latest GitHub release, shows an update banner, verifies the APK SHA-256, and installs it from inside the app. Vaults stay local only; reinstalling after uninstall needs the recovery phrase. Live Telegram proof still covers single-part upload and read-back on an emulator. Large Telegram transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Do not use this build as the only copy of anything important.
+> Orbit is an early preview. Version 0.20.0 adds dedicated gallery, video, audio, and document pages, swipeable photo browsing, a polished iOS/One UI-inspired interface, English/Spanish/Hindi localization, opt-in on-device OCR with encrypted tags, optional encrypted parity in a separate Telegram channel, and a 1M-node phone benchmark gate. Local vaults stay on the device; Android backup is off, so reinstalling after uninstall needs the recovery phrase. Live Telegram proof still covers single-part upload and read-back on an emulator. Large Telegram transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Do not use this build as the only copy of anything important.
 
 ## Why Orbit
 
 Most cloud drives ask you to trust the server. Orbit is built the other way around.
 
 - **Encrypted before storage.** Files are split into blocks and sealed with XChaCha20-Poly1305 on the device. Names, folders, and metadata are encrypted too.
-- **No server we operate.** There is no account, no backend, and no telemetry. The app works offline today.
+- **No server we operate.** There is no account, no backend, no Orbit-run server, and no analytics or crash reporting SDK. Startup update checks contact GitHub at `api.github.com`, sending your IP address and the `Orbit` User-Agent; there is no setting to turn that check off yet. The vault works offline.
 - **Recoverable by design.** A 24 word recovery phrase derives the vault keys. A new device rebuilds from the phrase and the encrypted channel.
 - **Local-first.** The UI reads only from the local database. Network work is background reconciliation, never a spinner in your way.
 
@@ -51,6 +51,12 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | Encrypted vault, recovery phrase, keystore storage | Available |
 | One-tap onboarding with the recovery phrase hidden until opened in Settings | Available |
 | Flat neutral light and dark themes with liquid glass floating chrome, haptics, and press motion | Available |
+| Dedicated Images, Videos, Audio, Documents, and Other pages with date groups | Available |
+| Swipeable photo viewer with prev/next controls, page counter, and zoom-aware paging | Available |
+| English, Español, and हिन्दी localization with Settings > Language | Available |
+| Opt-in on-device OCR with encrypted tags and text/tag search | Available. ML Kit Latin script; emulator proof |
+| Optional Resilient mode mirroring encrypted parity to a separate private channel | Available. Fake-gateway tested; live Telegram channel unverified |
+| Phone benchmark gate harness for 1M nodes | Available. 100k emulator smoke passed; 1M device run pending |
 | In-app updates from the latest GitHub release with SHA-256 check and system installer | Available |
 | Android backup and device transfer disabled for keys, index, and staging | Available |
 | Release builds fail without the Orbit signing key | Available |
@@ -103,15 +109,15 @@ Android 8 or newer, 64-bit phone. The APK is self-signed, so Android may ask you
 
 ## Screens
 
-| Recent | Transfers | Health |
+| Recent | Images page | Transfers |
 | --- | --- | --- |
-| <img src="docs/img/recent.png" width="220" alt="Recent files grouped by day"> | <img src="docs/img/transfers.png" width="220" alt="Completed transfer with progress"> | <img src="docs/img/health.png" width="220" alt="Health scan with verified ring"> |
+| <img src="docs/img/recent.png" width="220" alt="Recent files grouped by day"> | <img src="docs/img/images.png" width="220" alt="Dedicated Images page with photo grid and date headers"> | <img src="docs/img/transfers.png" width="220" alt="Completed transfer with progress"> |
 | **Settings** | **Library** | **Welcome** |
 | <img src="docs/img/settings.png" width="220" alt="Settings with Appearance, Trash, Export, Health, About"> | <img src="docs/img/library.png" width="220" alt="Library with categories and files"> | <img src="docs/img/welcome.png" width="220" alt="Orbit welcome screen"> |
 | **Library dark** | **Settings dark** | **Image viewer** |
 | <img src="docs/img/library-dark.png" width="220" alt="Orbit library in dark mode"> | <img src="docs/img/settings-dark.png" width="220" alt="Orbit settings in dark mode"> | <img src="docs/img/viewer.png" width="220" alt="Orbit image viewer with zoom controls"> |
-| **Document preview** | **Notifications** | **Health** |
-| <img src="docs/img/document.png" width="220" alt="DOCX document preview inside Orbit"> | <img src="docs/img/transfers.png" width="220" alt="Completed transfers"> | <img src="docs/img/health.png" width="220" alt="Health scan"> |
+| **Document preview** | **Video playback** | **Health** |
+| <img src="docs/img/document.png" width="220" alt="DOCX document preview inside Orbit"> | <img src="docs/img/video.png" width="220" alt="Encrypted video playback inside Orbit"> | <img src="docs/img/health.png" width="220" alt="Health scan"> |
 
 ## How it works
 
@@ -138,6 +144,7 @@ The local database is a cache. The encrypted metadata log and content parts are 
 - Associated data binds the format version, block index, total blocks, final block flag, and length. Truncation and block swapping fail authentication.
 - Part captions carry an encrypted header with no names.
 - The loopback range server binds to `127.0.0.1`, uses a random port and a per-session token, and never writes plaintext to disk.
+- In-app updates download over HTTPS from allowlisted GitHub hosts, require a published SHA-256 digest, and verify it before Android's installer opens. Android enforces the signing key, so an APK signed with a different key is rejected.
 
 Known limits.
 
@@ -146,9 +153,11 @@ Known limits.
 - Telegram API Terms review and residual clauses 1.3 and 3.3 risk are recorded in [docs/adr/ADR-005-telegram-terms-risk.md](docs/adr/ADR-005-telegram-terms-risk.md). Orbit is not affiliated with or endorsed by Telegram.
 - Telegram sees ciphertext sizes, part counts, and timing.
 - This code has not had an independent security audit.
+- There is no in-app PIN, biometric, or auto-lock yet. Anyone who can unlock the phone can open Orbit.
+- Startup update checks contact GitHub (`api.github.com`) and send your IP address and the `Orbit` User-Agent. There is no setting to disable the check yet.
 - Transfers run under a foreground service with a notification. Android may still stop long jobs under battery pressure.
-- Plaintext staging copies exist in app private storage for paused or failed imports until the job completes or is cancelled.
-- Uninstalling deletes a local vault and its ciphertext. A Telegram-backed vault can be found again on a new device with the recovery phrase and sign-in. Keep originals elsewhere.
+- Plaintext staging copies exist in app private storage while an import is queued, running, paused, or failed and are deleted on completion or cancel. PDF temp files are deleted on close and swept at startup; startup also sweeps other stale plaintext temp and cache residue.
+- Android backup and device transfer are off for all app data domains. Uninstalling deletes a local vault and its ciphertext. A Telegram-backed vault can be found again on a new device with the recovery phrase and sign-in. Keep originals elsewhere.
 
 Read [THREAT_MODEL.md](THREAT_MODEL.md), [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md), and [docs/TELEGRAM_CONSTRAINTS.md](docs/TELEGRAM_CONSTRAINTS.md).
 
@@ -164,11 +173,11 @@ flutter analyze
 flutter build apk --debug
 ```
 
-Release builds use the keystore configured in `app/android/key.properties`, which is gitignored. Without it, Gradle falls back to the debug key. The process is documented in [docs/RELEASE.md](docs/RELEASE.md).
+Release builds require the keystore configured in `app/android/key.properties`, which is gitignored. Without it, release builds fail in Gradle; debug builds still work without it. The process is documented in [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Testing
 
-CI runs the analyzer, the full test suite, a native crypto performance floor, and a debug APK build on every push. The suite covers tamper cases, upload resume after a kill, prompt pause and cancel during blocked or large transfers, concurrent jobs and parallel parts, fresh-install restore, metadata compaction, snapshot replay, two-device conflicts, FTS search, Rewind, trash and purge, export, health reports, onboarding without a visible seed, dark mode persistence, file actions, multi-file import, and vault isolation between phrases. The current suite is 438 passing tests with 2 skipped by design. The README screenshot table and docs images stay current.
+CI runs the analyzer, the full test suite, a native crypto performance floor, and a debug APK build on every push. The suite covers tamper cases, upload resume after a kill, prompt pause and cancel during blocked or large transfers, concurrent jobs and parallel parts, fresh-install restore, metadata compaction, snapshot replay, two-device conflicts, FTS search, Rewind, trash and purge, export, health reports, onboarding without a visible seed, dark mode persistence, file actions, multi-file import, and vault isolation between phrases. The README screenshot table and docs images stay current.
 
 Measured on this desktop. XChaCha20-Poly1305 through libsodium runs at 255 to 441 MB/s encrypt across 256 KiB to 4 MiB blocks in the latest run, about 15 to 26 times the pure Dart backend. Library summary at 200,000 nodes fell from 1,090 ms to 23.9 ms, Recent from 93 ms to 7.0 ms, and bounded broad search from 209 ms to 3.7 ms. The native floor test fails CI if the app silently falls back. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 

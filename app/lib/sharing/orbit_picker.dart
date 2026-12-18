@@ -104,4 +104,15 @@ class OrbitPicker {
       // The copy thread will stop on its own or already finished.
     }
   }
+
+  /// Releases the persistable read grant for an abandoned [uri].
+  Future<void> release(String uri) async {
+    try {
+      await _channel.invokeMethod<Object?>('releaseUri', {'uri': uri});
+    } on MissingPluginException {
+      // Non-Android test hosts have no native picker bridge.
+    } on PlatformException {
+      // The provider may not have granted persistable access.
+    }
+  }
 }

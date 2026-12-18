@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -242,6 +244,15 @@ class UpdateController extends StateNotifier<UpdateState> {
     if (path == null || _installing) return;
     _installing = true;
     try {
+      if (!_isUsableApk(path)) {
+        if (!mounted) return;
+        state = state.copyWith(
+          phase: UpdatePhase.error,
+          error: 'The downloaded update is no longer available.',
+          apkPath: null,
+        );
+        return;
+      }
       var allowed = false;
       try {
         allowed = await _service.canInstallPackages();
@@ -281,6 +292,18 @@ class UpdateController extends StateNotifier<UpdateState> {
     }
   }
 
+  bool _isUsableApk(String path) {
+    try {
+      final file = File(path);
+      if (file.lengthSync() <= 0) return false;
+      final handle = file.openSync();
+      handle.closeSync();
+      return true;
+    } on FileSystemException {
+      return false;
+    }
+  }
+
   Future<void> openPermissionSettings() async {
     try {
       await _service.openInstallPermissionSettings();
@@ -314,8 +337,14 @@ class UpdateController extends StateNotifier<UpdateState> {
       await checkForUpdate();
       return;
     }
-    if (current.apkPath != null) {
-      await _install();
+    final path = current.apkPath;
+    if (path != null) {
+      if (_isUsableApk(path)) {
+        await _install();
+      } else {
+        state = state.copyWith(apkPath: null);
+        await startUpdate();
+      }
     } else {
       await startUpdate();
     }

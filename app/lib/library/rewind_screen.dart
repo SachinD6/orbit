@@ -4,26 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core_models/models.dart';
+import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
+import '../ui/format.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 import 'rewind_view.dart';
-
-const _months = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
 
 class RewindScreen extends ConsumerStatefulWidget {
   const RewindScreen({
@@ -89,21 +76,22 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
     Theme.of(context);
     return Scaffold(
       backgroundColor: OrbitColors.background,
-      appBar: AppBar(title: const Text('Rewind')),
+      appBar: AppBar(title: Text(context.l10n.rewindTitle)),
       body: SafeArea(child: _body(context)),
     );
   }
 
   Widget _body(BuildContext context) {
+    final l10n = context.l10n;
     if (_failed) {
-      return const Center(child: Text('Could not load history.'));
+      return Center(child: Text(l10n.rewindLoadFailed));
     }
     if (!_loaded) return const SizedBox.shrink();
     if (_ops.isEmpty) {
-      return const OrbitEmptyState(
+      return OrbitEmptyState(
         icon: Icons.history,
-        title: 'No history yet.',
-        body: 'Changes to this folder will appear here once you make them.',
+        title: l10n.rewindEmptyTitle,
+        body: l10n.rewindEmptyBody,
       );
     }
     final now = _clockAt(_endMillis);
@@ -120,8 +108,8 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
         _header(context, view),
         Expanded(
           child: view.entries.isEmpty
-              ? const Center(
-                  child: Text('Nothing in this folder at this time.'),
+              ? Center(
+                  child: Text(l10n.rewindNothingAtTime),
                 )
               : ListView.builder(
                   padding: const EdgeInsets.fromLTRB(
@@ -166,7 +154,7 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
                 widget.folderId!,
                 view.folderRestoreName!,
               ),
-              child: const Text('Restore name'),
+              child: Text(context.l10n.rewindRestoreName),
             ),
         ],
       ),
@@ -212,7 +200,9 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        folder ? 'Folder' : 'File',
+                        folder
+                            ? context.l10n.commonFolder
+                            : context.l10n.commonFile,
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
@@ -237,6 +227,7 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
   }
 
   List<Widget>? _actions(BuildContext context, RewindEntry entry) {
+    final l10n = context.l10n;
     if (entry.goneNow) {
       return [
         Container(
@@ -249,7 +240,7 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
             borderRadius: BorderRadius.circular(OrbitRadii.full),
           ),
           child: Text(
-            'Deleted',
+            l10n.rewindDeleted,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.labelMedium,
@@ -258,7 +249,7 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
         TextButton.icon(
           onPressed: () => _restore(entry.node),
           icon: const Icon(Icons.restore_rounded, size: 18),
-          label: const Text('Restore'),
+          label: Text(l10n.actionRestore),
         ),
       ];
     }
@@ -268,7 +259,7 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
       TextButton.icon(
         onPressed: () => _rename(entry.node.id, name),
         icon: const Icon(Icons.history_rounded, size: 18),
-        label: const Text('Restore name'),
+        label: Text(l10n.rewindRestoreName),
       ),
     ];
   }
@@ -340,16 +331,17 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
 
   Future<void> _restore(OrbitNode node) async {
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
     try {
       await ref.read(vaultServiceProvider).restoreNode(node.id);
       messenger.showSnackBar(
-        SnackBar(content: Text('Restored ${node.name}.')),
+        SnackBar(content: Text(l10n.libraryRestored(node.name))),
       );
     } on VaultServiceException catch (error) {
       messenger.showSnackBar(SnackBar(content: Text(error.message)));
     } on Object {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Could not restore that item.')),
+        SnackBar(content: Text(l10n.libraryRestoreFailed)),
       );
     }
     await _load();
@@ -357,25 +349,21 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
 
   Future<void> _rename(String nodeId, String name) async {
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
     try {
       await ref.read(vaultServiceProvider).rename(nodeId, name);
       messenger.showSnackBar(
-        SnackBar(content: Text('Renamed to $name.')),
+        SnackBar(content: Text(l10n.rewindRenamedTo(name))),
       );
     } on VaultServiceException catch (error) {
       messenger.showSnackBar(SnackBar(content: Text(error.message)));
     } on Object {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Could not rename that item.')),
+        SnackBar(content: Text(l10n.rewindRenameFailed)),
       );
     }
     await _load();
   }
 
-  String _formatTime(int millis) {
-    final time = DateTime.fromMillisecondsSinceEpoch(millis);
-    final minute = time.minute.toString().padLeft(2, '0');
-    return '${time.day} ${_months[time.month - 1]} ${time.year}, '
-        '${time.hour}:$minute';
-  }
+  String _formatTime(int millis) => formatFullDate(millis, l10n: context.l10n);
 }

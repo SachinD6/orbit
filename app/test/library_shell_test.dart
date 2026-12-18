@@ -5,6 +5,8 @@ import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/viewer/gallery_entry.dart';
+import 'package:orbit/viewer/viewer_screen.dart';
 
 import 'ui_harness.dart';
 
@@ -80,7 +82,8 @@ void main() {
     await stopUi(tester);
   });
 
-  testWidgets('library header, filters and grid toggle work', (tester) async {
+  testWidgets('library header, category pages and grid toggle work',
+      (tester) async {
     final app = await startUi(tester);
     final photo = await app.service.importFile(
       null,
@@ -102,28 +105,23 @@ void main() {
     expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
     expect(find.byKey(const ValueKey('library-search')), findsOneWidget);
     expect(find.byKey(const ValueKey('library-more')), findsOneWidget);
+    expect(find.byType(FilterChip), findsNothing);
 
-    await tester.tap(find.widgetWithText(FilterChip, 'Images'));
+    await tester.tap(find.byKey(const ValueKey('category-images')));
     await tester.pumpAndSettle();
-    expect(find.byKey(ValueKey('row-$photo')), findsOneWidget);
-    expect(find.byKey(ValueKey('row-$doc')), findsNothing);
-    expect(find.byKey(ValueKey('row-$other')), findsNothing);
+    expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('category-title'))).data,
+      'Images',
+    );
+    expect(find.byKey(ValueKey('category-item-$photo')), findsOneWidget);
+    expect(find.byKey(ValueKey('category-item-$doc')), findsNothing);
+    expect(find.byKey(ValueKey('category-item-$other')), findsNothing);
 
-    await tester.tap(find.widgetWithText(FilterChip, 'Documents'));
+    await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    expect(find.byKey(ValueKey('row-$photo')), findsNothing);
-    expect(find.byKey(ValueKey('row-$doc')), findsOneWidget);
-    expect(find.byKey(ValueKey('row-$other')), findsNothing);
-
-    await tester.ensureVisible(find.widgetWithText(FilterChip, 'Other'));
-    await tester.tap(find.widgetWithText(FilterChip, 'Other'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(ValueKey('row-$other')), findsOneWidget);
-    expect(find.byKey(ValueKey('row-$photo')), findsNothing);
-
-    await tester.ensureVisible(find.widgetWithText(FilterChip, 'All'));
-    await tester.tap(find.widgetWithText(FilterChip, 'All'));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('category-page')), findsNothing);
+    expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
     expect(find.byKey(ValueKey('row-$photo')), findsOneWidget);
     expect(find.byKey(ValueKey('row-$doc')), findsOneWidget);
     expect(find.byKey(ValueKey('row-$other')), findsOneWidget);
@@ -176,9 +174,42 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('category-videos')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('category-title'))).data,
+      'Videos',
+    );
     expect(find.text('clip.mp4'), findsOneWidget);
     expect(find.text('note.txt'), findsNothing);
     expect(find.text('Docs'), findsNothing);
+    expect(find.byKey(const ValueKey('category-all')), findsNothing);
+
+    await stopUi(tester);
+  });
+
+  testWidgets('library opens images with the visible image gallery',
+      (tester) async {
+    final app = await startUi(tester);
+    final first = await app.service.importFile(
+      null,
+      'a.png',
+      base64Decode(_png),
+    );
+    final second = await app.service.importFile(
+      null,
+      'b.png',
+      base64Decode(_png),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(ValueKey('row-$second')));
+    await tester.pumpAndSettle();
+    final viewer = tester.widget<ViewerScreen>(find.byType(ViewerScreen));
+    expect(viewer.gallery, [
+      GalleryEntry(nodeId: first, name: 'a.png'),
+      GalleryEntry(nodeId: second, name: 'b.png'),
+    ]);
+    expect(viewer.initialIndex, 1);
 
     await stopUi(tester);
   });

@@ -1,0 +1,510 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/core_models/models.dart';
+import 'package:orbit/db/database.dart';
+import 'package:orbit/library/category_screen.dart';
+import 'package:orbit/ui/format.dart';
+import 'package:orbit/viewer/gallery_entry.dart';
+import 'package:orbit/viewer/viewer_screen.dart';
+
+import 'sqlcipher_host.dart';
+import 'ui_harness.dart';
+
+const _png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
+    '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+HybridClock _clock(int physical, {int? counter, String device = 'cat-test'}) =>
+    HybridClock(
+      physicalMillis: physical,
+      counter: counter ?? physical,
+      deviceId: device,
+    );
+
+OrbitNode _node(
+  String id,
+  String name,
+  NodeKind kind, {
+  String? parentId,
+  int physical = 1,
+  int? counter,
+  String? device,
+  bool deleted = false,
+}) {
+  final clock =
+      _clock(physical, counter: counter, device: device ?? 'cat-test');
+  return OrbitNode(
+    id: id,
+    parentId: parentId,
+    name: name,
+    kind: kind,
+    createdClock: clock,
+    updatedClock: clock,
+    deletedClock: deleted ? clock : null,
+  );
+}
+
+FileVersion _version(String id, String nodeId, int size, int created) =>
+    FileVersion(
+      id: id,
+      nodeId: nodeId,
+      size: size,
+      blockSize: 16,
+      partBlockCount: 1,
+      totalBlocks: 1,
+      wrappedFileKey: Uint8List(56),
+      dedupHash: 'hash-$id',
+      createdClock: _clock(created),
+    );
+
+NodeRow _row(
+  String id,
+  String name,
+  int physical, {
+  String ext = '.png',
+  int kind = 1,
+}) =>
+    NodeRow(
+      id: id,
+      name: name,
+      kind: kind,
+      createdPhysical: physical,
+      createdCounter: physical,
+      createdDevice: 'cat-test',
+      updatedPhysical: physical,
+      updatedCounter: physical,
+      updatedDevice: 'cat-test',
+      ext: ext,
+    );
+
+void main() {
+  ensureHostSqlCipherForTests();
+
+  test('category entries group into Today, Yesterday and dated headings', () {
+    final now = DateTime(2026, 12, 18, 12);
+    int at(int daysAgo, int hour) => DateTime(
+          2026,
+          12,
+          18 - daysAgo,
+          hour,
+        ).millisecondsSinceEpoch;
+    final entries = [
+      CategoryFileEntry(row: _row('a', 'a.png', at(0, 9)), size: 1),
+      CategoryFileEntry(row: _row('b', 'b.png', at(0, 8)), size: 2),
+      CategoryFileEntry(row: _row('c', 'c.png', at(1, 9)), size: 3),
+      CategoryFileEntry(row: _row('d', 'd.png', at(2, 9)), size: 4),
+      CategoryFileEntry(row: _row('e', 'e.png', at(5, 9)), size: 5),
+    ];
+
+    final groups = groupCategoryEntriesByDate(entries, now: now);
+    expect(groups.map((group) => group.label), [
+      'Today',
+      'Yesterday',
+      'Dec 16, 2026',
+      'Dec 13, 2026',
+    ]);
+    expect(groups.map((group) => group.entries.length), [2, 1, 1, 1]);
+    expect(groups.first.entries.map((entry) => entry.row.id), ['a', 'b']);
+  });
+
+  test('category query filters live files, hides trashed trees and adds sizes',
+      () async {
+    final db = OrbitDatabase.memory();
+    addTearDown(db.close);
+    await db.saveNodes([
+      _node('photos', 'Photos', NodeKind.folder, physical: 50),
+      _node('trash', 'Trash', NodeKind.folder, physical: 51, deleted: true),
+      _node('nested', 'Nested', NodeKind.folder,
+          parentId: 'trash', physical: 52),
+      _node('img-old', 'old.png', NodeKind.fileNode,
+          parentId: 'photos', physical: 1000),
+      _node('img-mid', 'mid.JPG', NodeKind.fileNode,
+          parentId: 'photos', physical: 2000),
+      _node('img-new', 'new.webp', NodeKind.fileNode, physical: 3000),
+      _node('img-trashed', 'gone.png', NodeKind.fileNode,
+          physical: 9000, deleted: true),
+      _node('img-hidden', 'hidden.png', NodeKind.fileNode,
+          parentId: 'trash', physical: 8000),
+      _node('img-deep', 'deep.png', NodeKind.fileNode,
+          parentId: 'nested', physical: 7000),
+      _node('fake-folder', 'folder.png', NodeKind.folder, physical: 6000),
+      _node('doc', 'notes.txt', NodeKind.fileNode,
+          parentId: 'photos', physical: 3500),
+      _node('clip', 'clip.mp4', NodeKind.fileNode, physical: 2500),
+      _node('song', 'song.mp3', NodeKind.fileNode, physical: 700),
+      _node('data', 'data.bin', NodeKind.fileNode, physical: 800),
+      _node('noext', 'README', NodeKind.fileNode, physical: 900),
+    ]);
+    await db.saveVersion(_version('v-old', 'img-old', 111, 10), const []);
+    await db.saveVersion(_version('v-mid-1', 'img-mid', 50, 10), const []);
+    await db.saveVersion(_version('v-mid-2', 'img-mid', 222, 20), const []);
+    await db.saveVersion(_version('v-new', 'img-new', 333, 10), const []);
+
+    final images = await db.watchCategoryFiles(FileFilter.images).first;
+    expect(
+        images.map((entry) => entry.row.id), ['img-new', 'img-mid', 'img-old']);
+    expect(images.map((entry) => entry.size), [333, 222, 111]);
+    expect(images.every((entry) => entry.row.kind == 1), isTrue);
+
+    expect(
+      (await db.watchCategoryFiles(FileFilter.videos).first)
+          .map((entry) => entry.row.id),
+      ['clip'],
+    );
+    expect(
+      (await db.watchCategoryFiles(FileFilter.audio).first)
+          .map((entry) => entry.row.id),
+      ['song'],
+    );
+    expect(
+      (await db.watchCategoryFiles(FileFilter.documents).first)
+          .map((entry) => entry.row.id),
+      ['doc'],
+    );
+    expect(
+      (await db.watchCategoryFiles(FileFilter.other).first)
+          .map((entry) => entry.row.id),
+      ['noext', 'data'],
+    );
+    final all = await db.watchCategoryFiles(FileFilter.all).first;
+    expect(
+      all.map((entry) => entry.row.id),
+      [
+        'doc',
+        'img-new',
+        'clip',
+        'img-mid',
+        'img-old',
+        'noext',
+        'data',
+        'song',
+      ],
+    );
+    final nullFilter = await db.watchCategoryFiles(null).first;
+    expect(
+      nullFilter.map((entry) => entry.row.id),
+      all.map((entry) => entry.row.id),
+    );
+    expect(
+      (await db.watchCategoryFiles(FileFilter.images, limit: 2).first)
+          .map((entry) => entry.row.id),
+      ['img-new', 'img-mid'],
+    );
+  });
+
+  test('category query tie-breaks by counter, device and id', () async {
+    final db = OrbitDatabase.memory();
+    addTearDown(db.close);
+    await db.saveNodes([
+      _node('counter-low', 'a.png', NodeKind.fileNode,
+          physical: 5000, counter: 1, device: 'z'),
+      _node('counter-high', 'b.png', NodeKind.fileNode,
+          physical: 5000, counter: 2, device: 'a'),
+      _node('device-low', 'c.png', NodeKind.fileNode,
+          physical: 5000, counter: 1, device: 'a'),
+      _node('id-b', 'd.png', NodeKind.fileNode,
+          physical: 5000, counter: 3, device: 'same'),
+      _node('id-a', 'e.png', NodeKind.fileNode,
+          physical: 5000, counter: 3, device: 'same'),
+    ]);
+
+    final images = await db.watchCategoryFiles(FileFilter.images).first;
+    expect(
+      images.map((entry) => entry.row.id),
+      ['id-a', 'id-b', 'counter-high', 'counter-low', 'device-low'],
+    );
+  });
+
+  test('category query scans past a full candidate page of hidden files',
+      () async {
+    final db = OrbitDatabase.memory();
+    addTearDown(db.close);
+    await db.saveNodes([
+      _node('trash', 'Trash', NodeKind.folder, physical: 1, deleted: true),
+      _node('ancient', 'ancient.png', NodeKind.fileNode, physical: 1000),
+      for (var i = 0; i < 1005; i++)
+        _node(
+          'hidden-$i',
+          'hidden-$i.png',
+          NodeKind.fileNode,
+          parentId: 'trash',
+          physical: 2000 + i,
+        ),
+    ]);
+
+    final images = await db.watchCategoryFiles(FileFilter.images).first;
+    expect(images.map((entry) => entry.row.id), ['ancient']);
+  });
+
+  testWidgets('category tile opens image page and viewer gets gallery',
+      (tester) async {
+    final app = await startUi(tester, width: 390, height: 900);
+    final trips = await app.service.createFolder(null, 'Trips');
+    final older = await app.service.importFile(
+      trips,
+      'older.png',
+      base64Decode(_png),
+    );
+    final newer = await app.service.importFile(
+      null,
+      'newer.png',
+      base64Decode(_png),
+    );
+    final doc = await app.service.importFile(
+      null,
+      'notes.txt',
+      utf8.encode('hello'),
+    );
+    await app.service.importFile(null, 'clip.mp4', utf8.encode('video'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('category-images')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('category-title'))).data,
+      'Images',
+    );
+    expect(find.textContaining('2 files · '), findsOneWidget);
+    expect(find.byKey(ValueKey('category-item-$older')), findsOneWidget);
+    expect(find.byKey(ValueKey('category-item-$newer')), findsOneWidget);
+    expect(find.byKey(ValueKey('category-item-$doc')), findsNothing);
+    expect(find.text('notes.txt'), findsNothing);
+    expect(find.text('clip.mp4'), findsNothing);
+    expect(find.text('Trips'), findsNothing);
+
+    await tester.tap(find.byKey(ValueKey('category-item-$newer')));
+    await tester.pumpAndSettle();
+    var viewer = tester.widget<ViewerScreen>(find.byType(ViewerScreen));
+    expect(viewer.nodeId, newer);
+    expect(viewer.gallery, [
+      GalleryEntry(nodeId: newer, name: 'newer.png'),
+      GalleryEntry(nodeId: older, name: 'older.png'),
+    ]);
+    expect(viewer.initialIndex, 0);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('category-item-$older')));
+    await tester.pumpAndSettle();
+    viewer = tester.widget<ViewerScreen>(find.byType(ViewerScreen));
+    expect(viewer.nodeId, older);
+    expect(viewer.initialIndex, 1);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('category-page')), findsNothing);
+    expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
+
+    await stopUi(tester);
+  });
+
+  testWidgets('empty category page offers a way back to library',
+      (tester) async {
+    final app = await startUi(tester);
+    await app.service.importFile(null, 'notes.txt', utf8.encode('hello'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('category-images')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-empty')), findsOneWidget);
+    expect(find.text('No images yet'), findsOneWidget);
+    expect(find.text('Back to library'), findsOneWidget);
+
+    await tester.tap(find.text('Back to library'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('category-page')), findsNothing);
+    expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
+
+    await stopUi(tester);
+  });
+
+  testWidgets('video, audio, document and other pages open their files',
+      (tester) async {
+    final app = await startUi(tester, width: 390, height: 900);
+    final video = await app.service.importFile(
+      null,
+      'clip.mp4',
+      utf8.encode('video'),
+    );
+    final audio = await app.service.importFile(
+      null,
+      'song.mp3',
+      utf8.encode('audio'),
+    );
+    final doc = await app.service.importFile(
+      null,
+      'notes.txt',
+      utf8.encode('hello'),
+    );
+    final other = await app.service.importFile(
+      null,
+      'data.bin',
+      utf8.encode('binary'),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> openCategory(String name) async {
+      await tester.tap(find.byKey(ValueKey('category-$name')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
+    }
+
+    Future<void> backToLibrary() async {
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
+    }
+
+    await openCategory('videos');
+    expect(find.text('clip.mp4'), findsOneWidget);
+    expect(find.byKey(ValueKey('category-item-$video')), findsOneWidget);
+    expect(find.text('notes.txt'), findsNothing);
+    await backToLibrary();
+
+    await openCategory('audio');
+    expect(find.byKey(ValueKey('category-item-$audio')), findsOneWidget);
+    expect(find.text('song.mp3'), findsOneWidget);
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+    await backToLibrary();
+
+    await openCategory('other');
+    expect(find.byKey(ValueKey('category-item-$other')), findsOneWidget);
+    expect(find.text('data.bin'), findsOneWidget);
+    expect(find.text('clip.mp4'), findsNothing);
+    await backToLibrary();
+
+    await openCategory('documents');
+    expect(find.byKey(ValueKey('category-item-$doc')), findsOneWidget);
+    expect(find.text('notes.txt'), findsOneWidget);
+    expect(find.text('1 file · 5 B'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+    await tester.tap(find.byKey(ValueKey('category-item-$doc')));
+    await tester.pumpAndSettle();
+    final viewer = tester.widget<ViewerScreen>(find.byType(ViewerScreen));
+    expect(viewer.nodeId, doc);
+    expect(viewer.gallery, isNull);
+    expect(
+      tester.widget<SelectableText>(find.byType(SelectableText)).data,
+      'hello',
+    );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await backToLibrary();
+
+    await stopUi(tester);
+  });
+
+  testWidgets('category pages show date sections and total sizes',
+      (tester) async {
+    final app = await startUi(tester, width: 390, height: 900);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final old = now - const Duration(days: 3).inMilliseconds;
+    await app.db.saveNodes([
+      _node('old-img', 'old.png', NodeKind.fileNode, physical: old),
+      _node('old-vid', 'old.mp4', NodeKind.fileNode, physical: old),
+      _node('old-doc', 'old.txt', NodeKind.fileNode, physical: old),
+      _node('old-bin', 'old.bin', NodeKind.fileNode, physical: old),
+      _node('new-doc', 'new.txt', NodeKind.fileNode, physical: now),
+    ]);
+    await app.db
+        .saveVersion(_version('v-old-img', 'old-img', 100, old), const []);
+    await app.db
+        .saveVersion(_version('v-old-vid', 'old-vid', 300, old), const []);
+    await app.db
+        .saveVersion(_version('v-old-doc', 'old-doc', 200, old), const []);
+    await app.db
+        .saveVersion(_version('v-old-bin', 'old-bin', 400, old), const []);
+    await app.db
+        .saveVersion(_version('v-new-doc', 'new-doc', 50, now), const []);
+    await tester.pumpAndSettle();
+    final heading = categoryDateHeading(old);
+    expect(heading, isNot('Today'));
+    expect(heading, isNot('Yesterday'));
+
+    Future<void> checkCategory(
+      String name,
+      String expectedCount,
+      List<String> expectedHeadings,
+    ) async {
+      await tester.tap(find.byKey(ValueKey('category-$name')));
+      await tester.pumpAndSettle();
+      expect(find.text(expectedCount), findsOneWidget, reason: name);
+      for (final label in expectedHeadings) {
+        expect(find.text(label), findsOneWidget, reason: '$name $label');
+      }
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+    }
+
+    await checkCategory('images', '1 file · 100 B', [heading]);
+    await checkCategory('videos', '1 file · 300 B', [heading]);
+    await checkCategory(
+      'documents',
+      '2 files · 250 B',
+      ['Today', heading],
+    );
+    await checkCategory('other', '1 file · 400 B', [heading]);
+
+    await stopUi(tester);
+  });
+
+  testWidgets('category pages survive 200 percent text without overflow',
+      (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final app = await startUi(tester, width: 360, height: 800);
+    await app.service.importFile(
+      null,
+      'a long photo name that should ellipsize.png',
+      base64Decode(_png),
+    );
+    await app.service.importFile(
+      null,
+      'a long video name that should ellipsize.mp4',
+      utf8.encode('video'),
+    );
+    await app.service.importFile(
+      null,
+      'a long audio name that should ellipsize.mp3',
+      utf8.encode('audio'),
+    );
+    await app.service.importFile(
+      null,
+      'a long document name that should ellipsize.txt',
+      utf8.encode('hello'),
+    );
+    await app.service.importFile(
+      null,
+      'a long other name that should ellipsize.bin',
+      utf8.encode('binary'),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    for (final name in const [
+      'images',
+      'videos',
+      'audio',
+      'documents',
+      'other',
+    ]) {
+      final tile = find.byKey(ValueKey('category-$name'));
+      await tester.ensureVisible(tile);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: name);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'back from $name');
+    }
+
+    await stopUi(tester);
+  });
+}

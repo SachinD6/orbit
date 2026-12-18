@@ -37,12 +37,17 @@ class ParityCollection {
 
   final List<String> _paths = [];
   final Map<int, Uint8List> _pending = {};
+  final Set<int> _captured = <int>{};
   Future<void> _chain = Future<void>.value();
   int _nextPart = 1;
   int _fileIndex = 0;
   bool _closed = false;
   bool _overflowed = false;
   Object? _error;
+
+  /// Part numbers captured in memory during this upload, not downloaded at
+  /// finish time.
+  Set<int> get capturedPartNumbers => Set<int>.unmodifiable(_captured);
 
   /// Largest stripe encoded off the UI isolate. Smaller stripes finish in a
   /// few milliseconds and skip spawning a short-lived isolate.
@@ -70,10 +75,12 @@ class ParityCollection {
     if (partNumber > _nextPart + _maxBufferedParts) {
       _overflowed = true;
       _pending.clear();
+      _captured.clear();
       return null;
     }
     if (_pending.containsKey(partNumber)) return null;
     _pending[partNumber] = bytes;
+    _captured.add(partNumber);
     return _drainReadyStripes();
   }
 
@@ -152,6 +159,7 @@ class ParityCollection {
     required TelegramGateway gateway,
     required List<PartRef> sortedParts,
     void Function()? checkStop,
+    void Function(int partNumber, Uint8List bytes)? onPartDownloaded,
   }) async {
     await _chain;
     final backgroundError = _error;
@@ -176,6 +184,7 @@ class ParityCollection {
           if (bytes.length != ref.size) {
             throw StateError('short part read');
           }
+          onPartDownloaded?.call(part, bytes);
         }
         shards.add(
           bytes.length == shardSize ? bytes : padToShardSize(bytes, shardSize),

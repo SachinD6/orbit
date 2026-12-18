@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core_models/models.dart';
+import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
 import '../ui/tokens.dart';
@@ -32,24 +33,24 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
+    final l10n = context.l10n;
     return Scaffold(
       backgroundColor: OrbitColors.background,
-      appBar: AppBar(title: const Text('Trash')),
+      appBar: AppBar(title: Text(l10n.settingsTrashTitle)),
       body: SafeArea(
         child: FutureBuilder<List<OrbitNode>>(
           future: _items,
           builder: (context, snapshot) {
             if (snapshot.hasError) {
-              return const Center(child: Text('Could not load Trash.'));
+              return Center(child: Text(l10n.trashLoadFailed));
             }
             final items = snapshot.data;
             if (items == null) return const SizedBox.shrink();
             if (items.isEmpty) {
-              return const OrbitEmptyState(
+              return OrbitEmptyState(
                 icon: Icons.delete_outline,
-                title: 'Trash is empty.',
-                body: 'Deleted files wait here until you restore or remove '
-                    'them permanently.',
+                title: l10n.trashEmptyTitle,
+                body: l10n.trashEmptyBody,
               );
             }
             return ListView.builder(
@@ -73,6 +74,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
 
   Widget _row(BuildContext context, OrbitNode node) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return Material(
       color: OrbitColors.surfaceRaised,
       clipBehavior: Clip.antiAlias,
@@ -117,7 +119,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                 TextButton.icon(
                   onPressed: () => _restore(node),
                   icon: const Icon(Icons.restore_rounded, size: 18),
-                  label: const Text('Restore'),
+                  label: Text(l10n.actionRestore),
                 ),
                 TextButton.icon(
                   onPressed: () => _purge(node),
@@ -125,7 +127,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                     foregroundColor: OrbitColors.danger,
                   ),
                   icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                  label: const Text('Purge'),
+                  label: Text(l10n.trashPurge),
                 ),
               ],
             ),
@@ -137,38 +139,37 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
 
   Future<void> _restore(OrbitNode node) async {
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
     try {
       await ref.read(vaultServiceProvider).restoreNode(node.id);
       messenger.showSnackBar(
-        SnackBar(content: Text('Restored ${node.name}.')),
+        SnackBar(content: Text(l10n.libraryRestored(node.name))),
       );
     } on VaultServiceException catch (error) {
       messenger.showSnackBar(SnackBar(content: Text(error.message)));
     } on Object {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Could not restore that item.')),
+        SnackBar(content: Text(l10n.libraryRestoreFailed)),
       );
     }
     if (mounted) _reload();
   }
 
   Future<void> _purge(OrbitNode node) async {
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete permanently?'),
-        content: Text(
-          '${node.name} and everything inside it will be removed. '
-          'This cannot be undone.',
-        ),
+        title: Text(l10n.trashDeleteConfirmTitle),
+        content: Text(l10n.trashDeleteConfirmBody(node.name)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
+            child: Text(l10n.actionCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Delete'),
+            child: Text(l10n.actionDelete),
           ),
         ],
       ),
@@ -178,13 +179,13 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
     try {
       await ref.read(vaultServiceProvider).purge(node.id);
       messenger.showSnackBar(
-        SnackBar(content: Text('Deleted ${node.name}.')),
+        SnackBar(content: Text(l10n.trashDeleted(node.name))),
       );
     } on VaultServiceException catch (error) {
       messenger.showSnackBar(SnackBar(content: Text(error.message)));
     } on Object {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Could not purge that item.')),
+        SnackBar(content: Text(l10n.trashPurgeFailed)),
       );
     }
     if (mounted) _reload();

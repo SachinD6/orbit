@@ -148,4 +148,78 @@ void main() {
       await dir.delete(recursive: true);
     }
   }, skip: hostSqlCipherSkipReason);
+
+  test('failed replace preserves plaintext original and temp for retry',
+      () async {
+    final dir = await Directory.systemTemp.createTemp('orbit-migrate-fail');
+    final file = File('${dir.path}/orbit.sqlite');
+    final tempFile = File('${file.path}.migrating');
+    final keyHex = databaseKeyFor(_masterKey);
+    addTearDown(() {
+      debugDatabaseMigrationReplace = null;
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    try {
+      final plain = OrbitDatabase(NativeDatabase(file));
+      await plain.saveNode(_node('secret', 'secret-file-name'));
+      await plain.close();
+      final original = await file.readAsBytes();
+
+      debugDatabaseMigrationReplace = (temp, target) {
+        expect(latin1.decode(target.readAsBytesSync()),
+            contains('secret-file-name'));
+        expect(temp.existsSync(), isTrue);
+        throw const FileSystemException('injected rename failure');
+      };
+      expect(
+        () => OrbitDatabase.at(file, databaseKeyHex: keyHex),
+        throwsA(isA<DatabaseEncryptionError>()),
+      );
+      expect(await file.readAsBytes(), original);
+      expect(latin1.decode(await file.readAsBytes()),
+          contains('secret-file-name'));
+      expect(tempFile.existsSync(), isTrue);
+
+      debugDatabaseMigrationReplace = null;
+      final recovered = OrbitDatabase.at(file, databaseKeyHex: keyHex);
+      expect(
+        (await recovered.allNodes()).single.name,
+        'secret-file-name',
+      );
+      await recovered.close();
+      expect(tempFile.existsSync(), isFalse);
+      expect(latin1.decode(await file.readAsBytes()),
+          isNot(contains('secret-file-name')));
+    } finally {
+      debugDatabaseMigrationReplace = null;
+    }
+  }, skip: hostSqlCipherSkipReason);
+
+  test('interrupted migration temp is discarded and retried on open', () async {
+    final dir = await Directory.systemTemp.createTemp('orbit-migrate-crash');
+    final file = File('${dir.path}/orbit.sqlite');
+    final keyHex = databaseKeyFor(_masterKey);
+    addTearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    try {
+      final plain = OrbitDatabase(NativeDatabase(file));
+      await plain.saveNode(_node('secret', 'secret-file-name'));
+      await plain.close();
+      final tempFile = File('${file.path}.migrating')
+        ..writeAsStringSync('partial encrypted residue', flush: true);
+
+      final migrated = OrbitDatabase.at(file, databaseKeyHex: keyHex);
+      expect(
+        (await migrated.allNodes()).single.name,
+        'secret-file-name',
+      );
+      await migrated.close();
+      expect(tempFile.existsSync(), isFalse);
+      final raw = latin1.decode(await file.readAsBytes());
+      expect(raw.contains('secret-file-name'), isFalse);
+    } finally {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    }
+  }, skip: hostSqlCipherSkipReason);
 }

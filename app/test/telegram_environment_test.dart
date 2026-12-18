@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_models/models.dart';
+import 'package:orbit/db/database.dart';
 import 'package:orbit/telegram_gateway/gateway.dart';
 import 'package:orbit/telegram_gateway/local_gateway.dart';
 import 'package:orbit/telegram_gateway/metadata_gateway_tdlib.dart';
@@ -12,6 +13,7 @@ import 'package:orbit/telegram_gateway/tdlib_transport.dart';
 import 'package:orbit/vault/local_metadata_gateway.dart';
 import 'package:orbit/vault/metadata_sync.dart';
 import 'package:orbit/vault/recovery_phrase.dart';
+import 'package:orbit/vault/resilient_channel.dart';
 import 'package:orbit/vault/secret_store.dart';
 import 'package:orbit/vault/vault_environment.dart';
 import 'package:path/path.dart' as p;
@@ -19,9 +21,13 @@ import 'package:path/path.dart' as p;
 import 'sqlcipher_host.dart';
 
 class _FakeTelegramGateway implements TelegramGateway {
-  _FakeTelegramGateway({this.createError});
+  _FakeTelegramGateway({
+    this.createError,
+    this.createdChatId = '888',
+  });
 
   final Object? createError;
+  final String createdChatId;
   var createCalls = 0;
 
   @override
@@ -29,7 +35,7 @@ class _FakeTelegramGateway implements TelegramGateway {
     createCalls++;
     final error = createError;
     if (error != null) throw error;
-    return '888';
+    return createdChatId;
   }
 
   @override
@@ -239,5 +245,226 @@ void main() {
       throwsA(isA<GatewayFailure>()),
     );
     expect(await store.readChatId(), isNull);
+  }, skip: hostSqlCipherSkipReason);
+  Future<void> saveResilientSetting(
+    Directory support,
+    VaultSession session,
+  ) async {
+    final root = Directory(p.join(support.path, 'orbit', session.vaultId))
+      ..createSync(recursive: true);
+    final db = OrbitDatabase.at(
+      File(p.join(root.path, 'orbit.sqlite')),
+      databaseKeyHex: databaseKeyFor(session.masterKey),
+    );
+    try {
+      await ResilientModeStore(db).save(true);
+    } finally {
+      await db.close();
+    }
+  }
+
+  test('resilient mode binds a new parity channel when enabled', () async {
+    final support = await tempSupport();
+    final vaultSession = session();
+    await saveResilientSetting(support, vaultSession);
+    final store = InMemoryTelegramCredentialStore();
+    await store.saveCredentials(
+      apiId: 4242,
+      apiHash: 'hash',
+      chatId: '777',
+      backend: vaultBackendTelegram,
+    );
+    final primary = _FakeTelegramGateway();
+    final parity = _FakeTelegramGateway(createdChatId: '999');
+    final metadataByChat = <String, InMemoryMetadataGateway>{};
+    InMemoryMetadataGateway metadataFor(String chatId) =>
+        metadataByChat.putIfAbsent(chatId, InMemoryMetadataGateway.new);
+
+    final env = await VaultEnvironment.open(
+      support: support,
+      session: vaultSession,
+      credentialStore: store,
+      telegramEnvironmentOpener: ({
+        required support,
+        required session,
+        required root,
+        required credentials,
+        required chatId,
+      }) async =>
+          TelegramGatewayBundle(
+        gateway: primary,
+        parityGateway: parity,
+        buildMetadata: metadataFor,
+      ),
+    );
+    addTearDown(env.close);
+
+    expect(env.gateway, same(primary));
+    expect(env.parityGateway, same(parity));
+    expect(parity.createCalls, 1);
+    expect(await store.readParityChatId(), '999');
+    final messages = await metadataFor('999').loadMessages();
+    expect(messages, hasLength(1));
+    expect(
+      tryOpenParityBinding(
+        messages.single,
+        vaultSession.metadataKey,
+        vaultId: vaultSession.vaultId,
+        primaryChatId: '777',
+        parityChatId: '999',
+      ),
+      isNotNull,
+    );
+    expect(
+      tryOpenParityBinding(
+        messages.single,
+        vaultSession.metadataKey,
+        vaultId: vaultSession.vaultId,
+        primaryChatId: '778',
+        parityChatId: '999',
+      ),
+      isNull,
+    );
+  }, skip: hostSqlCipherSkipReason);
+
+  test('resilient mode off leaves parity gateway null and creates nothing',
+      () async {
+    final support = await tempSupport();
+    final store = InMemoryTelegramCredentialStore();
+    await store.saveCredentials(
+      apiId: 4242,
+      apiHash: 'hash',
+      chatId: '777',
+      backend: vaultBackendTelegram,
+    );
+    final primary = _FakeTelegramGateway();
+    final parity = _FakeTelegramGateway(createdChatId: '999');
+    final metadataByChat = <String, InMemoryMetadataGateway>{};
+    InMemoryMetadataGateway metadataFor(String chatId) =>
+        metadataByChat.putIfAbsent(chatId, InMemoryMetadataGateway.new);
+
+    final env = await VaultEnvironment.open(
+      support: support,
+      session: session(),
+      credentialStore: store,
+      telegramEnvironmentOpener: ({
+        required support,
+        required session,
+        required root,
+        required credentials,
+        required chatId,
+      }) async =>
+          TelegramGatewayBundle(
+        gateway: primary,
+        parityGateway: parity,
+        buildMetadata: metadataFor,
+      ),
+    );
+    addTearDown(env.close);
+
+    expect(env.parityGateway, isNull);
+    expect(parity.createCalls, 0);
+    expect(await store.readParityChatId(), isNull);
+  }, skip: hostSqlCipherSkipReason);
+
+  test('resilient mode rejects a stored parity channel without a binding',
+      () async {
+    final support = await tempSupport();
+    final vaultSession = session();
+    await saveResilientSetting(support, vaultSession);
+    final store = InMemoryTelegramCredentialStore();
+    await store.saveCredentials(
+      apiId: 4242,
+      apiHash: 'hash',
+      chatId: '777',
+      backend: vaultBackendTelegram,
+    );
+    await store.saveParityChatId('999');
+    final primary = _FakeTelegramGateway();
+    final parity = _FakeTelegramGateway(
+      createError: const GatewayFailure('channel creation failed'),
+      createdChatId: '999',
+    );
+    final metadataByChat = <String, InMemoryMetadataGateway>{};
+    InMemoryMetadataGateway metadataFor(String chatId) =>
+        metadataByChat.putIfAbsent(chatId, InMemoryMetadataGateway.new);
+    await metadataFor('999').postMessage(const [1, 2, 3]);
+
+    final env = await VaultEnvironment.open(
+      support: support,
+      session: vaultSession,
+      credentialStore: store,
+      telegramEnvironmentOpener: ({
+        required support,
+        required session,
+        required root,
+        required credentials,
+        required chatId,
+      }) async =>
+          TelegramGatewayBundle(
+        gateway: primary,
+        parityGateway: parity,
+        buildMetadata: metadataFor,
+      ),
+    );
+    addTearDown(env.close);
+
+    expect(env.gateway, same(primary));
+    expect(env.parityGateway, isNull);
+    expect(parity.createCalls, 1);
+  }, skip: hostSqlCipherSkipReason);
+
+  test('resilient mode reuses a stored parity channel with a valid binding',
+      () async {
+    final support = await tempSupport();
+    final vaultSession = session();
+    await saveResilientSetting(support, vaultSession);
+    final store = InMemoryTelegramCredentialStore();
+    await store.saveCredentials(
+      apiId: 4242,
+      apiHash: 'hash',
+      chatId: '777',
+      backend: vaultBackendTelegram,
+    );
+    await store.saveParityChatId('999');
+    final primary = _FakeTelegramGateway();
+    final parity = _FakeTelegramGateway(
+      createError: const GatewayFailure('must not create a channel'),
+      createdChatId: '999',
+    );
+    final metadataByChat = <String, InMemoryMetadataGateway>{};
+    InMemoryMetadataGateway metadataFor(String chatId) =>
+        metadataByChat.putIfAbsent(chatId, InMemoryMetadataGateway.new);
+    await metadataFor('999').postMessage(
+      await sealParityBinding(
+        metadataKey: vaultSession.metadataKey,
+        vaultId: vaultSession.vaultId,
+        primaryChatId: '777',
+        parityChatId: '999',
+      ),
+    );
+
+    final env = await VaultEnvironment.open(
+      support: support,
+      session: vaultSession,
+      credentialStore: store,
+      telegramEnvironmentOpener: ({
+        required support,
+        required session,
+        required root,
+        required credentials,
+        required chatId,
+      }) async =>
+          TelegramGatewayBundle(
+        gateway: primary,
+        parityGateway: parity,
+        buildMetadata: metadataFor,
+      ),
+    );
+    addTearDown(env.close);
+
+    expect(env.parityGateway, same(parity));
+    expect(parity.createCalls, 0);
+    expect(await store.readParityChatId(), '999');
   }, skip: hostSqlCipherSkipReason);
 }

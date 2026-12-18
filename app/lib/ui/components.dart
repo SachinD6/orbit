@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/l10n.dart';
 import '../vault/thumbnail_cache.dart';
 import 'format.dart';
 import 'tokens.dart';
@@ -27,9 +28,10 @@ class IconBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(size * 0.30);
-    final background = filled ? OrbitColors.accent : OrbitColors.surface;
-    final foreground =
-        filled ? OrbitColors.onAccent : OrbitColors.textSecondary;
+    final background = filled
+        ? OrbitColors.accent
+        : color.withOpacity(OrbitColors.isDark ? 0.20 : 0.12);
+    final foreground = filled ? OrbitColors.onAccent : color;
     return ExcludeSemantics(
       child: Container(
         width: size,
@@ -37,7 +39,7 @@ class IconBadge extends StatelessWidget {
         decoration: BoxDecoration(
           color: background,
           borderRadius: radius,
-          border: filled ? null : Border.all(color: OrbitColors.hairline),
+          border: filled ? null : Border.all(color: color.withOpacity(0.16)),
         ),
         child: Icon(
           icon,
@@ -65,7 +67,7 @@ class TypeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final visual = fileVisual(name, folder: folder);
-    final radius = BorderRadius.circular(size * 0.28);
+    final radius = BorderRadius.circular(size * 0.30);
     return ExcludeSemantics(
       child: Container(
         width: size,
@@ -73,7 +75,7 @@ class TypeTile extends StatelessWidget {
         decoration: BoxDecoration(
           color: OrbitColors.surface,
           borderRadius: radius,
-          border: Border.all(color: OrbitColors.hairline),
+          border: Border.all(color: OrbitColors.hairline.withOpacity(0.85)),
         ),
         child: Icon(
           visual.icon,
@@ -160,7 +162,7 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
   Widget _entryTile(BuildContext context, ThumbnailEntry entry) {
     final cacheWidth =
         (widget.size * MediaQuery.devicePixelRatioOf(context)).round();
-    final radius = BorderRadius.circular(widget.size * 0.28);
+    final radius = BorderRadius.circular(widget.size * 0.30);
     return Container(
       width: widget.size,
       height: widget.size,
@@ -171,7 +173,7 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
       ),
       foregroundDecoration: BoxDecoration(
         borderRadius: radius,
-        border: Border.all(color: OrbitColors.hairline.withOpacity(0.7)),
+        border: Border.all(color: OrbitColors.hairline.withOpacity(0.65)),
       ),
       child: Image.memory(
         entry.jpegBytes,
@@ -217,6 +219,22 @@ class OrbitCard extends StatelessWidget {
   }
 }
 
+/// Hairline divider for grouped rows, inset to line up with row text after a
+/// leading tile.
+class OrbitRowDivider extends StatelessWidget {
+  const OrbitRowDivider({super.key, this.indent = 68});
+
+  final double indent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsetsDirectional.only(start: indent),
+      child: const Divider(height: 1, thickness: 1),
+    );
+  }
+}
+
 class SectionHeading extends StatelessWidget {
   const SectionHeading(this.label, {super.key});
 
@@ -231,36 +249,37 @@ class SectionHeading extends StatelessWidget {
         OrbitSpacing.four,
         OrbitSpacing.two,
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label.toUpperCase(),
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    letterSpacing: 1.2,
-                    fontWeight: FontWeight.w700,
-                    color: OrbitColors.textSecondary,
-                  ),
+      child: Text(
+        label.toUpperCase(),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              letterSpacing: 0.8,
+              fontWeight: FontWeight.w700,
+              color: OrbitColors.textSecondary,
             ),
-          ),
-          Container(
-            width: 18,
-            height: 1,
-            color: OrbitColors.hairline,
-          ),
-        ],
       ),
     );
   }
 }
 
+/// Large screen title with an optional trailing action and back affordance.
 class PageTitle extends StatelessWidget {
-  const PageTitle(this.title, {super.key});
+  const PageTitle(
+    this.title, {
+    super.key,
+    this.trailing,
+    this.onBack,
+    this.subtitle,
+  });
 
   final String title;
+  final Widget? trailing;
+  final VoidCallback? onBack;
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final detail = subtitle;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         OrbitSpacing.four,
@@ -268,12 +287,56 @@ class PageTitle extends StatelessWidget {
         OrbitSpacing.four,
         OrbitSpacing.three,
       ),
-      child: Text(
-        title,
-        style: Theme.of(context).textTheme.displaySmall?.copyWith(
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.8,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (onBack != null) ...[
+            Material(
+              color: OrbitColors.surfaceRaised,
+              shape: CircleBorder(
+                side: BorderSide(color: OrbitColors.hairline),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: IconButton(
+                tooltip: context.l10n.actionBack,
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  onBack!();
+                },
+                icon: const Icon(Icons.arrow_back_rounded),
+              ),
             ),
+            const SizedBox(width: OrbitSpacing.three),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.displaySmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.8,
+                  ),
+                ),
+                if (detail != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    detail,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: OrbitColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (trailing != null) ...[
+            const SizedBox(width: OrbitSpacing.three),
+            trailing!,
+          ],
+        ],
       ),
     );
   }
@@ -306,73 +369,68 @@ class OrbitEmptyState extends StatelessWidget {
     final secondary = secondaryLabel;
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
+        constraints: const BoxConstraints(maxWidth: 400),
         child: Padding(
           padding: const EdgeInsets.symmetric(
-            horizontal: OrbitSpacing.four,
-            vertical: OrbitSpacing.six,
+            horizontal: OrbitSpacing.six,
+            vertical: OrbitSpacing.eight,
           ),
-          child: OrbitCard(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: OrbitSpacing.six,
-                vertical: OrbitSpacing.eight,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 76,
+                height: 76,
+                decoration: BoxDecoration(
+                  color: OrbitColors.accentSoft,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: OrbitColors.accent.withOpacity(0.12),
+                  ),
+                ),
+                child: Icon(icon, size: 32, color: OrbitColors.accent),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(
-                      color: OrbitColors.surface,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: OrbitColors.hairline),
-                    ),
-                    child: Icon(icon, size: 30, color: OrbitColors.accent),
+              const SizedBox(height: OrbitSpacing.six),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: OrbitSpacing.two),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 320),
+                child: Text(
+                  body,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: OrbitColors.textSecondary,
+                    height: 1.5,
                   ),
-                  const SizedBox(height: OrbitSpacing.six),
-                  Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: OrbitSpacing.two),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 360),
-                    child: Text(
-                      body,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: OrbitColors.textSecondary,
+                ),
+              ),
+              if (primary != null || secondary != null) ...[
+                const SizedBox(height: OrbitSpacing.six),
+                Wrap(
+                  spacing: OrbitSpacing.three,
+                  runSpacing: OrbitSpacing.three,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    if (primary != null)
+                      FilledButton(
+                        onPressed: onPrimary,
+                        child: Text(primary),
                       ),
-                    ),
-                  ),
-                  if (primary != null || secondary != null) ...[
-                    const SizedBox(height: OrbitSpacing.six),
-                    Wrap(
-                      spacing: OrbitSpacing.three,
-                      runSpacing: OrbitSpacing.three,
-                      alignment: WrapAlignment.center,
-                      children: [
-                        if (primary != null)
-                          FilledButton(
-                            onPressed: onPrimary,
-                            child: Text(primary),
-                          ),
-                        if (secondary != null)
-                          OutlinedButton(
-                            onPressed: onSecondary,
-                            child: Text(secondary),
-                          ),
-                      ],
-                    ),
+                    if (secondary != null)
+                      OutlinedButton(
+                        onPressed: onSecondary,
+                        child: Text(secondary),
+                      ),
                   ],
-                ],
-              ),
-            ),
+                ),
+              ],
+            ],
           ),
         ),
       ),
@@ -435,7 +493,7 @@ class _OrbitPressableState extends State<OrbitPressable> {
       child: AnimatedScale(
         scale: _pressed && enabled ? widget.scale : 1.0,
         duration:
-            reduceMotion ? Duration.zero : const Duration(milliseconds: 110),
+            reduceMotion ? Duration.zero : const Duration(milliseconds: 120),
         curve: Curves.easeOutCubic,
         child: Material(
           type: MaterialType.transparency,

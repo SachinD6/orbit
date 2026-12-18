@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/l10n.dart';
 import '../ui/theme.dart';
 import '../vault/recovery_phrase.dart';
 import '../vault/secret_store.dart';
@@ -66,7 +67,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<TelegramSignInResult?> _pushTelegramSignIn() {
     return Navigator.of(context).push<TelegramSignInResult>(
-      MaterialPageRoute<TelegramSignInResult>(
+      OrbitPageRoute<TelegramSignInResult>(
         builder: (_) => TelegramSignInScreen(
           credentialStore:
               widget.telegramCredentialStore ?? TelegramCredentialStore(),
@@ -121,7 +122,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = 'Could not create the vault. Try again.';
+        _error = context.l10n.onboardingCreateFailed;
       });
     } finally {
       masterKey.fillRange(0, masterKey.length, 0);
@@ -134,10 +135,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     try {
       key = decodePhrase(_restoreInput.text);
     } on RecoveryPhraseError catch (error) {
-      setState(() => _error = _restoreMessage(error.kind));
+      setState(() => _error = _restoreMessage(error.kind, context.l10n));
       return;
     } on Object {
-      setState(() => _error = 'That phrase could not be read. Try again.');
+      setState(
+        () => _error = context.l10n.onboardingPhraseReadFailed,
+      );
       return;
     }
     setState(() {
@@ -154,20 +157,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = 'Could not save the vault key. Try again.';
+        _error = context.l10n.onboardingSaveKeyFailed;
       });
     } finally {
       key.fillRange(0, key.length, 0);
     }
   }
 
-  String _restoreMessage(RecoveryPhraseErrorKind kind) => switch (kind) {
+  String _restoreMessage(
+    RecoveryPhraseErrorKind kind,
+    AppLocalizations l10n,
+  ) =>
+      switch (kind) {
         RecoveryPhraseErrorKind.wrongWordCount =>
-          'A recovery phrase has 24 words. Check the count and try again.',
-        RecoveryPhraseErrorKind.unknownWord =>
-          'One of those words is not in the recovery word list.',
-        RecoveryPhraseErrorKind.badChecksum =>
-          'Those words do not form a valid recovery phrase.',
+          l10n.restoreErrorWrongWordCount,
+        RecoveryPhraseErrorKind.unknownWord => l10n.restoreErrorUnknownWord,
+        RecoveryPhraseErrorKind.badChecksum => l10n.restoreErrorBadChecksum,
       };
 
   Future<void> _saveBackendForCreatedVault() async {
@@ -211,7 +216,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     child: AnimatedSwitcher(
                       duration: reduceMotion
                           ? Duration.zero
-                          : const Duration(milliseconds: 180),
+                          : const Duration(milliseconds: 220),
                       switchInCurve: Curves.easeOutCubic,
                       switchOutCurve: Curves.easeInCubic,
                       layoutBuilder: (current, previous) => Stack(
@@ -227,7 +232,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           opacity: animation,
                           child: SlideTransition(
                             position: Tween<Offset>(
-                              begin: const Offset(0, 0.02),
+                              begin: const Offset(0, 0.025),
                               end: Offset.zero,
                             ).animate(animation),
                             child: child,

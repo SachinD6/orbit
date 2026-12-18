@@ -1,6 +1,6 @@
 # Security policy
 
-Orbit is a security product. Please do not disclose a vulnerability in a public issue.
+Orbit is a private, local-first file vault. Please do not disclose a vulnerability in a public issue.
 
 ## Report a vulnerability
 
@@ -23,7 +23,8 @@ In scope.
 
 Out of scope.
 
-- Attacks that require a rooted device with the app unlocked.
+- Attacks that require a rooted device.
+- Attacks that require control of an unlocked device while Orbit is open. Orbit has no in-app lock yet.
 - Telegram account takeover outside the app.
 - Denial of service against your own local storage.
 - The build being self-signed. It is not distributed through Google Play.
@@ -34,4 +35,10 @@ I aim to acknowledge a report within 7 days. Fixes ship in the next release. Cre
 
 ## Current limitations
 
-Read THREAT_MODEL.md before reporting. Local vaults store encrypted files on the device. Telegram-backed vaults store encrypted parts in the user's own channel; live proof covers single-part upload and read-back on an emulator, while multi-GB uploads, process-kill resume, FloodWait, and second-device restore are not live-proven yet.
+Read THREAT_MODEL.md before reporting.
+
+- Orbit has no in-app PIN, biometric, or auto-lock yet. Anyone who can unlock the phone can open Orbit. The cached Flutter engine keeps the vault session and database handle alive while the process or foreground service lives.
+- Orbit operates no servers and includes no analytics or crash reporting SDK. A startup update check contacts `api.github.com` and sends the IP address and `User-Agent: Orbit`. There is no setting to disable the check yet.
+- Android backup and device transfer are disabled for all app data domains. Reinstalling or moving to a new device needs the recovery phrase.
+- `docs/SECURITY_AUDIT.md` is an internal static review by a project worker, not an independent third-party audit. Orbit has not had an independent security audit.
+- Local vaults store encrypted files on the device. Telegram-backed vaults store encrypted parts in the user's own channel; live proof covers single-part upload and read-back on an emulator, while multi-GB uploads, process-kill resume, FloodWait, second-device restore, and background completion are not live-proven yet.

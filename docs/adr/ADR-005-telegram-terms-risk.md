@@ -39,4 +39,6 @@ Risk 3. Per-user API credentials are the current flow. That satisfies clause 2.1
 
 Keep the Telegram backend as an early preview for personal testing and self-hosted builds. Do not promote it as a public cloud-drive service or seek broad non-technical adoption until Telegram answers whether a storage-only client that accesses only the user's own channel falls under clauses 1.3 and 3.3. The local encrypted vault remains the default safe path. If Telegram requires full client features or sponsored message rendering, either add them behind an explicit Telegram client mode or keep the Telegram storage backend out of public builds.
 
+Plaintext "open folders readable inside Telegram" is not implemented or shipped. It would upload plaintext files to Telegram and requires a written terms review and explicit per-folder opt-in before any implementation lands.
+
 Open item. Send a concise question to Telegram about storage-only clients using private owner-only channels and sponsored messages. Store the reply here when it arrives.

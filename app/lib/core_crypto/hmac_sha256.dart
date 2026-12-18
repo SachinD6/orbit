@@ -44,6 +44,26 @@ typedef _Malloc = Pointer<Void> Function(int);
 typedef _FreeNative = Void Function(Pointer<Void>);
 typedef _Free = void Function(Pointer<Void>);
 
+typedef _MemzeroNative = Void Function(Pointer<Void>, Size);
+typedef _Memzero = void Function(Pointer<Void>, int);
+typedef _Wipe = void Function(Pointer<Uint8>, int);
+
+_Wipe _resolveWipe(DynamicLibrary library) {
+  try {
+    final memzero =
+        library.lookupFunction<_MemzeroNative, _Memzero>('sodium_memzero');
+    return (Pointer<Uint8> pointer, int length) {
+      if (pointer == nullptr || length <= 0) return;
+      memzero(pointer.cast<Void>(), length);
+    };
+  } on Object {
+    return (Pointer<Uint8> pointer, int length) {
+      if (pointer == nullptr || length <= 0) return;
+      pointer.asTypedList(length).fillRange(0, length, 0);
+    };
+  }
+}
+
 // libsodium's crypto_auth_hmacsha256_state is two SHA-256 states. 512 bytes
 // leaves plenty of headroom across versions without reading its layout.
 const int _stateBytes = 512;
@@ -51,17 +71,25 @@ const int _chunkBytes = 256 * 1024;
 const int _macBytes = 32;
 
 class _HmacBuffers {
-  _HmacBuffers(this._free, this.state, this.input, this.output);
+  _HmacBuffers(this._wipe, this._free, this.state, this.input, this.output);
 
+  final _Wipe _wipe;
   final _Free _free;
   final Pointer<Uint8> state;
   final Pointer<Uint8> input;
   final Pointer<Uint8> output;
   bool released = false;
 
+  void wipeInput(int length) => _wipe(input, length);
+
+  void wipeOutput() => _wipe(output, _macBytes);
+
   void release() {
     if (released) return;
     released = true;
+    _wipe(state, _stateBytes);
+    _wipe(input, _chunkBytes);
+    _wipe(output, _macBytes);
     for (final pointer in [state, input, output]) {
       _free(pointer.cast<Void>());
     }
@@ -72,8 +100,8 @@ final Finalizer<_HmacBuffers> _hmacFinalizer =
     Finalizer<_HmacBuffers>((buffers) => buffers.release());
 
 class _SodiumHmacBindings {
-  _SodiumHmacBindings._(
-      this._init, this._update, this._final, this._malloc, this._free);
+  _SodiumHmacBindings._(this._init, this._update, this._final, this._malloc,
+      this._free, this._wipe);
 
   static final _SodiumHmacBindings? instance = _open();
 
@@ -82,6 +110,7 @@ class _SodiumHmacBindings {
   final _HmacFinal _final;
   final _Malloc _malloc;
   final _Free _free;
+  final _Wipe _wipe;
 
   static _SodiumHmacBindings? _open() {
     try {
@@ -98,7 +127,15 @@ class _SodiumHmacBindings {
       final libc = DynamicLibrary.process();
       final malloc = libc.lookupFunction<_MallocNative, _Malloc>('malloc');
       final free = libc.lookupFunction<_FreeNative, _Free>('free');
-      return _SodiumHmacBindings._(init, update, finalize, malloc, free);
+      final wipe = _resolveWipe(library);
+      return _SodiumHmacBindings._(
+        init,
+        update,
+        finalize,
+        malloc,
+        free,
+        wipe,
+      );
     } on Object {
       return null;
     }
@@ -106,13 +143,15 @@ class _SodiumHmacBindings {
 
   StreamingHmacSha256 start(List<int> key) {
     final buffers = _HmacBuffers(
+      _wipe,
       _free,
       _alloc(_stateBytes),
       _alloc(_chunkBytes),
       _alloc(_macBytes),
     );
     try {
-      final keyPtr = _alloc(key.isEmpty ? 1 : key.length);
+      final keyLength = key.isEmpty ? 1 : key.length;
+      final keyPtr = _alloc(keyLength);
       try {
         if (key.isNotEmpty) {
           keyPtr.asTypedList(key.length).setAll(0, key);
@@ -121,6 +160,7 @@ class _SodiumHmacBindings {
           throw StateError('HMAC init failed');
         }
       } finally {
+        _wipe(keyPtr, keyLength);
         _free(keyPtr.cast<Void>());
       }
       final token = Object();
@@ -165,8 +205,12 @@ class _SodiumHmacSession implements StreamingHmacSha256 {
           chunk[i] = bytes[offset + i];
         }
       }
-      if (_bindings._update(_buffers.state, _buffers.input, count) != 0) {
-        throw StateError('HMAC update failed');
+      try {
+        if (_bindings._update(_buffers.state, _buffers.input, count) != 0) {
+          throw StateError('HMAC update failed');
+        }
+      } finally {
+        _buffers.wipeInput(count);
       }
       offset += count;
     }
@@ -181,6 +225,7 @@ class _SodiumHmacSession implements StreamingHmacSha256 {
       throw StateError('HMAC final failed');
     }
     final mac = Uint8List.fromList(_buffers.output.asTypedList(_macBytes));
+    _buffers.wipeOutput();
     close();
     return mac;
   }
