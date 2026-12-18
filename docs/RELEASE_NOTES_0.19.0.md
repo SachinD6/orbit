@@ -13,7 +13,7 @@ Android backup is off, release builds refuse to fall back to the debug key, and 
 - **Update banner and sheet.** When a newer release exists, a glass banner appears above the current tab on every screen with the new version and an Update action. Tapping it opens a sheet with the current to new version, plain-text release notes, and a thin progress bar while downloading. Settings shows the installed version and update state.
 - **Verified download.** The APK streams to app cache under `updates/` with byte progress, is checked against the release asset SHA-256 digest (or the SHA-256 line in the release notes), and mismatched or partial files are deleted. A matching existing download is reused.
 - **System installer.** `UpdateBridge.kt` exposes the installed version, unknown-sources permission state, permission settings, and APK install on channel `orbit/updater`. Orbit shares the downloaded APK through a read-only FileProvider URI scoped to `cacheDir/updates`, so Android's package installer handles the update. If install permission is missing, Orbit opens the system screen, explains the step, and continues the install automatically when you return.
-- **Update flow UX.** One action at each step: Update, Install, or Retry. Permission waiting, check errors, download errors, and install errors each show what happened with a next action. The banner and sheet fit at 200 percent text.
+- **Update flow UX.** One action at each step: Update, Install, or Retry, pinned in a footer below the scrollable release notes so it is always visible. Permission waiting, check errors, download errors, and install errors each show what happened with a next action. The banner and sheet fit at 200 percent text.
 
 ## Verification
 
@@ -48,4 +48,4 @@ Android 8 or newer on a 64-bit phone. About 37 MB.
 
 Size. About 37 MB. Android 8 or newer, 64-bit phone.
 
-SHA-256 of `Orbit.apk`. `918a324a061e4fd2e5d061027e313e9aed1e7a03919633bdb9c86893a6c02af3`
+SHA-256 of `Orbit.apk`. `af811b0f2436f2849b5373229f5bcd15a6e763bb171bb6bcf9ac255e3bab8c9f`

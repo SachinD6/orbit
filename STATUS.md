@@ -8,7 +8,7 @@ Orbit 0.19.0 is public.
 - Site. https://sachind6.github.io/orbit/
 - Direct APK. https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk
 - APK. About 37 MB, arm64-v8a and x86_64, signed with the Orbit release key. Release packages `libtdjson.so` for arm64 only. Debug packages the x86_64 library for emulators.
-- SHA-256. `918a324a061e4fd2e5d061027e313e9aed1e7a03919633bdb9c86893a6c02af3`
+- SHA-256. `af811b0f2436f2849b5373229f5bcd15a6e763bb171bb6bcf9ac255e3bab8c9f`
 - Install guide. docs/INSTALL.md
 
 0.19.0 backup, signing, and updater checks on Android 14 x86_64 emulator. Android backup proof: the 0.18.0 release backed up with `bmgr backupnow` result Success; the 0.19.0 build with a local vault and imported sunset.jpg returned `Package com.sachind6.orbit with result: Backup is not allowed`. Uninstalling and reinstalling restored nothing: Orbit opened on Welcome and app files held only profileInstalled; no vault files. Release signing fails in Gradle without key.properties and debug still builds without it. Double-tap zoom verified on the image viewer at 250 percent with the reset control. Video and DOCX screenshots refreshed in docs/img. Full suite 478 tests passed, 2 skipped by design. Analyzer clean. The release APK (0.19.0+21, CN=Orbit signer, arm64-v8a and x86_64, libtdjson.so arm64 only, 37.1 MB) built and verified. In-app update proof is recorded below after publishing.

@@ -89,7 +89,7 @@ class UpdateSheet extends ConsumerWidget {
                 ),
                 if (release == null)
                   _NoReleaseBody(state: state, controller: controller)
-                else
+                else ...[
                   Flexible(
                     child: SingleChildScrollView(
                       child: Column(
@@ -114,11 +114,13 @@ class UpdateSheet extends ConsumerWidget {
                             ),
                             const SizedBox(height: OrbitSpacing.four),
                           ],
-                          _UpdateActions(state: state, controller: controller),
                         ],
                       ),
                     ),
                   ),
+                  const SizedBox(height: OrbitSpacing.four),
+                  _UpdateActions(state: state, controller: controller),
+                ],
               ],
             ),
           ),
