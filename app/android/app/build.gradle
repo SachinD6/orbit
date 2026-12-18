@@ -11,6 +11,31 @@ def keystoreProperties = new Properties()
 def keystorePropertiesFile = rootProject.file('key.properties')
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+    ["storeFile", "storePassword", "keyAlias", "keyPassword"].each { name ->
+        if (!keystoreProperties.getProperty(name)) {
+            throw new GradleException(
+                "android/key.properties is missing '$name'. " +
+                "See docs/RELEASE.md for the required release signing fields."
+            )
+        }
+    }
+}
+
+def releaseSigningError =
+    "Release builds require android/key.properties with the Orbit release " +
+    "signing key. Copy the template from docs/RELEASE.md and fill in the " +
+    "store path, passwords, and alias. Refusing to fall back to the debug key."
+
+if (!keystorePropertiesFile.exists() &&
+    gradle.startParameter.taskNames.any { it.toLowerCase().contains('release') }) {
+    throw new GradleException(releaseSigningError)
+}
+
+gradle.taskGraph.whenReady { graph ->
+    if (!keystorePropertiesFile.exists() &&
+        graph.allTasks.any { it.name.toLowerCase().contains('release') }) {
+        throw new GradleException(releaseSigningError)
+    }
 }
 
 android {
@@ -53,11 +78,15 @@ android {
 
     buildTypes {
         release {
-            signingConfig = keystorePropertiesFile.exists()
-                ? signingConfigs.release
-                : signingConfigs.debug
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.release
+            }
         }
     }
+}
+
+dependencies {
+    implementation "androidx.core:core:1.13.1"
 }
 
 flutter {

@@ -11,6 +11,8 @@ import 'transfers/transfer_ui.dart';
 import 'ui/components.dart';
 import 'ui/liquid_glass.dart';
 import 'ui/tokens.dart';
+import 'updates/update_controller.dart';
+import 'updates/update_sheet.dart';
 
 /// Three bottom tabs: Library, Recent, Settings. Transfers opens over the
 /// current tab from the top bar or the progress pill so it stays one tap
@@ -43,6 +45,9 @@ class _AppShellState extends ConsumerState<AppShell> {
     final index = ref.watch(selectedTabProvider);
     final path = ref.watch(libraryPathProvider);
     final transfersOpen = ref.watch(transfersOpenProvider);
+    final showUpdateBanner = ref.watch(
+      updateControllerProvider.select((state) => state.showBanner),
+    );
     final wide = MediaQuery.sizeOf(context).width >= 720;
     final tabStack = IndexedStack(
       index: index,
@@ -170,27 +175,42 @@ class _AppShellState extends ConsumerState<AppShell> {
         destinations: destinations,
       ),
     );
+    final mainBody = wide
+        ? SafeArea(
+            top: false,
+            bottom: false,
+            child: Column(
+              children: [
+                Expanded(child: body),
+                if (!transfersOpen)
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 760),
+                      child: const _TransferPill(),
+                    ),
+                  ),
+              ],
+            ),
+          )
+        : body;
+    final scaffoldBody = showUpdateBanner
+        ? Column(
+            children: [
+              const _UpdateBanner(),
+              Expanded(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: mainBody,
+                ),
+              ),
+            ],
+          )
+        : mainBody;
     final scaffold = OrbitBackdrop(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: wide
-            ? SafeArea(
-                top: false,
-                bottom: false,
-                child: Column(
-                  children: [
-                    Expanded(child: body),
-                    if (!transfersOpen)
-                      Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 760),
-                          child: const _TransferPill(),
-                        ),
-                      ),
-                  ],
-                ),
-              )
-            : body,
+        body: scaffoldBody,
         bottomNavigationBar: wide
             ? null
             : Padding(
@@ -222,6 +242,128 @@ class _AppShellState extends ConsumerState<AppShell> {
             path.sublist(0, path.length - 1);
       },
       child: scaffold,
+    );
+  }
+}
+
+class _UpdateBanner extends ConsumerWidget {
+  const _UpdateBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(updateControllerProvider);
+    final release = state.release;
+    if (!state.showBanner || release == null) {
+      return const SizedBox.shrink();
+    }
+    final theme = Theme.of(context);
+    final radius = BorderRadius.circular(OrbitRadii.large);
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          OrbitSpacing.four,
+          OrbitSpacing.two,
+          OrbitSpacing.four,
+          OrbitSpacing.two,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960),
+            child: GlassSurface(
+              borderRadius: radius,
+              blur: 18,
+              tint: OrbitColors.glassTint,
+              opacity: OrbitColors.isDark ? 0.78 : 0.80,
+              border: Border.all(color: OrbitColors.hairline),
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  key: const ValueKey('update-banner'),
+                  borderRadius: radius,
+                  onTap: () => showUpdateSheet(context),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final largeText =
+                          MediaQuery.textScalerOf(context).scale(14) > 19;
+                      final stacked = constraints.maxWidth < 360 || largeText;
+                      final badge = IconBadge(
+                        icon: Icons.system_update_alt_rounded,
+                        color: OrbitColors.accent,
+                        size: 32,
+                      );
+                      final title = Text(
+                        'Orbit ${release.version} is available',
+                        style: theme.textTheme.titleSmall,
+                      );
+                      final updateButton = TextButton(
+                        key: const ValueKey('update-now'),
+                        onPressed: () => showUpdateSheet(context),
+                        child: const Text('Update'),
+                      );
+                      final dismissButton = IconButton(
+                        key: const ValueKey('update-dismiss'),
+                        tooltip: 'Dismiss update',
+                        onPressed: () => ref
+                            .read(updateControllerProvider.notifier)
+                            .dismissBanner(),
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                      );
+                      if (stacked) {
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            OrbitSpacing.three,
+                            OrbitSpacing.two,
+                            OrbitSpacing.one,
+                            OrbitSpacing.one,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  badge,
+                                  const SizedBox(width: OrbitSpacing.two),
+                                  Expanded(child: title),
+                                ],
+                              ),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [updateButton, dismissButton],
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+                      return ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 52),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            OrbitSpacing.three,
+                            OrbitSpacing.one,
+                            OrbitSpacing.one,
+                            OrbitSpacing.one,
+                          ),
+                          child: Row(
+                            children: [
+                              badge,
+                              const SizedBox(width: OrbitSpacing.two),
+                              Expanded(child: title),
+                              updateButton,
+                              dismissButton,
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

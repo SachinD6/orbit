@@ -26,6 +26,7 @@ import 'telegram_gateway/tdlib_transport.dart';
 import 'transfers/foreground_service.dart';
 import 'transfers/transfer_queue.dart';
 import 'ui/components.dart';
+import 'updates/update_controller.dart';
 import 'ui/theme.dart';
 import 'ui/tokens.dart';
 import 'ui/theme_store.dart';
@@ -490,6 +491,9 @@ class _OrbitAppState extends ConsumerState<OrbitApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(
+      ref.read(updateControllerProvider.notifier).checkForUpdate(silent: true),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_scanCameraFolder());
     });
@@ -505,6 +509,7 @@ class _OrbitAppState extends ConsumerState<OrbitApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_scanCameraFolder());
+      unawaited(ref.read(updateControllerProvider.notifier).onAppResumed());
     }
   }
 

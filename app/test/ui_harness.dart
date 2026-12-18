@@ -33,6 +33,7 @@ Future<UiApp> startUi(
   HybridClock Function()? clock,
   double width = 600,
   double height = 1600,
+  List<Override> overrides = const [],
 }) async {
   tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
@@ -59,6 +60,7 @@ Future<UiApp> startUi(
         metadataGatewayProvider.overrideWithValue(metadata),
         appDirectoryProvider.overrideWithValue(root),
         if (clock != null) deviceClockProvider.overrideWithValue(clock),
+        ...overrides,
       ],
       child: const OrbitApp(),
     ),

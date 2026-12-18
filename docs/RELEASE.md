@@ -22,7 +22,7 @@ cp build/app/outputs/flutter-apk/app-release.apk ../Orbit-<version>.apk
 sha256sum ../Orbit-<version>.apk
 ```
 
-The APK is signed with the Orbit release key when `key.properties` exists, otherwise Gradle falls back to the debug key. Check the signer before uploading.
+Release builds require `app/android/key.properties` and fail in Gradle when it is missing or incomplete. There is no debug-key fallback. Check the signer before uploading.
 
 ```
 $ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs Orbit-<version>.apk
@@ -42,7 +42,7 @@ gh release create v<version> Orbit-<version>.apk \
   --latest
 ```
 
-The stable download link stays `https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk`. Upload the asset with the exact name `Orbit.apk` so the link keeps working.
+The stable download link stays `https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk`. Upload the asset with the exact name `Orbit.apk` so the link keeps working. The in-app updater reads this latest release, picks the `Orbit.apk` asset, and expects its SHA-256 in the asset digest or in the release notes line ``SHA-256 of `Orbit.apk`. `<hash>` ``. Keep that line in every release note.
 
 ## Checks before upload
 
@@ -51,3 +51,4 @@ The stable download link stays `https://github.com/SachinD6/orbit/releases/lates
 - Confirm the signer says `CN=Orbit`.
 - Confirm `libtdjson.so` is packaged for arm64-v8a only, with the x86_64 copy kept to debug builds.
 - Confirm the APK only contains arm64-v8a and x86_64.
+- Confirm Android backup stays off. The manifest sets `allowBackup="false"` and excludes every data domain in `backup_rules.xml` and `data_extraction_rules.xml`. On an emulator, `adb shell bmgr backupnow com.sachind6.orbit` should not back up the app, and a reinstall must not restore a vault.

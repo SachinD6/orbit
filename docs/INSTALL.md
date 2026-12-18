@@ -26,6 +26,10 @@ If Play Protect says the app is unknown, tap More details, then Install anyway. 
 4. Open **Settings > Appearance** to pick System, Light, or Dark. The choice is remembered.
 5. Your 24 word recovery phrase is kept in **Settings > Recovery phrase**. Tap Show recovery phrase and write it down on paper when you are ready. It is the only way to restore your vault on another phone.
 
+## Updates
+
+Orbit checks for a newer release on startup and shows an update banner when one is available. You can also open **Settings > App updates** and tap Check for updates. Tap Update to download the release inside Orbit. The download is checked against the release SHA-256 before Android's installer opens. If Android asks to allow installs from Orbit, turn on "Allow from this source", go back, and the installer continues automatically. After this first in-app update, future updates install the same way without downloading from the site again.
+
 To keep files in your own Telegram channel instead of only on this phone, tap **Sign in with Telegram** on the welcome screen. You need your own free API ID and API hash from my.telegram.org. Tap **Open my.telegram.org**, sign in and create an app, copy the API ID and API hash, then return: Orbit fills the boxes from the clipboard. Restoring a Telegram vault on a new phone: open Restore vault, enter your 24 words, and use **Connect Telegram account** first.
 
 The recovery phrase is sensitive. Anyone with it can read your vault. Do not store it in a photo or a plain note.
@@ -45,6 +49,7 @@ The recovery phrase is sensitive. Anyone with it can read your vault. Do not sto
 ## Honest limits of this build
 
 - Local vaults stay on this phone. Uninstalling Orbit deletes them. Keep the originals elsewhere.
+- Android backup is off. Vault keys, the local index, and plaintext staging copies are never included in Google backup or device transfer. Reinstalling Orbit starts fresh; restore a Telegram-backed vault with your recovery phrase, and keep local-only files elsewhere.
 - Telegram sign-in, channel setup, single-file upload, and read-back were live-tested on an emulator. Large multi-GB transfers, resume after a process kill, and restore on a second phone are not proven on a real account yet.
 - Imports stream through the transfer queue and can be paused or cancelled. Files over 4 GiB are not accepted yet.
 - Transfers use an Android foreground service while they run. Background completion was verified on an x86_64 emulator with a 120 MB local import; a physical phone is still pending.

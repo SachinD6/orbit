@@ -33,7 +33,7 @@
 </p>
 
 > [!NOTE]
-> Orbit is an early preview. Version 0.18.0 refreshes the interface with flat neutral surfaces and liquid glass floating chrome, with no changes to crypto, storage, or transfers. Video playback from 0.17.2 still applies: cached plaintext blocks, contiguous range decryption, bounded streaming backpressure, and controls-only UI updates, with MP4, MKV, and MOV playing through the encrypted loopback stream. Live Telegram proof still covers single-part upload and read-back on an emulator. Large Telegram transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Do not use this build as the only copy of anything important.
+> Orbit is an early preview. Version 0.19.0 turns Android backup off, makes release builds require the Orbit signing key, and adds in-app updates: Orbit checks the latest GitHub release, shows an update banner, verifies the APK SHA-256, and installs it from inside the app. Vaults stay local only; reinstalling after uninstall needs the recovery phrase. Live Telegram proof still covers single-part upload and read-back on an emulator. Large Telegram transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Do not use this build as the only copy of anything important.
 
 ## Why Orbit
 
@@ -51,6 +51,9 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | Encrypted vault, recovery phrase, keystore storage | Available |
 | One-tap onboarding with the recovery phrase hidden until opened in Settings | Available |
 | Flat neutral light and dark themes with liquid glass floating chrome, haptics, and press motion | Available |
+| In-app updates from the latest GitHub release with SHA-256 check and system installer | Available |
+| Android backup and device transfer disabled for keys, index, and staging | Available |
+| Release builds fail without the Orbit signing key | Available |
 | Multi-file picker that queues every selected file together and shows progress immediately | Available |
 | Native picker streaming into staging with 1 MiB buffer, fused dedup hash, progress, and crash resume | Available |
 | Parity built from encrypted upload parts on a background isolate | Available |
@@ -96,7 +99,7 @@ Open **[sachind6.github.io/orbit](https://sachind6.github.io/orbit/)** on your p
 https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk
 ```
 
-Android 8 or newer, 64-bit phone. The APK is self-signed, so Android may ask you to allow installs from your browser. Full steps and troubleshooting are in [docs/INSTALL.md](docs/INSTALL.md).
+Android 8 or newer, 64-bit phone. The APK is self-signed, so Android may ask you to allow installs from your browser or from Orbit for in-app updates. Full steps and troubleshooting are in [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Screens
 

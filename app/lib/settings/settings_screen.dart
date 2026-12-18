@@ -13,6 +13,8 @@ import '../ui/gallery.dart';
 import 'backup_rules.dart';
 import 'recovery_phrase_screen.dart';
 import '../ui/tokens.dart';
+import '../updates/update_controller.dart';
+import '../updates/update_sheet.dart';
 import '../vault/vault_service.dart';
 
 const String orbitSourceUrl = 'https://github.com/SachinD6/orbit';
@@ -31,6 +33,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     Theme.of(context);
     final mode = ref.watch(themeModeProvider).valueOrNull ?? ThemeMode.system;
+    final update = ref.watch(updateControllerProvider);
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
@@ -94,6 +97,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             _section(
               'About',
               children: [
+                _SettingsTile(
+                  key: const ValueKey('settings-updates'),
+                  icon: Icons.system_update_alt_rounded,
+                  tint: OrbitColors.accent,
+                  title: 'App updates',
+                  subtitle: updateTileSubtitle(update),
+                  trailing: update.currentVersion == null
+                      ? null
+                      : Text(
+                          'v${displayOrbitVersion(update.currentVersion!)}',
+                          style: Theme.of(context).textTheme.labelMedium,
+                        ),
+                  trailingIcon: update.currentVersion == null
+                      ? Icons.chevron_right_rounded
+                      : null,
+                  onTap: _openUpdates,
+                ),
                 _SettingsTile(
                   icon: Icons.info_outline,
                   tint: OrbitColors.accent,
@@ -231,6 +251,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _openUpdates() async {
+    final controller = ref.read(updateControllerProvider.notifier);
+    final current = ref.read(updateControllerProvider);
+    if (current.release != null && current.phase != UpdatePhase.checking) {
+      await showUpdateSheet(context);
+      return;
+    }
+    await controller.checkForUpdate();
+    if (!mounted) return;
+    final next = ref.read(updateControllerProvider);
+    if (next.release != null && next.phase == UpdatePhase.available) {
+      await showUpdateSheet(context);
+    }
   }
 
   void _openTrash() {

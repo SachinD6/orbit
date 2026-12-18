@@ -42,6 +42,8 @@ Inputs and chips. Inputs are filled, rounded 14, with an accent focus border. Fi
 
 Bottom navigation. The navigation bar floats in a `GlassSurface` capsule with 26 radius, 16 side padding, and a soft shadow. Wide layouts use a matching glass rail. The transfers progress pill floats above it in the same glass.
 
+Update banner and sheet. An available update shows an app-wide glass banner above the current tab with an update badge, version line, Update action, and dismiss icon. Tapping opens a bottom sheet with the version change, plain-text release notes, a thin progress bar during download, and one clear action: Update, Install, or Retry. It fits at 200 percent text and stacks the banner on narrow screens.
+
 Transfers pill and cards. The pill floats above navigation with live progress. Transfer cards are flat with a thin accent progress track, part map, byte counts, live speed and ETA, and icon actions. Opening Transfers slides and fades over the live tab stack.
 
 Empty states. One flat card with a neutral icon tile, headline, short body, and up to two actions.
@@ -70,5 +72,5 @@ Motion and haptics. Finite motion only. Press scale 110 ms ease-out-cubic. Glass
 4. Viewer. Images, video with range streaming, audio, text, documents, and PDF.
 5. Transfers. Active cards with progress, part map, speed, ETA, and actions; completed cards below.
 6. Health. One verified ring and honest issues.
-7. Settings. Appearance, security, backup rules, data, and about.
+7. Settings. Appearance, security, backup rules, data, and about, including App updates with current version and status.
 8. Design gallery. Every token and component, including the liquid glass surfaces, covered by the light golden test and dark 200 percent test.

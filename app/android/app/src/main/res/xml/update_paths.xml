@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only the in-app updater's download directory is shared, and only
+         read access is granted to the package installer. Cache is never
+         included in Android backup. -->
+    <cache-path name="updates" path="updates/" />
+</paths>

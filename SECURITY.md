@@ -24,10 +24,9 @@ In scope.
 Out of scope.
 
 - Attacks that require a rooted device with the app unlocked.
-- The local SQLite cache being unencrypted. This is a documented limitation, tracked in ADR-004.
 - Telegram account takeover outside the app.
 - Denial of service against your own local storage.
-- The demo build being self-signed. It is not distributed through Google Play.
+- The build being self-signed. It is not distributed through Google Play.
 
 ## What to expect
 
@@ -35,4 +34,4 @@ I aim to acknowledge a report within 7 days. Fixes ship in the next release. Cre
 
 ## Current limitations
 
-Read THREAT_MODEL.md before reporting. The app currently stores encrypted files only on the device. Telegram sync is designed and tested against fakes but not connected to a live account.
+Read THREAT_MODEL.md before reporting. Local vaults store encrypted files on the device. Telegram-backed vaults store encrypted parts in the user's own channel; live proof covers single-part upload and read-back on an emulator, while multi-GB uploads, process-kill resume, FloodWait, and second-device restore are not live-proven yet.
