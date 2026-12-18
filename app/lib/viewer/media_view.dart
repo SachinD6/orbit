@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
 
 import '../main.dart';
+import '../ui/liquid_glass.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 
@@ -272,9 +273,9 @@ class _MediaViewState extends ConsumerState<MediaView>
               width: 76,
               height: 76,
               decoration: BoxDecoration(
-                gradient: OrbitColors.heroGradient,
+                color: OrbitColors.surface,
                 shape: BoxShape.circle,
-                border: Border.all(color: OrbitColors.heroBorder),
+                border: Border.all(color: OrbitColors.hairline),
               ),
               child: Icon(
                 Icons.play_disabled_rounded,
@@ -358,27 +359,17 @@ class _MediaViewState extends ConsumerState<MediaView>
   }
 
   Widget _playDisc() {
-    return Container(
-      width: 68,
-      height: 68,
-      decoration: BoxDecoration(
-        gradient: OrbitColors.accentGradient,
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: Colors.white.withOpacity(0.24),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.35),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Icon(
+    return GlassSurface(
+      borderRadius: BorderRadius.circular(OrbitRadii.full),
+      blur: 0,
+      tint: const Color(0xFF0B0D18),
+      opacity: 0.55,
+      border: Border.all(color: Colors.white.withOpacity(0.22)),
+      padding: const EdgeInsets.all(14),
+      child: const Icon(
         Icons.play_arrow_rounded,
-        color: OrbitColors.onAccent,
-        size: 42,
+        color: Colors.white,
+        size: 38,
       ),
     );
   }
@@ -411,17 +402,17 @@ class _MediaViewState extends ConsumerState<MediaView>
               OrbitSpacing.three,
               OrbitSpacing.three,
             ),
-            child: Container(
+            child: GlassSurface(
+              borderRadius: BorderRadius.circular(OrbitRadii.large),
+              blur: 0,
+              tint: const Color(0xFF0B0D18),
+              opacity: 0.74,
+              border: Border.all(color: Colors.white.withOpacity(0.14)),
               padding: const EdgeInsets.fromLTRB(
                 OrbitSpacing.two,
                 OrbitSpacing.one,
                 OrbitSpacing.two,
                 OrbitSpacing.two,
-              ),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0B0D18).withOpacity(0.86),
-                borderRadius: BorderRadius.circular(OrbitRadii.large + 2),
-                border: Border.all(color: Colors.white.withOpacity(0.12)),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -552,20 +543,13 @@ class _MediaViewState extends ConsumerState<MediaView>
                     ),
                     child: Container(
                       decoration: BoxDecoration(
-                        gradient: OrbitColors.accentGradient,
+                        color: OrbitColors.accentSoft,
                         shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: OrbitColors.accent.withOpacity(0.28),
-                            blurRadius: 18,
-                            offset: const Offset(0, 8),
-                          ),
-                        ],
                       ),
                       child: Icon(
                         Icons.music_note,
-                        size: 46,
-                        color: OrbitColors.onAccent,
+                        size: 42,
+                        color: OrbitColors.accent,
                       ),
                     ),
                   ),

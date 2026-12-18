@@ -1003,15 +1003,8 @@ class _BootstrapLoadingScreen extends StatelessWidget {
                   width: 82,
                   height: 82,
                   decoration: BoxDecoration(
-                    gradient: OrbitColors.accentGradient,
-                    borderRadius: BorderRadius.circular(28),
-                    boxShadow: [
-                      BoxShadow(
-                        color: OrbitColors.accent.withOpacity(0.35),
-                        blurRadius: 28,
-                        offset: const Offset(0, 12),
-                      ),
-                    ],
+                    color: OrbitColors.accent,
+                    borderRadius: BorderRadius.circular(24),
                   ),
                   child: Icon(
                     Icons.lock_rounded,

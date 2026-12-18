@@ -14,6 +14,7 @@ import '../main.dart';
 import '../transfers/transfers_button.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
+import '../ui/liquid_glass.dart';
 import '../ui/tokens.dart';
 import '../viewer/viewer_screen.dart';
 import '../sharing/orbit_picker.dart';
@@ -97,7 +98,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           key: const ValueKey('import-fab'),
           tooltip: 'Import file',
           onPressed: _staging ? null : _importFile,
-          icon: const Icon(Icons.add),
+          icon: const Icon(Icons.add_rounded, size: 22),
           label: const Text('Import'),
         ),
         body: SafeArea(
@@ -324,6 +325,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
+      flexibleSpace: GlassSurface(
+        borderRadius: BorderRadius.zero,
+        blur: 16,
+        tint: OrbitColors.glassTint,
+        opacity: OrbitColors.isDark ? 0.80 : 0.82,
+        border: Border(
+          bottom: BorderSide(color: OrbitColors.hairline.withOpacity(0.7)),
+        ),
+        child: const SizedBox.expand(),
+      ),
       leading: path.isEmpty
           ? null
           : IconButton(
@@ -331,14 +342,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               onPressed: () => _jumpTo(path, path.length - 1),
               icon: const Icon(Icons.arrow_back_rounded),
             ),
-      titleSpacing: path.isEmpty ? OrbitSpacing.four + OrbitSpacing.one : 0,
+      titleSpacing: path.isEmpty ? OrbitSpacing.four : 0,
       title: Text(
         'Library',
         key: const ValueKey('library-title'),
         style: TextStyle(
-          fontSize: 30,
-          fontWeight: FontWeight.w900,
-          letterSpacing: -0.9,
+          fontSize: 28,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.6,
           color: OrbitColors.textPrimary,
         ),
       ),
@@ -403,43 +414,33 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         OrbitSpacing.four,
-        OrbitSpacing.one,
+        OrbitSpacing.two,
         OrbitSpacing.four,
         OrbitSpacing.three,
       ),
       child: Tooltip(
         message: 'Search',
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: OrbitColors.cardGradient,
-            borderRadius: BorderRadius.circular(OrbitRadii.large),
-            border: Border.all(color: OrbitColors.hairline),
-            boxShadow: [
-              BoxShadow(
-                color: (OrbitColors.isDark ? Colors.black : OrbitColors.accent)
-                    .withOpacity(OrbitColors.isDark ? 0.28 : 0.08),
-                blurRadius: 18,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
+        child: GlassSurface(
+          borderRadius: BorderRadius.circular(18),
+          blur: 16,
+          tint: OrbitColors.glassTint,
+          opacity: OrbitColors.isDark ? 0.68 : 0.72,
           child: Material(
             color: Colors.transparent,
-            borderRadius: BorderRadius.circular(OrbitRadii.large),
+            borderRadius: BorderRadius.circular(18),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               key: const ValueKey('library-search'),
               onTap: _openSearch,
               child: SizedBox(
-                height: 56,
+                height: 52,
                 child: Row(
                   children: [
-                    const SizedBox(width: OrbitSpacing.three),
-                    IconBadge(
-                      icon: Icons.search_rounded,
-                      color: OrbitColors.accent,
-                      filled: true,
-                      size: 36,
+                    const SizedBox(width: OrbitSpacing.four),
+                    Icon(
+                      Icons.search_rounded,
+                      size: 22,
+                      color: OrbitColors.textSecondary,
                     ),
                     const SizedBox(width: OrbitSpacing.three),
                     Expanded(
@@ -447,14 +448,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         'Search files',
                         style: theme.textTheme.bodyLarge?.copyWith(
                           color: OrbitColors.textSecondary,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
-                    ),
-                    Icon(
-                      Icons.tune_rounded,
-                      size: 20,
-                      color: OrbitColors.textSecondary.withOpacity(0.75),
                     ),
                     const SizedBox(width: OrbitSpacing.four),
                   ],
@@ -492,145 +488,60 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ),
       child: OrbitPressable(
         key: const ValueKey('library-summary-card'),
-        borderRadius: BorderRadius.circular(OrbitRadii.xl),
+        borderRadius: BorderRadius.circular(OrbitRadii.large),
         semanticLabel:
             'Encrypted on this phone, $filesLabel, $foldersLabel. Opens Health.',
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (context) => const HealthScreen()),
         ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: OrbitColors.heroGradient,
-            borderRadius: BorderRadius.circular(OrbitRadii.xl),
-            border: Border.all(color: OrbitColors.heroBorder),
-            boxShadow: [
-              BoxShadow(
-                color: OrbitColors.accent.withOpacity(
-                  OrbitColors.isDark ? 0.24 : 0.20,
+        child: GlassSurface(
+          borderRadius: BorderRadius.circular(OrbitRadii.large),
+          blur: 14,
+          tint: OrbitColors.glassTint,
+          opacity: OrbitColors.isDark ? 0.72 : 0.78,
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          child: Row(
+            children: [
+              IconBadge(
+                icon: Icons.lock_outline_rounded,
+                color: OrbitColors.accent,
+                filled: true,
+                size: 44,
+              ),
+              const SizedBox(width: OrbitSpacing.three),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Encrypted on this phone',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$filesLabel · $foldersLabel',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ],
                 ),
-                blurRadius: 28,
-                offset: const Offset(0, 14),
+              ),
+              const SizedBox(width: OrbitSpacing.two),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: OrbitColors.textSecondary,
+                size: 22,
               ),
             ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(OrbitRadii.xl - 1),
-            child: Stack(
-              children: [
-                Positioned(
-                  right: -34,
-                  top: -48,
-                  child: ExcludeSemantics(
-                    child: Container(
-                      width: 156,
-                      height: 156,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: OrbitColors.textPrimary.withOpacity(0.07),
-                          width: 22,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: 34,
-                  bottom: -62,
-                  child: ExcludeSemantics(
-                    child: Container(
-                      width: 132,
-                      height: 132,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: OrbitColors.accentEdge.withOpacity(
-                          OrbitColors.isDark ? 0.14 : 0.12,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    OrbitSpacing.four + 2,
-                    OrbitSpacing.four + 2,
-                    OrbitSpacing.four,
-                    OrbitSpacing.four + 2,
-                  ),
-                  child: Row(
-                    children: [
-                      IconBadge(
-                        icon: Icons.lock_rounded,
-                        color: OrbitColors.accent,
-                        filled: true,
-                        size: 52,
-                      ),
-                      const SizedBox(width: OrbitSpacing.three + 2),
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'ENCRYPTED ON THIS PHONE',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: OrbitColors.accent,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1.4,
-                              ),
-                            ),
-                            const SizedBox(height: 5),
-                            Text(
-                              '$filesLabel · $foldersLabel',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                                height: 1.25,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Row(
-                              children: [
-                                Icon(
-                                  Icons.verified_user_rounded,
-                                  size: 13,
-                                  color: OrbitColors.textSecondary,
-                                ),
-                                const SizedBox(width: 5),
-                                Flexible(
-                                  child: Text(
-                                    'Zero-knowledge vault',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodySmall,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: OrbitSpacing.two),
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          gradient: OrbitColors.accentGradient,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.arrow_outward_rounded,
-                          size: 20,
-                          color: OrbitColors.onAccent,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
       ),
@@ -639,6 +550,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Widget _categoryStrip(BuildContext context, LibrarySummary summary) {
     const filters = [
+      FileFilter.all,
       FileFilter.images,
       FileFilter.videos,
       FileFilter.audio,
@@ -646,27 +558,28 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       FileFilter.other,
     ];
     int countFor(FileFilter filter) => switch (filter) {
-          FileFilter.all => summary.files,
+          FileFilter.all => summary.files + summary.folders,
           FileFilter.images => summary.images,
           FileFilter.videos => summary.videos,
           FileFilter.audio => summary.audio,
           FileFilter.documents => summary.documents,
           FileFilter.other => summary.other,
         };
+    String labelFor(FileFilter filter) =>
+        filter == FileFilter.all ? 'All files' : filter.label;
     final theme = Theme.of(context);
-    final dark = OrbitColors.isDark;
     return LayoutBuilder(
       builder: (context, constraints) {
         const gap = OrbitSpacing.three - 2;
         final available = constraints.maxWidth - OrbitSpacing.four * 2;
-        final columns = available >= 552 ? 5 : 3;
+        final columns = available >= 552 ? 3 : 2;
         final tileWidth = (available - gap * (columns - 1)) / columns;
         return Padding(
           padding: const EdgeInsets.fromLTRB(
             OrbitSpacing.four,
-            OrbitSpacing.one,
+            0,
             OrbitSpacing.four,
-            OrbitSpacing.one,
+            OrbitSpacing.three,
           ),
           child: Wrap(
             spacing: gap,
@@ -677,84 +590,62 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   width: tileWidth,
                   child: OrbitPressable(
                     key: ValueKey('category-${filter.name}'),
-                    borderRadius: BorderRadius.circular(OrbitRadii.large),
-                    semanticLabel: '${filter.label}, ${countFor(filter)} items',
+                    borderRadius: BorderRadius.circular(18),
+                    semanticLabel:
+                        '${labelFor(filter)}, ${countFor(filter)} items',
                     onTap: () => _setFilter(
                       _filter == filter ? FileFilter.all : filter,
                     ),
                     child: Container(
-                      padding: const EdgeInsets.all(OrbitSpacing.three),
+                      padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            Color.lerp(
-                              OrbitColors.surfaceRaised,
-                              filterTint(filter),
-                              _filter == filter
-                                  ? (dark ? 0.30 : 0.22)
-                                  : (dark ? 0.14 : 0.07),
-                            )!,
-                            OrbitColors.surfaceRaised.withOpacity(0.94),
-                          ],
-                        ),
-                        borderRadius: BorderRadius.circular(OrbitRadii.large),
+                        color: _filter == filter
+                            ? OrbitColors.accentSoft
+                            : OrbitColors.surfaceRaised,
+                        borderRadius: BorderRadius.circular(18),
                         border: Border.all(
                           color: _filter == filter
-                              ? filterTint(filter).withOpacity(0.8)
-                              : filterTint(filter)
-                                  .withOpacity(dark ? 0.22 : 0.18),
-                          width: _filter == filter ? 1.5 : 1,
+                              ? OrbitColors.accent.withOpacity(0.75)
+                              : OrbitColors.hairline,
+                          width: _filter == filter ? 1.4 : 1,
                         ),
                       ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Row(
                         children: [
-                          Row(
-                            children: [
-                              IconBadge(
-                                icon: filterIcon(filter),
-                                color: filterTint(filter),
-                                filled: _filter == filter,
-                                size: 36,
-                              ),
-                              const Spacer(),
-                              Icon(
-                                _filter == filter
-                                    ? Icons.check_circle_rounded
-                                    : Icons.north_east_rounded,
-                                size: 15,
-                                color: _filter == filter
-                                    ? filterTint(filter)
-                                    : OrbitColors.textSecondary
-                                        .withOpacity(0.55),
-                              ),
-                            ],
+                          Icon(
+                            filterIcon(filter),
+                            size: 25,
+                            color: _filter == filter
+                                ? OrbitColors.accent
+                                : OrbitColors.textSecondary,
                           ),
-                          const SizedBox(height: OrbitSpacing.three - 2),
-                          Text(
-                            '${countFor(filter)}',
-                            maxLines: 1,
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w900,
-                              height: 1.05,
-                              color: _filter == filter
-                                  ? filterTint(filter)
-                                  : OrbitColors.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            filter.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: OrbitColors.textSecondary,
+                          const SizedBox(width: OrbitSpacing.three),
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  labelFor(filter),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodyLarge?.copyWith(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.25,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  '${countFor(filter)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontSize: 13.5,
+                                    color: OrbitColors.textSecondary,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -1029,87 +920,63 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   ) {
     final folder = row.kind == NodeKind.folder.index;
     final open = _menuRowId == row.id;
-    final radius = BorderRadius.circular(OrbitRadii.large - 2);
+    final radius = BorderRadius.circular(16);
     return Padding(
       key: ValueKey('row-${row.id}'),
       padding: const EdgeInsets.fromLTRB(
-        OrbitSpacing.four,
+        OrbitSpacing.three,
         0,
-        OrbitSpacing.four,
-        OrbitSpacing.two + 2,
+        OrbitSpacing.three,
+        OrbitSpacing.one,
       ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: open
-              ? LinearGradient(
-                  colors: [
-                    OrbitColors.accentSoft,
-                    Color.lerp(
-                      OrbitColors.accentSoft,
-                      OrbitColors.accentAlt,
-                      0.18,
-                    )!,
-                  ],
-                )
-              : OrbitColors.cardGradient,
-          borderRadius: radius,
-          border: Border.all(
-            color: open
-                ? OrbitColors.accent.withOpacity(0.5)
-                : OrbitColors.hairline,
-          ),
-        ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: radius,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => _openRow(row),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 76),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: OrbitSpacing.three,
-                  vertical: OrbitSpacing.three - 2,
-                ),
-                child: Row(
-                  children: [
-                    _leadingTile(row, folder, size: 48),
-                    const SizedBox(width: OrbitSpacing.three),
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            row.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style:
-                                Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      height: 1.3,
-                                    ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            _subtitle(row, folder, counts, sizes),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
+      child: Material(
+        color: open ? OrbitColors.surfaceRaised : Colors.transparent,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _openRow(row),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 76),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: OrbitSpacing.three,
+                vertical: OrbitSpacing.two + 2,
+              ),
+              child: Row(
+                children: [
+                  _leadingTile(row, folder, size: 52),
+                  const SizedBox(width: OrbitSpacing.three + 2),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          row.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.bodyLarge?.copyWith(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.3,
+                                  ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          _subtitle(row, folder, counts, sizes),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    fontSize: 13.5,
+                                  ),
+                        ),
+                      ],
                     ),
-                    _rowMenu(row),
-                    if (folder)
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 22,
-                        color: OrbitColors.textSecondary,
-                      ),
-                  ],
-                ),
+                  ),
+                  _rowMenu(row),
+                ],
               ),
             ),
           ),
@@ -1125,11 +992,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     Map<String, int> sizes,
   ) {
     final folder = row.kind == NodeKind.folder.index;
-    final radius = BorderRadius.circular(OrbitRadii.large);
+    final radius = BorderRadius.circular(18);
     return DecoratedBox(
       key: ValueKey('grid-${row.id}'),
       decoration: BoxDecoration(
-        gradient: OrbitColors.cardGradient,
+        color: OrbitColors.surfaceRaised,
         borderRadius: radius,
         border: Border.all(color: OrbitColors.hairline),
       ),
@@ -1146,7 +1013,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               children: [
                 Row(
                   children: [
-                    _leadingTile(row, folder, size: 52),
+                    _leadingTile(row, folder, size: 56),
                     const Spacer(),
                     if (!folder) _rowMenu(row),
                   ],
@@ -1156,7 +1023,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   row.name,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                 ),
                 const Spacer(),
                 Text(

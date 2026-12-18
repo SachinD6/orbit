@@ -249,9 +249,9 @@ class _PdfViewState extends ConsumerState<PdfView> {
               width: 76,
               height: 76,
               decoration: BoxDecoration(
-                gradient: OrbitColors.heroGradient,
+                color: OrbitColors.surface,
                 shape: BoxShape.circle,
-                border: Border.all(color: OrbitColors.heroBorder),
+                border: Border.all(color: OrbitColors.hairline),
               ),
               child: Icon(
                 Icons.picture_as_pdf_outlined,
@@ -341,15 +341,6 @@ class _PdfViewState extends ConsumerState<PdfView> {
               color: OrbitColors.surfaceRaised,
               borderRadius: BorderRadius.circular(OrbitRadii.full),
               border: Border.all(color: OrbitColors.hairline),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(
-                    OrbitColors.isDark ? 0.32 : 0.08,
-                  ),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
-                ),
-              ],
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,

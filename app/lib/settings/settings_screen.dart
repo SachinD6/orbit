@@ -35,7 +35,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       backgroundColor: Colors.transparent,
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.only(bottom: OrbitSpacing.six),
+          padding: const EdgeInsets.only(bottom: 112),
           children: [
             const PageTitle('Settings'),
             _appearanceSection(mode),
@@ -96,7 +96,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               children: [
                 _SettingsTile(
                   icon: Icons.info_outline,
-                  tint: OrbitColors.accentAlt,
+                  tint: OrbitColors.accent,
                   title: 'Where files live',
                   subtitle: 'Local vaults stay on this phone. Signing in with '
                       'Telegram during setup stores encrypted files in your '
@@ -105,7 +105,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 _SettingsTile(
                   key: const ValueKey('settings-design-gallery'),
                   icon: Icons.palette_outlined,
-                  tint: OrbitColors.accentAlt,
+                  tint: OrbitColors.accent,
                   title: 'Design gallery',
                   subtitle: 'Colour, type, buttons, chips, tiles, and states.',
                   onTap: () => Navigator.of(context).push(
@@ -131,7 +131,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 _SettingsTile(
                   icon: Icons.cloud_outlined,
-                  tint: OrbitColors.accentAlt,
+                  tint: OrbitColors.accent,
                   title: 'Telegram API',
                   subtitle: 'Telegram sign-in uses the Telegram API. Orbit is '
                       'not affiliated with or endorsed by Telegram.',
@@ -382,7 +382,7 @@ class _BackupSection extends ConsumerWidget {
                   _SettingsTile(
                     key: const ValueKey('backup-camera-folder'),
                     icon: Icons.photo_library_outlined,
-                    tint: OrbitColors.accentAlt,
+                    tint: OrbitColors.accent,
                     title: 'Camera folder',
                     subtitle: cameraPath ?? 'Not set',
                     trailingIcon:

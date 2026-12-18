@@ -33,7 +33,7 @@
 </p>
 
 > [!NOTE]
-> Orbit is an early preview. Version 0.17.2 fixes video lag on weak phones with cached plaintext blocks, contiguous range decryption, bounded streaming backpressure, and controls-only UI updates. MP4, MKV, and MOV play through the encrypted loopback stream. Live Telegram proof still covers single-part upload and read-back on an emulator. Large Telegram transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Do not use this build as the only copy of anything important.
+> Orbit is an early preview. Version 0.18.0 refreshes the interface with flat neutral surfaces and liquid glass floating chrome, with no changes to crypto, storage, or transfers. Video playback from 0.17.2 still applies: cached plaintext blocks, contiguous range decryption, bounded streaming backpressure, and controls-only UI updates, with MP4, MKV, and MOV playing through the encrypted loopback stream. Live Telegram proof still covers single-part upload and read-back on an emulator. Large Telegram transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Do not use this build as the only copy of anything important.
 
 ## Why Orbit
 
@@ -50,7 +50,7 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | --- | --- |
 | Encrypted vault, recovery phrase, keystore storage | Available |
 | One-tap onboarding with the recovery phrase hidden until opened in Settings | Available |
-| CRED-inspired aurora light and dark themes, glass cards, gradient CTAs, haptics, and press motion | Available |
+| Flat neutral light and dark themes with liquid glass floating chrome, haptics, and press motion | Available |
 | Multi-file picker that queues every selected file together and shows progress immediately | Available |
 | Native picker streaming into staging with 1 MiB buffer, fused dedup hash, progress, and crash resume | Available |
 | Parity built from encrypted upload parts on a background isolate | Available |

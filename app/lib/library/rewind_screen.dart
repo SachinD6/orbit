@@ -289,9 +289,9 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
           OrbitSpacing.two,
         ),
         decoration: BoxDecoration(
-          gradient: OrbitColors.heroGradient,
+          color: OrbitColors.surfaceRaised,
           borderRadius: BorderRadius.circular(OrbitRadii.large),
-          border: Border.all(color: OrbitColors.heroBorder),
+          border: Border.all(color: OrbitColors.hairline),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,

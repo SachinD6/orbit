@@ -9,9 +9,10 @@ import 'main.dart';
 import 'settings/settings_screen.dart';
 import 'transfers/transfer_ui.dart';
 import 'ui/components.dart';
+import 'ui/liquid_glass.dart';
 import 'ui/tokens.dart';
 
-/// Three bottom tabs: Files, Recent, Settings. Transfers opens over the
+/// Three bottom tabs: Library, Recent, Settings. Transfers opens over the
 /// current tab from the top bar or the progress pill so it stays one tap
 /// away without taking a permanent bottom bar seat.
 class AppShell extends ConsumerStatefulWidget {
@@ -149,6 +150,26 @@ class _AppShellState extends ConsumerState<AppShell> {
             ],
           )
         : screen;
+    final navRadius = BorderRadius.circular(OrbitRadii.xl);
+    final navGlass = GlassSurface(
+      borderRadius: navRadius,
+      blur: 18,
+      tint: OrbitColors.glassTint,
+      opacity: OrbitColors.isDark ? 0.78 : 0.80,
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withOpacity(OrbitColors.isDark ? 0.34 : 0.10),
+          blurRadius: 24,
+          offset: const Offset(0, 10),
+        ),
+      ],
+      child: NavigationBar(
+        height: 70,
+        selectedIndex: index,
+        onDestinationSelected: _select,
+        destinations: destinations,
+      ),
+    );
     final scaffold = OrbitBackdrop(
       child: Scaffold(
         backgroundColor: Colors.transparent,
@@ -172,58 +193,16 @@ class _AppShellState extends ConsumerState<AppShell> {
             : body,
         bottomNavigationBar: wide
             ? null
-            : ColoredBox(
-                color: Colors.transparent,
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: SafeArea(
                   top: false,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (!transfersOpen) const _TransferPill(),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                OrbitColors.surfaceRaised.withOpacity(0.98),
-                                Color.lerp(
-                                  OrbitColors.surfaceRaised,
-                                  OrbitColors.accentSoft,
-                                  0.38,
-                                )!,
-                              ],
-                            ),
-                            borderRadius: BorderRadius.circular(OrbitRadii.xl),
-                            border: Border.all(
-                              color: OrbitColors.accent.withOpacity(0.16),
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: (OrbitColors.isDark
-                                        ? Colors.black
-                                        : OrbitColors.accent)
-                                    .withOpacity(
-                                  OrbitColors.isDark ? 0.42 : 0.12,
-                                ),
-                                blurRadius: 24,
-                                offset: const Offset(0, 10),
-                              ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius:
-                                BorderRadius.circular(OrbitRadii.xl - 1),
-                            child: NavigationBar(
-                              selectedIndex: index,
-                              onDestinationSelected: _select,
-                              destinations: destinations,
-                            ),
-                          ),
-                        ),
-                      ),
+                      const SizedBox(height: OrbitSpacing.two),
+                      navGlass,
                     ],
                   ),
                 ),
@@ -281,15 +260,8 @@ class _OrbitMark extends StatelessWidget {
         width: 44,
         height: 44,
         decoration: BoxDecoration(
-          gradient: OrbitColors.accentGradient,
+          color: OrbitColors.accent,
           borderRadius: BorderRadius.circular(OrbitRadii.medium),
-          boxShadow: [
-            BoxShadow(
-              color: OrbitColors.accent.withOpacity(0.28),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
         ),
         child: Icon(
           Icons.lock_rounded,
@@ -315,103 +287,81 @@ class _TransferPill extends ConsumerWidget {
       ref.read(transfersOpenProvider.notifier).state = true;
     }
 
-    return SafeArea(
-      top: false,
-      bottom: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          OrbitSpacing.four,
-          0,
-          OrbitSpacing.four,
-          OrbitSpacing.two,
-        ),
-        child: Semantics(
-          container: true,
-          button: true,
-          label: label,
-          hint: 'Opens Transfers',
-          excludeSemantics: true,
-          onTap: open,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: OrbitColors.cardGradient,
-              borderRadius: BorderRadius.circular(OrbitRadii.large),
-              border: Border.all(
-                color: OrbitColors.accent.withOpacity(0.42),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: OrbitColors.accent.withOpacity(0.16),
-                  blurRadius: 18,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            child: Material(
-              color: Colors.transparent,
-              clipBehavior: Clip.antiAlias,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(OrbitRadii.large),
-              ),
-              child: InkWell(
-                key: const ValueKey('transfer-pill'),
-                onTap: open,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 32,
-                              height: 32,
-                              decoration: BoxDecoration(
-                                gradient: OrbitColors.accentGradient,
-                                borderRadius:
-                                    BorderRadius.circular(OrbitRadii.small + 2),
-                              ),
-                              child: Icon(
-                                Icons.upload_file_rounded,
-                                size: 17,
-                                color: OrbitColors.onAccent,
-                              ),
-                            ),
-                            const SizedBox(width: OrbitSpacing.three),
-                            Expanded(
-                              child: Text(
-                                label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelLarge
-                                    ?.copyWith(fontSize: 13),
-                              ),
-                            ),
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              size: 20,
-                              color: OrbitColors.textSecondary,
-                            ),
-                          ],
+    final radius = BorderRadius.circular(OrbitRadii.large);
+    return Padding(
+      padding:
+          const EdgeInsets.fromLTRB(OrbitSpacing.four, 0, OrbitSpacing.four, 0),
+      child: Semantics(
+        container: true,
+        button: true,
+        label: label,
+        hint: 'Opens Transfers',
+        excludeSemantics: true,
+        onTap: open,
+        child: Material(
+          color: OrbitColors.surfaceRaised,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: radius,
+            side: BorderSide(color: OrbitColors.hairline),
+          ),
+          child: InkWell(
+            key: const ValueKey('transfer-pill'),
+            onTap: open,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: OrbitColors.accentSoft,
+                            borderRadius:
+                                BorderRadius.circular(OrbitRadii.small),
+                          ),
+                          child: Icon(
+                            Icons.upload_file_rounded,
+                            size: 17,
+                            color: OrbitColors.accent,
+                          ),
                         ),
-                      ),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(OrbitRadii.full),
-                        child: LinearProgressIndicator(
-                          value: info.progress,
-                          minHeight: 3,
-                          backgroundColor: OrbitColors.hairline,
-                          color: OrbitColors.accent,
+                        const SizedBox(width: OrbitSpacing.three),
+                        Expanded(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelLarge
+                                ?.copyWith(fontSize: 13),
+                          ),
                         ),
-                      ),
-                    ],
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                          color: OrbitColors.textSecondary,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(OrbitRadii.full),
+                    child: LinearProgressIndicator(
+                      value: info.progress,
+                      minHeight: 2.5,
+                      backgroundColor: OrbitColors.hairline,
+                      color: OrbitColors.accent,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

@@ -67,10 +67,10 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
           content: Text(
             repaired == 0
                 ? 'No parts could be repaired. Parity may be missing '
-                      'or damaged.'
+                    'or damaged.'
                 : repaired == 1
-                ? 'Repaired 1 part from parity.'
-                : 'Repaired $repaired parts from parity.',
+                    ? 'Repaired 1 part from parity.'
+                    : 'Repaired $repaired parts from parity.',
           ),
         ),
       );
@@ -155,9 +155,9 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                       OrbitSpacing.four,
                     ),
                     decoration: BoxDecoration(
-                      gradient: OrbitColors.heroGradient,
+                      color: OrbitColors.surfaceRaised,
                       borderRadius: BorderRadius.circular(OrbitRadii.xl),
-                      border: Border.all(color: OrbitColors.heroBorder),
+                      border: Border.all(color: OrbitColors.hairline),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -183,7 +183,8 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                         if (_scanning) ...[
                           const SizedBox(height: OrbitSpacing.four),
                           ClipRRect(
-                            borderRadius: BorderRadius.circular(OrbitRadii.full),
+                            borderRadius:
+                                BorderRadius.circular(OrbitRadii.full),
                             child: const LinearProgressIndicator(minHeight: 3),
                           ),
                         ],
@@ -193,7 +194,8 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                             key: const ValueKey('health-scan'),
                             onPressed: _scanning ? null : _scan,
                             icon: const Icon(Icons.refresh_rounded, size: 18),
-                            label: Text(_scanning ? 'Scanning...' : 'Scan again'),
+                            label:
+                                Text(_scanning ? 'Scanning...' : 'Scan again'),
                           ),
                         ),
                       ],
@@ -352,10 +354,7 @@ class _HealthRing extends StatelessWidget {
             painter: _RingPainter(
               fraction: fraction,
               accent: OrbitColors.accent,
-              accentAlt: OrbitColors.accentAlt,
-              track: OrbitColors.isDark
-                  ? Colors.white.withOpacity(0.14)
-                  : Colors.white.withOpacity(0.8),
+              track: OrbitColors.hairline,
             ),
             child: Center(
               child: Column(
@@ -384,13 +383,11 @@ class _RingPainter extends CustomPainter {
   const _RingPainter({
     required this.fraction,
     required this.accent,
-    required this.accentAlt,
     required this.track,
   });
 
   final double fraction;
   final Color accent;
-  final Color accentAlt;
   final Color track;
 
   @override
@@ -409,12 +406,7 @@ class _RingPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.round
-      ..shader = SweepGradient(
-        startAngle: 0,
-        endAngle: 2 * pi,
-        colors: [accent, accentAlt, accent],
-        transform: const GradientRotation(-pi / 2),
-      ).createShader(rect);
+      ..color = accent;
     canvas.drawArc(
       rect,
       -pi / 2,
@@ -428,7 +420,6 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter oldDelegate) =>
       oldDelegate.fraction != fraction ||
       oldDelegate.accent != accent ||
-      oldDelegate.accentAlt != accentAlt ||
       oldDelegate.track != track;
 }
 

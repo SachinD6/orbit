@@ -7,6 +7,7 @@ import '../main.dart';
 import '../transfers/transfers_button.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
+import '../ui/liquid_glass.dart';
 import '../ui/tokens.dart';
 import '../vault/thumbnail_cache.dart';
 import '../viewer/viewer_screen.dart';
@@ -69,22 +70,37 @@ class RecentScreen extends ConsumerWidget {
               backgroundColor: Colors.transparent,
               surfaceTintColor: Colors.transparent,
               scrolledUnderElevation: 0,
+              flexibleSpace: GlassSurface(
+                borderRadius: BorderRadius.zero,
+                blur: 16,
+                tint: OrbitColors.glassTint,
+                opacity: OrbitColors.isDark ? 0.80 : 0.82,
+                border: Border(
+                  bottom: BorderSide(
+                    color: OrbitColors.hairline.withOpacity(0.7),
+                  ),
+                ),
+                child: const SizedBox.expand(),
+              ),
               titleSpacing: OrbitSpacing.four,
               actions: const [
                 TransfersButton(),
-                SizedBox(width: OrbitSpacing.one),
+                SizedBox(width: OrbitSpacing.four),
               ],
               title: Text(
                 'Recent',
                 style: TextStyle(
-                  fontSize: 30,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.9,
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.6,
                   color: OrbitColors.textPrimary,
                 ),
               ),
             ),
             ..._body(context, files, loadThumbnail),
+            const SliverToBoxAdapter(
+              child: SizedBox(height: 96),
+            ),
           ],
         ),
       ),
@@ -142,30 +158,15 @@ class RecentScreen extends ConsumerWidget {
               OrbitSpacing.four,
               OrbitSpacing.two,
             ),
-            child: Row(
-              children: [
-                Container(
-                  width: 4,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    gradient: OrbitColors.accentGradient,
-                    borderRadius: BorderRadius.circular(OrbitRadii.full),
+            child: Text(
+              group.title,
+              key: ValueKey('recent-group-${group.title}'),
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                    color: OrbitColors.textPrimary,
                   ),
-                ),
-                const SizedBox(width: OrbitSpacing.two),
-                Expanded(
-                  child: Text(
-                    group.title,
-                    key: ValueKey('recent-group-${group.title}'),
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.1,
-                          color: OrbitColors.textPrimary,
-                        ),
-                  ),
-                ),
-              ],
             ),
           ),
         ),
@@ -191,85 +192,75 @@ class RecentScreen extends ConsumerWidget {
     NodeRow row,
     ThumbnailLoader loadThumbnail,
   ) {
-    final radius = BorderRadius.circular(OrbitRadii.large - 2);
     return Padding(
       key: ValueKey('recent-file-${row.id}'),
       padding: const EdgeInsets.fromLTRB(
-        OrbitSpacing.four,
+        OrbitSpacing.three,
         0,
-        OrbitSpacing.four,
-        OrbitSpacing.two + 2,
+        OrbitSpacing.three,
+        OrbitSpacing.one,
       ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: OrbitColors.cardGradient,
-          borderRadius: radius,
-          border: Border.all(color: OrbitColors.hairline),
-        ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: radius,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () {
-              HapticFeedback.selectionClick();
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (context) =>
-                      ViewerScreen(nodeId: row.id, name: row.name),
-                ),
-              );
-            },
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 76),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: OrbitSpacing.three,
-                  vertical: OrbitSpacing.three - 2,
-                ),
-                child: Row(
-                  children: [
-                    if (isThumbnailImageName(row.name))
-                      ThumbnailImage(
-                        nodeId: row.id,
-                        name: row.name,
-                        size: 48,
-                        loadThumbnail: loadThumbnail,
-                      )
-                    else
-                      TypeTile(name: row.name, size: 48),
-                    const SizedBox(width: OrbitSpacing.three),
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            row.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style:
-                                Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      height: 1.3,
-                                    ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            _timeLabel(row.updatedPhysical),
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (context) =>
+                    ViewerScreen(nodeId: row.id, name: row.name),
+              ),
+            );
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 76),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: OrbitSpacing.three,
+                vertical: OrbitSpacing.two + 2,
+              ),
+              child: Row(
+                children: [
+                  if (isThumbnailImageName(row.name))
+                    ThumbnailImage(
+                      nodeId: row.id,
+                      name: row.name,
+                      size: 52,
+                      loadThumbnail: loadThumbnail,
+                    )
+                  else
+                    TypeTile(name: row.name, size: 52),
+                  const SizedBox(width: OrbitSpacing.three + 2),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          row.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.bodyLarge?.copyWith(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.3,
+                                  ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          _timeLabel(row.updatedPhysical),
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    fontSize: 13.5,
+                                  ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: OrbitSpacing.two),
-                    Icon(
-                      Icons.north_east_rounded,
-                      size: 17,
-                      color: OrbitColors.textSecondary.withOpacity(0.6),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),

@@ -45,7 +45,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     final completed = completedTransferJobs(views);
     final theme = Theme.of(context);
     return ListView(
-      padding: const EdgeInsets.only(bottom: OrbitSpacing.twelve),
+      padding: const EdgeInsets.only(bottom: 112),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(
@@ -75,9 +75,9 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                 child: Text(
                   'Transfers',
                   style: theme.textTheme.headlineSmall?.copyWith(
-                    fontSize: 30,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.9,
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.6,
                   ),
                 ),
               ),
@@ -90,15 +90,12 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                   decoration: BoxDecoration(
                     color: OrbitColors.accentSoft,
                     borderRadius: BorderRadius.circular(OrbitRadii.full),
-                    border: Border.all(
-                      color: OrbitColors.accent.withOpacity(0.22),
-                    ),
                   ),
                   child: Text(
                     active.length == 1 ? '1 active' : '${active.length} active',
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: OrbitColors.accent,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -610,7 +607,7 @@ class _TransferProgressBar extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(OrbitRadii.full),
       child: SizedBox(
-        height: 9,
+        height: 6,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -618,16 +615,7 @@ class _TransferProgressBar extends StatelessWidget {
             FractionallySizedBox(
               alignment: Alignment.centerLeft,
               widthFactor: value,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      color,
-                      Color.lerp(color, OrbitColors.accentEdge, 0.45)!,
-                    ],
-                  ),
-                ),
-              ),
+              child: ColoredBox(color: color),
             ),
           ],
         ),

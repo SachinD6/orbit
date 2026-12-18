@@ -11,7 +11,7 @@ SystemUiOverlayStyle orbitOverlayStyle({required bool dark}) =>
       statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
       statusBarBrightness: dark ? Brightness.dark : Brightness.light,
       systemNavigationBarColor:
-          dark ? const Color(0xFF0A0C15) : const Color(0xFFF3F5FC),
+          dark ? const Color(0xFF111317) : const Color(0xFFF3F4F6),
       systemNavigationBarIconBrightness:
           dark ? Brightness.light : Brightness.dark,
     );
@@ -62,14 +62,14 @@ ThemeData _buildOrbitTheme({required bool dark}) {
     displaySmall: TextStyle(
       fontSize: 34,
       height: 1.08,
-      fontWeight: FontWeight.w900,
+      fontWeight: FontWeight.w800,
       letterSpacing: -1.1,
       color: OrbitColors.textPrimary,
     ),
     headlineSmall: TextStyle(
       fontSize: 26,
       height: 1.16,
-      fontWeight: FontWeight.w900,
+      fontWeight: FontWeight.w800,
       letterSpacing: -0.7,
       color: OrbitColors.textPrimary,
     ),
@@ -130,10 +130,10 @@ ThemeData _buildOrbitTheme({required bool dark}) {
   );
 
   final snackBackground =
-      dark ? const Color(0xFFE8EBF5) : const Color(0xFF1B1D2C);
+      dark ? const Color(0xFFE8EAEE) : const Color(0xFF1B1E24);
   final snackForeground =
-      dark ? const Color(0xFF121424) : const Color(0xFFF6F7FC);
-  final snackAction = dark ? const Color(0xFF4338CA) : const Color(0xFFC7D2FE);
+      dark ? const Color(0xFF15181D) : const Color(0xFFF3F5F8);
+  final snackAction = dark ? const Color(0xFF1D4ED8) : const Color(0xFF93B8FF);
 
   return ThemeData(
     useMaterial3: true,
@@ -160,8 +160,8 @@ ThemeData _buildOrbitTheme({required bool dark}) {
       titleTextStyle: TextStyle(
         fontSize: 24,
         height: 1.2,
-        fontWeight: FontWeight.w900,
-        letterSpacing: -0.6,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.4,
         color: OrbitColors.textPrimary,
       ),
       iconTheme: IconThemeData(color: OrbitColors.textPrimary),
@@ -230,13 +230,11 @@ ThemeData _buildOrbitTheme({required bool dark}) {
         foregroundColor: OrbitColors.onAccent,
         disabledBackgroundColor: OrbitColors.surface,
         disabledForegroundColor: OrbitColors.textSecondary,
-        elevation: 2,
-        shadowColor: OrbitColors.accent.withOpacity(0.42),
+        elevation: 0,
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
         textStyle: const TextStyle(
           fontSize: 15,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.1,
+          fontWeight: FontWeight.w700,
         ),
         shape: const StadiumBorder(),
       ),
@@ -248,7 +246,7 @@ ThemeData _buildOrbitTheme({required bool dark}) {
         backgroundColor: OrbitColors.surfaceRaised,
         side: BorderSide(color: OrbitColors.hairline),
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
         shape: const StadiumBorder(),
       ),
     ),
@@ -264,17 +262,16 @@ ThemeData _buildOrbitTheme({required bool dark}) {
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: OrbitColors.accent,
       foregroundColor: OrbitColors.onAccent,
-      elevation: 6,
-      focusElevation: 6,
-      hoverElevation: 8,
-      highlightElevation: 3,
+      elevation: 0,
+      focusElevation: 0,
+      hoverElevation: 1,
+      highlightElevation: 0,
       extendedIconLabelSpacing: 8,
-      extendedPadding: const EdgeInsets.symmetric(horizontal: 24),
+      extendedPadding: const EdgeInsets.symmetric(horizontal: 22),
       extendedTextStyle: const TextStyle(
         fontSize: 15,
         height: 1.2,
-        fontWeight: FontWeight.w800,
-        letterSpacing: 0.1,
+        fontWeight: FontWeight.w700,
       ),
       shape: const StadiumBorder(),
     ),
@@ -308,7 +305,7 @@ ThemeData _buildOrbitTheme({required bool dark}) {
       labelStyle: TextStyle(
         fontSize: 13,
         height: 1.2,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w600,
         color: WidgetStateColor.resolveWith(
           (states) => states.contains(WidgetState.selected)
               ? OrbitColors.onAccent
@@ -336,26 +333,26 @@ ThemeData _buildOrbitTheme({required bool dark}) {
       labelStyle: TextStyle(color: OrbitColors.textSecondary),
       helperStyle: TextStyle(color: OrbitColors.textSecondary),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(OrbitRadii.medium),
         borderSide: BorderSide(color: OrbitColors.hairline),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(OrbitRadii.medium),
         borderSide: BorderSide(color: OrbitColors.accent, width: 1.8),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(OrbitRadii.medium),
         borderSide: BorderSide(color: OrbitColors.danger),
       ),
       focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(OrbitRadii.medium),
         borderSide: BorderSide(color: OrbitColors.danger, width: 1.8),
       ),
     ),
     popupMenuTheme: PopupMenuThemeData(
       color: OrbitColors.surfaceRaised,
       surfaceTintColor: Colors.transparent,
-      elevation: 4,
+      elevation: 2,
       shape: RoundedRectangleBorder(
         borderRadius: const BorderRadius.all(Radius.circular(OrbitRadii.large)),
         side: BorderSide(color: OrbitColors.hairline),
@@ -365,9 +362,9 @@ ThemeData _buildOrbitTheme({required bool dark}) {
     dialogTheme: DialogTheme(
       backgroundColor: OrbitColors.surfaceRaised,
       surfaceTintColor: Colors.transparent,
-      elevation: 4,
+      elevation: 2,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(OrbitRadii.xl + 2),
+        borderRadius: BorderRadius.circular(OrbitRadii.xl),
         side: BorderSide(color: OrbitColors.hairline),
       ),
       titleTextStyle: TextStyle(

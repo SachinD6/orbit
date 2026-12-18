@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core_models/models.dart';
 import '../main.dart';
+import '../ui/liquid_glass.dart';
 import '../ui/tokens.dart';
 
 /// Top-bar entry to Transfers with a live count of unfinished jobs. Only
@@ -24,12 +25,11 @@ class TransfersButton extends ConsumerWidget {
                 row.state == JobState.paused.index ||
                 row.state == JobState.failed.index)
             .length;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: OrbitColors.cardGradient,
-        shape: BoxShape.circle,
-        border: Border.all(color: OrbitColors.hairline),
-      ),
+    return GlassSurface(
+      borderRadius: BorderRadius.circular(999),
+      blur: 14,
+      tint: OrbitColors.glassTint,
+      opacity: OrbitColors.isDark ? 0.68 : 0.72,
       child: IconButton(
         key: const ValueKey('open-transfers'),
         tooltip: 'Transfers',

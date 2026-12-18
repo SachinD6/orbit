@@ -43,45 +43,45 @@ class _OrbitPalette {
 }
 
 const _lightPalette = _OrbitPalette(
-  background: Color(0xFFF2F4FC),
-  surface: Color(0xFFE7ECFA),
+  background: Color(0xFFF3F4F6),
+  surface: Color(0xFFEAECF0),
   surfaceRaised: Color(0xFFFFFFFF),
-  hairline: Color(0xFFD9E0F5),
-  textPrimary: Color(0xFF111427),
-  textSecondary: Color(0xFF5A6280),
-  accent: Color(0xFF4F46E5),
+  hairline: Color(0xFFDDE1E8),
+  textPrimary: Color(0xFF14171C),
+  textSecondary: Color(0xFF667085),
+  accent: Color(0xFF2563EB),
   onAccent: Color(0xFFFFFFFF),
-  accentSoft: Color(0xFFE7E8FF),
-  accentAlt: Color(0xFF8B5CF6),
-  accentEdge: Color(0xFFD946EF),
-  danger: Color(0xFFC81E3A),
-  success: Color(0xFF0C875F),
-  warning: Color(0xFF9A5B00),
-  heroStart: Color(0xFFDCE6FF),
-  heroMid: Color(0xFFEDE3FF),
-  heroEnd: Color(0xFFDDF3FF),
-  heroBorder: Color(0xFFC7D3FF),
+  accentSoft: Color(0xFFE6EEFF),
+  accentAlt: Color(0xFF3B82F6),
+  accentEdge: Color(0xFF60A5FA),
+  danger: Color(0xFFDC2626),
+  success: Color(0xFF12805C),
+  warning: Color(0xFFB45309),
+  heroStart: Color(0xFFF7F8FA),
+  heroMid: Color(0xFFF2F4F7),
+  heroEnd: Color(0xFFEDF1F6),
+  heroBorder: Color(0xFFDDE1E8),
 );
 
 const _darkPalette = _OrbitPalette(
-  background: Color(0xFF070812),
-  surface: Color(0xFF111422),
-  surfaceRaised: Color(0xFF171C30),
-  hairline: Color(0xFF293254),
-  textPrimary: Color(0xFFF4F6FF),
-  textSecondary: Color(0xFFA6B0CC),
-  accent: Color(0xFF9AAAFF),
-  onAccent: Color(0xFF070812),
-  accentSoft: Color(0xFF202A58),
-  accentAlt: Color(0xFFC4A1FF),
-  accentEdge: Color(0xFF5EE7F7),
-  danger: Color(0xFFFF7A85),
-  success: Color(0xFF5CE6B5),
-  warning: Color(0xFFFCD34D),
-  heroStart: Color(0xFF111B4D),
-  heroMid: Color(0xFF2B1763),
-  heroEnd: Color(0xFF0A2D4D),
-  heroBorder: Color(0xFF39488F),
+  background: Color(0xFF111317),
+  surface: Color(0xFF1A1D22),
+  surfaceRaised: Color(0xFF20242A),
+  hairline: Color(0xFF2C313A),
+  textPrimary: Color(0xFFF3F5F8),
+  textSecondary: Color(0xFF9AA3B2),
+  accent: Color(0xFF4C8DFF),
+  onAccent: Color(0xFFFFFFFF),
+  accentSoft: Color(0xFF1B2C4B),
+  accentAlt: Color(0xFF6AA5FF),
+  accentEdge: Color(0xFF8BB8FF),
+  danger: Color(0xFFFF6B6B),
+  success: Color(0xFF4CD08A),
+  warning: Color(0xFFF5B84B),
+  heroStart: Color(0xFF1E242E),
+  heroMid: Color(0xFF1A1E25),
+  heroEnd: Color(0xFF171A20),
+  heroBorder: Color(0xFF2C313A),
 );
 
 bool _orbitDark = false;
@@ -118,38 +118,41 @@ abstract final class OrbitColors {
   static Color get heroEnd => _p.heroEnd;
   static Color get heroBorder => _p.heroBorder;
 
-  /// Brand gradient used for primary badges, progress fills and accents.
+  /// Flat blue accent for controls and progress fills. Kept as a gradient
+  /// type so older callers stay compatible without adding color noise.
   static LinearGradient get accentGradient => LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [accent, accentAlt, accentEdge],
-        stops: const [0.0, 0.58, 1.0],
+        colors: [accent, accentAlt],
       );
 
-  /// Quiet aurora gradient behind hero surfaces.
+  /// Quiet neutral surface for hero and status panels.
   static LinearGradient get heroGradient => LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [heroStart, heroMid, heroEnd],
-        stops: const [0.0, 0.52, 1.0],
+        colors: [heroStart, heroEnd],
       );
 
-  /// Subtle glass sheen for raised cards. No blur or per-frame allocation.
+  /// Raised content surface. Clean cards stay flat, not tinted.
   static LinearGradient get cardGradient => LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [
-          surfaceRaised,
-          Color.lerp(surfaceRaised, accentAlt, isDark ? 0.10 : 0.035)!,
-        ],
+        colors: [surfaceRaised, surfaceRaised],
       );
+
+  static Color get glassTint => isDark ? const Color(0xFF171A20) : Colors.white;
+  static Color get glassBorder => isDark
+      ? Colors.white.withOpacity(0.14)
+      : const Color(0xFF101828).withOpacity(0.10);
+  static Color get glassHighlight =>
+      isDark ? Colors.white.withOpacity(0.20) : Colors.white.withOpacity(0.90);
 }
 
 abstract final class OrbitRadii {
   static const small = 10.0;
-  static const medium = 16.0;
-  static const large = 24.0;
-  static const xl = 30.0;
+  static const medium = 14.0;
+  static const large = 20.0;
+  static const xl = 26.0;
   static const full = 999.0;
 }
 

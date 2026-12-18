@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'components.dart';
+import 'liquid_glass.dart';
 import 'tokens.dart';
 
 /// Living reference for the palette, type scale, and shared components.
@@ -35,7 +36,7 @@ class DesignGalleryScreen extends StatelessWidget {
                       _Swatch('Raised', OrbitColors.surfaceRaised),
                       _Swatch('Accent', OrbitColors.accent),
                       _Swatch('Soft accent', OrbitColors.accentSoft),
-                      _Swatch('Accent alt', OrbitColors.accentAlt),
+                      _Swatch('Accent hover', OrbitColors.accentAlt),
                       _Swatch('Danger', OrbitColors.danger),
                       _Swatch('Success', OrbitColors.success),
                       _Swatch('Warning', OrbitColors.warning),
@@ -48,6 +49,41 @@ class DesignGalleryScreen extends StatelessWidget {
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
               child: _HeroPreview(),
+            ),
+            const SectionHeading('Liquid glass'),
+            Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 84),
+                padding: const EdgeInsets.all(OrbitSpacing.four),
+                decoration: BoxDecoration(
+                  gradient: OrbitColors.accentGradient,
+                  borderRadius: BorderRadius.circular(OrbitRadii.xl),
+                ),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: OrbitSpacing.three,
+                  runSpacing: OrbitSpacing.three,
+                  children: [
+                    GlassPill(
+                      selected: true,
+                      onTap: () {},
+                      child: const Text('Selected'),
+                    ),
+                    GlassPill(
+                      onTap: () {},
+                      child: const Text('Quiet'),
+                    ),
+                    GlassIconButton(
+                      icon: Icons.add_rounded,
+                      tooltip: 'Add',
+                      onPressed: () {},
+                    ),
+                  ],
+                ),
+              ),
             ),
             const SectionHeading('Typography'),
             Padding(
@@ -190,7 +226,7 @@ class DesignGalleryScreen extends StatelessWidget {
                           ),
                           IconBadge(
                             icon: Icons.music_note_outlined,
-                            color: OrbitColors.accentAlt,
+                            color: OrbitColors.accent,
                             size: 44,
                           ),
                         ],
@@ -260,9 +296,9 @@ class _HeroPreview extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(OrbitSpacing.four),
       decoration: BoxDecoration(
-        gradient: OrbitColors.heroGradient,
+        color: OrbitColors.surfaceRaised,
         borderRadius: BorderRadius.circular(OrbitRadii.xl),
-        border: Border.all(color: OrbitColors.heroBorder),
+        border: Border.all(color: OrbitColors.hairline),
       ),
       child: Row(
         children: [
@@ -290,20 +326,9 @@ class _HeroPreview extends StatelessWidget {
               ],
             ),
           ),
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: OrbitColors.surfaceRaised.withOpacity(0.7),
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: OrbitColors.surfaceRaised.withOpacity(0.8),
-              ),
-            ),
-            child: Icon(
-              Icons.chevron_right_rounded,
-              color: OrbitColors.accent,
-            ),
+          Icon(
+            Icons.chevron_right_rounded,
+            color: OrbitColors.accent,
           ),
         ],
       ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../ui/components.dart';
+import '../ui/liquid_glass.dart';
 import 'onboarding_theme.dart';
 
 class WelcomeStep extends StatelessWidget {
@@ -25,9 +26,9 @@ class WelcomeStep extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 4),
+        const SizedBox(height: 16),
         const Center(child: _LogoFrame()),
-        const SizedBox(height: 22),
+        const SizedBox(height: 24),
         Semantics(
           header: true,
           child: Text(
@@ -35,9 +36,9 @@ class WelcomeStep extends StatelessWidget {
             key: const ValueKey('welcome-wordmark'),
             textAlign: TextAlign.center,
             style: textTheme.displaySmall?.copyWith(
-              fontSize: 46,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -1.8,
+              fontSize: 44,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -1.4,
             ),
           ),
         ),
@@ -47,19 +48,19 @@ class WelcomeStep extends StatelessWidget {
           textAlign: TextAlign.center,
           style: textTheme.bodyLarge?.copyWith(
             color: OrbitColors.textSecondary,
-            fontSize: 16.5,
-            fontWeight: FontWeight.w500,
+            fontSize: 16,
+            fontWeight: FontWeight.w400,
           ),
         ),
         const SizedBox(height: 16),
         Center(
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(
-              color: OrbitColors.accentSoft.withOpacity(0.86),
+              color: OrbitColors.accentSoft,
               borderRadius: BorderRadius.circular(OrbitRadii.full),
               border: Border.all(
-                color: OrbitColors.accent.withOpacity(0.28),
+                color: OrbitColors.accent.withOpacity(0.18),
               ),
             ),
             child: Row(
@@ -67,7 +68,7 @@ class WelcomeStep extends StatelessWidget {
               children: [
                 ExcludeSemantics(
                   child: Icon(
-                    Icons.verified_user_rounded,
+                    Icons.lock_outline_rounded,
                     size: 15,
                     color: OrbitColors.accent,
                   ),
@@ -78,8 +79,8 @@ class WelcomeStep extends StatelessWidget {
                     'No account. No server.',
                     style: textTheme.labelMedium?.copyWith(
                       color: OrbitColors.accent,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.2,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.1,
                     ),
                   ),
                 ),
@@ -87,7 +88,7 @@ class WelcomeStep extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 26),
+        const SizedBox(height: 28),
         _PrimaryButton(
           key: const ValueKey('create-vault'),
           label: 'Create vault',
@@ -109,7 +110,7 @@ class WelcomeStep extends StatelessWidget {
           TextButton.icon(
             key: const ValueKey('telegram-sign-in'),
             onPressed: saving ? null : onTelegramSignIn,
-            icon: const Icon(Icons.send_rounded, size: 18),
+            icon: const Icon(Icons.send_outlined, size: 17),
             label: const Text('Sign in with Telegram'),
           ),
         ],
@@ -120,24 +121,22 @@ class WelcomeStep extends StatelessWidget {
             text: error!,
           ),
         ],
-        const SizedBox(height: 20),
+        const SizedBox(height: 22),
         Container(
-          padding: const EdgeInsets.all(15),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: OrbitColors.surface.withOpacity(0.72),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(
-              color: OrbitColors.hairline.withOpacity(0.8),
-            ),
+            color: OrbitColors.surfaceRaised,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: OrbitColors.hairline),
           ),
           child: Text(
             'Create vault stores files on this phone. Sign in with Telegram '
             'to store them in your own channel. Your recovery phrase is '
             'always available in Settings.',
             textAlign: TextAlign.center,
-            style: textTheme.labelMedium?.copyWith(
+            style: textTheme.bodySmall?.copyWith(
               height: 1.45,
-              fontWeight: FontWeight.w500,
+              color: OrbitColors.textSecondary,
             ),
           ),
         ),
@@ -151,71 +150,22 @@ class _LogoFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = OrbitColors.isDark;
-    Widget sheet(double angle, double opacity) => Transform.rotate(
-          angle: angle,
-          child: Container(
-            width: 108,
-            height: 108,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  OrbitColors.accent.withOpacity(opacity),
-                  OrbitColors.accentAlt.withOpacity(opacity * 0.7),
-                ],
-              ),
-              borderRadius: BorderRadius.circular(34),
-              border: Border.all(
-                color: OrbitColors.accent.withOpacity(0.28),
-              ),
-            ),
-          ),
-        );
-    return SizedBox(
-      width: 164,
-      height: 148,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Positioned(left: 10, top: 14, child: sheet(-0.16, 0.16)),
-          Positioned(right: 10, top: 14, child: sheet(0.16, 0.13)),
-          Container(
-            width: 124,
-            height: 124,
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              gradient: OrbitColors.accentGradient,
-              borderRadius: BorderRadius.circular(38),
-              boxShadow: [
-                BoxShadow(
-                  color: OrbitColors.accent.withOpacity(dark ? 0.42 : 0.3),
-                  blurRadius: 28,
-                  offset: const Offset(0, 12),
-                ),
-              ],
-            ),
-            child: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: OrbitColors.surfaceRaised,
-                borderRadius: BorderRadius.circular(34),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(26),
-                child: Image.asset(
-                  'assets/img/logo.png',
-                  key: const ValueKey('welcome-logo'),
-                  width: 100,
-                  height: 100,
-                  fit: BoxFit.cover,
-                  excludeFromSemantics: true,
-                ),
-              ),
-            ),
-          ),
-        ],
+    return GlassSurface(
+      borderRadius: BorderRadius.circular(32),
+      blur: 14,
+      tint: OrbitColors.glassTint,
+      opacity: OrbitColors.isDark ? 0.72 : 0.78,
+      padding: const EdgeInsets.all(16),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: Image.asset(
+          'assets/img/logo.png',
+          key: const ValueKey('welcome-logo'),
+          width: 92,
+          height: 92,
+          fit: BoxFit.contain,
+          excludeFromSemantics: true,
+        ),
       ),
     );
   }
@@ -329,9 +279,9 @@ class RestoreStep extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(OrbitSpacing.four),
             decoration: BoxDecoration(
-              gradient: OrbitColors.heroGradient,
+              color: OrbitColors.surfaceRaised,
               borderRadius: BorderRadius.circular(OrbitRadii.large),
-              border: Border.all(color: OrbitColors.heroBorder),
+              border: Border.all(color: OrbitColors.hairline),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -440,60 +390,32 @@ class _PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final enabled = !busy && onPressed != null;
-    final radius = BorderRadius.circular(OrbitRadii.full);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: enabled ? OrbitColors.accentGradient : null,
-        color: enabled ? null : OrbitColors.surface,
-        borderRadius: radius,
-        boxShadow: enabled
-            ? [
-                BoxShadow(
-                  color: OrbitColors.accent.withOpacity(0.38),
-                  blurRadius: 22,
-                  offset: const Offset(0, 10),
-                ),
-              ]
-            : null,
-      ),
-      child: SizedBox(
-        width: double.infinity,
-        child: FilledButton(
-          onPressed: busy ? null : onPressed,
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(0, 58),
-            backgroundColor: Colors.transparent,
-            disabledBackgroundColor: Colors.transparent,
-            foregroundColor: OrbitColors.onAccent,
-            disabledForegroundColor: OrbitColors.textSecondary,
-            shadowColor: Colors.transparent,
-            elevation: 0,
-            shape: const StadiumBorder(),
-          ),
-          child: busy
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: OrbitColors.onAccent,
-                      ),
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton(
+        onPressed: busy ? null : onPressed,
+        child: busy
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: OrbitColors.onAccent,
                     ),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: Text(
-                        busyLabel ?? label,
-                        textAlign: TextAlign.center,
-                      ),
+                  ),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Text(
+                      busyLabel ?? label,
+                      textAlign: TextAlign.center,
                     ),
-                  ],
-                )
-              : Text(label, textAlign: TextAlign.center),
-        ),
+                  ),
+                ],
+              )
+            : Text(label, textAlign: TextAlign.center),
       ),
     );
   }

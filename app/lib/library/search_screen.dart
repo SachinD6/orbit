@@ -74,7 +74,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
               color: OrbitColors.surfaceRaised,
-              borderRadius: BorderRadius.circular(OrbitRadii.full),
+              borderRadius: BorderRadius.circular(OrbitRadii.medium),
               border: Border.all(color: OrbitColors.hairline),
             ),
             child: Row(
@@ -82,7 +82,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 Icon(
                   Icons.search_rounded,
                   size: 20,
-                  color: OrbitColors.accent,
+                  color: OrbitColors.textSecondary,
                 ),
                 const SizedBox(width: OrbitSpacing.two),
                 Expanded(
@@ -163,76 +163,72 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   Widget _row(BuildContext context, NodeRow row) {
     final folder = row.kind == NodeKind.folder.index;
-    final radius = BorderRadius.circular(OrbitRadii.large - 2);
     return Padding(
       key: ValueKey('search-result-${row.id}'),
-      padding: const EdgeInsets.only(bottom: OrbitSpacing.two + 2),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: OrbitColors.cardGradient,
-          borderRadius: radius,
-          border: Border.all(color: OrbitColors.hairline),
-        ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: radius,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () {
-              HapticFeedback.selectionClick();
-              if (folder) {
-                Navigator.of(context).pop(row);
-              } else {
-                _openFile(row);
-              }
-            },
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 72),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: OrbitSpacing.three,
-                  vertical: OrbitSpacing.three - 2,
-                ),
-                child: Row(
-                  children: [
-                    TypeTile(name: row.name, folder: folder, size: 48),
-                    const SizedBox(width: OrbitSpacing.three),
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            row.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyLarge
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            folder ? 'Folder' : 'File',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
+      padding: const EdgeInsets.fromLTRB(
+        OrbitSpacing.three,
+        0,
+        OrbitSpacing.three,
+        OrbitSpacing.one,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            if (folder) {
+              Navigator.of(context).pop(row);
+            } else {
+              _openFile(row);
+            }
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 72),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: OrbitSpacing.three,
+                vertical: OrbitSpacing.two + 2,
+              ),
+              child: Row(
+                children: [
+                  TypeTile(name: row.name, folder: folder, size: 52),
+                  const SizedBox(width: OrbitSpacing.three + 2),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          row.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.bodyLarge?.copyWith(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.3,
+                                  ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          folder ? 'Folder' : 'File',
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(fontSize: 13.5),
+                        ),
+                      ],
                     ),
-                    if (folder)
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 22,
-                        color: OrbitColors.textSecondary,
-                      )
-                    else
-                      Icon(
-                        Icons.north_east_rounded,
-                        size: 17,
-                        color: OrbitColors.textSecondary.withOpacity(0.6),
-                      ),
-                  ],
-                ),
+                  ),
+                  if (folder)
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 22,
+                      color: OrbitColors.textSecondary,
+                    ),
+                ],
               ),
             ),
           ),

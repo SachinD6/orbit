@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 
 import '../main.dart';
 import '../ui/format.dart';
+import '../ui/liquid_glass.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 import 'document_preview.dart';
@@ -51,6 +52,11 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   bool get _isImage =>
       _imageExtensions.contains(p.extension(widget.name).toLowerCase());
 
+  bool get _isVideo =>
+      mediaContentTypeFor(widget.name)?.startsWith('video/') ?? false;
+
+  bool get _darkChrome => _isImage || _isVideo;
+
   @override
   void initState() {
     super.initState();
@@ -77,22 +83,22 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
 
   @override
   Widget build(BuildContext context) {
-    final darkChrome = _isImage;
+    final darkChrome = _darkChrome;
     final iconBrightness =
         darkChrome || OrbitColors.isDark ? Brightness.light : Brightness.dark;
+    final darkSurface =
+        darkChrome ? const Color(0xFF000000) : OrbitColors.background;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: iconBrightness,
         statusBarBrightness:
             OrbitColors.isDark ? Brightness.dark : Brightness.light,
-        systemNavigationBarColor:
-            darkChrome ? const Color(0xFF0A0B0D) : OrbitColors.background,
+        systemNavigationBarColor: darkSurface,
         systemNavigationBarIconBrightness: iconBrightness,
       ),
       child: Scaffold(
-        backgroundColor:
-            _isImage ? const Color(0xFF0A0B0D) : OrbitColors.background,
+        backgroundColor: darkSurface,
         body: _bytes == null ? _media(context) : _preview(context, _bytes),
       ),
     );
@@ -132,43 +138,45 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                 duration: orbitFade(context),
                 child: IgnorePointer(
                   ignoring: !_controlsVisible,
-                  child: Material(
-                    color: Colors.black.withOpacity(0.62),
+                  child: GlassSurface(
                     borderRadius: BorderRadius.circular(OrbitRadii.full),
-                    clipBehavior: Clip.antiAlias,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: OrbitSpacing.three,
-                        vertical: 4,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            zoomed
-                                ? '${(scale * 100).round()}%'
-                                : 'Double tap to zoom',
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelMedium
-                                ?.copyWith(color: Colors.white),
-                          ),
-                          if (zoomed) ...[
-                            const SizedBox(width: OrbitSpacing.one),
-                            IconButton(
-                              key: const ValueKey('viewer-reset-zoom'),
-                              tooltip: 'Reset zoom',
-                              visualDensity: VisualDensity.compact,
-                              onPressed: _resetZoom,
-                              icon: const Icon(
-                                Icons.center_focus_strong_outlined,
-                                color: Colors.white,
-                                size: 20,
-                              ),
+                    blur: 10,
+                    tint: Colors.black,
+                    opacity: 0.50,
+                    border: Border.all(
+                      color: Colors.white.withOpacity(0.18),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: OrbitSpacing.three,
+                      vertical: 4,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          zoomed
+                              ? '${(scale * 100).round()}%'
+                              : 'Double tap to zoom',
+                          style: Theme.of(context)
+                              .textTheme
+                              .labelMedium
+                              ?.copyWith(color: Colors.white),
+                        ),
+                        if (zoomed) ...[
+                          const SizedBox(width: OrbitSpacing.one),
+                          IconButton(
+                            key: const ValueKey('viewer-reset-zoom'),
+                            tooltip: 'Reset zoom',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: _resetZoom,
+                            icon: const Icon(
+                              Icons.center_focus_strong_outlined,
+                              color: Colors.white,
+                              size: 20,
                             ),
-                          ],
+                          ),
                         ],
-                      ),
+                      ],
                     ),
                   ),
                 ),
@@ -194,7 +202,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   }
 
   Widget _topScrim(BuildContext context, int? byteCount) {
-    final darkChrome = _isImage;
+    final darkChrome = _darkChrome;
     final chrome = darkChrome ? Colors.white : OrbitColors.textPrimary;
     final scrim = darkChrome ? const Color(0xFF000000) : OrbitColors.background;
     return Positioned(
