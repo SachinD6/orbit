@@ -21,6 +21,7 @@ Android backup is off, release builds refuse to fall back to the debug key, and 
 - Android backup proof on an Android 14 x86_64 emulator. The old 0.18.0 build backed up with `bmgr backupnow` result Success. The 0.19.0 build with a local vault and imported file returned `Package com.sachind6.orbit with result: Backup is not allowed`. Uninstalling and reinstalling the 0.19.0 build restored no data: Orbit opened on Welcome and app files held only `profileInstalled`.
 - Double-tap zoom proof on the image viewer. Two quick taps zoomed to 250 percent and showed the reset control.
 - Screenshots refreshed for `docs/img/video.png` (playing `sample.mp4`, `0:03 / 0:12`) and `docs/img/document.png` (rendered `brief.docx`).
+- In-app update proof on an Android 14 x86_64 emulator. A release-key 0.18.0 build with the updater, over an existing vault, showed the `Orbit 0.19.0 is available` banner and sheet. Tapping Update downloaded and verified the APK, opened Android's Install unknown apps screen, auto-continued to the system installer on return, installed 0.19.0 (versionCode 21), and reopening kept the vault and showed Settings > App updates: You're on the latest version v0.19.0.
 - Release APK built for arm64-v8a and x86_64 (37.1 MB), signed with the Orbit release key (`CN=Orbit`), versionCode 21. `libtdjson.so` is packaged for arm64 only.
 
 ## Still open
