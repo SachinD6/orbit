@@ -53,7 +53,8 @@ The big finish before going live. Dedicated media pages, swipeable photo browsin
 
 - 616 tests pass, 2 skipped by design. `flutter analyze` is clean. New coverage includes category queries and pages, swipe gallery and accessible controls, UX polish, localization parity and live language switching, schema v5 OCR/tag storage and migration, OCR sheet widgets, resilient parity mirroring/repair/restore/purge/binding, updater hardening, vault resume verification, TDLib limits, startup cleanup, migration ordering, and crypto wiping.
 - Android 14 x86_64 emulator debug build: created a vault, imported 3 images, a video, and a DOCX via the native picker. Tapped Images to open the dedicated page, opened a photo, swiped from `1 of 2` sunset to `2 of 2` mountain, and saw prev/next controls. Switched Settings to Español and back. Enabled on-device OCR, ran it on a generated image, and saw `Orbit OCR test / Invoice 2026` with tags orbit, test, invoice.
-- Release APK built for arm64-v8a and x86_64, signed with the Orbit release key (`CN=Orbit`), versionCode 22. `libtdjson.so` remains arm64 only.
+- Release APK built for arm64-v8a and x86_64 (48.5 MB), signed with the Orbit release key (`CN=Orbit`), versionCode 22. `libtdjson.so` remains arm64 only.
+- In-app update proof on the Android 14 x86_64 emulator. The public 0.19.0 release showed the `Orbit 0.20.0 is available` banner and pinned-footer sheet, downloaded and verified the 48.5 MB APK, opened Android's Install unknown apps screen, auto-resumed to the package installer on return, installed 0.20.0 (versionCode 22), and reopened the existing vault on Library.
 
 ## Still open
 
