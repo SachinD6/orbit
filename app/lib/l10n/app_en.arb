@@ -764,5 +764,593 @@
   "ocrScanAgain": "Scan again",
   "ocrSaveFailed": "Could not save tags on this phone.",
   "ocrSave": "Save",
-  "ocrSaved": "Saved on this phone."
+  "ocrSaved": "Saved on this phone.",
+  "actionMove": "Move",
+  "actionCopy": "Copy",
+  "actionShare": "Share",
+  "actionOpen": "Open",
+  "actionOpenWith": "Open with",
+  "actionHistory": "History",
+  "actionFavorite": "Favorite",
+  "actionHide": "Hide",
+  "actionCompress": "Compress",
+  "actionSelectAll": "Select all",
+  "actionClearAll": "Clear all",
+  "actionCloseSelection": "Close selection",
+  "actionUnlock": "Unlock",
+  "actionGo": "Go",
+  "actionDone": "Done",
+  "actionClear": "Clear",
+  "selectionCount": "{count} selected",
+  "@selectionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "commonVaultPath": "Vault / {path}",
+  "@commonVaultPath": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryLocationPath": "Library / {path}",
+  "@libraryLocationPath": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "detailsCreated": "Created",
+  "sidebarQuickAccess": "QUICK ACCESS",
+  "favoritesTitle": "Favorites",
+  "sidebarCategories": "Categories",
+  "hiddenItemsTitle": "Hidden items",
+  "storageTitle": "Storage",
+  "sidebarRecentFolders": "Recent folders",
+  "hiddenItemShown": "{name} is shown in the library again.",
+  "@hiddenItemShown": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "hiddenUnhideFailed": "Could not unhide that item.",
+  "hiddenEmptyTitle": "No hidden items",
+  "hiddenEmptyBody": "Items you hide from the library are listed here.",
+  "hiddenUnhideButton": "Unhide",
+  "hiddenItemSubtitle": "Hidden from library",
+  "libraryHideFromLibrary": "Hide from library",
+  "historyOpFolderCreated": "Folder created",
+  "historyOpVersionAdded": "Version added",
+  "historyOpFileAdded": "File added",
+  "historyOpAdded": "Added {name}",
+  "@historyOpAdded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "historyOpRenamed": "Renamed",
+  "historyOpRenamedTo": "Renamed to {name}",
+  "@historyOpRenamedTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "historyOpMoved": "Moved",
+  "historyOpMovedToTrashLower": "Moved to trash",
+  "historyOpMovedToTrash": "Moved to Trash",
+  "historyOpRestored": "Restored",
+  "historyOpRestoredFromTrash": "Restored from Trash",
+  "historyOpPermanentlyDeleted": "Permanently deleted",
+  "historyOpDeletedPermanently": "Deleted permanently",
+  "historyOpCreatedFolder": "Created folder",
+  "historyOpImportedFile": "Imported file",
+  "historyLoadFailedTitle": "Could not load history",
+  "historyEmptyTitle": "No history yet",
+  "historyEmptyBody": "Changes to this item will show up here.",
+  "favoriteRemove": "Remove from favorites",
+  "favoriteAdd": "Add to favorites",
+  "favoriteRemoveShort": "Remove favorite",
+  "libraryBrowseArchive": "Browse archive",
+  "batchRenameTitle": "Batch rename",
+  "batchSelected": "{count} items selected",
+  "@batchSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "batchPrefixLabel": "Prefix",
+  "batchSuffixLabel": "Suffix",
+  "batchAddNumbering": "Add numbering",
+  "batchStartAtLabel": "Start at",
+  "batchRenamedMany": "Renamed {count} items.",
+  "@batchRenamedMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "batchRenameFailed": "Could not rename those items.",
+  "movedCountToTrash": "Moved {count} items to Trash.",
+  "@movedCountToTrash": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "restoredCountItems": "Restored {count} items.",
+  "@restoredCountItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hiddenFromLibrary": "Hidden from library.",
+  "hiddenCountItems": "Hidden {count} items from library.",
+  "@hiddenCountItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryHideFailed": "Could not hide that item.",
+  "favoriteAdded": "Added to favorites.",
+  "favoriteRemoved": "Removed from favorites.",
+  "favoriteUpdateFailed": "Could not update favorites.",
+  "shareOutsideTitle": "Share outside Orbit?",
+  "shareCountTitle": "Share {count} files?",
+  "@shareCountTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shareCountOutsideTitle": "Share {count} files outside Orbit?",
+  "@shareCountOutsideTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "openOutsideTitle": "Open outside Orbit?",
+  "outboundConfirmBody": "Orbit will decrypt a plaintext copy into a temporary folder so another app can read it. That plaintext leaves Orbit's encryption while it exists outside the vault.",
+  "recentShareConfirmBody": "This decrypts a plaintext copy into Orbit temporary app storage where other apps can read it. The copy stays on this phone.",
+  "shareSelectFiles": "Select files to share.",
+  "shareUnavailable": "Sharing is not available right now.",
+  "shareFilesFailed": "Could not share those files.",
+  "openFileNoApp": "No app can open that file.",
+  "openFileFailed": "Could not open that file.",
+  "shareFileFailed": "Could not share that file.",
+  "compressProgressSingle": "Compressing…",
+  "compressProgressMany": "Compressing {count} items…",
+  "@compressProgressMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "compressCreated": "Created {name}.",
+  "@compressCreated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "compressFailed": "Could not create the ZIP archive.",
+  "libraryMovedToFolder": "Moved to {name}.",
+  "@libraryMovedToFolder": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryMoveFailed": "Could not move that item.",
+  "libraryFolderUnavailable": "That folder is no longer available.",
+  "pickerMoveToTitle": "Move to",
+  "pickerCopyToTitle": "Copy to",
+  "pickerMoveHere": "Move here",
+  "pickerCopyHere": "Copy here",
+  "pickerNoFolders": "No folders here",
+  "pickerLoadFailed": "Could not load folders.",
+  "pickerMovedOne": "Moved 1 item to {destination}.",
+  "@pickerMovedOne": {
+    "placeholders": {
+      "destination": {
+        "type": "String"
+      }
+    }
+  },
+  "pickerMovedMany": "Moved {count} items to {destination}.",
+  "@pickerMovedMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "destination": {
+        "type": "String"
+      }
+    }
+  },
+  "pickerCopiedOne": "Copied 1 item to {destination}.",
+  "@pickerCopiedOne": {
+    "placeholders": {
+      "destination": {
+        "type": "String"
+      }
+    }
+  },
+  "pickerCopiedMany": "Copied {count} items to {destination}.",
+  "@pickerCopiedMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "destination": {
+        "type": "String"
+      }
+    }
+  },
+  "pickerMoveFailed": "Could not move those items.",
+  "pickerCopyFailed": "Could not copy those items.",
+  "archiveEmptyTitle": "Empty archive",
+  "archiveEmptyBody": "This ZIP file has no entries to extract.",
+  "archiveExtractionComplete": "Extraction complete",
+  "archiveMoreErrors": "+{count} more",
+  "@archiveMoreErrors": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "archiveOpenLibrary": "Open library",
+  "archiveOpenFailedTitle": "Could not open archive",
+  "archiveReadFailed": "Could not read this archive.",
+  "archiveExtractingProgress": "Extracting {done}/{total}",
+  "@archiveExtractingProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "archiveExtracting": "Extracting…",
+  "archiveExtractAll": "Extract all",
+  "archiveEntriesCount": "{count, plural, =1{1 entry} other{{count} entries}}",
+  "@archiveEntriesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "archiveExtractedSummary": "Extracted {files} and {folders}.",
+  "@archiveExtractedSummary": {
+    "placeholders": {
+      "files": {
+        "type": "String"
+      },
+      "folders": {
+        "type": "String"
+      }
+    }
+  },
+  "archiveSkippedSummary": "Skipped {entries}.",
+  "@archiveSkippedSummary": {
+    "placeholders": {
+      "entries": {
+        "type": "String"
+      }
+    }
+  },
+  "archiveMoreErrorsInline": " (+{count} more)",
+  "@archiveMoreErrorsInline": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageEmptyTitle": "No storage used yet",
+  "storageEmptyBody": "Files you add will show up here with sizes, folders, and duplicates.",
+  "storageLoadFailed": "Could not load storage details.",
+  "storageStoredInVault": "Stored in your vault",
+  "storageInTrash": "In Trash",
+  "storageInTrashSubtitle": "Deleted files held until Trash is emptied.",
+  "storageByCategory": "By category",
+  "storageByFolder": "By folder",
+  "storageNoLiveFolders": "No live folders yet.",
+  "storageVaultRoot": "Vault root",
+  "storageLargestFiles": "Largest files",
+  "storageNoFiles": "No files yet.",
+  "storageDuplicates": "Duplicates",
+  "storageNoDuplicates": "No duplicate files.",
+  "storageCopiesEach": "{count} copies · {size} each",
+  "@storageCopiesEach": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "storageReclaim": "Reclaim {size}",
+  "@storageReclaim": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "tagsRenameTitle": "Rename tag",
+  "tagsTagNameLabel": "Tag name",
+  "tagsNameEmpty": "Tag name cannot be empty.",
+  "tagsRenamed": "Tag renamed.",
+  "tagsNothingToRename": "Nothing to rename.",
+  "tagsRenameFailed": "Could not rename that tag.",
+  "tagsDeleteConfirmTitle": "Delete tag?",
+  "tagsDeleteConfirmBody": "Remove this tag from {files}? The files stay in your vault.",
+  "@tagsDeleteConfirmBody": {
+    "placeholders": {
+      "files": {
+        "type": "String"
+      }
+    }
+  },
+  "tagsDeleted": "Tag deleted.",
+  "tagsDeleteFailed": "Could not delete that tag.",
+  "tagsFilesSheetTitle": "Files tagged \"{tag}\"",
+  "@tagsFilesSheetTitle": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "tagsFilesLoadFailed": "Could not load files for this tag.",
+  "tagsFilesEmpty": "No files found for this tag.",
+  "tagsSearchHint": "Search tags",
+  "tagsLoadFailed": "Could not load tags.",
+  "tagsEmptyTitle": "No tags yet",
+  "tagsEmptyBody": "Tags created by OCR or added to files show up here.",
+  "tagsNoMatchesTitle": "No matching tags",
+  "tagsNoMatchesBody": "Try a shorter search.",
+  "tagsDeleteTooltip": "Delete tag",
+  "searchThisFolder": "This folder",
+  "searchDateAny": "Any date",
+  "searchDateWeek": "This week",
+  "searchSizeAny": "Any size",
+  "searchSizeSmall": "Small",
+  "searchSizeLarge": "Large",
+  "searchResultsCount": "{count, plural, =1{1 result} other{{count} results}}",
+  "@searchResultsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchFirstResultsHint": "Showing first 200 results",
+  "trashEmptyAction": "Empty trash",
+  "trashEmptyConfirmTitle": "Empty trash?",
+  "trashEmptyConfirmBody": "Permanently delete {items}? This cannot be undone.",
+  "@trashEmptyConfirmBody": {
+    "placeholders": {
+      "items": {
+        "type": "String"
+      }
+    }
+  },
+  "trashPurgeSelectedBody": "Permanently delete {count} items? This cannot be undone.",
+  "@trashPurgeSelectedBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "trashEmptied": "Trash emptied.",
+  "trashEmptyFailed": "Could not empty Trash.",
+  "trashDeletedCount": "Deleted {count} items.",
+  "@trashDeletedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "viewerActionsSyncNote": "Changes sync to your encrypted vault.",
+  "viewerDetailsFormat": "Format",
+  "viewerDetailsUnavailable": "Unavailable",
+  "viewerDetailsReading": "Reading…",
+  "viewerDetailsDimensions": "Dimensions",
+  "viewerFileStillSafeInVault": "The file is still safe in your vault.",
+  "viewerNoMatches": "No matches",
+  "findPreviousMatch": "Previous match",
+  "findNextMatch": "Next match",
+  "viewerRotateTooltip": "Rotate",
+  "viewerMoreTooltip": "More",
+  "viewerOpenAsPlaintextTitle": "Open as plaintext?",
+  "viewerShareAsPlaintextTitle": "Share as plaintext?",
+  "viewerPlaintextDialogBody": "\"{name}\" will be decrypted to a temporary plaintext copy in orbit-tmp so another app can use it.",
+  "@viewerPlaintextDialogBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "documentDecreaseTextSize": "Decrease text size",
+  "documentIncreaseTextSize": "Increase text size",
+  "documentResetTextSize": "Reset text size",
+  "documentFindInDocument": "Find in document",
+  "documentCloseFind": "Close find",
+  "pdfOnlyWebEmailLinks": "Only web and email links can be opened.",
+  "pdfOpenExternalLinkTitle": "Open external link?",
+  "pdfOpenLinkFailed": "Could not open link.",
+  "pdfOutline": "Outline",
+  "pdfCloseOutline": "Close outline",
+  "pdfUntitled": "Untitled",
+  "pdfSearchPrompt": "Type to search this document",
+  "pdfSearching": "Searching...",
+  "pdfSearchingFound": "Searching... {count} found",
+  "@pdfSearchingFound": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pdfOpening": "Opening PDF",
+  "pdfOpenFailedTitle": "Could not open this PDF.",
+  "pdfPasswordNeededBody": "This PDF needs a password to open. The file is still safe in your vault.",
+  "pdfSearchHint": "Search in document",
+  "pdfCloseSearch": "Close search",
+  "pdfPreviousPage": "Previous page",
+  "pdfNextPage": "Next page",
+  "pdfGoToPage": "Go to page",
+  "pdfPageIndicator": "Page {page} of {pages}",
+  "@pdfPageIndicator": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "pages": {
+        "type": "int"
+      }
+    }
+  },
+  "pdfDayMode": "Day mode",
+  "pdfNightMode": "Night mode",
+  "pdfPasswordRequired": "Password required",
+  "pdfPasswordWrong": "That password did not work. Try again.",
+  "pdfPasswordProtected": "This PDF is password protected.",
+  "pdfShowPassword": "Show password",
+  "pdfHidePassword": "Hide password",
+  "pdfPageRangeError": "Enter a page from 1 to {count}.",
+  "@pdfPageRangeError": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pdfPageNumberLabel": "Page number",
+  "mediaNoFurtherDetails": "No further details.",
+  "mediaPlaybackFailed": "Playback failed.",
+  "mediaBackgroundStopped": "Background playback stopped",
+  "mediaPlayingInBackground": "Playing in background",
+  "mediaBackgroundUnavailable": "Background playback unavailable",
+  "mediaTracksTitle": "Audio and subtitles",
+  "mediaSubtitles": "Subtitles",
+  "mediaTracksOff": "Off",
+  "mediaNoEmbeddedTracks": "No embedded tracks.",
+  "mediaPlaybackDetails": "Playback details",
+  "mediaOpening": "Opening media",
+  "mediaCannotPlay": "This phone cannot play this file.",
+  "mediaUnlockControls": "Unlock controls",
+  "mediaLockControls": "Lock controls",
+  "mediaBack10Seconds": "Back 10 seconds",
+  "mediaForward10Seconds": "Forward 10 seconds",
+  "mediaMute": "Mute",
+  "mediaUnmute": "Unmute",
+  "mediaPictureInPicture": "Picture in picture",
+  "mediaExitFullscreen": "Exit fullscreen",
+  "mediaFullscreen": "Fullscreen",
+  "mediaReplay": "Replay",
+  "mediaPlay": "Play",
+  "mediaStopBackground": "Stop background playback",
+  "mediaPlayInBackground": "Play in background",
+  "mediaPlaybackSpeed": "Playback speed",
+  "mediaFitContain": "Contain",
+  "mediaFitCover": "Cover",
+  "mediaFitFill": "Fill",
+  "mediaFitHint": "Fit: {fit}",
+  "@mediaFitHint": {
+    "placeholders": {
+      "fit": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaVideoFitTooltip": "Video fit: {fit}",
+  "@mediaVideoFitTooltip": {
+    "placeholders": {
+      "fit": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaVolumeHint": "Volume {percent}%",
+  "@mediaVolumeHint": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "lockUnlockTitle": "Unlock Orbit",
+  "lockSubtitle": "Orbit is locked",
+  "lockDescription": "Verify your screen lock to open your vault.",
+  "lockScreenBody": "Verify your screen lock to access your vault.",
+  "lockAuthCanceled": "Authentication canceled. Try again.",
+  "settingsAppLockSaveFailed": "Could not save app lock settings.",
+  "settingsAppLockNoScreenLock": "Set a screen lock on your phone first.",
+  "settingsAppLockEnableTitle": "Enable app lock",
+  "settingsAppLockConfirmSubtitle": "Confirm your screen lock",
+  "settingsAppLockConfirmDescription": "Orbit will require your screen lock to open.",
+  "settingsAppLockVerifyFailed": "Could not verify your screen lock.",
+  "settingsAppLockTitle": "App lock",
+  "settingsAppLockSubtitle": "Require your screen lock to open Orbit",
+  "settingsBlockScreenshotsTitle": "Block screenshots",
+  "settingsBlockScreenshotsSubtitle": "Hide Orbit in screenshots and recent apps",
+  "settingsLockAfter": "Lock after",
+  "settingsLockImmediately": "Immediately",
+  "settingsLockOneMinute": "1 minute",
+  "settingsLockFiveMinutes": "5 minutes",
+  "librarySortTooltip": "Sort",
+  "librarySortDate": "Date",
+  "librarySortAscending": "Ascending",
+  "librarySortDescending": "Descending",
+  "librarySortFoldersFirst": "Folders first",
+  "libraryFilterTooltip": "Filter by type",
+  "libraryDragToMoveHint": "Drag to a folder to move",
+  "shareFoldersUnsupported": "Folders cannot be shared.",
+  "shareLimitExceeded": "You can share up to 50 files at a time.",
+  "shareOrbitFilesTitle": "Share Orbit files",
+  "sharePrepareFailed": "Could not prepare that file to share.",
+  "trashDeletedOn": "Deleted {date}",
+  "@trashDeletedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  }
 }

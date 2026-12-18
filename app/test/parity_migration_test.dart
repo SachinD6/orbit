@@ -107,6 +107,10 @@ void main() {
     final raw = sqlite3.open(file.path);
     raw.execute('DROP TABLE node_tags');
     raw.execute('DROP TABLE node_ocr');
+    raw.execute('DROP TABLE favorites');
+    raw.execute('DROP TABLE hidden_nodes');
+    raw.execute('DROP TABLE recent_searches');
+    raw.execute('DROP TABLE playback_positions');
     raw.execute('DROP TABLE parity_shards');
     raw.execute('DROP TABLE parity_sets');
     raw.execute('DROP INDEX IF EXISTS nodes_parent_kind_name');
@@ -120,7 +124,7 @@ void main() {
     raw.dispose();
 
     final migrated = OrbitDatabase(NativeDatabase(file));
-    expect(migrated.schemaVersion, 5);
+    expect(migrated.schemaVersion, 6);
     expect(
       (await migrated.childrenOf(null)).map((row) => row.name),
       ['kept.txt'],
@@ -144,6 +148,6 @@ void main() {
     final userVersion =
         check.select('PRAGMA user_version').single.values.first as int;
     check.dispose();
-    expect(userVersion, 5);
+    expect(userVersion, 6);
   });
 }

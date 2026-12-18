@@ -15,7 +15,8 @@ Future<void> _openRestore(WidgetTester tester) async {
   await tester.ensureVisible(restore);
   await tester.tap(restore);
   await tester.pumpAndSettle();
-  expect(find.byKey(const ValueKey('restore-telegram-sign-in')), findsOneWidget);
+  expect(
+      find.byKey(const ValueKey('restore-telegram-sign-in')), findsOneWidget);
 }
 
 Future<void> _enterRestorePhrase(WidgetTester tester, String phrase) async {

@@ -248,6 +248,45 @@ class NodeTags extends Table {
   Set<Column> get primaryKey => {nodeId, tag};
 }
 
+@DataClassName('FavoriteRow')
+class Favorites extends Table {
+  TextColumn get nodeId => text()();
+  IntColumn get createdAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {nodeId};
+}
+
+@DataClassName('HiddenNodeRow')
+class HiddenNodes extends Table {
+  TextColumn get nodeId => text()();
+
+  @override
+  Set<Column> get primaryKey => {nodeId};
+}
+
+@DataClassName('RecentSearchRow')
+class RecentSearchEntries extends Table {
+  @override
+  String get tableName => 'recent_searches';
+
+  TextColumn get query => text()();
+  IntColumn get usedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {query};
+}
+
+@DataClassName('PlaybackPositionRow')
+class PlaybackPositions extends Table {
+  TextColumn get nodeId => text()();
+  IntColumn get positionMs => integer()();
+  IntColumn get updatedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {nodeId};
+}
+
 /// One paged folder row with the metadata the Library row shows: child count
 /// for folders, newest version size for files. Fetching these with the page
 /// removes the separate counts and sizes watchers and their IN lists.
@@ -289,6 +328,106 @@ class LibrarySummary {
     final rest = files - images - videos - audio - documents;
     return rest < 0 ? 0 : rest;
   }
+}
+
+/// One tag with how many nodes currently carry it.
+class TagCount {
+  const TagCount({required this.tag, required this.count});
+
+  final String tag;
+  final int count;
+
+  int get nodeCount => count;
+}
+
+/// One file row with its current version plaintext size.
+class StorageFileEntry {
+  const StorageFileEntry({required this.row, required this.size});
+
+  final NodeRow row;
+  final int size;
+
+  String get id => row.id;
+  String get name => row.name;
+}
+
+/// Files sharing one dedup hash on their current version.
+class DuplicateGroup {
+  const DuplicateGroup({
+    required this.dedupHash,
+    required this.size,
+    required this.files,
+  });
+
+  final String dedupHash;
+  final int size;
+  final List<StorageFileEntry> files;
+
+  String get hash => dedupHash;
+  int get count => files.length;
+  int get wastedBytes => size * (files.length - 1);
+  int get reclaimableBytes => wastedBytes;
+  List<String> get nodeIds => [for (final file in files) file.row.id];
+}
+
+/// Live bytes stored under one top-level folder.
+class FolderStorage {
+  const FolderStorage({required this.row, required this.bytes});
+
+  final NodeRow row;
+  final int bytes;
+
+  String get id => row.id;
+  String get name => row.name;
+}
+
+/// Storage numbers for the dashboard and duplicate finder. Category and
+/// top-level folder bytes cover live files; trash is reported separately.
+class StorageSummary {
+  const StorageSummary({
+    required this.liveBytes,
+    required this.trashBytes,
+    required this.liveCiphertextBytes,
+    required this.trashCiphertextBytes,
+    required this.categoryBytes,
+    required this.topLevelFolders,
+    required this.rootBytes,
+    required this.largestFiles,
+    required this.duplicateGroups,
+  });
+
+  final int liveBytes;
+  final int trashBytes;
+  final int liveCiphertextBytes;
+  final int trashCiphertextBytes;
+
+  /// Live bytes per [FileCategory.name] key, always with all five keys.
+  final Map<String, int> categoryBytes;
+  final List<FolderStorage> topLevelFolders;
+  final int rootBytes;
+  final List<StorageFileEntry> largestFiles;
+  final List<DuplicateGroup> duplicateGroups;
+
+  int get plaintextBytes => liveBytes + trashBytes;
+  int get ciphertextBytes => liveCiphertextBytes + trashCiphertextBytes;
+  int get totalBytes => plaintextBytes;
+  int get totalPlaintextBytes => plaintextBytes;
+  int get totalCiphertextBytes => ciphertextBytes;
+  int get livePlaintextBytes => liveBytes;
+  int get trashPlaintextBytes => trashBytes;
+
+  int get imagesBytes => categoryBytes['images'] ?? 0;
+  int get videosBytes => categoryBytes['videos'] ?? 0;
+  int get audioBytes => categoryBytes['audio'] ?? 0;
+  int get documentsBytes => categoryBytes['documents'] ?? 0;
+  int get otherBytes => categoryBytes['other'] ?? 0;
+
+  Map<String, int> get folderBytes => {
+        for (final folder in topLevelFolders) folder.name: folder.bytes,
+      };
+  Map<String, int> get folderBytesById => {
+        for (final folder in topLevelFolders) folder.id: folder.bytes,
+      };
 }
 
 class VersionWithParts {
@@ -337,6 +476,10 @@ String childrenPageCursorOf(NodeRow row) =>
     ParityShards,
     NodeOcr,
     NodeTags,
+    Favorites,
+    HiddenNodes,
+    RecentSearchEntries,
+    PlaybackPositions,
   ],
 )
 class OrbitDatabase extends _$OrbitDatabase {
@@ -363,7 +506,7 @@ class OrbitDatabase extends _$OrbitDatabase {
   }
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -401,6 +544,12 @@ class OrbitDatabase extends _$OrbitDatabase {
             await m.createTable(nodeOcr);
             await m.createTable(nodeTags);
             await m.createIndex(nodeTagsTag);
+          }
+          if (from < 6) {
+            await m.createTable(favorites);
+            await m.createTable(hiddenNodes);
+            await m.createTable(recentSearchEntries);
+            await m.createTable(playbackPositions);
           }
         },
       );
@@ -1566,6 +1715,394 @@ class OrbitDatabase extends _$OrbitDatabase {
       (row) => OrderingTerm.asc(row.createdAt),
       (row) => OrderingTerm.asc(row.id),
     ]);
+
+  Future<void> addFavorite(String nodeId, {int? createdAt}) {
+    return into(favorites).insertOnConflictUpdate(
+      FavoritesCompanion.insert(
+        nodeId: nodeId,
+        createdAt: createdAt ?? DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+  }
+
+  Future<void> removeFavorite(String nodeId) =>
+      (delete(favorites)..where((row) => row.nodeId.equals(nodeId))).go();
+
+  Future<bool> toggleFavorite(String nodeId, {int? createdAt}) async {
+    if (await isFavorite(nodeId)) {
+      await removeFavorite(nodeId);
+      return false;
+    }
+    await addFavorite(nodeId, createdAt: createdAt);
+    return true;
+  }
+
+  Future<bool> isFavorite(String nodeId) async {
+    final row = await (select(favorites)
+          ..where((table) => table.nodeId.equals(nodeId)))
+        .getSingleOrNull();
+    return row != null;
+  }
+
+  Future<Set<String>> favoriteIds() async => {
+        for (final row in await select(favorites).get()) row.nodeId,
+      };
+
+  Stream<Set<String>> watchFavoriteIds() => select(favorites)
+      .watch()
+      .map((rows) => {for (final row in rows) row.nodeId});
+
+  Future<void> setHidden(String nodeId, bool hidden) async {
+    if (hidden) {
+      await into(hiddenNodes).insertOnConflictUpdate(
+        HiddenNodesCompanion.insert(nodeId: nodeId),
+      );
+    } else {
+      await (delete(hiddenNodes)..where((row) => row.nodeId.equals(nodeId)))
+          .go();
+    }
+  }
+
+  Future<bool> isHidden(String nodeId) async {
+    final row = await (select(hiddenNodes)
+          ..where((table) => table.nodeId.equals(nodeId)))
+        .getSingleOrNull();
+    return row != null;
+  }
+
+  Future<Set<String>> hiddenIds() async => {
+        for (final row in await select(hiddenNodes).get()) row.nodeId,
+      };
+
+  Stream<Set<String>> watchHiddenIds() => select(hiddenNodes)
+      .watch()
+      .map((rows) => {for (final row in rows) row.nodeId});
+
+  Future<void> addRecentSearch(String query, int usedAt) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return;
+    await into(recentSearchEntries).insertOnConflictUpdate(
+      RecentSearchEntriesCompanion.insert(query: trimmed, usedAt: usedAt),
+    );
+  }
+
+  Future<List<RecentSearchRow>> recentSearches([int limit = 20]) async {
+    if (limit <= 0) return const <RecentSearchRow>[];
+    return (select(recentSearchEntries)
+          ..orderBy([
+            (table) => OrderingTerm.desc(table.usedAt),
+            (table) => OrderingTerm.asc(table.query),
+          ])
+          ..limit(limit))
+        .get();
+  }
+
+  Future<void> clearRecentSearches() => delete(recentSearchEntries).go();
+
+  Future<void> savePlaybackPosition(
+    String nodeId,
+    int positionMs,
+    int updatedAt,
+  ) {
+    if (positionMs < 0) {
+      throw ArgumentError.value(positionMs, 'positionMs');
+    }
+    return into(playbackPositions).insertOnConflictUpdate(
+      PlaybackPositionsCompanion.insert(
+        nodeId: nodeId,
+        positionMs: positionMs,
+        updatedAt: updatedAt,
+      ),
+    );
+  }
+
+  Future<PlaybackPositionRow?> playbackPositionFor(String nodeId) {
+    return (select(playbackPositions)
+          ..where((table) => table.nodeId.equals(nodeId)))
+        .getSingleOrNull();
+  }
+
+  Future<void> deletePlaybackPosition(String nodeId) =>
+      (delete(playbackPositions)..where((row) => row.nodeId.equals(nodeId)))
+          .go();
+
+  Future<List<TagCount>> allTags() async {
+    final rows = await customSelect(
+      'SELECT tag, COUNT(*) AS c FROM node_tags '
+      'GROUP BY tag ORDER BY c DESC, tag ASC',
+      readsFrom: {nodeTags},
+    ).get();
+    return [
+      for (final row in rows)
+        TagCount(
+          tag: row.read<String>('tag'),
+          count: row.read<int>('c'),
+        ),
+    ];
+  }
+
+  Stream<List<TagCount>> watchAllTags() => customSelect(
+        'SELECT tag, COUNT(*) AS c FROM node_tags '
+        'GROUP BY tag ORDER BY c DESC, tag ASC',
+        readsFrom: {nodeTags},
+      ).watch().map(
+            (rows) => [
+              for (final row in rows)
+                TagCount(
+                  tag: row.read<String>('tag'),
+                  count: row.read<int>('c'),
+                ),
+            ],
+          );
+
+  /// Renames every normalized [oldTag] row to [newTag]. Nodes that already
+  /// carry [newTag] drop the old row instead of violating the primary key.
+  Future<int> renameTag(String oldTag, String newTag) async {
+    final from = normalizeTag(oldTag);
+    final to = normalizeTag(newTag);
+    if (from.isEmpty) return 0;
+    if (to.isEmpty) {
+      throw ArgumentError.value(newTag, 'newTag');
+    }
+    if (from == to) return 0;
+    return transaction(() async {
+      final rows =
+          await (select(nodeTags)..where((row) => row.tag.equals(from))).get();
+      if (rows.isEmpty) return 0;
+      await batch((batch) {
+        for (final row in rows) {
+          batch.insert(
+            nodeTags,
+            NodeTagsCompanion.insert(
+              nodeId: row.nodeId,
+              tag: to,
+              source: row.source,
+              createdAt: row.createdAt,
+            ),
+            mode: InsertMode.insertOrIgnore,
+          );
+        }
+      });
+      await (delete(nodeTags)..where((row) => row.tag.equals(from))).go();
+      return rows.length;
+    });
+  }
+
+  Future<int> deleteTag(String tag) async {
+    final normalized = normalizeTag(tag);
+    if (normalized.isEmpty) return 0;
+    return (delete(nodeTags)..where((row) => row.tag.equals(normalized))).go();
+  }
+
+  Future<List<NodeTagRow>> tagsForNodes(Iterable<String> nodeIds) async {
+    final ids = nodeIds.toSet().toList();
+    if (ids.isEmpty) return const <NodeTagRow>[];
+    return (select(nodeTags)
+          ..where((row) => row.nodeId.isIn(ids))
+          ..orderBy([
+            (row) => OrderingTerm.asc(row.nodeId),
+            (row) => OrderingTerm.asc(row.tag),
+          ]))
+        .get();
+  }
+
+  Future<void> saveBundleEntry(BundleEntryRow entry) =>
+      into(bundleEntries).insertOnConflictUpdate(
+        BundleEntriesCompanion.insert(
+          versionId: entry.versionId,
+          bundleId: entry.bundleId,
+          bundleOffset: entry.bundleOffset,
+          length: entry.length,
+        ),
+      );
+
+  /// Current-version storage numbers for the dashboard. Effective trash
+  /// includes live descendants of tombstoned folders so those bytes are not
+  /// counted twice as live storage.
+  Future<StorageSummary> storageSummary() async {
+    final nodeRows = await select(nodes).get();
+    final versionRows = await select(fileVersions).get();
+    final byId = {for (final row in nodeRows) row.id: row};
+
+    bool newerVersion(FileVersionRow candidate, FileVersionRow current) {
+      final physical = candidate.createdPhysical.compareTo(
+        current.createdPhysical,
+      );
+      if (physical != 0) return physical > 0;
+      final counter = candidate.createdCounter.compareTo(
+        current.createdCounter,
+      );
+      if (counter != 0) return counter > 0;
+      return candidate.createdDevice.compareTo(current.createdDevice) > 0;
+    }
+
+    final latest = <String, FileVersionRow>{};
+    for (final row in versionRows) {
+      final current = latest[row.nodeId];
+      if (current == null || newerVersion(row, current)) {
+        latest[row.nodeId] = row;
+      }
+    }
+
+    final trashMemo = <String, bool>{};
+    bool inTrash(NodeRow row) {
+      final cached = trashMemo[row.id];
+      if (cached != null) return cached;
+      final chain = <String>[];
+      final seen = <String>{};
+      var current = row;
+      var result = false;
+      while (true) {
+        final known = trashMemo[current.id];
+        if (known != null) {
+          result = known;
+          break;
+        }
+        chain.add(current.id);
+        if (current.deletedPhysical != null) {
+          result = true;
+          break;
+        }
+        final parentId = current.parentId;
+        if (parentId == null) break;
+        final parent = byId[parentId];
+        if (parent == null || !seen.add(current.id)) break;
+        current = parent;
+      }
+      for (final id in chain) {
+        trashMemo[id] = result;
+      }
+      return result;
+    }
+
+    int cipherBytesFor(FileVersionRow? version) => version == null
+        ? 0
+        : version.size + version.totalBlocks * cipherBlockOverhead;
+
+    final categoryBytes = <String, int>{
+      for (final category in FileCategory.values) category.name: 0,
+    };
+    final rootFolders = <FolderStorage>[];
+    final folderBytes = <String, int>{};
+    for (final row in nodeRows) {
+      if (row.kind == NodeKind.folder.index &&
+          row.parentId == null &&
+          row.deletedPhysical == null) {
+        folderBytes[row.id] = 0;
+      }
+    }
+
+    var liveBytes = 0;
+    var trashBytes = 0;
+    var liveCiphertextBytes = 0;
+    var trashCiphertextBytes = 0;
+    var rootBytes = 0;
+    final liveEntries = <StorageFileEntry>[];
+    final duplicateBuckets = <String, List<StorageFileEntry>>{};
+
+    for (final row in nodeRows) {
+      if (row.kind != NodeKind.fileNode.index) continue;
+      final version = latest[row.id];
+      final size = version?.size ?? 0;
+      final cipherBytes = cipherBytesFor(version);
+      if (inTrash(row)) {
+        trashBytes += size;
+        trashCiphertextBytes += cipherBytes;
+        continue;
+      }
+      liveBytes += size;
+      liveCiphertextBytes += cipherBytes;
+      final entry = StorageFileEntry(row: row, size: size);
+      liveEntries.add(entry);
+      final category = categoryForExtension(row.ext);
+      categoryBytes[category.name] = categoryBytes[category.name]! + size;
+
+      var top = row;
+      final seen = <String>{};
+      while (true) {
+        final parentId = top.parentId;
+        if (parentId == null) break;
+        final parent = byId[parentId];
+        if (parent == null || !seen.add(parent.id)) {
+          top = row;
+          break;
+        }
+        top = parent;
+      }
+      if (top.id == row.id) {
+        rootBytes += size;
+      } else if (folderBytes.containsKey(top.id)) {
+        folderBytes[top.id] = folderBytes[top.id]! + size;
+      } else if (top.kind == NodeKind.folder.index) {
+        folderBytes[top.id] = (folderBytes[top.id] ?? 0) + size;
+      }
+
+      final hash = version?.dedupHash;
+      if (hash != null && hash.isNotEmpty) {
+        duplicateBuckets.putIfAbsent(hash, () => []).add(entry);
+      }
+    }
+
+    for (final row in nodeRows) {
+      if (row.kind == NodeKind.folder.index &&
+          row.parentId == null &&
+          row.deletedPhysical == null) {
+        rootFolders.add(
+          FolderStorage(row: row, bytes: folderBytes[row.id] ?? 0),
+        );
+      }
+    }
+    rootFolders.sort((a, b) {
+      final byBytes = b.bytes.compareTo(a.bytes);
+      if (byBytes != 0) return byBytes;
+      final byName =
+          a.row.name.toLowerCase().compareTo(b.row.name.toLowerCase());
+      return byName != 0 ? byName : a.row.id.compareTo(b.row.id);
+    });
+
+    liveEntries.sort((a, b) {
+      final bySize = b.size.compareTo(a.size);
+      if (bySize != 0) return bySize;
+      final byName =
+          a.row.name.toLowerCase().compareTo(b.row.name.toLowerCase());
+      return byName != 0 ? byName : a.row.id.compareTo(b.row.id);
+    });
+    final largestFiles =
+        liveEntries.length > 20 ? liveEntries.sublist(0, 20) : liveEntries;
+
+    final duplicateGroups = <DuplicateGroup>[];
+    for (final bucket in duplicateBuckets.entries) {
+      if (bucket.value.length < 2) continue;
+      final files = [...bucket.value]..sort((a, b) {
+          final byName =
+              a.row.name.toLowerCase().compareTo(b.row.name.toLowerCase());
+          return byName != 0 ? byName : a.row.id.compareTo(b.row.id);
+        });
+      duplicateGroups.add(
+        DuplicateGroup(
+          dedupHash: bucket.key,
+          size: files.first.size,
+          files: List.unmodifiable(files),
+        ),
+      );
+    }
+    duplicateGroups.sort((a, b) {
+      final byWaste = b.wastedBytes.compareTo(a.wastedBytes);
+      return byWaste != 0 ? byWaste : a.dedupHash.compareTo(b.dedupHash);
+    });
+
+    return StorageSummary(
+      liveBytes: liveBytes,
+      trashBytes: trashBytes,
+      liveCiphertextBytes: liveCiphertextBytes,
+      trashCiphertextBytes: trashCiphertextBytes,
+      categoryBytes: categoryBytes,
+      topLevelFolders: rootFolders,
+      rootBytes: rootBytes,
+      largestFiles: largestFiles,
+      duplicateGroups: duplicateGroups,
+    );
+  }
 }
 
 NodesCompanion _nodeCompanion(OrbitNode node) => NodesCompanion.insert(

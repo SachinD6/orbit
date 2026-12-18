@@ -11,7 +11,7 @@
 ## Adversaries
 
 - Telegram as server operator sees ciphertext blobs, message timing, sizes, and account graph data. It must learn no names, paths, or plaintext.
-- A stolen unlocked device. Orbit has no in-app PIN, biometric, or auto-lock yet, so anyone who can unlock the phone and open Orbit can read the vault. The master key is held in the platform keystore. The cached Flutter engine keeps the vault session and database handle alive while the process or foreground service lives. A locked device relies on the Android lock screen and app-private storage.
+- A stolen unlocked device. Orbit has an optional in-app lock (Settings > App lock) that gates the UI behind the phone's device credential or biometric prompt on launch and after background timeout. When app lock is off, anyone who can unlock the phone can open Orbit. Optional screenshot protection applies FLAG_SECURE. The master key is held in the platform keystore. The cached Flutter engine keeps the vault session and database handle alive while the process or foreground service lives; the lock gates UI access, not memory disposal.
 - Network observers. TLS to Telegram covers transport. Local streaming stays on loopback with a per-session token.
 - Other apps on the device. App-private storage only. Plaintext import staging lives in app-private storage while a job is queued, running, paused, or failed and is removed on completion or cancel. Startup sweeps stale plaintext temp and cache residue.
 - A malicious or compromised restore source. Snapshots and operations are authenticated by AEAD. Tampering fails decryption.
@@ -23,6 +23,7 @@
 - Platform keystore holds the master key.
 - Android backup is off (`allowBackup="false"`) with all data domains excluded from cloud backup and device transfer.
 - The local index is encrypted with SQLCipher using a key derived from the master key.
+- App lock uses the Android device credential/biometric prompt before showing vault UI, with configurable lock timeout (immediate, 1 minute, 5 minutes). Optional screenshot protection sets FLAG_SECURE on the Orbit window.
 - Logs never contain names, keys, or session data.
 - No analytics or crash reporting SDK is present. The automatic GitHub update check is disclosed under current implementation notes.
 - The recovery phrase stays hidden during onboarding and is revealed only in Settings behind an explicit tap. The copy action uses the shared Android clipboard.
@@ -35,6 +36,10 @@
 - The local index is encrypted with SQLCipher. The key is derived from the master key. Plaintext-to-SQLCipher migration renames the verified encrypted file over the original before best-effort sidecar cleanup.
 - PDF preview decrypts to a private temp file that is deleted on close; startup clears `orbit-tmp` and sweeps legacy cache PDFs. Bundle plaintext temp files are deleted on every path out and swept at startup. Android startup sweeps share and picker cache copies older than 24 hours. Import staging stays in app-private storage while a job is queued, running, paused, or failed and is deleted on completion or cancel.
 - Startup checks for a newer release by contacting `https://api.github.com/repos/SachinD6/orbit/releases/latest`, which sends the IP address and User-Agent `Orbit`. There is no setting to disable this check yet. Update downloads require HTTPS on allowlisted GitHub hosts with redirect rechecks, a valid SHA-256, and size and timeout limits.
+- Favorites, hidden-node flags, recent searches, playback positions, OCR text, and tags live in the encrypted SQLCipher index (schema v6). They are local to the device.
+- Outbound Share and Open with write decrypted copies into app-private `orbit-tmp` only after a plaintext warning, expose them only through a read-only FileProvider scoped to that folder with temporary per-URI grants, and startup cleanup clears the folder. Save a copy and export stream decryption directly to a user-picked folder without loading whole files in memory.
+- PDF viewing uses pdfrx with PDFium on a decrypted private temp file deleted on close and swept at startup. Video and audio use a Media3 ExoPlayer texture over the loopback range server; an optional MediaSessionService background mode shows generic "Orbit is playing" notification metadata. Casting is not supported.
+- Archives are processed in memory with size/entry/expansion caps and extracted only through encrypted vault imports; path traversal and symlinks are skipped.
 - Part captions are encrypted and contain no names, but part count and part sizes reveal file size. Clock timestamps reveal activity times. Traffic analysis resistance is not claimed.
 - Copying the recovery phrase uses the shared Android clipboard until overwritten.
 - Native libsodium workspace and HMAC buffers are wiped with `sodium_memzero` before release. Dart copies of keys in `VaultSession` and derived services and recovery phrase strings cannot be zeroized. The platform keystore holds the master key, Android backup is disabled, and the local index is SQLCipher encrypted.
@@ -45,15 +50,13 @@
 
 ## Not implemented or future
 
-- In-app PIN, biometric, auto-lock, secure screen, and a service-level lock are not implemented. `VaultSession.lock()` exists but is not called by any UI action. The cached Flutter engine keeps the vault session and database handle alive while the process or foreground service lives, including after the task is swiped away.
+- `VaultSession.lock()` is not wired to a service-level teardown. The app lock gate hides the UI and requires device authentication, while the cached Flutter engine and process memory keep the session/database handles alive until process exit.
 - Opt-in scrubbed crash reporting is not implemented. No analytics or crash reporting SDK is present.
 - Recovery phrase confirmation is not implemented. Onboarding is one tap and does not ask for confirmation words; phrase reveal is in Settings with copy.
 
 ## Roadmap items not implemented
 
 - Open folders readable inside Telegram is not implemented or shipped. It would upload plaintext files and likely names, captions, and content types to Telegram, readable by Telegram servers and anyone with channel access. It needs a written terms review, explicit per-folder opt-in, a warning, a threat model update, and a guarantee that existing encrypted folders never silently downgrade. Local-only vaults remain the default safe path.
-- On-device OCR and tagging is not implemented. If added, OCR must run on device with bounded resources, never send content or tags to a cloud service or telemetry, and keep tags in encrypted metadata and the SQLCipher index.
-- Resilient parity mode in a separate channel is not implemented. Parity is local only. If added, shards must stay encrypted and restore or discovery must cryptographically bind the primary and parity channels so an attacker-created channel cannot be selected; purge must clear both channels.
 - Local-only vaults work today and keep all ciphertext in app-private storage on the device. They do not contact Telegram or require an account.
 
 ## Out of scope for now

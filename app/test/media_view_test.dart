@@ -9,21 +9,24 @@ import 'package:orbit/main.dart';
 import 'package:orbit/telegram_gateway/fake_gateway.dart';
 import 'package:orbit/ui/theme.dart';
 import 'package:orbit/vault/metadata_sync.dart';
+import 'package:orbit/vault/playback_store.dart';
 import 'package:orbit/vault/secret_store.dart';
 import 'package:orbit/vault/vault_service.dart';
+import 'package:orbit/viewer/media_tracks.dart';
 import 'package:orbit/viewer/media_view.dart';
+import 'package:orbit/viewer/orbit_player.dart';
 import 'package:orbit/viewer/viewer_screen.dart';
-import 'package:video_player/video_player.dart';
 
 class _FakeStreamService extends VaultService {
   _FakeStreamService({
-    required super.db,
+    required this.database,
     required super.gateway,
     required super.metadataGateway,
     required super.session,
     required super.clockFactory,
-  });
+  }) : super(db: database);
 
+  final OrbitDatabase database;
   int streamOpens = 0;
   int stopCalls = 0;
   String? lastNodeId;
@@ -47,44 +50,295 @@ class _FakeStreamService extends VaultService {
   }
 }
 
-class _FakeVideoController extends VideoPlayerController {
-  _FakeVideoController() : super.networkUrl(Uri());
+OrbitPlayerState _copyState(
+  OrbitPlayerState s, {
+  bool? playing,
+  int? playbackState,
+  bool? isBuffering,
+  bool? ended,
+  Duration? position,
+  Duration? duration,
+  Duration? buffered,
+  double? speed,
+  int? videoWidth,
+  int? videoHeight,
+  bool? pip,
+  String? error,
+  List<String>? cues,
+  MediaTracks? tracks,
+}) {
+  return OrbitPlayerState(
+    playing: playing ?? s.playing,
+    playbackState: playbackState ?? s.playbackState,
+    isBuffering: isBuffering ?? s.isBuffering,
+    ended: ended ?? s.ended,
+    position: position ?? s.position,
+    duration: duration ?? s.duration,
+    buffered: buffered ?? s.buffered,
+    speed: speed ?? s.speed,
+    videoWidth: videoWidth ?? s.videoWidth,
+    videoHeight: videoHeight ?? s.videoHeight,
+    pip: pip ?? s.pip,
+    error: error ?? s.error,
+    cues: cues ?? s.cues,
+    tracks: tracks ?? s.tracks,
+  );
+}
 
+OrbitPlayerState _initialPlayerState({
+  MediaTracks tracks = MediaTracks.empty,
+}) {
+  return OrbitPlayerState(
+    duration: const Duration(seconds: 90),
+    videoWidth: 1920,
+    videoHeight: 1080,
+    tracks: tracks,
+  );
+}
+
+MediaTrack _track({
+  required int index,
+  required int groupIndex,
+  required int trackIndex,
+  String? label,
+  String? language,
+  bool selected = false,
+}) {
+  return MediaTrack(
+    index: index,
+    groupIndex: groupIndex,
+    trackIndex: trackIndex,
+    label: label,
+    language: language,
+    selected: selected,
+  );
+}
+
+MediaTrack _withSelected(MediaTrack track, bool selected) {
+  return MediaTrack(
+    index: track.index,
+    groupIndex: track.groupIndex,
+    trackIndex: track.trackIndex,
+    language: track.language,
+    label: track.label,
+    codec: track.codec,
+    selected: selected,
+  );
+}
+
+class _FakeMedia3Player extends OrbitMedia3Player {
+  _FakeMedia3Player({
+    OrbitPlayerState? initial,
+    this.pipSupported = true,
+    this.failOpenMessage,
+  })  : _fakeState = initial ?? _initialPlayerState(),
+        super(isAndroid: false);
+
+  OrbitPlayerState _fakeState;
+  final bool pipSupported;
+  final String? failOpenMessage;
+  bool created = false;
   bool disposed = false;
+  int? _textureId;
+  double volume = 1.0;
+  bool backgroundResult = true;
+
+  final List<String> openedUrls = [];
+  final List<Duration> openStartPositions = [];
+  final List<bool> openAutoPlay = [];
+  final List<Duration> seekCalls = [];
+  final List<double> speedCalls = [];
+  final List<double> volumeCalls = [];
+  final List<MediaTrack> audioTrackSelections = [];
+  final List<MediaTrack?> subtitleSelections = [];
+  int createCalls = 0;
+  int playCalls = 0;
+  int pauseCalls = 0;
+  int enterPipCalls = 0;
+  int isInPipCalls = 0;
+  int startBackgroundCalls = 0;
+  int stopBackgroundCalls = 0;
 
   @override
-  Future<void> initialize() async {
-    value = const VideoPlayerValue(
-      duration: Duration(seconds: 90),
-      size: Size(1920, 1080),
-      isInitialized: true,
+  bool get available => created && !disposed;
+
+  @override
+  int? get textureId => created && !disposed ? _textureId : null;
+
+  @override
+  OrbitPlayerState get state => _fakeState;
+
+  void emit(OrbitPlayerState state) {
+    if (disposed) return;
+    _fakeState = state;
+    notifyListeners();
+  }
+
+  @override
+  Future<int?> create() async {
+    createCalls++;
+    created = true;
+    _textureId = 42;
+    return _textureId;
+  }
+
+  @override
+  Future<bool> open(
+    String url, {
+    Duration startPosition = Duration.zero,
+    bool autoPlay = true,
+  }) async {
+    openedUrls.add(url);
+    openStartPositions.add(startPosition);
+    openAutoPlay.add(autoPlay);
+    final failure = failOpenMessage;
+    if (failure != null) {
+      throw Exception(failure);
+    }
+    _fakeState = _copyState(
+      _fakeState,
+      position: startPosition,
+      playing: autoPlay,
     );
+    notifyListeners();
+    return true;
   }
 
   @override
-  Future<void> play() async {
-    value = value.copyWith(isPlaying: true);
+  Future<bool> play() async {
+    playCalls++;
+    _fakeState = _copyState(_fakeState, playing: true, ended: false);
+    notifyListeners();
+    return true;
   }
 
   @override
-  Future<void> pause() async {
-    value = value.copyWith(isPlaying: false);
+  Future<bool> pause() async {
+    pauseCalls++;
+    _fakeState = _copyState(_fakeState, playing: false);
+    notifyListeners();
+    return true;
   }
 
   @override
-  Future<void> seekTo(Duration position) async {
-    value = value.copyWith(position: position);
+  Future<bool> seekTo(Duration position) async {
+    seekCalls.add(position);
+    _fakeState = _copyState(
+      _fakeState,
+      position: position,
+      ended: false,
+    );
+    notifyListeners();
+    return true;
   }
 
   @override
-  Future<void> setVolume(double volume) async {
-    value = value.copyWith(volume: volume);
+  Future<bool> setVolume(double volume) async {
+    volumeCalls.add(volume);
+    this.volume = volume;
+    return true;
   }
 
   @override
-  Future<void> dispose() async {
+  Future<bool> setSpeed(double speed) async {
+    speedCalls.add(speed);
+    _fakeState = _copyState(_fakeState, speed: speed);
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  Future<bool> selectAudioTrack(MediaTrack track) async {
+    audioTrackSelections.add(track);
+    final tracks = _fakeState.tracks;
+    _fakeState = _copyState(
+      _fakeState,
+      tracks: MediaTracks(
+        audioTracks: [
+          for (final entry in tracks.audioTracks)
+            _withSelected(
+              entry,
+              entry.groupIndex == track.groupIndex &&
+                  entry.trackIndex == track.trackIndex,
+            ),
+        ],
+        subtitleTracks: tracks.subtitleTracks,
+        selectedAudio: MediaTrackSelection(
+          groupIndex: track.groupIndex,
+          trackIndex: track.trackIndex,
+        ),
+        selectedText: tracks.selectedText,
+      ),
+    );
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  Future<bool> selectSubtitleTrack(MediaTrack? track) async {
+    subtitleSelections.add(track);
+    final tracks = _fakeState.tracks;
+    _fakeState = _copyState(
+      _fakeState,
+      tracks: MediaTracks(
+        audioTracks: tracks.audioTracks,
+        subtitleTracks: [
+          for (final entry in tracks.subtitleTracks)
+            _withSelected(
+              entry,
+              track != null &&
+                  entry.groupIndex == track.groupIndex &&
+                  entry.trackIndex == track.trackIndex,
+            ),
+        ],
+        selectedAudio: tracks.selectedAudio,
+        selectedText: track == null
+            ? null
+            : MediaTrackSelection(
+                groupIndex: track.groupIndex,
+                trackIndex: track.trackIndex,
+              ),
+      ),
+    );
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  Future<bool> enterPip() async {
+    enterPipCalls++;
+    if (!pipSupported) return false;
+    _fakeState = _copyState(_fakeState, pip: true);
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  Future<bool> isInPip() async {
+    isInPipCalls++;
+    return _fakeState.pip;
+  }
+
+  @override
+  Future<bool> startBackground() async {
+    startBackgroundCalls++;
+    if (!backgroundResult) return false;
+    _fakeState = _copyState(_fakeState, playing: false);
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  Future<bool> stopBackground() async {
+    stopBackgroundCalls++;
+    return true;
+  }
+
+  @override
+  void dispose() {
+    if (disposed) return;
     disposed = true;
-    await super.dispose();
+    super.dispose();
   }
 }
 
@@ -92,7 +346,7 @@ _FakeStreamService _service() {
   final db = OrbitDatabase.memory();
   addTearDown(db.close);
   return _FakeStreamService(
-    db: db,
+    database: db,
     gateway: FakeGateway(),
     metadataGateway: InMemoryMetadataGateway(),
     session: VaultSession.fromMasterKey(Uint8List(32)),
@@ -119,6 +373,46 @@ void _useView(WidgetTester tester, {double textScale = 1.0}) {
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 }
 
+Widget _videoApp(
+  _FakeStreamService service,
+  _FakeMedia3Player player, {
+  String name = 'clip.mp4',
+  String nodeId = 'node-1',
+  PlaybackPositionStore? playbackStore,
+}) {
+  return _app(
+    Scaffold(
+      body: MediaView(
+        nodeId: nodeId,
+        name: name,
+        media3PlayerFactory: () => player,
+        playbackStore: playbackStore,
+      ),
+    ),
+    service,
+  );
+}
+
+Widget _audioApp(
+  _FakeStreamService service,
+  _FakeMedia3Player player, {
+  String name = 'song.mp3',
+  String nodeId = 'node-1',
+  PlaybackPositionStore? playbackStore,
+}) {
+  return _app(
+    Scaffold(
+      body: MediaView(
+        nodeId: nodeId,
+        name: name,
+        media3PlayerFactory: () => player,
+        playbackStore: playbackStore,
+      ),
+    ),
+    service,
+  );
+}
+
 void main() {
   testWidgets('an mp4 opens the media view and reports a player failure',
       (tester) async {
@@ -139,6 +433,7 @@ void main() {
     expect(find.byKey(const ValueKey('media-error')), findsOneWidget);
     expect(find.text('This phone cannot play this file.'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-error-details')), findsOneWidget);
     expect(service.stopCalls, 1);
     expect(tester.takeException(), isNull);
 
@@ -154,35 +449,33 @@ void main() {
       (tester) async {
     _useView(tester, textScale: 2.0);
     final service = _service();
-    final controller = _FakeVideoController();
-    await tester.pumpWidget(
-      _app(
-        Scaffold(
-          body: MediaView(
-            nodeId: 'node-1',
-            name: 'song.mp3',
-            controllerFactory: (_) => controller,
-          ),
-        ),
-        service,
-      ),
-    );
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(_audioApp(service, player));
     await tester.pumpAndSettle();
 
     expect(find.text('song.mp3'), findsOneWidget);
     expect(find.byIcon(Icons.music_note), findsOneWidget);
+    expect(find.text('Encrypted audio'), findsNothing);
     expect(find.byKey(const ValueKey('media-seek')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-speed')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-tracks')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-background')), findsOneWidget);
     expect(find.text('Pause'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('Pause'));
     await tester.pump();
-    expect(controller.value.isPlaying, isFalse);
+    expect(player.state.playing, isFalse);
     expect(find.text('Play'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-background')));
+    await tester.pump();
+    await tester.pump();
+    expect(player.startBackgroundCalls, 1);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
-    expect(controller.disposed, isTrue);
+    expect(player.disposed, isTrue);
     expect(service.stopCalls, 1);
   });
 
@@ -190,22 +483,11 @@ void main() {
       (tester) async {
     _useView(tester);
     final service = _service();
-    final controller = _FakeVideoController();
-    await tester.pumpWidget(
-      _app(
-        Scaffold(
-          body: MediaView(
-            nodeId: 'node-1',
-            name: 'clip.mp4',
-            controllerFactory: (_) => controller,
-          ),
-        ),
-        service,
-      ),
-    );
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(_videoApp(service, player));
     await tester.pumpAndSettle();
 
-    expect(find.byType(VideoPlayer), findsOneWidget);
+    expect(find.byType(OrbitVideoSurface), findsOneWidget);
     expect(find.byType(Slider), findsOneWidget);
     expect(find.byTooltip('Pause'), findsOneWidget);
     expect(find.byTooltip('Mute'), findsOneWidget);
@@ -214,28 +496,30 @@ void main() {
 
     await tester.tap(find.byTooltip('Mute'));
     await tester.pump();
-    expect(controller.value.volume, 0);
+    expect(player.volume, 0);
     expect(find.byTooltip('Unmute'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Pause'));
     await tester.pump();
-    expect(controller.value.isPlaying, isFalse);
+    expect(player.state.playing, isFalse);
     expect(find.byTooltip('Play'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Play'));
     await tester.pump();
-    expect(controller.value.isPlaying, isTrue);
+    expect(player.state.playing, isTrue);
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await tester.pump();
-    expect(controller.value.isPlaying, isFalse);
+    await tester.pump();
+    expect(player.state.playing, isFalse);
 
     await tester.tap(find.byTooltip('Play'));
     await tester.pump();
-    expect(controller.value.isPlaying, isTrue);
+    expect(player.state.playing, isTrue);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pump();
-    expect(controller.value.isPlaying, isFalse);
+    await tester.pump();
+    expect(player.state.playing, isFalse);
 
     await tester.tap(find.byType(MediaView));
     await tester.pump();
@@ -246,7 +530,7 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
-    expect(controller.disposed, isTrue);
+    expect(player.disposed, isTrue);
     expect(service.stopCalls, 1);
   });
 
@@ -262,28 +546,655 @@ void main() {
       'clip.flv',
     ]) {
       final service = _service();
-      final controller = _FakeVideoController();
+      final player = _FakeMedia3Player();
       await tester.pumpWidget(
         _app(
           Scaffold(
             body: MediaView(
               nodeId: 'node-1',
               name: name,
-              controllerFactory: (_) => controller,
+              media3PlayerFactory: () => player,
             ),
           ),
           service,
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(VideoPlayer), findsOneWidget, reason: name);
+      expect(find.byType(OrbitVideoSurface), findsOneWidget, reason: name);
       expect(find.byKey(const ValueKey('media-error')), findsNothing,
           reason: name);
       expect(find.byType(Slider), findsOneWidget, reason: name);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
-      expect(controller.disposed, isTrue, reason: name);
+      expect(player.disposed, isTrue, reason: name);
       expect(service.stopCalls, 1, reason: name);
     }
+  });
+
+  testWidgets(
+      'video controls auto-hide while playing and stay for pause or buffering',
+      (tester) async {
+    _useView(tester);
+    final service = _service();
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(_videoApp(service, player));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Pause'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(find.byTooltip('Pause'), findsNothing);
+
+    await tester.tapAt(const Offset(200, 300));
+    await tester.pump();
+    expect(find.byTooltip('Pause'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(find.byTooltip('Pause'), findsNothing);
+
+    player.emit(_copyState(player.state, playing: false));
+    await tester.pump();
+    expect(find.byTooltip('Play'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump();
+    expect(find.byTooltip('Play'), findsOneWidget);
+
+    player.emit(
+      _copyState(player.state, playing: true, isBuffering: true),
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('media-buffering')), findsOneWidget);
+    expect(find.byTooltip('Pause'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump();
+    expect(find.byTooltip('Pause'), findsOneWidget);
+
+    player.emit(_copyState(player.state, isBuffering: false));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(find.byTooltip('Pause'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(player.disposed, isTrue);
+  });
+
+  testWidgets('video speed menu and fit modes cycle with visible labels',
+      (tester) async {
+    _useView(tester);
+    final service = _service();
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(_videoApp(service, player));
+    await tester.pumpAndSettle();
+
+    expect(player.state.speed, 1.0);
+    expect(find.text('1x'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('media-speed')));
+    await tester.pumpAndSettle();
+    for (final label in const [
+      '0.5x',
+      '0.75x',
+      '1x',
+      '1.25x',
+      '1.5x',
+      '2x',
+    ]) {
+      expect(find.text(label), findsWidgets, reason: label);
+    }
+    await tester.tap(find.text('1.5x').last);
+    await tester.pumpAndSettle();
+    expect(player.state.speed, 1.5);
+    expect(find.text('1.5x'), findsOneWidget);
+
+    final initial = tester.widget<AspectRatio>(find.byType(AspectRatio));
+    expect(initial.aspectRatio, closeTo(1920 / 1080, 0.001));
+
+    await tester.tap(find.byKey(const ValueKey('media-fit')));
+    await tester.pump();
+    expect(find.text('Fit: Cover'), findsOneWidget);
+    expect(
+      tester
+          .widget<FittedBox>(
+            find.descendant(
+              of: find.byType(MediaView),
+              matching: find.byType(FittedBox),
+            ),
+          )
+          .fit,
+      BoxFit.cover,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('media-fit')));
+    await tester.pump();
+    expect(
+      tester
+          .widget<FittedBox>(
+            find.descendant(
+              of: find.byType(MediaView),
+              matching: find.byType(FittedBox),
+            ),
+          )
+          .fit,
+      BoxFit.fill,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('media-fit')));
+    await tester.pump();
+    expect(
+      tester.widget<AspectRatio>(find.byType(AspectRatio)).aspectRatio,
+      closeTo(16 / 9, 0.001),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('media-fit')));
+    await tester.pump();
+    expect(
+      tester.widget<AspectRatio>(find.byType(AspectRatio)).aspectRatio,
+      closeTo(4 / 3, 0.001),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('media-fit')));
+    await tester.pump();
+    expect(
+      tester.widget<AspectRatio>(find.byType(AspectRatio)).aspectRatio,
+      closeTo(1920 / 1080, 0.001),
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(player.disposed, isTrue);
+  });
+
+  testWidgets('video lock disables gestures and fullscreen toggles chrome mode',
+      (tester) async {
+    _useView(tester);
+    final service = _service();
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(_videoApp(service, player));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('media-fullscreen')));
+    await tester.pump();
+    expect(find.byTooltip('Exit fullscreen'), findsOneWidget);
+    await tester.tap(find.byTooltip('Exit fullscreen'));
+    await tester.pump();
+    expect(find.byTooltip('Fullscreen'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-lock')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('media-unlock')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-lock')), findsNothing);
+    expect(find.byType(Slider), findsNothing);
+
+    await tester.tapAt(const Offset(50, 300));
+    await tester.pump();
+    await tester.tapAt(const Offset(50, 300));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('media-unlock')), findsOneWidget);
+    expect(find.byType(Slider), findsNothing);
+    expect(player.state.position, Duration.zero);
+    expect(player.seekCalls, isEmpty);
+
+    await tester.tap(find.byKey(const ValueKey('media-unlock')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('media-lock')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-unlock')), findsNothing);
+    expect(find.byType(Slider), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(player.disposed, isTrue);
+  });
+
+  testWidgets(
+      'video double tap seeks, horizontal drag scrubs, long press holds 2x, and right drag changes volume',
+      (tester) async {
+    _useView(tester);
+    final service = _service();
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(_videoApp(service, player));
+    await tester.pumpAndSettle();
+    await player.seekTo(const Duration(seconds: 30));
+    await tester.pump();
+
+    await tester.tapAt(const Offset(60, 300));
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.tapAt(const Offset(60, 300));
+    await tester.pump();
+    expect(player.state.position, const Duration(seconds: 20));
+    expect(find.text('-10s'), findsOneWidget);
+
+    await tester.tapAt(const Offset(340, 300));
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.tapAt(const Offset(340, 300));
+    await tester.pump();
+    expect(player.state.position, const Duration(seconds: 30));
+    expect(find.text('+10s'), findsOneWidget);
+
+    await tester.tapAt(const Offset(200, 300));
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.tapAt(const Offset(200, 300));
+    await tester.pump();
+    expect(player.state.playing, isTrue);
+    expect(player.state.position, const Duration(seconds: 30));
+    expect(find.byTooltip('Pause'), findsOneWidget);
+
+    await player.seekTo(Duration.zero);
+    await tester.pump();
+
+    final scrub = await tester.startGesture(const Offset(100, 300));
+    await scrub.moveBy(const Offset(100, 0));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('media-scrub-preview')), findsOneWidget);
+    await scrub.moveBy(const Offset(100, 0));
+    await tester.pump();
+    await scrub.up();
+    await tester.pump();
+    expect(player.state.position.inSeconds, inInclusiveRange(15, 30));
+    expect(find.byKey(const ValueKey('media-scrub-preview')), findsNothing);
+
+    final hold = await tester.startGesture(const Offset(200, 250));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(player.state.speed, 2.0);
+    expect(find.text('2x'), findsOneWidget);
+    await hold.up();
+    await tester.pump();
+    expect(player.state.speed, 1.0);
+
+    final volume = await tester.startGesture(const Offset(350, 500));
+    await volume.moveBy(const Offset(0, 80));
+    await tester.pump();
+    await volume.moveBy(const Offset(0, 80));
+    await tester.pump();
+    await volume.up();
+    await tester.pump();
+    expect(player.volume, lessThan(1.0));
+    expect(player.volume, greaterThan(0.5));
+    expect(find.textContaining('Volume'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(player.disposed, isTrue);
+  });
+
+  testWidgets(
+      'video resumes saved position, saves throttled and on pause/dispose, clears on completion, and replays',
+      (tester) async {
+    _useView(tester);
+    final service = _service();
+    final store = PlaybackPositionStore(service.database);
+    await store.save('node-1', 12000, updatedAt: 1);
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(
+      _videoApp(service, player, playbackStore: store),
+    );
+    await tester.pumpAndSettle();
+    expect(player.state.position, const Duration(seconds: 12));
+
+    await player.seekTo(const Duration(seconds: 18));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    expect((await store.positionFor('node-1'))?.positionMs, 18000);
+
+    await tester.tapAt(const Offset(200, 300));
+    await tester.pump();
+    await player.seekTo(const Duration(seconds: 24));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Pause'));
+    await tester.pump();
+    expect((await store.positionFor('node-1'))?.positionMs, 24000);
+
+    await tester.tap(find.byTooltip('Play'));
+    await tester.pump();
+    await player.seekTo(const Duration(seconds: 30));
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(player.disposed, isTrue);
+    expect((await store.positionFor('node-1'))?.positionMs, 30000);
+
+    final second = _FakeMedia3Player();
+    await tester.pumpWidget(
+      _videoApp(service, second, nodeId: 'node-2', playbackStore: store),
+    );
+    await tester.pumpAndSettle();
+    await store.save('node-2', 40000, updatedAt: 1);
+    second.emit(
+      _copyState(
+        second.state,
+        position: second.state.duration,
+        ended: true,
+        playing: false,
+      ),
+    );
+    await tester.pump();
+    expect(find.byTooltip('Replay'), findsOneWidget);
+    expect(await store.positionFor('node-2'), isNull);
+
+    await tester.tap(find.byTooltip('Replay'));
+    await tester.pump();
+    expect(second.state.position, Duration.zero);
+    expect(second.state.playing, isTrue);
+    expect(find.byTooltip('Pause'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(second.disposed, isTrue);
+  });
+
+  testWidgets('audio card restores position and exposes speed, seek, and skip',
+      (tester) async {
+    _useView(tester);
+    final service = _service();
+    final store = PlaybackPositionStore(service.database);
+    await store.save('node-1', 15000, updatedAt: 1);
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(
+      _audioApp(service, player, playbackStore: store),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Encrypted audio'), findsNothing);
+    expect(player.state.position, const Duration(seconds: 15));
+    expect(find.byKey(const ValueKey('media-speed')), findsOneWidget);
+    expect(find.text('1x'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-speed')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1.25x').last);
+    await tester.pumpAndSettle();
+    expect(player.state.speed, 1.25);
+    expect(find.text('1.25x'), findsOneWidget);
+
+    await player.seekTo(const Duration(seconds: 20));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('media-play')));
+    await tester.pump();
+    expect(player.state.playing, isFalse);
+    expect((await store.positionFor('node-1'))?.positionMs, 20000);
+
+    await tester.tap(find.byTooltip('Forward 10 seconds'));
+    await tester.pump();
+    expect(player.state.position, const Duration(seconds: 30));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(player.disposed, isTrue);
+    expect(service.stopCalls, 1);
+  });
+
+  testWidgets('media error details sanitize local URLs, tokens, and paths',
+      (tester) async {
+    _useView(tester);
+    final service = _service();
+    final player = _FakeMedia3Player(
+      failOpenMessage:
+          'decoder failed http://127.0.0.1:4567/v/token/abcdef1234567890abcdef '
+          'token=supersecret at /home/alice/vault/clip.mp4',
+    );
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: MediaView(
+            nodeId: 'node-1',
+            name: 'clip.mp4',
+            media3PlayerFactory: () => player,
+          ),
+        ),
+        service,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('This phone cannot play this file.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-error-details')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('media-error-details')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Playback details'), findsOneWidget);
+    final detail = tester
+        .widget<SelectableText>(
+          find.byKey(const ValueKey('media-error-detail-text')),
+        )
+        .data!;
+    expect(detail, contains('decoder failed'));
+    expect(detail, contains('[redacted'));
+    expect(detail, isNot(contains('127.0.0.1')));
+    expect(detail, isNot(contains('supersecret')));
+    expect(detail, isNot(contains('/home/alice')));
+    expect(detail, isNot(contains('abcdef1234567890')));
+
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('Playback details'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('video controls survive 200 percent text', (tester) async {
+    _useView(tester, textScale: 2.0);
+    final service = _service();
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(_videoApp(service, player));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(OrbitVideoSurface), findsOneWidget);
+    expect(find.byType(Slider), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-speed')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-fit')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-tracks')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-background')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-pip')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-lock')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-fullscreen')), findsOneWidget);
+
+    player.emit(
+      _copyState(
+        player.state,
+        cues: const ['A long subtitle at two hundred percent text scaling'],
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('media-cue')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(player.disposed, isTrue);
+  });
+
+  testWidgets('tracks sheet selects audio and subtitle tracks and shows cues',
+      (tester) async {
+    _useView(tester);
+    final service = _service();
+    final audio = [
+      _track(
+        index: 0,
+        groupIndex: 2,
+        trackIndex: 0,
+        label: 'English',
+        language: 'en',
+        selected: true,
+      ),
+      _track(
+        index: 1,
+        groupIndex: 2,
+        trackIndex: 1,
+        label: 'Spanish',
+        language: 'es',
+      ),
+    ];
+    final subtitles = [
+      _track(
+        index: 0,
+        groupIndex: 5,
+        trackIndex: 0,
+        label: 'English CC',
+        language: 'en',
+      ),
+    ];
+    final player = _FakeMedia3Player(
+      initial: _initialPlayerState(
+        tracks: MediaTracks(
+          audioTracks: audio,
+          subtitleTracks: subtitles,
+          selectedAudio: const MediaTrackSelection(
+            groupIndex: 2,
+            trackIndex: 0,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(_videoApp(service, player));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('media-tracks')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-audio-track-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-audio-track-1')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('media-subtitle-track-0')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('media-subtitle-off')), findsOneWidget);
+    expect(find.text('English'), findsOneWidget);
+    expect(find.text('Spanish'), findsOneWidget);
+    expect(find.text('English CC'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-audio-track-1')));
+    await tester.pump();
+    expect(player.audioTrackSelections, hasLength(1));
+    expect(player.audioTrackSelections.single.trackIndex, 1);
+    expect(
+      player.state.selectedAudio,
+      const MediaTrackSelection(groupIndex: 2, trackIndex: 1),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('media-subtitle-track-0')));
+    await tester.pump();
+    expect(player.subtitleSelections, hasLength(1));
+    expect(player.subtitleSelections.single?.label, 'English CC');
+    expect(
+      player.state.selectedText,
+      const MediaTrackSelection(groupIndex: 5, trackIndex: 0),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('media-tracks-done')));
+    await tester.pumpAndSettle();
+
+    player.emit(
+      _copyState(player.state, cues: const ['Hello captions']),
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('media-cue')), findsOneWidget);
+    expect(find.text('Hello captions'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-tracks')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-subtitle-off')));
+    await tester.pump();
+    expect(player.subtitleSelections, hasLength(2));
+    expect(player.subtitleSelections.last, isNull);
+    expect(player.state.selectedText, isNull);
+    await tester.tap(find.byKey(const ValueKey('media-tracks-done')));
+    await tester.pumpAndSettle();
+
+    player.emit(_copyState(player.state, cues: const []));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('media-cue')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(player.disposed, isTrue);
+  });
+
+  testWidgets('PiP enters, hides all chrome, and skips lifecycle pause',
+      (tester) async {
+    _useView(tester);
+    final service = _service();
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(_videoApp(service, player));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('media-pip')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('media-pip')));
+    await tester.pump();
+    await tester.pump();
+    expect(player.enterPipCalls, 1);
+    expect(player.state.pip, isTrue);
+    expect(find.byType(OrbitVideoSurface), findsOneWidget);
+    expect(find.byType(Slider), findsNothing);
+    expect(find.byKey(const ValueKey('media-lock')), findsNothing);
+    expect(find.byKey(const ValueKey('media-tracks')), findsNothing);
+    expect(find.byKey(const ValueKey('media-pip')), findsNothing);
+
+    player.emit(
+      _copyState(player.state, cues: const ['Hidden in PiP']),
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('media-cue')), findsNothing);
+
+    final pausesBefore = player.pauseCalls;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    await tester.pump();
+    expect(player.pauseCalls, pausesBefore);
+    expect(player.state.playing, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(player.disposed, isTrue);
+  });
+
+  testWidgets('PiP button hides when enterPip fails', (tester) async {
+    _useView(tester);
+    final service = _service();
+    final player = _FakeMedia3Player(pipSupported: false);
+    await tester.pumpWidget(_videoApp(service, player));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('media-pip')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('media-pip')));
+    await tester.pump();
+    await tester.pump();
+    expect(player.enterPipCalls, 1);
+    expect(find.byKey(const ValueKey('media-pip')), findsNothing);
+    expect(find.byKey(const ValueKey('media-lock')), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(player.disposed, isTrue);
+  });
+
+  testWidgets('background playback action starts and stops background',
+      (tester) async {
+    _useView(tester);
+    final service = _service();
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(_videoApp(service, player));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('media-background')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('media-background')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(player.startBackgroundCalls, 1);
+    expect(player.stopBackgroundCalls, 0);
+    expect(player.state.playing, isFalse);
+    expect(find.byTooltip('Stop background playback'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-background')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(player.stopBackgroundCalls, 1);
+    expect(player.state.playing, isTrue);
+    expect(find.byTooltip('Play in background'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(player.disposed, isTrue);
   });
 }

@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:isolate';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -10,15 +12,19 @@ import 'package:path/path.dart' as p;
 
 import '../l10n/l10n.dart';
 import '../main.dart';
+import '../sharing/share_service.dart';
 import '../ui/format.dart';
 import '../ui/liquid_glass.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 import 'document_preview.dart';
+import 'document_reader.dart';
 import 'gallery_entry.dart';
+import 'image_details.dart';
 import 'media_view.dart';
 import 'ocr_sheet.dart';
 import 'pdf_view.dart';
+import 'viewer_actions.dart';
 
 const _imageExtensions = {
   '.png',
@@ -27,6 +33,8 @@ const _imageExtensions = {
   '.gif',
   '.webp',
   '.bmp',
+  '.heic',
+  '.heif',
 };
 
 const int _isolateThresholdBytes = 512 * 1024;
@@ -41,6 +49,7 @@ class ViewerScreen extends ConsumerStatefulWidget {
     required this.name,
     this.gallery,
     this.initialIndex = 0,
+    this.shareService,
   });
 
   final String nodeId;
@@ -49,6 +58,9 @@ class ViewerScreen extends ConsumerStatefulWidget {
   /// Optional ordered image list for left and right swipe navigation.
   final List<GalleryEntry>? gallery;
   final int initialIndex;
+
+  /// Overrides the native outbound share bridge in tests.
+  final ShareService? shareService;
 
   @override
   ConsumerState<ViewerScreen> createState() => _ViewerScreenState();
@@ -59,6 +71,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   late final Future<Uint8List>? _bytes;
   late final TransformationController _transform;
   late final AnimationController _zoomController;
+  late final ShareService _shareService;
+  late String _name;
   Animation<Matrix4>? _zoom;
   TransformationController? _zoomTarget;
   Offset _doubleTapPosition = Offset.zero;
@@ -72,6 +86,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   final Map<String, TransformationController> _galleryTransforms = {};
   var _zoomed = false;
   var _suppressZoomSync = false;
+  var _quarterTurns = 0;
 
   bool get _isImage =>
       _imageExtensions.contains(p.extension(widget.name).toLowerCase());
@@ -82,10 +97,16 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   bool get _darkChrome => _isImage || _isVideo;
 
   GalleryEntry get _currentEntry => _entries.isEmpty
-      ? GalleryEntry(nodeId: widget.nodeId, name: widget.name)
+      ? GalleryEntry(nodeId: widget.nodeId, name: _name)
       : _entries[_currentIndex.clamp(0, _entries.length - 1)];
 
-  String get _currentName => _galleryActive ? _currentEntry.name : widget.name;
+  String get _currentName => _galleryActive ? _currentEntry.name : _name;
+
+  @visibleForTesting
+  int get debugBytesCacheSize => _bytesCache.length;
+
+  @visibleForTesting
+  Set<String> get debugCachedNodeIds => _bytesCache.keys.toSet();
 
   TransformationController get _currentTransform =>
       _galleryActive ? _transformFor(_currentEntry.nodeId) : _transform;
@@ -95,6 +116,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   @override
   void initState() {
     super.initState();
+    _name = widget.name;
+    _shareService = widget.shareService ?? ShareService();
     final source = widget.gallery;
     _entries = _isImage && source != null && source.isNotEmpty
         ? source.toList()
@@ -269,14 +292,18 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
         clipBehavior: Clip.none,
         child: Center(
           child: RepaintBoundary(
-            child: Image.memory(
-              bytes,
-              semanticLabel: entry.name,
-              fit: BoxFit.contain,
-              errorBuilder: (context, error, stack) => _previewMessage(
-                context,
-                Icons.broken_image_outlined,
-                l10n.viewerShowImageFailed,
+            child: RotatedBox(
+              key: const ValueKey('viewer-image-rotation'),
+              quarterTurns: _quarterTurns,
+              child: Image.memory(
+                bytes,
+                semanticLabel: entry.name,
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stack) => _previewMessage(
+                  context,
+                  Icons.broken_image_outlined,
+                  l10n.viewerShowImageFailed,
+                ),
               ),
             ),
           ),
@@ -299,6 +326,19 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     for (var i = index - 1; i <= index + 1; i++) {
       if (i >= 0 && i < _entries.length) _bytesFor(_entries[i]);
     }
+    _trimBytesCache(index);
+  }
+
+  void _trimBytesCache(int center) {
+    if (_entries.isEmpty) {
+      _bytesCache.clear();
+      return;
+    }
+    final keep = <String>{
+      for (var i = center - 2; i <= center + 2; i++)
+        if (i >= 0 && i < _entries.length) _entries[i].nodeId,
+    };
+    _bytesCache.removeWhere((nodeId, _) => !keep.contains(nodeId));
   }
 
   void _onPageChanged(int index) {
@@ -313,7 +353,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     _suppressZoomSync = false;
     _zoomed = false;
     if (!mounted) return;
-    setState(() {});
+    setState(() => _quarterTurns = 0);
     _preloadAround(index);
     _announcePage();
   }
@@ -536,6 +576,310 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     );
   }
 
+  Future<ViewerItemMetadata> _loadMetadata(GalleryEntry entry) async {
+    final root = context.l10n.tabLibrary;
+    try {
+      final db = ref.read(databaseProvider);
+      return await loadViewerItemMetadata(db, entry.nodeId, rootLabel: root);
+    } on Object {
+      return ViewerItemMetadata(location: root);
+    }
+  }
+
+  Future<void> _openActions(int? byteCount) async {
+    if (_deleting) return;
+    final entry = _currentEntry;
+    final metadata = _loadMetadata(entry);
+    final action = await showModalBottomSheet<ViewerAction>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: OrbitColors.surfaceRaised,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(OrbitRadii.sheet),
+        ),
+      ),
+      builder: (sheetContext) => ViewerActionsSheet(
+        name: entry.name,
+        metadata: metadata,
+        byteCount: byteCount,
+      ),
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case ViewerAction.rename:
+        await _renameCurrent(entry);
+      case ViewerAction.details:
+        await _showDetails(entry);
+      case ViewerAction.saveCopy:
+        await _saveCopy(entry);
+      case ViewerAction.share:
+        await _shareOrOpen(entry, open: false);
+      case ViewerAction.openWith:
+        await _shareOrOpen(entry, open: true);
+      case ViewerAction.history:
+        await _showHistory(entry);
+      case ViewerAction.delete:
+        await _delete();
+    }
+  }
+
+  void _rotateImage() {
+    if (!_isImage) return;
+    setState(() => _quarterTurns = (_quarterTurns + 1) % 4);
+  }
+
+  Future<void> _renameCurrent(GalleryEntry entry) async {
+    final l10n = context.l10n;
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        var edited = entry.name;
+        return AlertDialog(
+          title: Text(l10n.actionRename),
+          content: TextFormField(
+            key: const ValueKey('rename-field'),
+            initialValue: entry.name,
+            autofocus: true,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(labelText: l10n.libraryRenameNameLabel),
+            onChanged: (value) => edited = value,
+            onFieldSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(l10n.actionCancel),
+            ),
+            FilledButton(
+              key: const ValueKey('rename-save'),
+              onPressed: () => Navigator.of(dialogContext).pop(edited),
+              child: Text(l10n.actionRename),
+            ),
+          ],
+        );
+      },
+    );
+    final newName = name?.trim() ?? '';
+    if (newName.isEmpty || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(vaultServiceProvider).rename(entry.nodeId, newName);
+      if (!mounted) return;
+      setState(() {
+        if (_galleryActive) {
+          final index =
+              _entries.indexWhere((item) => item.nodeId == entry.nodeId);
+          if (index >= 0) {
+            _entries[index] = GalleryEntry(
+              nodeId: entry.nodeId,
+              name: newName,
+            );
+          }
+        } else {
+          _name = newName;
+        }
+      });
+      messenger.showSnackBar(SnackBar(content: Text(l10n.libraryRenamed)));
+    } on VaultServiceException catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    } on Object {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.libraryRenameFailed)),
+      );
+    }
+  }
+
+  Future<ImageDimensions?> _dimensionsFor(GalleryEntry entry) async {
+    try {
+      final bytesFuture = _galleryActive ? _bytesFor(entry) : _bytes;
+      if (bytesFuture == null) return null;
+      return await decodeImageDimensions(await bytesFuture);
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> _showDetails(GalleryEntry entry) async {
+    final metadata = _loadMetadata(entry);
+    final dimensions = _isImage ? _dimensionsFor(entry) : null;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: OrbitColors.surfaceRaised,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(OrbitRadii.sheet),
+        ),
+      ),
+      builder: (sheetContext) => ViewerDetailsSheet(
+        name: entry.name,
+        metadata: metadata,
+        isImage: _isImage,
+        dimensions: dimensions,
+      ),
+    );
+  }
+
+  Future<void> _saveCopy(GalleryEntry entry) async {
+    final l10n = context.l10n;
+    String? target;
+    try {
+      target = await FilePicker.platform.getDirectoryPath(
+        dialogTitle: l10n.librarySaveCopyDialogTitle,
+      );
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.folderPickerFailed)),
+        );
+      }
+      return;
+    }
+    if (target == null || target.trim().isEmpty || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final service = ref.read(vaultServiceProvider);
+      final safeName = p.basename(entry.name);
+      var destination = File(p.join(target, safeName));
+      var suffix = 1;
+      while (await destination.exists()) {
+        final stem = p.basenameWithoutExtension(safeName);
+        final ext = p.extension(safeName);
+        destination = File(p.join(target, '$stem ($suffix)$ext'));
+        suffix++;
+      }
+      await service.exportNodeToFile(entry.nodeId, destination);
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(l10n.librarySaved(p.basename(destination.path))),
+        ),
+      );
+    } on VaultServiceException catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    } on Object {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.librarySaveFailed)),
+      );
+    }
+  }
+
+  Future<void> _shareOrOpen(
+    GalleryEntry entry, {
+    required bool open,
+  }) async {
+    final l10n = context.l10n;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          open
+              ? l10n.viewerOpenAsPlaintextTitle
+              : l10n.viewerShareAsPlaintextTitle,
+        ),
+        content: Text(l10n.viewerPlaintextDialogBody(entry.name)),
+        actions: [
+          TextButton(
+            key: ValueKey(open ? 'viewer-open-cancel' : 'viewer-share-cancel'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.actionCancel),
+          ),
+          FilledButton(
+            key:
+                ValueKey(open ? 'viewer-open-confirm' : 'viewer-share-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(open ? l10n.actionOpen : l10n.actionShare),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    File? decrypted;
+    try {
+      final appDir = ref.read(appDirectoryProvider);
+      final tempDir = Directory(p.join(appDir.path, shareTempDirectoryName));
+      await _clearShareTempDirectory(tempDir);
+      decrypted = await ref.read(vaultServiceProvider).decryptToTempFile(
+            entry.nodeId,
+            directory: tempDir,
+            fileName: entry.name,
+          );
+      final file = ShareFile(
+        path: decrypted.path,
+        mimeType: mimeTypeForName(entry.name),
+      );
+      final ok = open
+          ? await _shareService.openFile(file)
+          : await _shareService.shareFiles([file], title: entry.name);
+      if (!ok) {
+        await _cleanupTempFile(decrypted);
+        if (mounted) {
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(
+                open ? l10n.openFileFailed : l10n.shareFileFailed,
+              ),
+            ),
+          );
+        }
+      }
+    } on VaultServiceException catch (error) {
+      await _cleanupTempFile(decrypted);
+      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    } on ShareException catch (error) {
+      await _cleanupTempFile(decrypted);
+      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    } on Object {
+      await _cleanupTempFile(decrypted);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            open ? l10n.openFileFailed : l10n.shareFileFailed,
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _clearShareTempDirectory(Directory directory) async {
+    if (await directory.exists()) {
+      await directory.delete(recursive: true);
+    }
+    await directory.create(recursive: true);
+  }
+
+  Future<void> _cleanupTempFile(File? file) async {
+    if (file == null) return;
+    try {
+      if (await file.exists()) await file.delete();
+    } on Object {
+      // Native cleanup sweeps orbit-tmp on the next startup.
+    }
+  }
+
+  Future<void> _showHistory(GalleryEntry entry) async {
+    final history = ref.read(vaultServiceProvider).nodeHistory(entry.nodeId);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: OrbitColors.surfaceRaised,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(OrbitRadii.sheet),
+        ),
+      ),
+      builder: (sheetContext) => ViewerHistorySheet(
+        name: entry.name,
+        history: history,
+      ),
+    );
+  }
+
   Widget _topScrim(BuildContext context, int? byteCount, bool canOcr) {
     final l10n = context.l10n;
     final darkChrome = _darkChrome;
@@ -626,6 +970,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                           color: chrome,
                         ),
                       ),
+                    if (_isImage)
+                      IconButton(
+                        key: const ValueKey('viewer-rotate'),
+                        tooltip: l10n.viewerRotateTooltip,
+                        onPressed: _deleting ? null : _rotateImage,
+                        icon: Icon(Icons.rotate_right, color: chrome),
+                      ),
                     IconButton(
                       tooltip: l10n.actionDelete,
                       onPressed: _deleting ? null : _delete,
@@ -639,6 +990,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                               ),
                             )
                           : Icon(Icons.delete_outline, color: chrome),
+                    ),
+                    IconButton(
+                      key: const ValueKey('viewer-more'),
+                      tooltip: l10n.viewerMoreTooltip,
+                      onPressed:
+                          _deleting ? null : () => _openActions(byteCount),
+                      icon: Icon(Icons.more_vert, color: chrome),
                     ),
                   ],
                 ),
@@ -733,17 +1091,17 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     if (isSvgPreviewName(widget.name)) {
       return _svgPreview(context, bytes);
     }
-    return _DocumentBody(name: widget.name, bytes: bytes);
+    return _DocumentBody(name: _currentName, bytes: bytes);
   }
 
   Widget _svgPreview(BuildContext context, Uint8List bytes) {
     final fallback = buildDocumentPreview(widget.name, bytes);
     if (bytes.length >= maxTextPreviewBytes) {
-      return _documentPreviewView(context, fallback);
+      return DocumentPreviewView(preview: fallback);
     }
     final source = utf8.decode(bytes, allowMalformed: true);
     if (!source.toLowerCase().contains('<svg')) {
-      return _documentPreviewView(context, fallback);
+      return DocumentPreviewView(preview: fallback);
     }
     return InteractiveViewer(
       minScale: 1,
@@ -756,7 +1114,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
           fit: BoxFit.contain,
           semanticsLabel: widget.name,
           errorBuilder: (context, error, stack) =>
-              _documentPreviewView(context, fallback),
+              DocumentPreviewView(preview: fallback),
         ),
       ),
     );
@@ -777,14 +1135,18 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
         clipBehavior: Clip.none,
         child: Center(
           child: RepaintBoundary(
-            child: Image.memory(
-              bytes,
-              semanticLabel: widget.name,
-              fit: BoxFit.contain,
-              errorBuilder: (context, error, stack) => _previewMessage(
-                context,
-                Icons.broken_image_outlined,
-                l10n.viewerShowImageFailed,
+            child: RotatedBox(
+              key: const ValueKey('viewer-image-rotation'),
+              quarterTurns: _quarterTurns,
+              child: Image.memory(
+                bytes,
+                semanticLabel: _currentName,
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stack) => _previewMessage(
+                  context,
+                  Icons.broken_image_outlined,
+                  l10n.viewerShowImageFailed,
+                ),
               ),
             ),
           ),
@@ -904,6 +1266,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       _currentIndex = nextIndex;
       _zoomed = false;
       _deleting = false;
+      _quarterTurns = 0;
     });
     _galleryTransforms[_currentEntry.nodeId]?.value = Matrix4.identity();
     _suppressZoomSync = false;
@@ -969,7 +1332,7 @@ class _DocumentBodyState extends State<_DocumentBody> {
     final l10n = context.l10n;
     final preview = _preview;
     if (preview != null) {
-      return _documentPreviewView(context, preview);
+      return DocumentPreviewView(preview: preview);
     }
     return FutureBuilder<DocumentPreview>(
       future: _pending,
@@ -990,130 +1353,10 @@ class _DocumentBodyState extends State<_DocumentBody> {
             ),
           );
         }
-        return _documentPreviewView(context, data);
+        return DocumentPreviewView(preview: data);
       },
     );
   }
-}
-
-Widget _documentPreviewView(BuildContext context, DocumentPreview preview) {
-  final theme = Theme.of(context);
-  final text = preview.text;
-  final hasText = text != null && text.isNotEmpty;
-  final textStyle = preview.monospace
-      ? theme.textTheme.bodyMedium?.copyWith(
-          fontFamily: 'monospace',
-          fontSize: 13,
-          height: 1.5,
-        )
-      : theme.textTheme.bodyLarge?.copyWith(
-          fontSize: 15,
-          height: 1.65,
-        );
-  return SingleChildScrollView(
-    key: const ValueKey('document-preview'),
-    padding: const EdgeInsets.fromLTRB(
-      OrbitSpacing.six,
-      108,
-      OrbitSpacing.six,
-      OrbitSpacing.eight,
-    ),
-    child: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              key: const ValueKey('document-preview-badge'),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: OrbitColors.accentSoft,
-                borderRadius: BorderRadius.circular(OrbitRadii.full),
-              ),
-              child: Text(
-                preview.badge,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: OrbitColors.accent,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.6,
-                ),
-              ),
-            ),
-            if (preview.message != null) ...[
-              const SizedBox(height: OrbitSpacing.four),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.description_outlined,
-                    size: 22,
-                    color: OrbitColors.textSecondary,
-                  ),
-                  const SizedBox(width: OrbitSpacing.two),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          preview.message!,
-                          style: theme.textTheme.titleMedium,
-                        ),
-                        if (preview.detail != null) ...[
-                          const SizedBox(height: OrbitSpacing.one),
-                          Text(
-                            preview.detail!,
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ],
-            if (preview.notice != null) ...[
-              const SizedBox(height: OrbitSpacing.three),
-              Container(
-                key: const ValueKey('document-preview-notice'),
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: OrbitSpacing.three,
-                  vertical: OrbitSpacing.two,
-                ),
-                decoration: BoxDecoration(
-                  color: OrbitColors.surface,
-                  borderRadius: BorderRadius.circular(OrbitRadii.small),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.info_outline,
-                      size: 16,
-                      color: OrbitColors.textSecondary,
-                    ),
-                    const SizedBox(width: OrbitSpacing.two),
-                    Expanded(
-                      child: Text(
-                        preview.notice!,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            if (hasText) ...[
-              if (preview.message != null || preview.notice != null)
-                const SizedBox(height: OrbitSpacing.four),
-              SelectableText(text, style: textStyle),
-            ],
-          ],
-        ),
-      ),
-    ),
-  );
 }
 
 Widget _previewMessage(

@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_models/models.dart';
 import 'package:orbit/db/database.dart';
 import 'package:orbit/library/rewind_view.dart';
+import 'package:orbit/library/search_screen.dart';
 import 'package:orbit/main.dart';
 import 'package:orbit/telegram_gateway/local_gateway.dart';
 import 'package:orbit/vault/local_metadata_gateway.dart';
@@ -106,8 +107,20 @@ Future<_Vault> _vault() async {
   );
 }
 
+Future<void> _settle(WidgetTester tester) async {
+  await tester.pump();
+  for (var i = 0; i < 12; i++) {
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    });
+    await tester.pump();
+  }
+  await tester.pumpAndSettle();
+}
+
 Future<void> _search(WidgetTester tester, String text) async {
   await tester.enterText(find.byKey(const ValueKey('search-field')), text);
+  await tester.pump(const Duration(milliseconds: 200));
   await tester.pumpAndSettle();
 }
 
@@ -186,7 +199,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('search-field')), findsNothing);
-    expect(find.text('Docs'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('library-title'))).data,
+      'Docs',
+    );
     expect(find.text('note.txt'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -226,7 +242,8 @@ void main() {
     expect(find.text('Moved to Trash.'), findsOneWidget);
 
     await tester.tap(find.text('Undo'));
-    await tester.pumpAndSettle();
+    await _settle(tester);
+    await _settle(tester);
     expect(find.text('Archive'), findsOneWidget);
     expect(await app.service.childrenOf(null), hasLength(1));
 
@@ -248,7 +265,8 @@ void main() {
     expect(find.text('Moved to Trash.'), findsOneWidget);
 
     await tester.tap(find.text('Undo'));
-    await tester.pumpAndSettle();
+    await _settle(tester);
+    await _settle(tester);
     expect(find.text('notes.txt'), findsOneWidget);
     expect(await app.service.childrenOf(null), hasLength(1));
 
@@ -379,6 +397,243 @@ void main() {
     );
     expect((await app.service.operations()).length, before + 2);
     expect(find.text('Deleted'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('search persists recent queries and clears them', (tester) async {
+    final app = await _start(tester);
+    await app.service.importFile(null, 'notes.txt', utf8.encode('hello'));
+    await tester.pumpAndSettle();
+    await _openSearch(tester);
+
+    await _search(tester, 'notes');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('search-clear')));
+    await tester.pumpAndSettle();
+    expect(find.text('Recent searches'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'notes'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await _openSearch(tester);
+    expect(find.widgetWithText(ActionChip, 'notes'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('search-recent-clear')));
+    await tester.pumpAndSettle();
+    expect(find.text('Recent searches'), findsNothing);
+    expect(await app.db.recentSearches(), isEmpty);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('search scopes to a folder, filters types, and shows paths',
+      (tester) async {
+    final app = await _start(tester);
+    final docs = await app.service.createFolder(null, 'Docs');
+    final report = await app.service.importFile(
+      docs,
+      'report.txt',
+      utf8.encode('data'),
+    );
+    final rootReport = await app.service.importFile(
+      null,
+      'report.txt',
+      utf8.encode('root'),
+    );
+    final photo = await app.service.importFile(
+      docs,
+      'photo.png',
+      utf8.encode('png'),
+    );
+    await tester.pumpAndSettle();
+
+    Navigator.of(tester.element(find.byType(Scaffold).first)).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SearchScreen(scopeFolderId: docs, scopeName: 'Docs'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('search-scope-vault')), findsOneWidget);
+    expect(find.byKey(const ValueKey('search-scope-folder')), findsOneWidget);
+
+    await _search(tester, 'report');
+    expect(find.byKey(ValueKey('search-result-$report')), findsOneWidget);
+    expect(find.byKey(ValueKey('search-result-$rootReport')), findsOneWidget);
+    expect(find.text('2 results'), findsOneWidget);
+    expect(find.text('Vault / Docs'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('search-scope-folder')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('search-result-$report')), findsOneWidget);
+    expect(find.byKey(ValueKey('search-result-$rootReport')), findsNothing);
+    expect(find.text('1 result'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('search-scope-vault')));
+    await tester.pumpAndSettle();
+    await _search(tester, 'photo');
+    expect(find.byKey(ValueKey('search-result-$photo')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('search-filter-images')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('search-result-$photo')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('search-filter-documents')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('search-result-$photo')), findsNothing);
+    expect(find.text('No matches.'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('search filters by date and size', (tester) async {
+    final baseNow = DateTime.now().millisecondsSinceEpoch;
+    var nowMillis = baseNow - const Duration(days: 10).inMilliseconds;
+    var tick = 0;
+    HybridClock clock() {
+      tick++;
+      return HybridClock(
+        physicalMillis: nowMillis,
+        counter: tick,
+        deviceId: 'filter-clock',
+      );
+    }
+
+    final app = await _start(tester, clock: clock);
+    final oldFile = await app.service.importFile(
+      null,
+      'alpha-old.txt',
+      utf8.encode('old'),
+    );
+    nowMillis = baseNow;
+    final newFile = await app.service.importFile(
+      null,
+      'alpha-new.txt',
+      utf8.encode('new'),
+    );
+    final bigFile = await app.service.importFile(
+      null,
+      'alpha-big.bin',
+      List<int>.filled(1024 * 1024 + 1, 1),
+    );
+    await tester.pumpAndSettle();
+    await _openSearch(tester);
+
+    await _search(tester, 'alpha');
+    expect(find.byKey(ValueKey('search-result-$oldFile')), findsOneWidget);
+    expect(find.byKey(ValueKey('search-result-$newFile')), findsOneWidget);
+    expect(find.byKey(ValueKey('search-result-$bigFile')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('search-date-today')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('search-result-$oldFile')), findsNothing);
+    expect(find.byKey(ValueKey('search-result-$newFile')), findsOneWidget);
+    expect(find.byKey(ValueKey('search-result-$bigFile')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('search-size-large')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('search-result-$newFile')), findsNothing);
+    expect(find.byKey(ValueKey('search-result-$bigFile')), findsOneWidget);
+    expect(find.text('1 result'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('search-size-any')));
+    await tester.tap(find.byKey(const ValueKey('search-date-any')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('search-result-$oldFile')), findsOneWidget);
+    expect(find.byKey(ValueKey('search-result-$newFile')), findsOneWidget);
+    expect(find.byKey(ValueKey('search-result-$bigFile')), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('search actions rename, favorite, hide, and batch delete',
+      (tester) async {
+    final app = await _start(tester);
+    final note = await app.service.importFile(
+      null,
+      'note.txt',
+      utf8.encode('hello'),
+    );
+    final other = await app.service.importFile(
+      null,
+      'note2.txt',
+      utf8.encode('world'),
+    );
+    await tester.pumpAndSettle();
+    await _openSearch(tester);
+    await _search(tester, 'note');
+    expect(find.byKey(ValueKey('search-result-$note')), findsOneWidget);
+    expect(find.byKey(ValueKey('search-result-$other')), findsOneWidget);
+
+    await tester.tap(find.byKey(ValueKey('search-menu-$note')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('node-action-details')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('node-details-sheet')), findsOneWidget);
+    Navigator.of(
+      tester.element(find.byKey(const ValueKey('node-details-sheet'))),
+    ).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(ValueKey('search-menu-$note')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('node-action-rename')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('rename-field')),
+      'note-renamed.txt',
+    );
+    await tester.tap(find.byKey(const ValueKey('rename-save')));
+    await _settle(tester);
+    await _settle(tester);
+    expect(find.text('note-renamed.txt'), findsOneWidget);
+    expect((await app.db.nodeById(note))?.name, 'note-renamed.txt');
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(ValueKey('search-menu-$note')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('node-action-favorite')));
+    await _settle(tester);
+    expect(find.text('Added to favorites.'), findsOneWidget);
+    expect(await app.db.isFavorite(note), isTrue);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(
+      find.byKey(ValueKey('search-result-$other')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected'), findsOneWidget);
+    expect(find.byKey(const ValueKey('selection-bar')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('selection-select-all')));
+    await tester.pumpAndSettle();
+    expect(find.text('2 selected'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('search-batch-delete')));
+    await _settle(tester);
+    await _settle(tester);
+    expect(find.text('Moved to Trash.'), findsOneWidget);
+    expect(find.byKey(ValueKey('search-result-$note')), findsNothing);
+    expect(find.byKey(ValueKey('search-result-$other')), findsNothing);
+
+    await tester.tap(find.text('Undo'));
+    await _settle(tester);
+    await _settle(tester);
+    expect(find.byKey(ValueKey('search-result-$note')), findsOneWidget);
+    expect(find.byKey(ValueKey('search-result-$other')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(ValueKey('search-menu-$other')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('node-action-hide')));
+    await _settle(tester);
+    expect(find.byKey(ValueKey('search-result-$other')), findsNothing);
+    expect(find.byKey(ValueKey('search-result-$note')), findsOneWidget);
+    expect(await app.db.isHidden(other), isTrue);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));

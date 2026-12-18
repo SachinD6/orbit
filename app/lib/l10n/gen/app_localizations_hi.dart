@@ -1344,4 +1344,928 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get ocrSaved => 'इस फ़ोन पर सेव हो गया.';
+
+  @override
+  String get actionMove => 'स्थानांतरित करें';
+
+  @override
+  String get actionCopy => 'कॉपी करें';
+
+  @override
+  String get actionShare => 'शेयर करें';
+
+  @override
+  String get actionOpen => 'खोलें';
+
+  @override
+  String get actionOpenWith => 'इसके साथ खोलें';
+
+  @override
+  String get actionHistory => 'इतिहास';
+
+  @override
+  String get actionFavorite => 'पसंदीदा';
+
+  @override
+  String get actionHide => 'छिपाएँ';
+
+  @override
+  String get actionCompress => 'कंप्रेस करें';
+
+  @override
+  String get actionSelectAll => 'सभी चुनें';
+
+  @override
+  String get actionClearAll => 'सभी हटाएँ';
+
+  @override
+  String get actionCloseSelection => 'चयन बंद करें';
+
+  @override
+  String get actionUnlock => 'अनलॉक करें';
+
+  @override
+  String get actionGo => 'जाएँ';
+
+  @override
+  String get actionDone => 'हो गया';
+
+  @override
+  String get actionClear => 'साफ़ करें';
+
+  @override
+  String selectionCount(int count) {
+    return '$count चयनित';
+  }
+
+  @override
+  String commonVaultPath(String path) {
+    return 'वॉल्ट / $path';
+  }
+
+  @override
+  String libraryLocationPath(String path) {
+    return 'लाइब्रेरी / $path';
+  }
+
+  @override
+  String get detailsCreated => 'बनाया गया';
+
+  @override
+  String get sidebarQuickAccess => 'त्वरित पहुँच';
+
+  @override
+  String get favoritesTitle => 'पसंदीदा';
+
+  @override
+  String get sidebarCategories => 'श्रेणियाँ';
+
+  @override
+  String get hiddenItemsTitle => 'छिपे आइटम';
+
+  @override
+  String get storageTitle => 'स्टोरेज';
+
+  @override
+  String get sidebarRecentFolders => 'हाल के फ़ोल्डर';
+
+  @override
+  String hiddenItemShown(String name) {
+    return '$name अब लाइब्रेरी में फिर से दिख रहा है।';
+  }
+
+  @override
+  String get hiddenUnhideFailed => 'उस आइटम को दिखाया नहीं जा सका।';
+
+  @override
+  String get hiddenEmptyTitle => 'कोई छिपा आइटम नहीं';
+
+  @override
+  String get hiddenEmptyBody => 'लाइब्रेरी से छिपाए गए आइटम यहाँ दिखते हैं।';
+
+  @override
+  String get hiddenUnhideButton => 'दिखाएँ';
+
+  @override
+  String get hiddenItemSubtitle => 'लाइब्रेरी से छिपा हुआ';
+
+  @override
+  String get libraryHideFromLibrary => 'लाइब्रेरी से छिपाएँ';
+
+  @override
+  String get historyOpFolderCreated => 'फ़ोल्डर बनाया गया';
+
+  @override
+  String get historyOpVersionAdded => 'संस्करण जोड़ा गया';
+
+  @override
+  String get historyOpFileAdded => 'फ़ाइल जोड़ी गई';
+
+  @override
+  String historyOpAdded(String name) {
+    return '$name जोड़ा गया';
+  }
+
+  @override
+  String get historyOpRenamed => 'नाम बदला गया';
+
+  @override
+  String historyOpRenamedTo(String name) {
+    return '$name में नाम बदला गया';
+  }
+
+  @override
+  String get historyOpMoved => 'स्थानांतरित किया गया';
+
+  @override
+  String get historyOpMovedToTrashLower => 'ट्रैश में ले जाया गया';
+
+  @override
+  String get historyOpMovedToTrash => 'ट्रैश में ले जाया गया';
+
+  @override
+  String get historyOpRestored => 'पुनर्स्थापित किया गया';
+
+  @override
+  String get historyOpRestoredFromTrash => 'ट्रैश से पुनर्स्थापित किया गया';
+
+  @override
+  String get historyOpPermanentlyDeleted => 'स्थायी रूप से हटाया गया';
+
+  @override
+  String get historyOpDeletedPermanently => 'स्थायी रूप से हटाया गया';
+
+  @override
+  String get historyOpCreatedFolder => 'फ़ोल्डर बनाया गया';
+
+  @override
+  String get historyOpImportedFile => 'फ़ाइल आयात की गई';
+
+  @override
+  String get historyLoadFailedTitle => 'इतिहास लोड नहीं हो सका';
+
+  @override
+  String get historyEmptyTitle => 'अभी कोई इतिहास नहीं';
+
+  @override
+  String get historyEmptyBody => 'इस आइटम के बदलाव यहाँ दिखेंगे।';
+
+  @override
+  String get favoriteRemove => 'पसंदीदा से हटाएँ';
+
+  @override
+  String get favoriteAdd => 'पसंदीदा में जोड़ें';
+
+  @override
+  String get favoriteRemoveShort => 'पसंदीदा हटाएँ';
+
+  @override
+  String get libraryBrowseArchive => 'संग्रह देखें';
+
+  @override
+  String get batchRenameTitle => 'बैच में नाम बदलें';
+
+  @override
+  String batchSelected(int count) {
+    return '$count आइटम चयनित';
+  }
+
+  @override
+  String get batchPrefixLabel => 'उपसर्ग';
+
+  @override
+  String get batchSuffixLabel => 'प्रत्यय';
+
+  @override
+  String get batchAddNumbering => 'नंबरिंग जोड़ें';
+
+  @override
+  String get batchStartAtLabel => 'शुरुआत करें';
+
+  @override
+  String batchRenamedMany(int count) {
+    return '$count आइटम का नाम बदला गया।';
+  }
+
+  @override
+  String get batchRenameFailed => 'उन आइटमों का नाम नहीं बदला जा सका।';
+
+  @override
+  String movedCountToTrash(int count) {
+    return '$count आइटम ट्रैश में ले जाए गए।';
+  }
+
+  @override
+  String restoredCountItems(int count) {
+    return '$count आइटम पुनर्स्थापित किए गए।';
+  }
+
+  @override
+  String get hiddenFromLibrary => 'लाइब्रेरी से छिपाया गया।';
+
+  @override
+  String hiddenCountItems(int count) {
+    return '$count आइटम लाइब्रेरी से छिपाए गए।';
+  }
+
+  @override
+  String get libraryHideFailed => 'उस आइटम को छिपाया नहीं जा सका।';
+
+  @override
+  String get favoriteAdded => 'पसंदीदा में जोड़ा गया।';
+
+  @override
+  String get favoriteRemoved => 'पसंदीदा से हटाया गया।';
+
+  @override
+  String get favoriteUpdateFailed => 'पसंदीदा अपडेट नहीं हो सके।';
+
+  @override
+  String get shareOutsideTitle => 'Orbit के बाहर शेयर करें?';
+
+  @override
+  String shareCountTitle(int count) {
+    return '$count फ़ाइलें शेयर करें?';
+  }
+
+  @override
+  String shareCountOutsideTitle(int count) {
+    return 'Orbit के बाहर $count फ़ाइलें शेयर करें?';
+  }
+
+  @override
+  String get openOutsideTitle => 'Orbit के बाहर खोलें?';
+
+  @override
+  String get outboundConfirmBody => 'Orbit एक अस्थायी फ़ोल्डर में सादी प्रति डिक्रिप्ट करेगा ताकि दूसरा ऐप उसे पढ़ सके। जब तक यह वॉल्ट के बाहर रहती है, यह सादी प्रति Orbit के एन्क्रिप्शन से बाहर रहती है।';
+
+  @override
+  String get recentShareConfirmBody => 'यह एक सादी प्रति को Orbit के अस्थायी ऐप स्टोरेज में डिक्रिप्ट करता है जहाँ दूसरे ऐप उसे पढ़ सकते हैं। यह प्रति इसी फ़ोन पर रहती है।';
+
+  @override
+  String get shareSelectFiles => 'शेयर करने के लिए फ़ाइलें चुनें।';
+
+  @override
+  String get shareUnavailable => 'अभी शेयरिंग उपलब्ध नहीं है।';
+
+  @override
+  String get shareFilesFailed => 'उन फ़ाइलों को शेयर नहीं किया जा सका।';
+
+  @override
+  String get openFileNoApp => 'कोई ऐप उस फ़ाइल को नहीं खोल सकता।';
+
+  @override
+  String get openFileFailed => 'उस फ़ाइल को खोला नहीं जा सका।';
+
+  @override
+  String get shareFileFailed => 'उस फ़ाइल को शेयर नहीं किया जा सका।';
+
+  @override
+  String get compressProgressSingle => 'कंप्रेस किया जा रहा है…';
+
+  @override
+  String compressProgressMany(int count) {
+    return '$count आइटम कंप्रेस किए जा रहे हैं…';
+  }
+
+  @override
+  String compressCreated(String name) {
+    return '$name बनाया गया।';
+  }
+
+  @override
+  String get compressFailed => 'ZIP संग्रह नहीं बनाया जा सका।';
+
+  @override
+  String libraryMovedToFolder(String name) {
+    return '$name में ले जाया गया।';
+  }
+
+  @override
+  String get libraryMoveFailed => 'उस आइटम को स्थानांतरित नहीं किया जा सका।';
+
+  @override
+  String get libraryFolderUnavailable => 'वह फ़ोल्डर अब उपलब्ध नहीं है।';
+
+  @override
+  String get pickerMoveToTitle => 'यहाँ ले जाएँ';
+
+  @override
+  String get pickerCopyToTitle => 'यहाँ कॉपी करें';
+
+  @override
+  String get pickerMoveHere => 'यहाँ ले जाएँ';
+
+  @override
+  String get pickerCopyHere => 'यहाँ कॉपी करें';
+
+  @override
+  String get pickerNoFolders => 'यहाँ कोई फ़ोल्डर नहीं';
+
+  @override
+  String get pickerLoadFailed => 'फ़ोल्डर लोड नहीं हो सके।';
+
+  @override
+  String pickerMovedOne(String destination) {
+    return '1 आइटम $destination में ले जाया गया।';
+  }
+
+  @override
+  String pickerMovedMany(int count, String destination) {
+    return '$count आइटम $destination में ले जाए गए।';
+  }
+
+  @override
+  String pickerCopiedOne(String destination) {
+    return '1 आइटम $destination में कॉपी किया गया।';
+  }
+
+  @override
+  String pickerCopiedMany(int count, String destination) {
+    return '$count आइटम $destination में कॉपी किए गए।';
+  }
+
+  @override
+  String get pickerMoveFailed => 'उन आइटमों को स्थानांतरित नहीं किया जा सका।';
+
+  @override
+  String get pickerCopyFailed => 'उन आइटमों को कॉपी नहीं किया जा सका।';
+
+  @override
+  String get archiveEmptyTitle => 'खाली संग्रह';
+
+  @override
+  String get archiveEmptyBody => 'इस ZIP फ़ाइल में निकालने के लिए कोई प्रविष्टि नहीं है।';
+
+  @override
+  String get archiveExtractionComplete => 'निष्कर्षण पूरा हुआ';
+
+  @override
+  String archiveMoreErrors(int count) {
+    return '+$count और';
+  }
+
+  @override
+  String get archiveOpenLibrary => 'लाइब्रेरी खोलें';
+
+  @override
+  String get archiveOpenFailedTitle => 'संग्रह नहीं खोला जा सका';
+
+  @override
+  String get archiveReadFailed => 'यह संग्रह पढ़ा नहीं जा सका।';
+
+  @override
+  String archiveExtractingProgress(int done, int total) {
+    return 'निकाला जा रहा है $done/$total';
+  }
+
+  @override
+  String get archiveExtracting => 'निकाला जा रहा है…';
+
+  @override
+  String get archiveExtractAll => 'सब निकालें';
+
+  @override
+  String archiveEntriesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count प्रविष्टियाँ',
+      one: '1 प्रविष्टि',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String archiveExtractedSummary(String files, String folders) {
+    return '$files और $folders निकाले गए।';
+  }
+
+  @override
+  String archiveSkippedSummary(String entries) {
+    return '$entries छोड़ी गईं।';
+  }
+
+  @override
+  String archiveMoreErrorsInline(int count) {
+    return ' (+$count और)';
+  }
+
+  @override
+  String get storageEmptyTitle => 'अभी कोई स्टोरेज इस्तेमाल नहीं हुआ';
+
+  @override
+  String get storageEmptyBody => 'आप जो फ़ाइलें जोड़ेंगे वे आकार, फ़ोल्डर और डुप्लिकेट के साथ यहाँ दिखेंगी।';
+
+  @override
+  String get storageLoadFailed => 'स्टोरेज विवरण लोड नहीं हो सके।';
+
+  @override
+  String get storageStoredInVault => 'आपके वॉल्ट में संग्रहीत';
+
+  @override
+  String get storageInTrash => 'ट्रैश में';
+
+  @override
+  String get storageInTrashSubtitle => 'हटाई गई फ़ाइलें ट्रैश खाली होने तक रखी जाती हैं।';
+
+  @override
+  String get storageByCategory => 'श्रेणी के अनुसार';
+
+  @override
+  String get storageByFolder => 'फ़ोल्डर के अनुसार';
+
+  @override
+  String get storageNoLiveFolders => 'अभी कोई सक्रिय फ़ोल्डर नहीं।';
+
+  @override
+  String get storageVaultRoot => 'वॉल्ट रूट';
+
+  @override
+  String get storageLargestFiles => 'सबसे बड़ी फ़ाइलें';
+
+  @override
+  String get storageNoFiles => 'अभी कोई फ़ाइल नहीं।';
+
+  @override
+  String get storageDuplicates => 'डुप्लिकेट';
+
+  @override
+  String get storageNoDuplicates => 'कोई डुप्लिकेट फ़ाइल नहीं।';
+
+  @override
+  String storageCopiesEach(int count, String size) {
+    return '$count प्रतियाँ · हर एक $size';
+  }
+
+  @override
+  String storageReclaim(String size) {
+    return '$size वापस पाएँ';
+  }
+
+  @override
+  String get tagsRenameTitle => 'टैग का नाम बदलें';
+
+  @override
+  String get tagsTagNameLabel => 'टैग का नाम';
+
+  @override
+  String get tagsNameEmpty => 'टैग का नाम खाली नहीं हो सकता।';
+
+  @override
+  String get tagsRenamed => 'टैग का नाम बदल गया।';
+
+  @override
+  String get tagsNothingToRename => 'बदलने के लिए कुछ नहीं।';
+
+  @override
+  String get tagsRenameFailed => 'उस टैग का नाम नहीं बदला जा सका।';
+
+  @override
+  String get tagsDeleteConfirmTitle => 'टैग हटाएँ?';
+
+  @override
+  String tagsDeleteConfirmBody(String files) {
+    return 'इस टैग को $files से हटाएँ? फ़ाइलें आपके वॉल्ट में रहेंगी।';
+  }
+
+  @override
+  String get tagsDeleted => 'टैग हटा दिया गया।';
+
+  @override
+  String get tagsDeleteFailed => 'वह टैग हटाया नहीं जा सका।';
+
+  @override
+  String tagsFilesSheetTitle(String tag) {
+    return '\"$tag\" टैग वाली फ़ाइलें';
+  }
+
+  @override
+  String get tagsFilesLoadFailed => 'इस टैग की फ़ाइलें लोड नहीं हो सकीं।';
+
+  @override
+  String get tagsFilesEmpty => 'इस टैग के लिए कोई फ़ाइल नहीं मिली।';
+
+  @override
+  String get tagsSearchHint => 'टैग खोजें';
+
+  @override
+  String get tagsLoadFailed => 'टैग लोड नहीं हो सके।';
+
+  @override
+  String get tagsEmptyTitle => 'अभी कोई टैग नहीं';
+
+  @override
+  String get tagsEmptyBody => 'OCR द्वारा बनाए गए या फ़ाइलों में जोड़े गए टैग यहाँ दिखते हैं।';
+
+  @override
+  String get tagsNoMatchesTitle => 'कोई मिलता-जुलता टैग नहीं';
+
+  @override
+  String get tagsNoMatchesBody => 'छोटी खोज आज़माएँ।';
+
+  @override
+  String get tagsDeleteTooltip => 'टैग हटाएँ';
+
+  @override
+  String get searchThisFolder => 'यह फ़ोल्डर';
+
+  @override
+  String get searchDateAny => 'कोई भी तारीख';
+
+  @override
+  String get searchDateWeek => 'इस सप्ताह';
+
+  @override
+  String get searchSizeAny => 'कोई भी आकार';
+
+  @override
+  String get searchSizeSmall => 'छोटा';
+
+  @override
+  String get searchSizeLarge => 'बड़ा';
+
+  @override
+  String searchResultsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count परिणाम',
+      one: '1 परिणाम',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get searchFirstResultsHint => 'पहले 200 परिणाम दिखाए जा रहे हैं';
+
+  @override
+  String get trashEmptyAction => 'ट्रैश खाली करें';
+
+  @override
+  String get trashEmptyConfirmTitle => 'ट्रैश खाली करें?';
+
+  @override
+  String trashEmptyConfirmBody(String items) {
+    return '$items स्थायी रूप से हटाएँ? इसे पूर्ववत नहीं किया जा सकता।';
+  }
+
+  @override
+  String trashPurgeSelectedBody(int count) {
+    return '$count आइटम स्थायी रूप से हटाएँ? इसे पूर्ववत नहीं किया जा सकता।';
+  }
+
+  @override
+  String get trashEmptied => 'ट्रैश खाली हो गया।';
+
+  @override
+  String get trashEmptyFailed => 'ट्रैश खाली नहीं हो सका।';
+
+  @override
+  String trashDeletedCount(int count) {
+    return '$count आइटम हटाए गए।';
+  }
+
+  @override
+  String get viewerActionsSyncNote => 'बदलाव आपके एन्क्रिप्टेड वॉल्ट में सिंक होते हैं।';
+
+  @override
+  String get viewerDetailsFormat => 'फ़ॉर्मेट';
+
+  @override
+  String get viewerDetailsUnavailable => 'उपलब्ध नहीं';
+
+  @override
+  String get viewerDetailsReading => 'पढ़ा जा रहा है…';
+
+  @override
+  String get viewerDetailsDimensions => 'आयाम';
+
+  @override
+  String get viewerFileStillSafeInVault => 'फ़ाइल अभी भी आपके वॉल्ट में सुरक्षित है।';
+
+  @override
+  String get viewerNoMatches => 'कोई मेल नहीं';
+
+  @override
+  String get findPreviousMatch => 'पिछला मेल';
+
+  @override
+  String get findNextMatch => 'अगला मेल';
+
+  @override
+  String get viewerRotateTooltip => 'घुमाएँ';
+
+  @override
+  String get viewerMoreTooltip => 'और';
+
+  @override
+  String get viewerOpenAsPlaintextTitle => 'सादे टेक्स्ट के रूप में खोलें?';
+
+  @override
+  String get viewerShareAsPlaintextTitle => 'सादे टेक्स्ट के रूप में शेयर करें?';
+
+  @override
+  String viewerPlaintextDialogBody(String name) {
+    return '\"$name\" को orbit-tmp में अस्थायी सादी प्रति में डिक्रिप्ट किया जाएगा ताकि दूसरा ऐप उसका उपयोग कर सके।';
+  }
+
+  @override
+  String get documentDecreaseTextSize => 'टेक्स्ट का आकार घटाएँ';
+
+  @override
+  String get documentIncreaseTextSize => 'टेक्स्ट का आकार बढ़ाएँ';
+
+  @override
+  String get documentResetTextSize => 'टेक्स्ट का आकार रीसेट करें';
+
+  @override
+  String get documentFindInDocument => 'दस्तावेज़ में खोजें';
+
+  @override
+  String get documentCloseFind => 'खोज बंद करें';
+
+  @override
+  String get pdfOnlyWebEmailLinks => 'केवल वेब और ईमेल लिंक खोले जा सकते हैं।';
+
+  @override
+  String get pdfOpenExternalLinkTitle => 'बाहरी लिंक खोलें?';
+
+  @override
+  String get pdfOpenLinkFailed => 'लिंक नहीं खोला जा सका।';
+
+  @override
+  String get pdfOutline => 'रूपरेखा';
+
+  @override
+  String get pdfCloseOutline => 'रूपरेखा बंद करें';
+
+  @override
+  String get pdfUntitled => 'शीर्षकहीन';
+
+  @override
+  String get pdfSearchPrompt => 'इस दस्तावेज़ में खोजने के लिए टाइप करें';
+
+  @override
+  String get pdfSearching => 'खोजा जा रहा है...';
+
+  @override
+  String pdfSearchingFound(int count) {
+    return 'खोजा जा रहा है... $count मिले';
+  }
+
+  @override
+  String get pdfOpening => 'PDF खोली जा रही है';
+
+  @override
+  String get pdfOpenFailedTitle => 'यह PDF नहीं खुल सकी।';
+
+  @override
+  String get pdfPasswordNeededBody => 'इस PDF को खोलने के लिए पासवर्ड चाहिए। फ़ाइल अभी भी आपके वॉल्ट में सुरक्षित है।';
+
+  @override
+  String get pdfSearchHint => 'दस्तावेज़ में खोजें';
+
+  @override
+  String get pdfCloseSearch => 'खोज बंद करें';
+
+  @override
+  String get pdfPreviousPage => 'पिछला पृष्ठ';
+
+  @override
+  String get pdfNextPage => 'अगला पृष्ठ';
+
+  @override
+  String get pdfGoToPage => 'पृष्ठ पर जाएँ';
+
+  @override
+  String pdfPageIndicator(int page, int pages) {
+    return 'पृष्ठ $page / $pages';
+  }
+
+  @override
+  String get pdfDayMode => 'डे मोड';
+
+  @override
+  String get pdfNightMode => 'नाइट मोड';
+
+  @override
+  String get pdfPasswordRequired => 'पासवर्ड आवश्यक है';
+
+  @override
+  String get pdfPasswordWrong => 'वह पासवर्ड काम नहीं आया। फिर से कोशिश करें।';
+
+  @override
+  String get pdfPasswordProtected => 'यह PDF पासवर्ड से सुरक्षित है।';
+
+  @override
+  String get pdfShowPassword => 'पासवर्ड दिखाएँ';
+
+  @override
+  String get pdfHidePassword => 'पासवर्ड छिपाएँ';
+
+  @override
+  String pdfPageRangeError(int count) {
+    return '1 से $count तक का पृष्ठ दर्ज करें।';
+  }
+
+  @override
+  String get pdfPageNumberLabel => 'पृष्ठ संख्या';
+
+  @override
+  String get mediaNoFurtherDetails => 'अधिक विवरण नहीं।';
+
+  @override
+  String get mediaPlaybackFailed => 'प्लेबैक विफल हुआ।';
+
+  @override
+  String get mediaBackgroundStopped => 'बैकग्राउंड प्लेबैक रोका गया';
+
+  @override
+  String get mediaPlayingInBackground => 'बैकग्राउंड में चल रहा है';
+
+  @override
+  String get mediaBackgroundUnavailable => 'बैकग्राउंड प्लेबैक उपलब्ध नहीं';
+
+  @override
+  String get mediaTracksTitle => 'ऑडियो और सबटाइटल';
+
+  @override
+  String get mediaSubtitles => 'सबटाइटल';
+
+  @override
+  String get mediaTracksOff => 'बंद';
+
+  @override
+  String get mediaNoEmbeddedTracks => 'कोई अंतर्निहित ट्रैक नहीं।';
+
+  @override
+  String get mediaPlaybackDetails => 'प्लेबैक विवरण';
+
+  @override
+  String get mediaOpening => 'मीडिया खोला जा रहा है';
+
+  @override
+  String get mediaCannotPlay => 'यह फ़ोन यह फ़ाइल नहीं चला सकता।';
+
+  @override
+  String get mediaUnlockControls => 'नियंत्रण अनलॉक करें';
+
+  @override
+  String get mediaLockControls => 'नियंत्रण लॉक करें';
+
+  @override
+  String get mediaBack10Seconds => '10 सेकंड पीछे';
+
+  @override
+  String get mediaForward10Seconds => '10 सेकंड आगे';
+
+  @override
+  String get mediaMute => 'म्यूट करें';
+
+  @override
+  String get mediaUnmute => 'अनम्यूट करें';
+
+  @override
+  String get mediaPictureInPicture => 'पिक्चर-इन-पिक्चर';
+
+  @override
+  String get mediaExitFullscreen => 'फ़ुलस्क्रीन से बाहर निकलें';
+
+  @override
+  String get mediaFullscreen => 'फ़ुलस्क्रीन';
+
+  @override
+  String get mediaReplay => 'फिर चलाएँ';
+
+  @override
+  String get mediaPlay => 'चलाएँ';
+
+  @override
+  String get mediaStopBackground => 'बैकग्राउंड प्लेबैक रोकें';
+
+  @override
+  String get mediaPlayInBackground => 'बैकग्राउंड में चलाएँ';
+
+  @override
+  String get mediaPlaybackSpeed => 'प्लेबैक गति';
+
+  @override
+  String get mediaFitContain => 'कंटेन';
+
+  @override
+  String get mediaFitCover => 'कवर';
+
+  @override
+  String get mediaFitFill => 'फ़िल';
+
+  @override
+  String mediaFitHint(String fit) {
+    return 'फ़िट: $fit';
+  }
+
+  @override
+  String mediaVideoFitTooltip(String fit) {
+    return 'वीडियो फ़िट: $fit';
+  }
+
+  @override
+  String mediaVolumeHint(int percent) {
+    return 'वॉल्यूम $percent%';
+  }
+
+  @override
+  String get lockUnlockTitle => 'Orbit अनलॉक करें';
+
+  @override
+  String get lockSubtitle => 'Orbit लॉक है';
+
+  @override
+  String get lockDescription => 'अपना वॉल्ट खोलने के लिए स्क्रीन लॉक सत्यापित करें।';
+
+  @override
+  String get lockScreenBody => 'अपने वॉल्ट तक पहुँचने के लिए स्क्रीन लॉक सत्यापित करें।';
+
+  @override
+  String get lockAuthCanceled => 'प्रमाणीकरण रद्द हुआ। फिर से कोशिश करें।';
+
+  @override
+  String get settingsAppLockSaveFailed => 'ऐप लॉक सेटिंग्स सेव नहीं हो सकीं।';
+
+  @override
+  String get settingsAppLockNoScreenLock => 'पहले अपने फ़ोन पर स्क्रीन लॉक सेट करें।';
+
+  @override
+  String get settingsAppLockEnableTitle => 'ऐप लॉक चालू करें';
+
+  @override
+  String get settingsAppLockConfirmSubtitle => 'अपना स्क्रीन लॉक पुष्ट करें';
+
+  @override
+  String get settingsAppLockConfirmDescription => 'Orbit खोलने के लिए आपका स्क्रीन लॉक मांगेगा।';
+
+  @override
+  String get settingsAppLockVerifyFailed => 'आपका स्क्रीन लॉक सत्यापित नहीं हो सका।';
+
+  @override
+  String get settingsAppLockTitle => 'ऐप लॉक';
+
+  @override
+  String get settingsAppLockSubtitle => 'Orbit खोलने के लिए स्क्रीन लॉक ज़रूरी करें';
+
+  @override
+  String get settingsBlockScreenshotsTitle => 'स्क्रीनशॉट रोकें';
+
+  @override
+  String get settingsBlockScreenshotsSubtitle => 'स्क्रीनशॉट और हाल के ऐप्स में Orbit छिपाएँ';
+
+  @override
+  String get settingsLockAfter => 'इसके बाद लॉक करें';
+
+  @override
+  String get settingsLockImmediately => 'तुरंत';
+
+  @override
+  String get settingsLockOneMinute => '1 मिनट';
+
+  @override
+  String get settingsLockFiveMinutes => '5 मिनट';
+
+  @override
+  String get librarySortTooltip => 'क्रमबद्ध करें';
+
+  @override
+  String get librarySortDate => 'तारीख';
+
+  @override
+  String get librarySortAscending => 'बढ़ता हुआ';
+
+  @override
+  String get librarySortDescending => 'घटता हुआ';
+
+  @override
+  String get librarySortFoldersFirst => 'पहले फ़ोल्डर';
+
+  @override
+  String get libraryFilterTooltip => 'प्रकार से फ़िल्टर करें';
+
+  @override
+  String get libraryDragToMoveHint => 'स्थानांतरित करने के लिए फ़ोल्डर पर खींचें';
+
+  @override
+  String get shareFoldersUnsupported => 'फ़ोल्डर शेयर नहीं किए जा सकते।';
+
+  @override
+  String get shareLimitExceeded => 'एक बार में अधिकतम 50 फ़ाइलें शेयर कर सकते हैं।';
+
+  @override
+  String get shareOrbitFilesTitle => 'Orbit फ़ाइलें शेयर करें';
+
+  @override
+  String get sharePrepareFailed => 'उस फ़ाइल को शेयर करने के लिए तैयार नहीं किया जा सका।';
+
+  @override
+  String trashDeletedOn(String date) {
+    return 'हटाया गया $date';
+  }
 }

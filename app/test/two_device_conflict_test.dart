@@ -112,10 +112,10 @@ void main() {
       name: 'Tie C',
     );
 
-    final forwards = _replay([create, later, earlier, tieB, tieC]).values.single;
-    final backwards = _replay([tieC, tieB, earlier, later, create])
-        .values
-        .single;
+    final forwards =
+        _replay([create, later, earlier, tieB, tieC]).values.single;
+    final backwards =
+        _replay([tieC, tieB, earlier, later, create]).values.single;
     expect(forwards.name, 'Tie C');
     expect(backwards.name, 'Tie C');
     expect(forwards.updatedClock.deviceId, 'c');

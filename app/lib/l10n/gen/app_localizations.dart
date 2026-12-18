@@ -2538,6 +2538,1662 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Saved on this phone.'**
   String get ocrSaved;
+
+  /// No description provided for @actionMove.
+  ///
+  /// In en, this message translates to:
+  /// **'Move'**
+  String get actionMove;
+
+  /// No description provided for @actionCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get actionCopy;
+
+  /// No description provided for @actionShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get actionShare;
+
+  /// No description provided for @actionOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get actionOpen;
+
+  /// No description provided for @actionOpenWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Open with'**
+  String get actionOpenWith;
+
+  /// No description provided for @actionHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get actionHistory;
+
+  /// No description provided for @actionFavorite.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorite'**
+  String get actionFavorite;
+
+  /// No description provided for @actionHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get actionHide;
+
+  /// No description provided for @actionCompress.
+  ///
+  /// In en, this message translates to:
+  /// **'Compress'**
+  String get actionCompress;
+
+  /// No description provided for @actionSelectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all'**
+  String get actionSelectAll;
+
+  /// No description provided for @actionClearAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all'**
+  String get actionClearAll;
+
+  /// No description provided for @actionCloseSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Close selection'**
+  String get actionCloseSelection;
+
+  /// No description provided for @actionUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock'**
+  String get actionUnlock;
+
+  /// No description provided for @actionGo.
+  ///
+  /// In en, this message translates to:
+  /// **'Go'**
+  String get actionGo;
+
+  /// No description provided for @actionDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get actionDone;
+
+  /// No description provided for @actionClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get actionClear;
+
+  /// No description provided for @selectionCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} selected'**
+  String selectionCount(int count);
+
+  /// No description provided for @commonVaultPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault / {path}'**
+  String commonVaultPath(String path);
+
+  /// No description provided for @libraryLocationPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Library / {path}'**
+  String libraryLocationPath(String path);
+
+  /// No description provided for @detailsCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Created'**
+  String get detailsCreated;
+
+  /// No description provided for @sidebarQuickAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'QUICK ACCESS'**
+  String get sidebarQuickAccess;
+
+  /// No description provided for @favoritesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorites'**
+  String get favoritesTitle;
+
+  /// No description provided for @sidebarCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'Categories'**
+  String get sidebarCategories;
+
+  /// No description provided for @hiddenItemsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden items'**
+  String get hiddenItemsTitle;
+
+  /// No description provided for @storageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage'**
+  String get storageTitle;
+
+  /// No description provided for @sidebarRecentFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent folders'**
+  String get sidebarRecentFolders;
+
+  /// No description provided for @hiddenItemShown.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is shown in the library again.'**
+  String hiddenItemShown(String name);
+
+  /// No description provided for @hiddenUnhideFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not unhide that item.'**
+  String get hiddenUnhideFailed;
+
+  /// No description provided for @hiddenEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No hidden items'**
+  String get hiddenEmptyTitle;
+
+  /// No description provided for @hiddenEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Items you hide from the library are listed here.'**
+  String get hiddenEmptyBody;
+
+  /// No description provided for @hiddenUnhideButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Unhide'**
+  String get hiddenUnhideButton;
+
+  /// No description provided for @hiddenItemSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden from library'**
+  String get hiddenItemSubtitle;
+
+  /// No description provided for @libraryHideFromLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide from library'**
+  String get libraryHideFromLibrary;
+
+  /// No description provided for @historyOpFolderCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder created'**
+  String get historyOpFolderCreated;
+
+  /// No description provided for @historyOpVersionAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Version added'**
+  String get historyOpVersionAdded;
+
+  /// No description provided for @historyOpFileAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'File added'**
+  String get historyOpFileAdded;
+
+  /// No description provided for @historyOpAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Added {name}'**
+  String historyOpAdded(String name);
+
+  /// No description provided for @historyOpRenamed.
+  ///
+  /// In en, this message translates to:
+  /// **'Renamed'**
+  String get historyOpRenamed;
+
+  /// No description provided for @historyOpRenamedTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Renamed to {name}'**
+  String historyOpRenamedTo(String name);
+
+  /// No description provided for @historyOpMoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved'**
+  String get historyOpMoved;
+
+  /// No description provided for @historyOpMovedToTrashLower.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved to trash'**
+  String get historyOpMovedToTrashLower;
+
+  /// No description provided for @historyOpMovedToTrash.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved to Trash'**
+  String get historyOpMovedToTrash;
+
+  /// No description provided for @historyOpRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored'**
+  String get historyOpRestored;
+
+  /// No description provided for @historyOpRestoredFromTrash.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored from Trash'**
+  String get historyOpRestoredFromTrash;
+
+  /// No description provided for @historyOpPermanentlyDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Permanently deleted'**
+  String get historyOpPermanentlyDeleted;
+
+  /// No description provided for @historyOpDeletedPermanently.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted permanently'**
+  String get historyOpDeletedPermanently;
+
+  /// No description provided for @historyOpCreatedFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Created folder'**
+  String get historyOpCreatedFolder;
+
+  /// No description provided for @historyOpImportedFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Imported file'**
+  String get historyOpImportedFile;
+
+  /// No description provided for @historyLoadFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load history'**
+  String get historyLoadFailedTitle;
+
+  /// No description provided for @historyEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No history yet'**
+  String get historyEmptyTitle;
+
+  /// No description provided for @historyEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes to this item will show up here.'**
+  String get historyEmptyBody;
+
+  /// No description provided for @favoriteRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from favorites'**
+  String get favoriteRemove;
+
+  /// No description provided for @favoriteAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to favorites'**
+  String get favoriteAdd;
+
+  /// No description provided for @favoriteRemoveShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove favorite'**
+  String get favoriteRemoveShort;
+
+  /// No description provided for @libraryBrowseArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse archive'**
+  String get libraryBrowseArchive;
+
+  /// No description provided for @batchRenameTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch rename'**
+  String get batchRenameTitle;
+
+  /// No description provided for @batchSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} items selected'**
+  String batchSelected(int count);
+
+  /// No description provided for @batchPrefixLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Prefix'**
+  String get batchPrefixLabel;
+
+  /// No description provided for @batchSuffixLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Suffix'**
+  String get batchSuffixLabel;
+
+  /// No description provided for @batchAddNumbering.
+  ///
+  /// In en, this message translates to:
+  /// **'Add numbering'**
+  String get batchAddNumbering;
+
+  /// No description provided for @batchStartAtLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Start at'**
+  String get batchStartAtLabel;
+
+  /// No description provided for @batchRenamedMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Renamed {count} items.'**
+  String batchRenamedMany(int count);
+
+  /// No description provided for @batchRenameFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not rename those items.'**
+  String get batchRenameFailed;
+
+  /// No description provided for @movedCountToTrash.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved {count} items to Trash.'**
+  String movedCountToTrash(int count);
+
+  /// No description provided for @restoredCountItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored {count} items.'**
+  String restoredCountItems(int count);
+
+  /// No description provided for @hiddenFromLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden from library.'**
+  String get hiddenFromLibrary;
+
+  /// No description provided for @hiddenCountItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden {count} items from library.'**
+  String hiddenCountItems(int count);
+
+  /// No description provided for @libraryHideFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not hide that item.'**
+  String get libraryHideFailed;
+
+  /// No description provided for @favoriteAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Added to favorites.'**
+  String get favoriteAdded;
+
+  /// No description provided for @favoriteRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed from favorites.'**
+  String get favoriteRemoved;
+
+  /// No description provided for @favoriteUpdateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update favorites.'**
+  String get favoriteUpdateFailed;
+
+  /// No description provided for @shareOutsideTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share outside Orbit?'**
+  String get shareOutsideTitle;
+
+  /// No description provided for @shareCountTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share {count} files?'**
+  String shareCountTitle(int count);
+
+  /// No description provided for @shareCountOutsideTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share {count} files outside Orbit?'**
+  String shareCountOutsideTitle(int count);
+
+  /// No description provided for @openOutsideTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open outside Orbit?'**
+  String get openOutsideTitle;
+
+  /// No description provided for @outboundConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Orbit will decrypt a plaintext copy into a temporary folder so another app can read it. That plaintext leaves Orbit\'s encryption while it exists outside the vault.'**
+  String get outboundConfirmBody;
+
+  /// No description provided for @recentShareConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This decrypts a plaintext copy into Orbit temporary app storage where other apps can read it. The copy stays on this phone.'**
+  String get recentShareConfirmBody;
+
+  /// No description provided for @shareSelectFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Select files to share.'**
+  String get shareSelectFiles;
+
+  /// No description provided for @shareUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing is not available right now.'**
+  String get shareUnavailable;
+
+  /// No description provided for @shareFilesFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not share those files.'**
+  String get shareFilesFailed;
+
+  /// No description provided for @openFileNoApp.
+  ///
+  /// In en, this message translates to:
+  /// **'No app can open that file.'**
+  String get openFileNoApp;
+
+  /// No description provided for @openFileFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open that file.'**
+  String get openFileFailed;
+
+  /// No description provided for @shareFileFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not share that file.'**
+  String get shareFileFailed;
+
+  /// No description provided for @compressProgressSingle.
+  ///
+  /// In en, this message translates to:
+  /// **'Compressing…'**
+  String get compressProgressSingle;
+
+  /// No description provided for @compressProgressMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Compressing {count} items…'**
+  String compressProgressMany(int count);
+
+  /// No description provided for @compressCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Created {name}.'**
+  String compressCreated(String name);
+
+  /// No description provided for @compressFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not create the ZIP archive.'**
+  String get compressFailed;
+
+  /// No description provided for @libraryMovedToFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved to {name}.'**
+  String libraryMovedToFolder(String name);
+
+  /// No description provided for @libraryMoveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not move that item.'**
+  String get libraryMoveFailed;
+
+  /// No description provided for @libraryFolderUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'That folder is no longer available.'**
+  String get libraryFolderUnavailable;
+
+  /// No description provided for @pickerMoveToTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to'**
+  String get pickerMoveToTitle;
+
+  /// No description provided for @pickerCopyToTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy to'**
+  String get pickerCopyToTitle;
+
+  /// No description provided for @pickerMoveHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Move here'**
+  String get pickerMoveHere;
+
+  /// No description provided for @pickerCopyHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy here'**
+  String get pickerCopyHere;
+
+  /// No description provided for @pickerNoFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'No folders here'**
+  String get pickerNoFolders;
+
+  /// No description provided for @pickerLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load folders.'**
+  String get pickerLoadFailed;
+
+  /// No description provided for @pickerMovedOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved 1 item to {destination}.'**
+  String pickerMovedOne(String destination);
+
+  /// No description provided for @pickerMovedMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved {count} items to {destination}.'**
+  String pickerMovedMany(int count, String destination);
+
+  /// No description provided for @pickerCopiedOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied 1 item to {destination}.'**
+  String pickerCopiedOne(String destination);
+
+  /// No description provided for @pickerCopiedMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied {count} items to {destination}.'**
+  String pickerCopiedMany(int count, String destination);
+
+  /// No description provided for @pickerMoveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not move those items.'**
+  String get pickerMoveFailed;
+
+  /// No description provided for @pickerCopyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not copy those items.'**
+  String get pickerCopyFailed;
+
+  /// No description provided for @archiveEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty archive'**
+  String get archiveEmptyTitle;
+
+  /// No description provided for @archiveEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This ZIP file has no entries to extract.'**
+  String get archiveEmptyBody;
+
+  /// No description provided for @archiveExtractionComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Extraction complete'**
+  String get archiveExtractionComplete;
+
+  /// No description provided for @archiveMoreErrors.
+  ///
+  /// In en, this message translates to:
+  /// **'+{count} more'**
+  String archiveMoreErrors(int count);
+
+  /// No description provided for @archiveOpenLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Open library'**
+  String get archiveOpenLibrary;
+
+  /// No description provided for @archiveOpenFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open archive'**
+  String get archiveOpenFailedTitle;
+
+  /// No description provided for @archiveReadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read this archive.'**
+  String get archiveReadFailed;
+
+  /// No description provided for @archiveExtractingProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Extracting {done}/{total}'**
+  String archiveExtractingProgress(int done, int total);
+
+  /// No description provided for @archiveExtracting.
+  ///
+  /// In en, this message translates to:
+  /// **'Extracting…'**
+  String get archiveExtracting;
+
+  /// No description provided for @archiveExtractAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Extract all'**
+  String get archiveExtractAll;
+
+  /// No description provided for @archiveEntriesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 entry} other{{count} entries}}'**
+  String archiveEntriesCount(int count);
+
+  /// No description provided for @archiveExtractedSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Extracted {files} and {folders}.'**
+  String archiveExtractedSummary(String files, String folders);
+
+  /// No description provided for @archiveSkippedSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped {entries}.'**
+  String archiveSkippedSummary(String entries);
+
+  /// No description provided for @archiveMoreErrorsInline.
+  ///
+  /// In en, this message translates to:
+  /// **' (+{count} more)'**
+  String archiveMoreErrorsInline(int count);
+
+  /// No description provided for @storageEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No storage used yet'**
+  String get storageEmptyTitle;
+
+  /// No description provided for @storageEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Files you add will show up here with sizes, folders, and duplicates.'**
+  String get storageEmptyBody;
+
+  /// No description provided for @storageLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load storage details.'**
+  String get storageLoadFailed;
+
+  /// No description provided for @storageStoredInVault.
+  ///
+  /// In en, this message translates to:
+  /// **'Stored in your vault'**
+  String get storageStoredInVault;
+
+  /// No description provided for @storageInTrash.
+  ///
+  /// In en, this message translates to:
+  /// **'In Trash'**
+  String get storageInTrash;
+
+  /// No description provided for @storageInTrashSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted files held until Trash is emptied.'**
+  String get storageInTrashSubtitle;
+
+  /// No description provided for @storageByCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'By category'**
+  String get storageByCategory;
+
+  /// No description provided for @storageByFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'By folder'**
+  String get storageByFolder;
+
+  /// No description provided for @storageNoLiveFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'No live folders yet.'**
+  String get storageNoLiveFolders;
+
+  /// No description provided for @storageVaultRoot.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault root'**
+  String get storageVaultRoot;
+
+  /// No description provided for @storageLargestFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Largest files'**
+  String get storageLargestFiles;
+
+  /// No description provided for @storageNoFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'No files yet.'**
+  String get storageNoFiles;
+
+  /// No description provided for @storageDuplicates.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicates'**
+  String get storageDuplicates;
+
+  /// No description provided for @storageNoDuplicates.
+  ///
+  /// In en, this message translates to:
+  /// **'No duplicate files.'**
+  String get storageNoDuplicates;
+
+  /// No description provided for @storageCopiesEach.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} copies · {size} each'**
+  String storageCopiesEach(int count, String size);
+
+  /// No description provided for @storageReclaim.
+  ///
+  /// In en, this message translates to:
+  /// **'Reclaim {size}'**
+  String storageReclaim(String size);
+
+  /// No description provided for @tagsRenameTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename tag'**
+  String get tagsRenameTitle;
+
+  /// No description provided for @tagsTagNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Tag name'**
+  String get tagsTagNameLabel;
+
+  /// No description provided for @tagsNameEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Tag name cannot be empty.'**
+  String get tagsNameEmpty;
+
+  /// No description provided for @tagsRenamed.
+  ///
+  /// In en, this message translates to:
+  /// **'Tag renamed.'**
+  String get tagsRenamed;
+
+  /// No description provided for @tagsNothingToRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to rename.'**
+  String get tagsNothingToRename;
+
+  /// No description provided for @tagsRenameFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not rename that tag.'**
+  String get tagsRenameFailed;
+
+  /// No description provided for @tagsDeleteConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete tag?'**
+  String get tagsDeleteConfirmTitle;
+
+  /// No description provided for @tagsDeleteConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this tag from {files}? The files stay in your vault.'**
+  String tagsDeleteConfirmBody(String files);
+
+  /// No description provided for @tagsDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Tag deleted.'**
+  String get tagsDeleted;
+
+  /// No description provided for @tagsDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete that tag.'**
+  String get tagsDeleteFailed;
+
+  /// No description provided for @tagsFilesSheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Files tagged \"{tag}\"'**
+  String tagsFilesSheetTitle(String tag);
+
+  /// No description provided for @tagsFilesLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load files for this tag.'**
+  String get tagsFilesLoadFailed;
+
+  /// No description provided for @tagsFilesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No files found for this tag.'**
+  String get tagsFilesEmpty;
+
+  /// No description provided for @tagsSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search tags'**
+  String get tagsSearchHint;
+
+  /// No description provided for @tagsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load tags.'**
+  String get tagsLoadFailed;
+
+  /// No description provided for @tagsEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No tags yet'**
+  String get tagsEmptyTitle;
+
+  /// No description provided for @tagsEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tags created by OCR or added to files show up here.'**
+  String get tagsEmptyBody;
+
+  /// No description provided for @tagsNoMatchesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching tags'**
+  String get tagsNoMatchesTitle;
+
+  /// No description provided for @tagsNoMatchesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Try a shorter search.'**
+  String get tagsNoMatchesBody;
+
+  /// No description provided for @tagsDeleteTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete tag'**
+  String get tagsDeleteTooltip;
+
+  /// No description provided for @searchThisFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'This folder'**
+  String get searchThisFolder;
+
+  /// No description provided for @searchDateAny.
+  ///
+  /// In en, this message translates to:
+  /// **'Any date'**
+  String get searchDateAny;
+
+  /// No description provided for @searchDateWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'This week'**
+  String get searchDateWeek;
+
+  /// No description provided for @searchSizeAny.
+  ///
+  /// In en, this message translates to:
+  /// **'Any size'**
+  String get searchSizeAny;
+
+  /// No description provided for @searchSizeSmall.
+  ///
+  /// In en, this message translates to:
+  /// **'Small'**
+  String get searchSizeSmall;
+
+  /// No description provided for @searchSizeLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Large'**
+  String get searchSizeLarge;
+
+  /// No description provided for @searchResultsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 result} other{{count} results}}'**
+  String searchResultsCount(int count);
+
+  /// No description provided for @searchFirstResultsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing first 200 results'**
+  String get searchFirstResultsHint;
+
+  /// No description provided for @trashEmptyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty trash'**
+  String get trashEmptyAction;
+
+  /// No description provided for @trashEmptyConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty trash?'**
+  String get trashEmptyConfirmTitle;
+
+  /// No description provided for @trashEmptyConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Permanently delete {items}? This cannot be undone.'**
+  String trashEmptyConfirmBody(String items);
+
+  /// No description provided for @trashPurgeSelectedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Permanently delete {count} items? This cannot be undone.'**
+  String trashPurgeSelectedBody(int count);
+
+  /// No description provided for @trashEmptied.
+  ///
+  /// In en, this message translates to:
+  /// **'Trash emptied.'**
+  String get trashEmptied;
+
+  /// No description provided for @trashEmptyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not empty Trash.'**
+  String get trashEmptyFailed;
+
+  /// No description provided for @trashDeletedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted {count} items.'**
+  String trashDeletedCount(int count);
+
+  /// No description provided for @viewerActionsSyncNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes sync to your encrypted vault.'**
+  String get viewerActionsSyncNote;
+
+  /// No description provided for @viewerDetailsFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Format'**
+  String get viewerDetailsFormat;
+
+  /// No description provided for @viewerDetailsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable'**
+  String get viewerDetailsUnavailable;
+
+  /// No description provided for @viewerDetailsReading.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading…'**
+  String get viewerDetailsReading;
+
+  /// No description provided for @viewerDetailsDimensions.
+  ///
+  /// In en, this message translates to:
+  /// **'Dimensions'**
+  String get viewerDetailsDimensions;
+
+  /// No description provided for @viewerFileStillSafeInVault.
+  ///
+  /// In en, this message translates to:
+  /// **'The file is still safe in your vault.'**
+  String get viewerFileStillSafeInVault;
+
+  /// No description provided for @viewerNoMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'No matches'**
+  String get viewerNoMatches;
+
+  /// No description provided for @findPreviousMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous match'**
+  String get findPreviousMatch;
+
+  /// No description provided for @findNextMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Next match'**
+  String get findNextMatch;
+
+  /// No description provided for @viewerRotateTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Rotate'**
+  String get viewerRotateTooltip;
+
+  /// No description provided for @viewerMoreTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get viewerMoreTooltip;
+
+  /// No description provided for @viewerOpenAsPlaintextTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open as plaintext?'**
+  String get viewerOpenAsPlaintextTitle;
+
+  /// No description provided for @viewerShareAsPlaintextTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share as plaintext?'**
+  String get viewerShareAsPlaintextTitle;
+
+  /// No description provided for @viewerPlaintextDialogBody.
+  ///
+  /// In en, this message translates to:
+  /// **'\"{name}\" will be decrypted to a temporary plaintext copy in orbit-tmp so another app can use it.'**
+  String viewerPlaintextDialogBody(String name);
+
+  /// No description provided for @documentDecreaseTextSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Decrease text size'**
+  String get documentDecreaseTextSize;
+
+  /// No description provided for @documentIncreaseTextSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Increase text size'**
+  String get documentIncreaseTextSize;
+
+  /// No description provided for @documentResetTextSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset text size'**
+  String get documentResetTextSize;
+
+  /// No description provided for @documentFindInDocument.
+  ///
+  /// In en, this message translates to:
+  /// **'Find in document'**
+  String get documentFindInDocument;
+
+  /// No description provided for @documentCloseFind.
+  ///
+  /// In en, this message translates to:
+  /// **'Close find'**
+  String get documentCloseFind;
+
+  /// No description provided for @pdfOnlyWebEmailLinks.
+  ///
+  /// In en, this message translates to:
+  /// **'Only web and email links can be opened.'**
+  String get pdfOnlyWebEmailLinks;
+
+  /// No description provided for @pdfOpenExternalLinkTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open external link?'**
+  String get pdfOpenExternalLinkTitle;
+
+  /// No description provided for @pdfOpenLinkFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open link.'**
+  String get pdfOpenLinkFailed;
+
+  /// No description provided for @pdfOutline.
+  ///
+  /// In en, this message translates to:
+  /// **'Outline'**
+  String get pdfOutline;
+
+  /// No description provided for @pdfCloseOutline.
+  ///
+  /// In en, this message translates to:
+  /// **'Close outline'**
+  String get pdfCloseOutline;
+
+  /// No description provided for @pdfUntitled.
+  ///
+  /// In en, this message translates to:
+  /// **'Untitled'**
+  String get pdfUntitled;
+
+  /// No description provided for @pdfSearchPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Type to search this document'**
+  String get pdfSearchPrompt;
+
+  /// No description provided for @pdfSearching.
+  ///
+  /// In en, this message translates to:
+  /// **'Searching...'**
+  String get pdfSearching;
+
+  /// No description provided for @pdfSearchingFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Searching... {count} found'**
+  String pdfSearchingFound(int count);
+
+  /// No description provided for @pdfOpening.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening PDF'**
+  String get pdfOpening;
+
+  /// No description provided for @pdfOpenFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open this PDF.'**
+  String get pdfOpenFailedTitle;
+
+  /// No description provided for @pdfPasswordNeededBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This PDF needs a password to open. The file is still safe in your vault.'**
+  String get pdfPasswordNeededBody;
+
+  /// No description provided for @pdfSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search in document'**
+  String get pdfSearchHint;
+
+  /// No description provided for @pdfCloseSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Close search'**
+  String get pdfCloseSearch;
+
+  /// No description provided for @pdfPreviousPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous page'**
+  String get pdfPreviousPage;
+
+  /// No description provided for @pdfNextPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Next page'**
+  String get pdfNextPage;
+
+  /// No description provided for @pdfGoToPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to page'**
+  String get pdfGoToPage;
+
+  /// No description provided for @pdfPageIndicator.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {page} of {pages}'**
+  String pdfPageIndicator(int page, int pages);
+
+  /// No description provided for @pdfDayMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Day mode'**
+  String get pdfDayMode;
+
+  /// No description provided for @pdfNightMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Night mode'**
+  String get pdfNightMode;
+
+  /// No description provided for @pdfPasswordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Password required'**
+  String get pdfPasswordRequired;
+
+  /// No description provided for @pdfPasswordWrong.
+  ///
+  /// In en, this message translates to:
+  /// **'That password did not work. Try again.'**
+  String get pdfPasswordWrong;
+
+  /// No description provided for @pdfPasswordProtected.
+  ///
+  /// In en, this message translates to:
+  /// **'This PDF is password protected.'**
+  String get pdfPasswordProtected;
+
+  /// No description provided for @pdfShowPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Show password'**
+  String get pdfShowPassword;
+
+  /// No description provided for @pdfHidePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide password'**
+  String get pdfHidePassword;
+
+  /// No description provided for @pdfPageRangeError.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a page from 1 to {count}.'**
+  String pdfPageRangeError(int count);
+
+  /// No description provided for @pdfPageNumberLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Page number'**
+  String get pdfPageNumberLabel;
+
+  /// No description provided for @mediaNoFurtherDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'No further details.'**
+  String get mediaNoFurtherDetails;
+
+  /// No description provided for @mediaPlaybackFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback failed.'**
+  String get mediaPlaybackFailed;
+
+  /// No description provided for @mediaBackgroundStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Background playback stopped'**
+  String get mediaBackgroundStopped;
+
+  /// No description provided for @mediaPlayingInBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Playing in background'**
+  String get mediaPlayingInBackground;
+
+  /// No description provided for @mediaBackgroundUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Background playback unavailable'**
+  String get mediaBackgroundUnavailable;
+
+  /// No description provided for @mediaTracksTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio and subtitles'**
+  String get mediaTracksTitle;
+
+  /// No description provided for @mediaSubtitles.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtitles'**
+  String get mediaSubtitles;
+
+  /// No description provided for @mediaTracksOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get mediaTracksOff;
+
+  /// No description provided for @mediaNoEmbeddedTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'No embedded tracks.'**
+  String get mediaNoEmbeddedTracks;
+
+  /// No description provided for @mediaPlaybackDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback details'**
+  String get mediaPlaybackDetails;
+
+  /// No description provided for @mediaOpening.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening media'**
+  String get mediaOpening;
+
+  /// No description provided for @mediaCannotPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone cannot play this file.'**
+  String get mediaCannotPlay;
+
+  /// No description provided for @mediaUnlockControls.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock controls'**
+  String get mediaUnlockControls;
+
+  /// No description provided for @mediaLockControls.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock controls'**
+  String get mediaLockControls;
+
+  /// No description provided for @mediaBack10Seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'Back 10 seconds'**
+  String get mediaBack10Seconds;
+
+  /// No description provided for @mediaForward10Seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'Forward 10 seconds'**
+  String get mediaForward10Seconds;
+
+  /// No description provided for @mediaMute.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute'**
+  String get mediaMute;
+
+  /// No description provided for @mediaUnmute.
+  ///
+  /// In en, this message translates to:
+  /// **'Unmute'**
+  String get mediaUnmute;
+
+  /// No description provided for @mediaPictureInPicture.
+  ///
+  /// In en, this message translates to:
+  /// **'Picture in picture'**
+  String get mediaPictureInPicture;
+
+  /// No description provided for @mediaExitFullscreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit fullscreen'**
+  String get mediaExitFullscreen;
+
+  /// No description provided for @mediaFullscreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Fullscreen'**
+  String get mediaFullscreen;
+
+  /// No description provided for @mediaReplay.
+  ///
+  /// In en, this message translates to:
+  /// **'Replay'**
+  String get mediaReplay;
+
+  /// No description provided for @mediaPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get mediaPlay;
+
+  /// No description provided for @mediaStopBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop background playback'**
+  String get mediaStopBackground;
+
+  /// No description provided for @mediaPlayInBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Play in background'**
+  String get mediaPlayInBackground;
+
+  /// No description provided for @mediaPlaybackSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback speed'**
+  String get mediaPlaybackSpeed;
+
+  /// No description provided for @mediaFitContain.
+  ///
+  /// In en, this message translates to:
+  /// **'Contain'**
+  String get mediaFitContain;
+
+  /// No description provided for @mediaFitCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover'**
+  String get mediaFitCover;
+
+  /// No description provided for @mediaFitFill.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill'**
+  String get mediaFitFill;
+
+  /// No description provided for @mediaFitHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit: {fit}'**
+  String mediaFitHint(String fit);
+
+  /// No description provided for @mediaVideoFitTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Video fit: {fit}'**
+  String mediaVideoFitTooltip(String fit);
+
+  /// No description provided for @mediaVolumeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Volume {percent}%'**
+  String mediaVolumeHint(int percent);
+
+  /// No description provided for @lockUnlockTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock Orbit'**
+  String get lockUnlockTitle;
+
+  /// No description provided for @lockSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Orbit is locked'**
+  String get lockSubtitle;
+
+  /// No description provided for @lockDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify your screen lock to open your vault.'**
+  String get lockDescription;
+
+  /// No description provided for @lockScreenBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify your screen lock to access your vault.'**
+  String get lockScreenBody;
+
+  /// No description provided for @lockAuthCanceled.
+  ///
+  /// In en, this message translates to:
+  /// **'Authentication canceled. Try again.'**
+  String get lockAuthCanceled;
+
+  /// No description provided for @settingsAppLockSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save app lock settings.'**
+  String get settingsAppLockSaveFailed;
+
+  /// No description provided for @settingsAppLockNoScreenLock.
+  ///
+  /// In en, this message translates to:
+  /// **'Set a screen lock on your phone first.'**
+  String get settingsAppLockNoScreenLock;
+
+  /// No description provided for @settingsAppLockEnableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable app lock'**
+  String get settingsAppLockEnableTitle;
+
+  /// No description provided for @settingsAppLockConfirmSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your screen lock'**
+  String get settingsAppLockConfirmSubtitle;
+
+  /// No description provided for @settingsAppLockConfirmDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Orbit will require your screen lock to open.'**
+  String get settingsAppLockConfirmDescription;
+
+  /// No description provided for @settingsAppLockVerifyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not verify your screen lock.'**
+  String get settingsAppLockVerifyFailed;
+
+  /// No description provided for @settingsAppLockTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'App lock'**
+  String get settingsAppLockTitle;
+
+  /// No description provided for @settingsAppLockSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Require your screen lock to open Orbit'**
+  String get settingsAppLockSubtitle;
+
+  /// No description provided for @settingsBlockScreenshotsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Block screenshots'**
+  String get settingsBlockScreenshotsTitle;
+
+  /// No description provided for @settingsBlockScreenshotsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide Orbit in screenshots and recent apps'**
+  String get settingsBlockScreenshotsSubtitle;
+
+  /// No description provided for @settingsLockAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock after'**
+  String get settingsLockAfter;
+
+  /// No description provided for @settingsLockImmediately.
+  ///
+  /// In en, this message translates to:
+  /// **'Immediately'**
+  String get settingsLockImmediately;
+
+  /// No description provided for @settingsLockOneMinute.
+  ///
+  /// In en, this message translates to:
+  /// **'1 minute'**
+  String get settingsLockOneMinute;
+
+  /// No description provided for @settingsLockFiveMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'5 minutes'**
+  String get settingsLockFiveMinutes;
+
+  /// No description provided for @librarySortTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort'**
+  String get librarySortTooltip;
+
+  /// No description provided for @librarySortDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Date'**
+  String get librarySortDate;
+
+  /// No description provided for @librarySortAscending.
+  ///
+  /// In en, this message translates to:
+  /// **'Ascending'**
+  String get librarySortAscending;
+
+  /// No description provided for @librarySortDescending.
+  ///
+  /// In en, this message translates to:
+  /// **'Descending'**
+  String get librarySortDescending;
+
+  /// No description provided for @librarySortFoldersFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Folders first'**
+  String get librarySortFoldersFirst;
+
+  /// No description provided for @libraryFilterTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by type'**
+  String get libraryFilterTooltip;
+
+  /// No description provided for @libraryDragToMoveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to a folder to move'**
+  String get libraryDragToMoveHint;
+
+  /// No description provided for @shareFoldersUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Folders cannot be shared.'**
+  String get shareFoldersUnsupported;
+
+  /// No description provided for @shareLimitExceeded.
+  ///
+  /// In en, this message translates to:
+  /// **'You can share up to 50 files at a time.'**
+  String get shareLimitExceeded;
+
+  /// No description provided for @shareOrbitFilesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share Orbit files'**
+  String get shareOrbitFilesTitle;
+
+  /// No description provided for @sharePrepareFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not prepare that file to share.'**
+  String get sharePrepareFailed;
+
+  /// No description provided for @trashDeletedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted {date}'**
+  String trashDeletedOn(String date);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

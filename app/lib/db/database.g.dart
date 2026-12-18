@@ -4785,6 +4785,780 @@ class NodeTagsCompanion extends UpdateCompanion<NodeTagRow> {
   }
 }
 
+class $FavoritesTable extends Favorites
+    with TableInfo<$FavoritesTable, FavoriteRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $FavoritesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _nodeIdMeta = const VerificationMeta('nodeId');
+  @override
+  late final GeneratedColumn<String> nodeId = GeneratedColumn<String>(
+      'node_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _createdAtMeta =
+      const VerificationMeta('createdAt');
+  @override
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+      'created_at', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [nodeId, createdAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'favorites';
+  @override
+  VerificationContext validateIntegrity(Insertable<FavoriteRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('node_id')) {
+      context.handle(_nodeIdMeta,
+          nodeId.isAcceptableOrUnknown(data['node_id']!, _nodeIdMeta));
+    } else if (isInserting) {
+      context.missing(_nodeIdMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(_createdAtMeta,
+          createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {nodeId};
+  @override
+  FavoriteRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return FavoriteRow(
+      nodeId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}node_id'])!,
+      createdAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!,
+    );
+  }
+
+  @override
+  $FavoritesTable createAlias(String alias) {
+    return $FavoritesTable(attachedDatabase, alias);
+  }
+}
+
+class FavoriteRow extends DataClass implements Insertable<FavoriteRow> {
+  final String nodeId;
+  final int createdAt;
+  const FavoriteRow({required this.nodeId, required this.createdAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['node_id'] = Variable<String>(nodeId);
+    map['created_at'] = Variable<int>(createdAt);
+    return map;
+  }
+
+  FavoritesCompanion toCompanion(bool nullToAbsent) {
+    return FavoritesCompanion(
+      nodeId: Value(nodeId),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory FavoriteRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return FavoriteRow(
+      nodeId: serializer.fromJson<String>(json['nodeId']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'nodeId': serializer.toJson<String>(nodeId),
+      'createdAt': serializer.toJson<int>(createdAt),
+    };
+  }
+
+  FavoriteRow copyWith({String? nodeId, int? createdAt}) => FavoriteRow(
+        nodeId: nodeId ?? this.nodeId,
+        createdAt: createdAt ?? this.createdAt,
+      );
+  FavoriteRow copyWithCompanion(FavoritesCompanion data) {
+    return FavoriteRow(
+      nodeId: data.nodeId.present ? data.nodeId.value : this.nodeId,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FavoriteRow(')
+          ..write('nodeId: $nodeId, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(nodeId, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is FavoriteRow &&
+          other.nodeId == this.nodeId &&
+          other.createdAt == this.createdAt);
+}
+
+class FavoritesCompanion extends UpdateCompanion<FavoriteRow> {
+  final Value<String> nodeId;
+  final Value<int> createdAt;
+  final Value<int> rowid;
+  const FavoritesCompanion({
+    this.nodeId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  FavoritesCompanion.insert({
+    required String nodeId,
+    required int createdAt,
+    this.rowid = const Value.absent(),
+  })  : nodeId = Value(nodeId),
+        createdAt = Value(createdAt);
+  static Insertable<FavoriteRow> custom({
+    Expression<String>? nodeId,
+    Expression<int>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (nodeId != null) 'node_id': nodeId,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  FavoritesCompanion copyWith(
+      {Value<String>? nodeId, Value<int>? createdAt, Value<int>? rowid}) {
+    return FavoritesCompanion(
+      nodeId: nodeId ?? this.nodeId,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (nodeId.present) {
+      map['node_id'] = Variable<String>(nodeId.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FavoritesCompanion(')
+          ..write('nodeId: $nodeId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $HiddenNodesTable extends HiddenNodes
+    with TableInfo<$HiddenNodesTable, HiddenNodeRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $HiddenNodesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _nodeIdMeta = const VerificationMeta('nodeId');
+  @override
+  late final GeneratedColumn<String> nodeId = GeneratedColumn<String>(
+      'node_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [nodeId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'hidden_nodes';
+  @override
+  VerificationContext validateIntegrity(Insertable<HiddenNodeRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('node_id')) {
+      context.handle(_nodeIdMeta,
+          nodeId.isAcceptableOrUnknown(data['node_id']!, _nodeIdMeta));
+    } else if (isInserting) {
+      context.missing(_nodeIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {nodeId};
+  @override
+  HiddenNodeRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return HiddenNodeRow(
+      nodeId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}node_id'])!,
+    );
+  }
+
+  @override
+  $HiddenNodesTable createAlias(String alias) {
+    return $HiddenNodesTable(attachedDatabase, alias);
+  }
+}
+
+class HiddenNodeRow extends DataClass implements Insertable<HiddenNodeRow> {
+  final String nodeId;
+  const HiddenNodeRow({required this.nodeId});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['node_id'] = Variable<String>(nodeId);
+    return map;
+  }
+
+  HiddenNodesCompanion toCompanion(bool nullToAbsent) {
+    return HiddenNodesCompanion(
+      nodeId: Value(nodeId),
+    );
+  }
+
+  factory HiddenNodeRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return HiddenNodeRow(
+      nodeId: serializer.fromJson<String>(json['nodeId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'nodeId': serializer.toJson<String>(nodeId),
+    };
+  }
+
+  HiddenNodeRow copyWith({String? nodeId}) => HiddenNodeRow(
+        nodeId: nodeId ?? this.nodeId,
+      );
+  HiddenNodeRow copyWithCompanion(HiddenNodesCompanion data) {
+    return HiddenNodeRow(
+      nodeId: data.nodeId.present ? data.nodeId.value : this.nodeId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('HiddenNodeRow(')
+          ..write('nodeId: $nodeId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => nodeId.hashCode;
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is HiddenNodeRow && other.nodeId == this.nodeId);
+}
+
+class HiddenNodesCompanion extends UpdateCompanion<HiddenNodeRow> {
+  final Value<String> nodeId;
+  final Value<int> rowid;
+  const HiddenNodesCompanion({
+    this.nodeId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  HiddenNodesCompanion.insert({
+    required String nodeId,
+    this.rowid = const Value.absent(),
+  }) : nodeId = Value(nodeId);
+  static Insertable<HiddenNodeRow> custom({
+    Expression<String>? nodeId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (nodeId != null) 'node_id': nodeId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  HiddenNodesCompanion copyWith({Value<String>? nodeId, Value<int>? rowid}) {
+    return HiddenNodesCompanion(
+      nodeId: nodeId ?? this.nodeId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (nodeId.present) {
+      map['node_id'] = Variable<String>(nodeId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('HiddenNodesCompanion(')
+          ..write('nodeId: $nodeId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $RecentSearchEntriesTable extends RecentSearchEntries
+    with TableInfo<$RecentSearchEntriesTable, RecentSearchRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RecentSearchEntriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _queryMeta = const VerificationMeta('query');
+  @override
+  late final GeneratedColumn<String> query = GeneratedColumn<String>(
+      'query', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _usedAtMeta = const VerificationMeta('usedAt');
+  @override
+  late final GeneratedColumn<int> usedAt = GeneratedColumn<int>(
+      'used_at', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [query, usedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'recent_searches';
+  @override
+  VerificationContext validateIntegrity(Insertable<RecentSearchRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('query')) {
+      context.handle(
+          _queryMeta, query.isAcceptableOrUnknown(data['query']!, _queryMeta));
+    } else if (isInserting) {
+      context.missing(_queryMeta);
+    }
+    if (data.containsKey('used_at')) {
+      context.handle(_usedAtMeta,
+          usedAt.isAcceptableOrUnknown(data['used_at']!, _usedAtMeta));
+    } else if (isInserting) {
+      context.missing(_usedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {query};
+  @override
+  RecentSearchRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RecentSearchRow(
+      query: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}query'])!,
+      usedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}used_at'])!,
+    );
+  }
+
+  @override
+  $RecentSearchEntriesTable createAlias(String alias) {
+    return $RecentSearchEntriesTable(attachedDatabase, alias);
+  }
+}
+
+class RecentSearchRow extends DataClass implements Insertable<RecentSearchRow> {
+  final String query;
+  final int usedAt;
+  const RecentSearchRow({required this.query, required this.usedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['query'] = Variable<String>(query);
+    map['used_at'] = Variable<int>(usedAt);
+    return map;
+  }
+
+  RecentSearchEntriesCompanion toCompanion(bool nullToAbsent) {
+    return RecentSearchEntriesCompanion(
+      query: Value(query),
+      usedAt: Value(usedAt),
+    );
+  }
+
+  factory RecentSearchRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RecentSearchRow(
+      query: serializer.fromJson<String>(json['query']),
+      usedAt: serializer.fromJson<int>(json['usedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'query': serializer.toJson<String>(query),
+      'usedAt': serializer.toJson<int>(usedAt),
+    };
+  }
+
+  RecentSearchRow copyWith({String? query, int? usedAt}) => RecentSearchRow(
+        query: query ?? this.query,
+        usedAt: usedAt ?? this.usedAt,
+      );
+  RecentSearchRow copyWithCompanion(RecentSearchEntriesCompanion data) {
+    return RecentSearchRow(
+      query: data.query.present ? data.query.value : this.query,
+      usedAt: data.usedAt.present ? data.usedAt.value : this.usedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RecentSearchRow(')
+          ..write('query: $query, ')
+          ..write('usedAt: $usedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(query, usedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RecentSearchRow &&
+          other.query == this.query &&
+          other.usedAt == this.usedAt);
+}
+
+class RecentSearchEntriesCompanion extends UpdateCompanion<RecentSearchRow> {
+  final Value<String> query;
+  final Value<int> usedAt;
+  final Value<int> rowid;
+  const RecentSearchEntriesCompanion({
+    this.query = const Value.absent(),
+    this.usedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RecentSearchEntriesCompanion.insert({
+    required String query,
+    required int usedAt,
+    this.rowid = const Value.absent(),
+  })  : query = Value(query),
+        usedAt = Value(usedAt);
+  static Insertable<RecentSearchRow> custom({
+    Expression<String>? query,
+    Expression<int>? usedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (query != null) 'query': query,
+      if (usedAt != null) 'used_at': usedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RecentSearchEntriesCompanion copyWith(
+      {Value<String>? query, Value<int>? usedAt, Value<int>? rowid}) {
+    return RecentSearchEntriesCompanion(
+      query: query ?? this.query,
+      usedAt: usedAt ?? this.usedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (query.present) {
+      map['query'] = Variable<String>(query.value);
+    }
+    if (usedAt.present) {
+      map['used_at'] = Variable<int>(usedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RecentSearchEntriesCompanion(')
+          ..write('query: $query, ')
+          ..write('usedAt: $usedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PlaybackPositionsTable extends PlaybackPositions
+    with TableInfo<$PlaybackPositionsTable, PlaybackPositionRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PlaybackPositionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _nodeIdMeta = const VerificationMeta('nodeId');
+  @override
+  late final GeneratedColumn<String> nodeId = GeneratedColumn<String>(
+      'node_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _positionMsMeta =
+      const VerificationMeta('positionMs');
+  @override
+  late final GeneratedColumn<int> positionMs = GeneratedColumn<int>(
+      'position_ms', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _updatedAtMeta =
+      const VerificationMeta('updatedAt');
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+      'updated_at', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [nodeId, positionMs, updatedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'playback_positions';
+  @override
+  VerificationContext validateIntegrity(
+      Insertable<PlaybackPositionRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('node_id')) {
+      context.handle(_nodeIdMeta,
+          nodeId.isAcceptableOrUnknown(data['node_id']!, _nodeIdMeta));
+    } else if (isInserting) {
+      context.missing(_nodeIdMeta);
+    }
+    if (data.containsKey('position_ms')) {
+      context.handle(
+          _positionMsMeta,
+          positionMs.isAcceptableOrUnknown(
+              data['position_ms']!, _positionMsMeta));
+    } else if (isInserting) {
+      context.missing(_positionMsMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(_updatedAtMeta,
+          updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {nodeId};
+  @override
+  PlaybackPositionRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PlaybackPositionRow(
+      nodeId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}node_id'])!,
+      positionMs: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}position_ms'])!,
+      updatedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}updated_at'])!,
+    );
+  }
+
+  @override
+  $PlaybackPositionsTable createAlias(String alias) {
+    return $PlaybackPositionsTable(attachedDatabase, alias);
+  }
+}
+
+class PlaybackPositionRow extends DataClass
+    implements Insertable<PlaybackPositionRow> {
+  final String nodeId;
+  final int positionMs;
+  final int updatedAt;
+  const PlaybackPositionRow(
+      {required this.nodeId,
+      required this.positionMs,
+      required this.updatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['node_id'] = Variable<String>(nodeId);
+    map['position_ms'] = Variable<int>(positionMs);
+    map['updated_at'] = Variable<int>(updatedAt);
+    return map;
+  }
+
+  PlaybackPositionsCompanion toCompanion(bool nullToAbsent) {
+    return PlaybackPositionsCompanion(
+      nodeId: Value(nodeId),
+      positionMs: Value(positionMs),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory PlaybackPositionRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PlaybackPositionRow(
+      nodeId: serializer.fromJson<String>(json['nodeId']),
+      positionMs: serializer.fromJson<int>(json['positionMs']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'nodeId': serializer.toJson<String>(nodeId),
+      'positionMs': serializer.toJson<int>(positionMs),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+    };
+  }
+
+  PlaybackPositionRow copyWith(
+          {String? nodeId, int? positionMs, int? updatedAt}) =>
+      PlaybackPositionRow(
+        nodeId: nodeId ?? this.nodeId,
+        positionMs: positionMs ?? this.positionMs,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  PlaybackPositionRow copyWithCompanion(PlaybackPositionsCompanion data) {
+    return PlaybackPositionRow(
+      nodeId: data.nodeId.present ? data.nodeId.value : this.nodeId,
+      positionMs:
+          data.positionMs.present ? data.positionMs.value : this.positionMs,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlaybackPositionRow(')
+          ..write('nodeId: $nodeId, ')
+          ..write('positionMs: $positionMs, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(nodeId, positionMs, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PlaybackPositionRow &&
+          other.nodeId == this.nodeId &&
+          other.positionMs == this.positionMs &&
+          other.updatedAt == this.updatedAt);
+}
+
+class PlaybackPositionsCompanion extends UpdateCompanion<PlaybackPositionRow> {
+  final Value<String> nodeId;
+  final Value<int> positionMs;
+  final Value<int> updatedAt;
+  final Value<int> rowid;
+  const PlaybackPositionsCompanion({
+    this.nodeId = const Value.absent(),
+    this.positionMs = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PlaybackPositionsCompanion.insert({
+    required String nodeId,
+    required int positionMs,
+    required int updatedAt,
+    this.rowid = const Value.absent(),
+  })  : nodeId = Value(nodeId),
+        positionMs = Value(positionMs),
+        updatedAt = Value(updatedAt);
+  static Insertable<PlaybackPositionRow> custom({
+    Expression<String>? nodeId,
+    Expression<int>? positionMs,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (nodeId != null) 'node_id': nodeId,
+      if (positionMs != null) 'position_ms': positionMs,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PlaybackPositionsCompanion copyWith(
+      {Value<String>? nodeId,
+      Value<int>? positionMs,
+      Value<int>? updatedAt,
+      Value<int>? rowid}) {
+    return PlaybackPositionsCompanion(
+      nodeId: nodeId ?? this.nodeId,
+      positionMs: positionMs ?? this.positionMs,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (nodeId.present) {
+      map['node_id'] = Variable<String>(nodeId.value);
+    }
+    if (positionMs.present) {
+      map['position_ms'] = Variable<int>(positionMs.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlaybackPositionsCompanion(')
+          ..write('nodeId: $nodeId, ')
+          ..write('positionMs: $positionMs, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$OrbitDatabase extends GeneratedDatabase {
   _$OrbitDatabase(QueryExecutor e) : super(e);
   $OrbitDatabaseManager get managers => $OrbitDatabaseManager(this);
@@ -4801,6 +5575,12 @@ abstract class _$OrbitDatabase extends GeneratedDatabase {
   late final $ParityShardsTable parityShards = $ParityShardsTable(this);
   late final $NodeOcrTable nodeOcr = $NodeOcrTable(this);
   late final $NodeTagsTable nodeTags = $NodeTagsTable(this);
+  late final $FavoritesTable favorites = $FavoritesTable(this);
+  late final $HiddenNodesTable hiddenNodes = $HiddenNodesTable(this);
+  late final $RecentSearchEntriesTable recentSearchEntries =
+      $RecentSearchEntriesTable(this);
+  late final $PlaybackPositionsTable playbackPositions =
+      $PlaybackPositionsTable(this);
   late final Index nodesParentId = Index(
       'nodes_parent_id', 'CREATE INDEX nodes_parent_id ON nodes (parent_id)');
   late final Index nodesName =
@@ -4833,6 +5613,10 @@ abstract class _$OrbitDatabase extends GeneratedDatabase {
         parityShards,
         nodeOcr,
         nodeTags,
+        favorites,
+        hiddenNodes,
+        recentSearchEntries,
+        playbackPositions,
         nodesParentId,
         nodesName,
         nodesParentKindName,
@@ -7309,6 +8093,525 @@ typedef $$NodeTagsTableProcessedTableManager = ProcessedTableManager<
     (NodeTagRow, BaseReferences<_$OrbitDatabase, $NodeTagsTable, NodeTagRow>),
     NodeTagRow,
     PrefetchHooks Function()>;
+typedef $$FavoritesTableCreateCompanionBuilder = FavoritesCompanion Function({
+  required String nodeId,
+  required int createdAt,
+  Value<int> rowid,
+});
+typedef $$FavoritesTableUpdateCompanionBuilder = FavoritesCompanion Function({
+  Value<String> nodeId,
+  Value<int> createdAt,
+  Value<int> rowid,
+});
+
+class $$FavoritesTableFilterComposer
+    extends Composer<_$OrbitDatabase, $FavoritesTable> {
+  $$FavoritesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get nodeId => $composableBuilder(
+      column: $table.nodeId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$FavoritesTableOrderingComposer
+    extends Composer<_$OrbitDatabase, $FavoritesTable> {
+  $$FavoritesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get nodeId => $composableBuilder(
+      column: $table.nodeId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$FavoritesTableAnnotationComposer
+    extends Composer<_$OrbitDatabase, $FavoritesTable> {
+  $$FavoritesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get nodeId =>
+      $composableBuilder(column: $table.nodeId, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$FavoritesTableTableManager extends RootTableManager<
+    _$OrbitDatabase,
+    $FavoritesTable,
+    FavoriteRow,
+    $$FavoritesTableFilterComposer,
+    $$FavoritesTableOrderingComposer,
+    $$FavoritesTableAnnotationComposer,
+    $$FavoritesTableCreateCompanionBuilder,
+    $$FavoritesTableUpdateCompanionBuilder,
+    (
+      FavoriteRow,
+      BaseReferences<_$OrbitDatabase, $FavoritesTable, FavoriteRow>
+    ),
+    FavoriteRow,
+    PrefetchHooks Function()> {
+  $$FavoritesTableTableManager(_$OrbitDatabase db, $FavoritesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$FavoritesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$FavoritesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$FavoritesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> nodeId = const Value.absent(),
+            Value<int> createdAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              FavoritesCompanion(
+            nodeId: nodeId,
+            createdAt: createdAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String nodeId,
+            required int createdAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              FavoritesCompanion.insert(
+            nodeId: nodeId,
+            createdAt: createdAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$FavoritesTableProcessedTableManager = ProcessedTableManager<
+    _$OrbitDatabase,
+    $FavoritesTable,
+    FavoriteRow,
+    $$FavoritesTableFilterComposer,
+    $$FavoritesTableOrderingComposer,
+    $$FavoritesTableAnnotationComposer,
+    $$FavoritesTableCreateCompanionBuilder,
+    $$FavoritesTableUpdateCompanionBuilder,
+    (
+      FavoriteRow,
+      BaseReferences<_$OrbitDatabase, $FavoritesTable, FavoriteRow>
+    ),
+    FavoriteRow,
+    PrefetchHooks Function()>;
+typedef $$HiddenNodesTableCreateCompanionBuilder = HiddenNodesCompanion
+    Function({
+  required String nodeId,
+  Value<int> rowid,
+});
+typedef $$HiddenNodesTableUpdateCompanionBuilder = HiddenNodesCompanion
+    Function({
+  Value<String> nodeId,
+  Value<int> rowid,
+});
+
+class $$HiddenNodesTableFilterComposer
+    extends Composer<_$OrbitDatabase, $HiddenNodesTable> {
+  $$HiddenNodesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get nodeId => $composableBuilder(
+      column: $table.nodeId, builder: (column) => ColumnFilters(column));
+}
+
+class $$HiddenNodesTableOrderingComposer
+    extends Composer<_$OrbitDatabase, $HiddenNodesTable> {
+  $$HiddenNodesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get nodeId => $composableBuilder(
+      column: $table.nodeId, builder: (column) => ColumnOrderings(column));
+}
+
+class $$HiddenNodesTableAnnotationComposer
+    extends Composer<_$OrbitDatabase, $HiddenNodesTable> {
+  $$HiddenNodesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get nodeId =>
+      $composableBuilder(column: $table.nodeId, builder: (column) => column);
+}
+
+class $$HiddenNodesTableTableManager extends RootTableManager<
+    _$OrbitDatabase,
+    $HiddenNodesTable,
+    HiddenNodeRow,
+    $$HiddenNodesTableFilterComposer,
+    $$HiddenNodesTableOrderingComposer,
+    $$HiddenNodesTableAnnotationComposer,
+    $$HiddenNodesTableCreateCompanionBuilder,
+    $$HiddenNodesTableUpdateCompanionBuilder,
+    (
+      HiddenNodeRow,
+      BaseReferences<_$OrbitDatabase, $HiddenNodesTable, HiddenNodeRow>
+    ),
+    HiddenNodeRow,
+    PrefetchHooks Function()> {
+  $$HiddenNodesTableTableManager(_$OrbitDatabase db, $HiddenNodesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$HiddenNodesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$HiddenNodesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$HiddenNodesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> nodeId = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              HiddenNodesCompanion(
+            nodeId: nodeId,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String nodeId,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              HiddenNodesCompanion.insert(
+            nodeId: nodeId,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$HiddenNodesTableProcessedTableManager = ProcessedTableManager<
+    _$OrbitDatabase,
+    $HiddenNodesTable,
+    HiddenNodeRow,
+    $$HiddenNodesTableFilterComposer,
+    $$HiddenNodesTableOrderingComposer,
+    $$HiddenNodesTableAnnotationComposer,
+    $$HiddenNodesTableCreateCompanionBuilder,
+    $$HiddenNodesTableUpdateCompanionBuilder,
+    (
+      HiddenNodeRow,
+      BaseReferences<_$OrbitDatabase, $HiddenNodesTable, HiddenNodeRow>
+    ),
+    HiddenNodeRow,
+    PrefetchHooks Function()>;
+typedef $$RecentSearchEntriesTableCreateCompanionBuilder
+    = RecentSearchEntriesCompanion Function({
+  required String query,
+  required int usedAt,
+  Value<int> rowid,
+});
+typedef $$RecentSearchEntriesTableUpdateCompanionBuilder
+    = RecentSearchEntriesCompanion Function({
+  Value<String> query,
+  Value<int> usedAt,
+  Value<int> rowid,
+});
+
+class $$RecentSearchEntriesTableFilterComposer
+    extends Composer<_$OrbitDatabase, $RecentSearchEntriesTable> {
+  $$RecentSearchEntriesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get query => $composableBuilder(
+      column: $table.query, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get usedAt => $composableBuilder(
+      column: $table.usedAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$RecentSearchEntriesTableOrderingComposer
+    extends Composer<_$OrbitDatabase, $RecentSearchEntriesTable> {
+  $$RecentSearchEntriesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get query => $composableBuilder(
+      column: $table.query, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get usedAt => $composableBuilder(
+      column: $table.usedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$RecentSearchEntriesTableAnnotationComposer
+    extends Composer<_$OrbitDatabase, $RecentSearchEntriesTable> {
+  $$RecentSearchEntriesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get query =>
+      $composableBuilder(column: $table.query, builder: (column) => column);
+
+  GeneratedColumn<int> get usedAt =>
+      $composableBuilder(column: $table.usedAt, builder: (column) => column);
+}
+
+class $$RecentSearchEntriesTableTableManager extends RootTableManager<
+    _$OrbitDatabase,
+    $RecentSearchEntriesTable,
+    RecentSearchRow,
+    $$RecentSearchEntriesTableFilterComposer,
+    $$RecentSearchEntriesTableOrderingComposer,
+    $$RecentSearchEntriesTableAnnotationComposer,
+    $$RecentSearchEntriesTableCreateCompanionBuilder,
+    $$RecentSearchEntriesTableUpdateCompanionBuilder,
+    (
+      RecentSearchRow,
+      BaseReferences<_$OrbitDatabase, $RecentSearchEntriesTable,
+          RecentSearchRow>
+    ),
+    RecentSearchRow,
+    PrefetchHooks Function()> {
+  $$RecentSearchEntriesTableTableManager(
+      _$OrbitDatabase db, $RecentSearchEntriesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RecentSearchEntriesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RecentSearchEntriesTableOrderingComposer(
+                  $db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RecentSearchEntriesTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> query = const Value.absent(),
+            Value<int> usedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              RecentSearchEntriesCompanion(
+            query: query,
+            usedAt: usedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String query,
+            required int usedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              RecentSearchEntriesCompanion.insert(
+            query: query,
+            usedAt: usedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$RecentSearchEntriesTableProcessedTableManager = ProcessedTableManager<
+    _$OrbitDatabase,
+    $RecentSearchEntriesTable,
+    RecentSearchRow,
+    $$RecentSearchEntriesTableFilterComposer,
+    $$RecentSearchEntriesTableOrderingComposer,
+    $$RecentSearchEntriesTableAnnotationComposer,
+    $$RecentSearchEntriesTableCreateCompanionBuilder,
+    $$RecentSearchEntriesTableUpdateCompanionBuilder,
+    (
+      RecentSearchRow,
+      BaseReferences<_$OrbitDatabase, $RecentSearchEntriesTable,
+          RecentSearchRow>
+    ),
+    RecentSearchRow,
+    PrefetchHooks Function()>;
+typedef $$PlaybackPositionsTableCreateCompanionBuilder
+    = PlaybackPositionsCompanion Function({
+  required String nodeId,
+  required int positionMs,
+  required int updatedAt,
+  Value<int> rowid,
+});
+typedef $$PlaybackPositionsTableUpdateCompanionBuilder
+    = PlaybackPositionsCompanion Function({
+  Value<String> nodeId,
+  Value<int> positionMs,
+  Value<int> updatedAt,
+  Value<int> rowid,
+});
+
+class $$PlaybackPositionsTableFilterComposer
+    extends Composer<_$OrbitDatabase, $PlaybackPositionsTable> {
+  $$PlaybackPositionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get nodeId => $composableBuilder(
+      column: $table.nodeId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get positionMs => $composableBuilder(
+      column: $table.positionMs, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$PlaybackPositionsTableOrderingComposer
+    extends Composer<_$OrbitDatabase, $PlaybackPositionsTable> {
+  $$PlaybackPositionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get nodeId => $composableBuilder(
+      column: $table.nodeId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get positionMs => $composableBuilder(
+      column: $table.positionMs, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$PlaybackPositionsTableAnnotationComposer
+    extends Composer<_$OrbitDatabase, $PlaybackPositionsTable> {
+  $$PlaybackPositionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get nodeId =>
+      $composableBuilder(column: $table.nodeId, builder: (column) => column);
+
+  GeneratedColumn<int> get positionMs => $composableBuilder(
+      column: $table.positionMs, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$PlaybackPositionsTableTableManager extends RootTableManager<
+    _$OrbitDatabase,
+    $PlaybackPositionsTable,
+    PlaybackPositionRow,
+    $$PlaybackPositionsTableFilterComposer,
+    $$PlaybackPositionsTableOrderingComposer,
+    $$PlaybackPositionsTableAnnotationComposer,
+    $$PlaybackPositionsTableCreateCompanionBuilder,
+    $$PlaybackPositionsTableUpdateCompanionBuilder,
+    (
+      PlaybackPositionRow,
+      BaseReferences<_$OrbitDatabase, $PlaybackPositionsTable,
+          PlaybackPositionRow>
+    ),
+    PlaybackPositionRow,
+    PrefetchHooks Function()> {
+  $$PlaybackPositionsTableTableManager(
+      _$OrbitDatabase db, $PlaybackPositionsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PlaybackPositionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PlaybackPositionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PlaybackPositionsTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> nodeId = const Value.absent(),
+            Value<int> positionMs = const Value.absent(),
+            Value<int> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              PlaybackPositionsCompanion(
+            nodeId: nodeId,
+            positionMs: positionMs,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String nodeId,
+            required int positionMs,
+            required int updatedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              PlaybackPositionsCompanion.insert(
+            nodeId: nodeId,
+            positionMs: positionMs,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$PlaybackPositionsTableProcessedTableManager = ProcessedTableManager<
+    _$OrbitDatabase,
+    $PlaybackPositionsTable,
+    PlaybackPositionRow,
+    $$PlaybackPositionsTableFilterComposer,
+    $$PlaybackPositionsTableOrderingComposer,
+    $$PlaybackPositionsTableAnnotationComposer,
+    $$PlaybackPositionsTableCreateCompanionBuilder,
+    $$PlaybackPositionsTableUpdateCompanionBuilder,
+    (
+      PlaybackPositionRow,
+      BaseReferences<_$OrbitDatabase, $PlaybackPositionsTable,
+          PlaybackPositionRow>
+    ),
+    PlaybackPositionRow,
+    PrefetchHooks Function()>;
 
 class $OrbitDatabaseManager {
   final _$OrbitDatabase _db;
@@ -7337,4 +8640,12 @@ class $OrbitDatabaseManager {
       $$NodeOcrTableTableManager(_db, _db.nodeOcr);
   $$NodeTagsTableTableManager get nodeTags =>
       $$NodeTagsTableTableManager(_db, _db.nodeTags);
+  $$FavoritesTableTableManager get favorites =>
+      $$FavoritesTableTableManager(_db, _db.favorites);
+  $$HiddenNodesTableTableManager get hiddenNodes =>
+      $$HiddenNodesTableTableManager(_db, _db.hiddenNodes);
+  $$RecentSearchEntriesTableTableManager get recentSearchEntries =>
+      $$RecentSearchEntriesTableTableManager(_db, _db.recentSearchEntries);
+  $$PlaybackPositionsTableTableManager get playbackPositions =>
+      $$PlaybackPositionsTableTableManager(_db, _db.playbackPositions);
 }

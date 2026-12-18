@@ -33,7 +33,7 @@
 </p>
 
 > [!NOTE]
-> Orbit is an early preview. Version 0.20.0 adds dedicated gallery, video, audio, and document pages, swipeable photo browsing, a polished iOS/One UI-inspired interface, English/Spanish/Hindi localization, opt-in on-device OCR with encrypted tags, optional encrypted parity in a separate Telegram channel, and a 1M-node phone benchmark gate. Local vaults stay on the device; Android backup is off, so reinstalling after uninstall needs the recovery phrase. Live Telegram proof still covers single-part upload and read-back on an emulator. Large Telegram transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Do not use this build as the only copy of anything important.
+> Orbit is an early preview. Version 0.21.0 turns Orbit into a real file manager: long-press selection, batch move/copy/rename/delete, drag to move, sort and filter, favorites, hidden items, Trash, storage dashboard, tags manager, per-file history, ZIP archives, outbound Share and Open with with plaintext warnings, continuous PDF viewing with search and text selection, full Media3 video/audio controls with tracks, subtitle cues, PiP and background playback, on-device OCR with encrypted tags, localization, Resilient parity, and an optional device-credential app lock with screenshot protection. Local vaults stay on the device; Android backup is off, so reinstalling after uninstall needs the recovery phrase. Live Telegram proof still covers single-part upload and read-back on an emulator. Large Telegram transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Do not use this build as the only copy of anything important.
 
 ## Why Orbit
 
@@ -58,6 +58,13 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | Optional Resilient mode mirroring encrypted parity to a separate private channel | Available. Fake-gateway tested; live Telegram channel unverified |
 | Phone benchmark gate harness for 1M nodes | Available. 100k emulator smoke passed; 1M device run pending |
 | In-app updates from the latest GitHub release with SHA-256 check and system installer | Available |
+| File manager: selection, batch move/copy/duplicate/rename/delete, drag to move, sort/filter/view memory, favorites, hidden items, Trash, per-file history | Available |
+| Outbound Share and Open with through a scoped FileProvider with plaintext warning and temp cleanup | Available |
+| Storage dashboard and tags manager | Available |
+| ZIP archive browse, extract, and create | Available |
+| PDF continuous viewer with pinch/double-tap zoom, search, text selection, outline, links, password prompt, night mode, page jump | Available. pdfrx/PDFium; emulator host-tested, native run pending |
+| Media3 video and audio: speed, fit modes, gestures, lock, fullscreen, subtitles and audio tracks, PiP, background playback, resume | Available. Native compile-tested; device playback smoke pending |
+| App lock with device credential/biometric prompt, auto-lock timeout, and optional screenshot protection | Available |
 | Android backup and device transfer disabled for keys, index, and staging | Available |
 | Release builds fail without the Orbit signing key | Available |
 | Multi-file picker that queues every selected file together and shows progress immediately | Available |
@@ -116,8 +123,8 @@ Android 8 or newer, 64-bit phone. The APK is self-signed, so Android may ask you
 | <img src="docs/img/settings.png" width="220" alt="Settings with Appearance, Trash, Export, Health, About"> | <img src="docs/img/library.png" width="220" alt="Library with categories and files"> | <img src="docs/img/welcome.png" width="220" alt="Orbit welcome screen"> |
 | **Library dark** | **Settings dark** | **Image viewer** |
 | <img src="docs/img/library-dark.png" width="220" alt="Orbit library in dark mode"> | <img src="docs/img/settings-dark.png" width="220" alt="Orbit settings in dark mode"> | <img src="docs/img/viewer.png" width="220" alt="Orbit image viewer with zoom controls"> |
-| **Document preview** | **Video playback** | **Health** |
-| <img src="docs/img/document.png" width="220" alt="DOCX document preview inside Orbit"> | <img src="docs/img/video.png" width="220" alt="Encrypted video playback inside Orbit"> | <img src="docs/img/health.png" width="220" alt="Health scan"> |
+| **Document preview** | **Video playback** | **PDF viewer** |
+| <img src="docs/img/document.png" width="220" alt="DOCX document preview inside Orbit"> | <img src="docs/img/video.png" width="220" alt="Encrypted video playback inside Orbit"> | <img src="docs/img/pdf.png" width="220" alt="Continuous PDF viewer inside Orbit"> |
 
 ## How it works
 
@@ -153,7 +160,11 @@ Known limits.
 - Telegram API Terms review and residual clauses 1.3 and 3.3 risk are recorded in [docs/adr/ADR-005-telegram-terms-risk.md](docs/adr/ADR-005-telegram-terms-risk.md). Orbit is not affiliated with or endorsed by Telegram.
 - Telegram sees ciphertext sizes, part counts, and timing.
 - This code has not had an independent security audit.
-- There is no in-app PIN, biometric, or auto-lock yet. Anyone who can unlock the phone can open Orbit.
+- App lock is optional and off by default. When enabled it gates the UI behind the phone's device credential or biometric prompt with a timeout and optional screenshot protection. When disabled, anyone who can unlock the phone can open Orbit. The cached Flutter engine keeps the session in memory while the process lives.
+- Outbound Share and Open with decrypt the chosen files into app-private `orbit-tmp` after a plaintext warning; the folder is cleared before the next outbound action and at startup. PDFs and archives also use private temp data or bounded in-memory processing and never leave the device by themselves.
+- Video background playback uses a Media3 MediaSessionService with a generic "Orbit is playing" notification. Casting is not supported because the local stream is loopback-only.
+- Archives are capped at 512 MiB input, 10,000 entries, 2 GiB expanded total, and 512 MiB per entry. Extraction and ZIP creation call the vault direct import path, which currently caps each entry at 32 MiB.
+- PDF adds PDFium native libraries; the release APK is 55.3 MB.
 - Startup update checks contact GitHub (`api.github.com`) and send your IP address and the `Orbit` User-Agent. There is no setting to disable the check yet.
 - Transfers run under a foreground service with a notification. Android may still stop long jobs under battery pressure.
 - Plaintext staging copies exist in app private storage while an import is queued, running, paused, or failed and are deleted on completion or cancel. PDF temp files are deleted on close and swept at startup; startup also sweeps other stale plaintext temp and cache residue.

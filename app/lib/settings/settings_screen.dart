@@ -9,6 +9,7 @@ import '../health/health_screen.dart';
 import '../l10n/l10n.dart';
 import '../library/trash_screen.dart';
 import '../main.dart';
+import '../security/app_lock_store.dart';
 import '../ui/components.dart';
 import '../ui/gallery.dart';
 import '../ui/locale_store.dart';
@@ -455,13 +456,97 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 }
 
-class _SecuritySection extends StatelessWidget {
+class _SecuritySection extends ConsumerStatefulWidget {
   const _SecuritySection();
 
   @override
-  Widget build(BuildContext context) {
-    Theme.of(context);
+  ConsumerState<_SecuritySection> createState() => _SecuritySectionState();
+}
+
+class _SecuritySectionState extends ConsumerState<_SecuritySection> {
+  var _busy = false;
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _setAppLock(bool enabled) async {
+    if (_busy) return;
     final l10n = context.l10n;
+    final store = ref.read(appLockStoreProvider);
+    final service = ref.read(appLockServiceProvider);
+    if (!enabled) {
+      try {
+        final current = await store.load();
+        await store.save(current.copyWith(enabled: false));
+        await service.setSecureFlag(false);
+      } on Object {
+        _showMessage(l10n.settingsAppLockSaveFailed);
+      }
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final secure = await service.isDeviceSecure();
+      if (!mounted) return;
+      if (!secure) {
+        _showMessage(l10n.settingsAppLockNoScreenLock);
+        return;
+      }
+      final ok = await service.authenticate(
+        title: l10n.settingsAppLockEnableTitle,
+        subtitle: l10n.settingsAppLockConfirmSubtitle,
+        description: l10n.settingsAppLockConfirmDescription,
+      );
+      if (!mounted) return;
+      if (!ok) {
+        _showMessage(l10n.settingsAppLockVerifyFailed);
+        return;
+      }
+      final current = await store.load();
+      await store.save(current.copyWith(enabled: true));
+    } on Object {
+      if (mounted) _showMessage(l10n.settingsAppLockSaveFailed);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _setScreenshot(bool enabled) async {
+    final l10n = context.l10n;
+    final store = ref.read(appLockStoreProvider);
+    final service = ref.read(appLockServiceProvider);
+    try {
+      final current = await store.load();
+      if (!current.enabled) return;
+      await store.save(current.copyWith(screenshotProtection: enabled));
+      await service.setSecureFlag(enabled);
+    } on Object {
+      _showMessage(l10n.settingsAppLockSaveFailed);
+    }
+  }
+
+  Future<void> _setTimeout(int seconds) async {
+    final l10n = context.l10n;
+    final store = ref.read(appLockStoreProvider);
+    try {
+      final current = await store.load();
+      await store.save(current.copyWith(timeoutSeconds: seconds));
+    } on Object {
+      _showMessage(l10n.settingsAppLockSaveFailed);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final settings = ref.watch(appLockSettingsProvider).valueOrNull ??
+        const AppLockSettings();
+    final appLockEnabled = settings.enabled;
+    final screenshotEnabled = appLockEnabled && settings.screenshotProtection;
     return Padding(
       padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
       child: Column(
@@ -492,6 +577,68 @@ class _SecuritySection extends StatelessWidget {
                     title: l10n.settingsLocalIndexTitle,
                     subtitle: l10n.settingsLocalIndexSubtitle,
                   ),
+                  const OrbitRowDivider(indent: 68),
+                  _BackupSwitchTile(
+                    switchKey: const ValueKey('settings-app-lock-toggle'),
+                    icon: Icons.fingerprint_rounded,
+                    tint: OrbitColors.accent,
+                    title: l10n.settingsAppLockTitle,
+                    subtitle: l10n.settingsAppLockSubtitle,
+                    semanticsLabel: l10n.settingsAppLockTitle,
+                    value: appLockEnabled,
+                    enabled: !_busy,
+                    onChanged: _setAppLock,
+                  ),
+                  const OrbitRowDivider(indent: 68),
+                  _BackupSwitchTile(
+                    switchKey: const ValueKey('settings-screenshot-toggle'),
+                    icon: Icons.screenshot_monitor_outlined,
+                    tint: OrbitColors.accent,
+                    title: l10n.settingsBlockScreenshotsTitle,
+                    subtitle: l10n.settingsBlockScreenshotsSubtitle,
+                    semanticsLabel: l10n.settingsBlockScreenshotsTitle,
+                    value: screenshotEnabled,
+                    enabled: appLockEnabled,
+                    onChanged: _setScreenshot,
+                  ),
+                  if (appLockEnabled) ...[
+                    const OrbitRowDivider(indent: 68),
+                    Padding(
+                      padding: const EdgeInsets.all(OrbitSpacing.four),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.settingsLockAfter,
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                          const SizedBox(height: OrbitSpacing.two),
+                          Wrap(
+                            spacing: OrbitSpacing.two,
+                            runSpacing: OrbitSpacing.two,
+                            children: [
+                              for (final (seconds, label) in [
+                                (0, l10n.settingsLockImmediately),
+                                (60, l10n.settingsLockOneMinute),
+                                (300, l10n.settingsLockFiveMinutes),
+                              ])
+                                ChoiceChip(
+                                  key: ValueKey(
+                                    'app-lock-timeout-$seconds',
+                                  ),
+                                  label: Text(label),
+                                  selected: settings.timeoutSeconds == seconds,
+                                  onSelected: (_) {
+                                    HapticFeedback.selectionClick();
+                                    _setTimeout(seconds);
+                                  },
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -638,6 +785,7 @@ class _BackupSwitchTile extends StatelessWidget {
     required this.semanticsLabel,
     required this.value,
     required this.onChanged,
+    this.enabled = true,
   });
 
   final Key switchKey;
@@ -648,12 +796,13 @@ class _BackupSwitchTile extends StatelessWidget {
   final String semanticsLabel;
   final bool value;
   final ValueChanged<bool> onChanged;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return InkWell(
-      onTap: () => onChanged(!value),
+      onTap: enabled ? () => onChanged(!value) : null,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 64),
         child: Padding(
@@ -688,7 +837,7 @@ class _BackupSwitchTile extends StatelessWidget {
                     child: Switch(
                       key: switchKey,
                       value: value,
-                      onChanged: onChanged,
+                      onChanged: enabled ? onChanged : null,
                     ),
                   ),
                 ),

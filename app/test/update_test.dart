@@ -962,15 +962,17 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('tab-settings')));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('settings-updates')),
+        300,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('settings-updates')), findsOneWidget);
       expect(find.text('App updates'), findsOneWidget);
       expect(find.text('Update to 0.19.0 available'), findsOneWidget);
       expect(find.text('v0.18.0'), findsOneWidget);
 
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('settings-updates')),
-      );
-      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('settings-updates')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('update-sheet')), findsOneWidget);
@@ -1020,12 +1022,14 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('tab-settings')));
       await tester.pumpAndSettle();
-      expect(find.text("You're on the latest version"), findsOneWidget);
-
-      await tester.ensureVisible(
+      await tester.scrollUntilVisible(
         find.byKey(const ValueKey('settings-updates')),
+        300,
+        scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
+      expect(find.text("You're on the latest version"), findsOneWidget);
+
       await tester.tap(find.byKey(const ValueKey('settings-updates')));
       await tester.pumpAndSettle();
       expect(service.checkCalls, 2);

@@ -22,10 +22,14 @@ If Play Protect says the app is unknown, tap More details, then Install anyway. 
 
 1. Tap **Create vault**. Orbit creates an encrypted vault on this phone and opens your Library. No seed words are shown.
 2. Tap **Import** and choose one or more files. They appear in your Library and upload together through Transfers. Open Transfers from the top-bar arrows, the progress pill, or Settings > Transfers.
-3. Tap a file to preview it. The three-dot menu has Rename, Details, Save a copy, and Delete. Delete moves it to Trash; Trash can restore it or remove it permanently.
-4. Open **Settings > Appearance** to pick System, Light, or Dark, and **Settings > Language** for System, English, Español, or हिन्दी. Both choices are remembered.
-5. Open **Settings > On-device OCR** if you want to recognize text in photos and PDFs and save tags. It is off by default and runs only on this phone; text and tags stay in the encrypted database.
-6. Your 24 word recovery phrase is kept in **Settings > Recovery phrase**. Tap Show recovery phrase and write it down on paper when you are ready. It is the only way to restore your vault on another phone.
+3. Tap a file to preview it. Long-press files or folders to select several for move, copy, rename, share, compress, favorite, hide, or delete. The three-dot menu has Rename, Details, Save a copy, Open with, Share, History, Delete, and archive browsing for ZIP files. Delete moves items to Trash; Trash can restore or purge them and has Empty trash.
+4. Inside a folder use the sort and filter controls and the grid/list toggle. Favorites stay on the Library home and in the wide-screen sidebar. Images, Videos, Audio, Documents, and Other open their own pages. Swipe photos in the viewer or use the arrow buttons.
+5. PDFs scroll continuously with pinch and double-tap zoom, in-document search, text selection, outline, links, password prompt, night mode, and page jump. Videos have speed, fit modes, gestures, lock, fullscreen, subtitles and audio tracks, picture-in-picture, background playback, and resume position. Audio players support speed and resume.
+6. Open **Settings > App lock** to require your phone's PIN, pattern, password, or biometric before opening Orbit, with an auto-lock timeout. **Block screenshots** hides Orbit in the recents list and blocks screenshots.
+7. Open **Settings > Appearance** to pick System, Light, or Dark, and **Settings > Language** for System, English, Español, or हिन्दी. Both choices are remembered.
+8. Open **Settings > On-device OCR** if you want to recognize text in photos and PDFs and save tags. It is off by default and runs only on this phone; text and tags stay in the encrypted database.
+9. Per-file History in the file menu shows recorded changes. Storage and Tags are available from the Library sidebar, overflow menu, or home. Compress selections to ZIP and tap a ZIP file to browse or extract it into the vault.
+10. Your 24 word recovery phrase is kept in **Settings > Recovery phrase**. Tap Show recovery phrase and write it down on paper when you are ready. It is the only way to restore your vault on another phone.
 
 ## Updates
 
@@ -53,7 +57,8 @@ The recovery phrase is sensitive. Anyone with it can read your vault. Do not sto
 - Swipe left or right in the photo viewer to move between images; arrow buttons do the same.
 - Resilient mode is optional and off by default. For Telegram-backed vaults, it mirrors encrypted parity shards to a second private Telegram channel. Live parity channel discovery is tested with scripted gateways, not yet against a live Telegram account.
 - OCR currently recognizes Latin-script text bundled with the app. It does not send images or text to a server.
-- There is no in-app PIN, biometric, or auto-lock in this build. Anyone who can unlock your phone can open Orbit.
+- App lock is optional and off by default. Enable it in Settings > App lock, which uses your device PIN, pattern, password, or biometric. When disabled, anyone who can unlock your phone can open Orbit. Screen capture protection is optional too.
+- Share and Open with decrypt the chosen file into app-private `orbit-tmp` after a plaintext warning. The folder is cleared before the next outbound action and at startup. Opening to other apps means plaintext leaves the vault's encryption boundary.
 - Android backup and device transfer are off for all app data. Vault keys, the local index, and plaintext staging copies are never included in Google backup or device transfer. Reinstalling Orbit starts fresh; restore a Telegram-backed vault with your recovery phrase, and keep local-only files elsewhere.
 - Plaintext staging copies stay in app-private storage while an import is queued, running, paused, or failed and are deleted on completion or cancel. PDF temp files are deleted on close and swept at startup.
 - Telegram sign-in, channel setup, single-file upload, and read-back were live-tested on an emulator. Large multi-GB transfers, resume after a process kill, and restore on a second phone are not proven on a real account yet.

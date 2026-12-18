@@ -1,0 +1,939 @@
+package com.sachind6.orbit
+
+import android.app.Activity
+import android.app.PictureInPictureParams
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Rational
+import androidx.annotation.OptIn
+import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
+import androidx.media3.common.text.CueGroup
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import io.flutter.view.TextureRegistry
+import kotlin.math.roundToInt
+
+@OptIn(UnstableApi::class)
+class OrbitMedia3Bridge(
+    activity: Activity,
+    messenger: BinaryMessenger,
+    private val textureRegistry: TextureRegistry,
+) {
+    private val appContext: Context = activity.applicationContext
+    @Volatile
+    private var host: Activity? = activity
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val channel = MethodChannel(messenger, CHANNEL_NAME)
+
+    private var disposed = false
+    private var player: ExoPlayer? = null
+    private var surfaceProducer: TextureRegistry.SurfaceProducer? = null
+    private var textureId: Long? = null
+    private var currentUrl: String? = null
+    private var lastError: String? = null
+    private var pip = false
+    private var audioTracks: List<Map<String, Any?>> = emptyList()
+    private var subtitleTracks: List<Map<String, Any?>> = emptyList()
+    private var selectedAudio: Map<String, Any?>? = null
+    private var selectedText: Map<String, Any?>? = null
+    private var surfaceWidth = 0
+    private var surfaceHeight = 0
+    private var emitScheduled = false
+    private var tickerRunning = false
+
+    private val playerListener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(
+                    Player.EVENT_TRACKS_CHANGED,
+                    Player.EVENT_TRACK_SELECTION_PARAMETERS_CHANGED,
+                )
+            ) {
+                refreshTracks(player)
+            }
+            scheduleEmit()
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            lastError = formatPlayerError(error)
+            scheduleEmit()
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            scheduleEmit()
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            scheduleEmit()
+        }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            updateSurfaceSize(videoSize)
+            scheduleEmit()
+        }
+
+        override fun onCues(cueGroup: CueGroup) {
+            scheduleEmit()
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            scheduleEmit()
+        }
+    }
+
+    private val positionTicker = object : Runnable {
+        override fun run() {
+            if (disposed || !tickerRunning) return
+            val current = player
+            if (current != null &&
+                (current.isPlaying || current.playbackState == Player.STATE_BUFFERING)
+            ) {
+                emitStateNow()
+            }
+            if (tickerRunning) {
+                mainHandler.postDelayed(this, POSITION_UPDATE_MS)
+            }
+        }
+    }
+
+    init {
+        channel.setMethodCallHandler { call, result ->
+            onMain { handleCall(call, result) }
+        }
+        pip = currentPipFlag()
+    }
+
+    fun dispose() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { disposeOnMain() }
+            return
+        }
+        disposeOnMain()
+    }
+
+    private fun disposeOnMain() {
+        if (disposed) return
+        disposed = true
+        channel.setMethodCallHandler(null)
+        host = null
+        releasePlayerInternal()
+        mainHandler.removeCallbacksAndMessages(null)
+        emitScheduled = false
+    }
+
+    fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean) {
+        onMain {
+            if (disposed) return@onMain
+            val changed = pip != isInPictureInPictureMode
+            pip = isInPictureInPictureMode
+            if (changed) scheduleEmit()
+        }
+    }
+
+    private fun onMain(action: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            action()
+        } else {
+            mainHandler.post(action)
+        }
+    }
+
+    private fun handleCall(call: MethodCall, result: MethodChannel.Result) {
+        if (disposed) {
+            result.error("disposed", "Player bridge disposed.", null)
+            return
+        }
+        when (call.method) {
+            "create" -> createPlayer(result)
+            "open" -> openMedia(call, result)
+            "play" -> play(result)
+            "pause" -> pause(result)
+            "seekTo" -> seekTo(call, result)
+            "setSpeed" -> setSpeed(call, result)
+            "setVolume" -> setVolume(call, result)
+            "release" -> {
+                stopBackgroundInternal()
+                releasePlayerInternal()
+                result.success(true)
+            }
+            "getTracks" -> getTracks(result)
+            "selectTrack" -> selectTrack(call, result)
+            "setTextEnabled" -> setTextEnabled(call, result)
+            "enterPip" -> enterPip(result)
+            "isInPip" -> result.success(isInPipNow())
+            "startBackground" -> startBackground(result)
+            "stopBackground" -> {
+                stopBackgroundInternal()
+                result.success(true)
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun createPlayer(result: MethodChannel.Result) {
+        if (player != null) {
+            result.success(textureId)
+            return
+        }
+        var producer: TextureRegistry.SurfaceProducer? = null
+        try {
+            val createdProducer = textureRegistry.createSurfaceProducer()
+            producer = createdProducer
+            val attributes = AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                .build()
+            val exo = ExoPlayer.Builder(appContext)
+                .setAudioAttributes(attributes, true)
+                .setHandleAudioBecomingNoisy(true)
+                .build()
+            surfaceProducer = createdProducer
+            player = exo
+            textureId = createdProducer.id()
+            createdProducer.setCallback(object : TextureRegistry.SurfaceProducer.Callback {
+                override fun onSurfaceCreated() {
+                    onMain {
+                        if (disposed) return@onMain
+                        val current = player ?: return@onMain
+                        val active = surfaceProducer ?: return@onMain
+                        if (active.id() != createdProducer.id()) return@onMain
+                        try {
+                            current.setVideoSurface(active.surface)
+                        } catch (_: Exception) {
+                            // The surface can disappear while the player is backgrounded.
+                        }
+                    }
+                }
+
+                override fun onSurfaceDestroyed() {
+                    onMain {
+                        if (disposed) return@onMain
+                        val current = player ?: return@onMain
+                        val active = surfaceProducer ?: return@onMain
+                        if (active.id() != createdProducer.id()) return@onMain
+                        try {
+                            current.clearVideoSurface()
+                        } catch (_: Exception) {
+                            // Already detached.
+                        }
+                    }
+                }
+            })
+            exo.addListener(playerListener)
+            try {
+                exo.setVideoSurface(createdProducer.surface)
+            } catch (_: Exception) {
+                // Surface can be unavailable until the first frame.
+            }
+            startTicker()
+            result.success(textureId)
+        } catch (_: Exception) {
+            try {
+                producer?.release()
+            } catch (_: Exception) {
+                // Ignore cleanup failure.
+            }
+            releasePlayerInternal()
+            result.error("create_failed", "Could not start the native player.", null)
+        }
+    }
+
+    private fun openMedia(call: MethodCall, result: MethodChannel.Result) {
+        val exo = player
+        if (exo == null) {
+            result.error("no_player", "Player is not created.", null)
+            return
+        }
+        val url = call.argument<Any>("url") as? String
+        if (url.isNullOrBlank() || url.length > MAX_URL_LENGTH) {
+            result.error("bad_args", "Invalid media URL.", null)
+            return
+        }
+        val uri = try {
+            Uri.parse(url)
+        } catch (_: Exception) {
+            null
+        }
+        val scheme = uri?.scheme?.lowercase()
+        if (uri == null || scheme == null || scheme !in ALLOWED_SCHEMES) {
+            result.error("bad_args", "Unsupported media URL.", null)
+            return
+        }
+        val rawStart = call.argument<Any>("startPositionMs")
+        val startMs: Long = if (rawStart == null) {
+            0L
+        } else {
+            parseNonNegativeLong(rawStart)
+                ?: run {
+                    result.error("bad_args", "Invalid start position.", null)
+                    return
+                }
+        }
+        val rawAutoPlay = call.argument<Any>("autoPlay")
+        val autoPlay: Boolean = if (rawAutoPlay == null) {
+            true
+        } else if (rawAutoPlay is Boolean) {
+            rawAutoPlay
+        } else {
+            result.error("bad_args", "Invalid autoPlay flag.", null)
+            return
+        }
+        currentUrl = url
+        lastError = null
+        audioTracks = emptyList()
+        subtitleTracks = emptyList()
+        selectedAudio = null
+        selectedText = null
+        val item = MediaItem.Builder().setUri(uri).build()
+        exo.setMediaItem(item, startMs)
+        exo.playWhenReady = autoPlay
+        exo.prepare()
+        refreshTracks(exo)
+        scheduleEmit()
+        result.success(true)
+    }
+
+    private fun play(result: MethodChannel.Result) {
+        val exo = player
+        if (exo == null) {
+            result.error("no_player", "Player is not created.", null)
+            return
+        }
+        if (OrbitBackgroundHandoff.active) stopBackgroundInternal()
+        exo.play()
+        scheduleEmit()
+        result.success(true)
+    }
+
+    private fun pause(result: MethodChannel.Result) {
+        val exo = player
+        if (exo == null) {
+            result.error("no_player", "Player is not created.", null)
+            return
+        }
+        if (OrbitBackgroundHandoff.active) stopBackgroundInternal()
+        exo.pause()
+        scheduleEmit()
+        result.success(true)
+    }
+
+    private fun seekTo(call: MethodCall, result: MethodChannel.Result) {
+        val exo = player
+        if (exo == null) {
+            result.error("no_player", "Player is not created.", null)
+            return
+        }
+        val ms = parseNonNegativeLong(call.argument<Any>("ms"))
+        if (ms == null) {
+            result.error("bad_args", "Invalid seek position.", null)
+            return
+        }
+        if (OrbitBackgroundHandoff.active) stopBackgroundInternal()
+        exo.seekTo(ms)
+        scheduleEmit()
+        result.success(true)
+    }
+
+    private fun setSpeed(call: MethodCall, result: MethodChannel.Result) {
+        val exo = player
+        if (exo == null) {
+            result.error("no_player", "Player is not created.", null)
+            return
+        }
+        val speed = parseFiniteDouble(call.argument<Any>("speed"))
+        if (speed == null || speed < MIN_SPEED || speed > MAX_SPEED) {
+            result.error("bad_args", "Invalid playback speed.", null)
+            return
+        }
+        exo.playbackParameters = PlaybackParameters(speed.toFloat())
+        scheduleEmit()
+        result.success(true)
+    }
+
+    private fun setVolume(call: MethodCall, result: MethodChannel.Result) {
+        val exo = player
+        if (exo == null) {
+            result.error("no_player", "Player is not created.", null)
+            return
+        }
+        val volume = parseFiniteDouble(call.argument<Any>("volume"))
+        if (volume == null || volume < 0.0 || volume > 1.0) {
+            result.error("bad_args", "Invalid volume.", null)
+            return
+        }
+        exo.volume = volume.toFloat()
+        scheduleEmit()
+        result.success(true)
+    }
+
+    private fun getTracks(result: MethodChannel.Result) {
+        val exo = player
+        if (exo == null) {
+            result.error("no_player", "Player is not created.", null)
+            return
+        }
+        refreshTracks(exo)
+        result.success(
+            mapOf(
+                "audioTracks" to audioTracks,
+                "subtitleTracks" to subtitleTracks,
+                "selectedAudio" to selectedAudio,
+                "selectedText" to selectedText,
+            ),
+        )
+    }
+
+    private fun selectTrack(call: MethodCall, result: MethodChannel.Result) {
+        val exo = player
+        if (exo == null) {
+            result.error("no_player", "Player is not created.", null)
+            return
+        }
+        val type = call.argument<Any>("type") as? String
+        if (type != "audio" && type != "text") {
+            result.error("bad_args", "Track type must be audio or text.", null)
+            return
+        }
+        val groupIndex = parseInt(call.argument<Any>("groupIndex"))
+        if (groupIndex == null) {
+            result.error("bad_args", "Invalid track group.", null)
+            return
+        }
+        val rawTrackIndex = call.argument<Any>("trackIndex")
+        val trackIndex: Int? = if (rawTrackIndex == null) {
+            null
+        } else {
+            parseInt(rawTrackIndex)
+                ?: run {
+                    result.error("bad_args", "Invalid track index.", null)
+                    return
+                }
+        }
+        val expectedType = if (type == "audio") {
+            C.TRACK_TYPE_AUDIO
+        } else {
+            C.TRACK_TYPE_TEXT
+        }
+        var builder = exo.trackSelectionParameters.buildUpon()
+        if (type == "text" && trackIndex == null) {
+            builder = builder
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+        } else {
+            if (trackIndex == null) {
+                result.error("bad_args", "Audio track index is required.", null)
+                return
+            }
+            val groups = exo.currentTracks.groups
+            if (groupIndex !in groups.indices) {
+                result.error("bad_args", "Track group not found.", null)
+                return
+            }
+            val group = groups[groupIndex]
+            if (group.type != expectedType) {
+                result.error("bad_args", "Track type does not match group.", null)
+                return
+            }
+            if (trackIndex !in 0 until group.length) {
+                result.error("bad_args", "Track not found.", null)
+                return
+            }
+            if (expectedType == C.TRACK_TYPE_TEXT) {
+                builder = builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            }
+            builder = builder
+                .clearOverridesOfType(expectedType)
+                .setOverrideForType(
+                    TrackSelectionOverride(group.mediaTrackGroup, trackIndex),
+                )
+        }
+        exo.trackSelectionParameters = builder.build()
+        refreshTracks(exo)
+        scheduleEmit()
+        result.success(true)
+    }
+
+    private fun setTextEnabled(call: MethodCall, result: MethodChannel.Result) {
+        val exo = player
+        if (exo == null) {
+            result.error("no_player", "Player is not created.", null)
+            return
+        }
+        val enabled = call.argument<Any>("enabled") as? Boolean
+        if (enabled == null) {
+            result.error("bad_args", "Invalid subtitles flag.", null)
+            return
+        }
+        var builder = exo.trackSelectionParameters.buildUpon()
+        builder = if (enabled) {
+            builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+        } else {
+            builder
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+        }
+        exo.trackSelectionParameters = builder.build()
+        refreshTracks(exo)
+        scheduleEmit()
+        result.success(true)
+    }
+
+    private fun enterPip(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            result.success(false)
+            return
+        }
+        enterPipInternal(result)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun enterPipInternal(result: MethodChannel.Result) {
+        val activity = host
+        if (activity == null || activity.isFinishing || activity.isDestroyed) {
+            result.success(false)
+            return
+        }
+        if (!activity.packageManager.hasSystemFeature(
+                PackageManager.FEATURE_PICTURE_IN_PICTURE,
+            )
+        ) {
+            result.success(false)
+            return
+        }
+        if (player == null) {
+            result.error("no_player", "Player is not created.", null)
+            return
+        }
+        try {
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(pipAspectRatio())
+                .build()
+            result.success(activity.enterPictureInPictureMode(params))
+        } catch (_: Exception) {
+            result.success(false)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun isInPipInternal(): Boolean {
+        val activity = host ?: return pip
+        if (activity.isFinishing || activity.isDestroyed) return pip
+        return try {
+            activity.isInPictureInPictureMode
+        } catch (_: Exception) {
+            pip
+        }
+    }
+
+    private fun isInPipNow(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        return isInPipInternal()
+    }
+
+    private fun currentPipFlag(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        return try {
+            host?.isInPictureInPictureMode ?: false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun pipAspectRatio(): Rational {
+        val size = player?.videoSize
+        val width = size?.width ?: 0
+        val height = size?.height ?: 0
+        if (width <= 0 || height <= 0) return Rational(16, 9)
+        val ratio = (width.toDouble() / height.toDouble())
+            .coerceIn(1.0 / 2.39, 2.39)
+        return if (ratio >= 1.0) {
+            Rational((ratio * 1000).roundToInt().coerceAtLeast(1), 1000)
+        } else {
+            Rational(1000, (1000.0 / ratio).roundToInt().coerceAtLeast(1))
+        }
+    }
+
+    private fun startBackground(result: MethodChannel.Result) {
+        val exo = player
+        val url = currentUrl
+        if (exo == null || url == null || exo.mediaItemCount == 0) {
+            result.success(false)
+            return
+        }
+        if (OrbitBackgroundHandoff.active) {
+            result.success(true)
+            return
+        }
+        val state = exo.playbackState
+        if (!exo.playWhenReady ||
+            state == Player.STATE_ENDED ||
+            state == Player.STATE_IDLE
+        ) {
+            result.success(false)
+            return
+        }
+        val request = OrbitBackgroundRequest(
+            url = url,
+            positionMs = exo.currentPosition.coerceAtLeast(0L),
+            speed = exo.playbackParameters.speed,
+            volume = exo.volume,
+        )
+        OrbitBackgroundHandoff.pendingRequest = request
+        OrbitBackgroundHandoff.lastPositionMs = request.positionMs
+        val intent = Intent(appContext, OrbitPlaybackService::class.java)
+            .setAction(OrbitPlaybackService.ACTION_START)
+        try {
+            ContextCompat.startForegroundService(appContext, intent)
+        } catch (_: Exception) {
+            OrbitBackgroundHandoff.pendingRequest = null
+            result.success(false)
+            return
+        }
+        OrbitBackgroundHandoff.active = true
+        exo.pause()
+        scheduleEmit()
+        result.success(true)
+    }
+
+    private fun stopBackgroundInternal() {
+        val wasActive = OrbitBackgroundHandoff.active
+        val exo = player
+        if (wasActive && exo != null && exo.mediaItemCount > 0) {
+            val position = OrbitBackgroundHandoff.lastPositionMs
+            if (position > 0) {
+                try {
+                    exo.seekTo(position)
+                } catch (_: Exception) {
+                    // Keep the local position if the seek fails.
+                }
+            }
+        }
+        OrbitBackgroundHandoff.pendingRequest = null
+        OrbitBackgroundHandoff.active = false
+        try {
+            appContext.stopService(Intent(appContext, OrbitPlaybackService::class.java))
+        } catch (_: Exception) {
+            // Service was already stopped.
+        }
+        if (wasActive) scheduleEmit()
+    }
+
+    private fun refreshTracks(exo: Player) {
+        val audio = ArrayList<Map<String, Any?>>()
+        val text = ArrayList<Map<String, Any?>>()
+        var selectedAudioTrack: Map<String, Any?>? = null
+        var selectedTextTrack: Map<String, Any?>? = null
+        var groups: List<Tracks.Group>? = null
+        try {
+            groups = exo.currentTracks.groups
+        } catch (_: Exception) {
+            groups = null
+        }
+        if (groups != null) {
+            for ((groupIndex, group) in groups.withIndex()) {
+                val type = group.type
+                if (type != C.TRACK_TYPE_AUDIO && type != C.TRACK_TYPE_TEXT) continue
+                val target = if (type == C.TRACK_TYPE_AUDIO) audio else text
+                for (trackIndex in 0 until group.length) {
+                    val format = group.getTrackFormat(trackIndex)
+                    val selected = group.isTrackSelected(trackIndex)
+                    val entry = linkedMapOf<String, Any?>(
+                        "index" to target.size,
+                        "groupIndex" to groupIndex,
+                        "trackIndex" to trackIndex,
+                        "language" to format.language,
+                        "label" to format.label,
+                        "codec" to (format.sampleMimeType ?: format.codecs ?: ""),
+                        "selected" to selected,
+                    )
+                    target.add(entry)
+                    if (selected) {
+                        val selection = mapOf<String, Any?>(
+                            "groupIndex" to groupIndex,
+                            "trackIndex" to trackIndex,
+                        )
+                        if (type == C.TRACK_TYPE_AUDIO && selectedAudioTrack == null) {
+                            selectedAudioTrack = selection
+                        } else if (type == C.TRACK_TYPE_TEXT && selectedTextTrack == null) {
+                            selectedTextTrack = selection
+                        }
+                    }
+                }
+            }
+        }
+        audioTracks = audio
+        subtitleTracks = text
+        selectedAudio = selectedAudioTrack
+        selectedText = selectedTextTrack
+    }
+
+    private fun updateSurfaceSize(videoSize: VideoSize) {
+        val width = videoSize.width
+        val height = videoSize.height
+        if (width <= 0 || height <= 0) return
+        if (width == surfaceWidth && height == surfaceHeight) return
+        surfaceWidth = width
+        surfaceHeight = height
+        try {
+            surfaceProducer?.setSize(width, height)
+        } catch (_: Exception) {
+            // Texture resizing is best effort.
+        }
+    }
+
+    private fun startTicker() {
+        if (tickerRunning) return
+        tickerRunning = true
+        mainHandler.postDelayed(positionTicker, POSITION_UPDATE_MS)
+    }
+
+    private fun scheduleEmit() {
+        if (disposed || player == null || emitScheduled) return
+        emitScheduled = true
+        mainHandler.post {
+            emitScheduled = false
+            if (disposed || player == null) return@post
+            emitStateNow()
+        }
+    }
+
+    private fun emitStateNow() {
+        if (disposed) return
+        val exo = player ?: return
+        val videoSize = exo.videoSize
+        val duration = exo.duration
+        val playbackState = exo.playbackState
+        val state = linkedMapOf<String, Any?>(
+            "playing" to exo.isPlaying,
+            "playbackState" to playbackState,
+            "isBuffering" to (playbackState == Player.STATE_BUFFERING),
+            "ended" to (playbackState == Player.STATE_ENDED),
+            "positionMs" to exo.currentPosition.coerceAtLeast(0L),
+            "durationMs" to if (duration == C.TIME_UNSET || duration < 0) 0L else duration,
+            "bufferedMs" to exo.bufferedPosition.coerceAtLeast(0L),
+            "speed" to exo.playbackParameters.speed.toDouble(),
+            "videoWidth" to videoSize.width,
+            "videoHeight" to videoSize.height,
+            "pip" to isInPipNow(),
+            "error" to lastError,
+            "cues" to currentCueTexts(exo),
+            "audioTracks" to audioTracks,
+            "subtitleTracks" to subtitleTracks,
+            "selectedAudio" to selectedAudio,
+            "selectedText" to selectedText,
+        )
+        try {
+            channel.invokeMethod(EVENT_METHOD, state)
+        } catch (_: Exception) {
+            // The Dart isolate may be detached.
+        }
+    }
+
+    private fun currentCueTexts(exo: Player): List<String> {
+        val cues = try {
+            exo.currentCues.cues
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        val texts = ArrayList<String>(cues.size)
+        for (cue in cues) {
+            val text = cue.text?.toString()?.trim()
+            if (!text.isNullOrEmpty()) texts.add(text)
+        }
+        return texts
+    }
+
+    private fun releasePlayerInternal() {
+        tickerRunning = false
+        mainHandler.removeCallbacks(positionTicker)
+        val exo = player
+        player = null
+        if (exo != null) {
+            try {
+                exo.removeListener(playerListener)
+            } catch (_: Exception) {
+                // Listener already removed.
+            }
+            try {
+                exo.clearVideoSurface()
+            } catch (_: Exception) {
+                // Surface already detached.
+            }
+            try {
+                exo.release()
+            } catch (_: Exception) {
+                // Ignore release failure.
+            }
+        }
+        val producer = surfaceProducer
+        surfaceProducer = null
+        if (producer != null) {
+            try {
+                producer.setCallback(null)
+            } catch (_: Exception) {
+                // Ignore callback cleanup failure.
+            }
+            try {
+                producer.release()
+            } catch (_: Exception) {
+                // Texture already released.
+            }
+        }
+        textureId = null
+        currentUrl = null
+        lastError = null
+        audioTracks = emptyList()
+        subtitleTracks = emptyList()
+        selectedAudio = null
+        selectedText = null
+        surfaceWidth = 0
+        surfaceHeight = 0
+        emitScheduled = false
+    }
+
+    private fun formatPlayerError(error: PlaybackException): String {
+        val code = error.errorCodeName
+        val detail = sanitizeErrorText(error.message)
+        return if (detail.isEmpty()) code else "$code: $detail"
+    }
+
+    private fun sanitizeErrorText(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        var text = raw.trim()
+        text = LOOPBACK_URL_REGEX.replace(text, "[redacted local URL]")
+        text = HTTP_URL_REGEX.replace(text, "[redacted URL]")
+        text = FILE_URL_REGEX.replace(text, "[redacted path]")
+        text = UNIX_PATH_REGEX.replace(text, "[redacted path]")
+        text = WINDOWS_PATH_REGEX.replace(text, "[redacted path]")
+        text = TOKEN_REGEX.replace(text, "token=[redacted]")
+        text = LONG_TOKEN_REGEX.replace(text, "[redacted]")
+        return text.trim().take(MAX_ERROR_LENGTH)
+    }
+
+    private fun parseNonNegativeLong(value: Any?): Long? {
+        val longValue: Long = when (value) {
+            is Int -> value.toLong()
+            is Long -> value
+            is Short -> value.toLong()
+            is Byte -> value.toLong()
+            is Double -> {
+                if (!value.isFinite() || value < 0.0 ||
+                    value != Math.floor(value) || value > MAX_SAFE_DOUBLE_LONG
+                ) {
+                    return null
+                }
+                value.toLong()
+            }
+            is Float -> {
+                val doubleValue = value.toDouble()
+                if (!doubleValue.isFinite() || doubleValue < 0.0 ||
+                    doubleValue != Math.floor(doubleValue) ||
+                    doubleValue > MAX_SAFE_DOUBLE_LONG
+                ) {
+                    return null
+                }
+                doubleValue.toLong()
+            }
+            else -> return null
+        }
+        return if (longValue < 0L) null else longValue
+    }
+
+    private fun parseInt(value: Any?): Int? {
+        val longValue: Long = when (value) {
+            is Int -> return value
+            is Long -> value
+            is Short -> return value.toInt()
+            is Byte -> return value.toInt()
+            is Double -> {
+                if (!value.isFinite() || value != Math.floor(value) ||
+                    value < Int.MIN_VALUE.toDouble() || value > Int.MAX_VALUE.toDouble()
+                ) {
+                    return null
+                }
+                return value.toInt()
+            }
+            is Float -> {
+                val doubleValue = value.toDouble()
+                if (!doubleValue.isFinite() ||
+                    doubleValue != Math.floor(doubleValue) ||
+                    doubleValue < Int.MIN_VALUE.toDouble() ||
+                    doubleValue > Int.MAX_VALUE.toDouble()
+                ) {
+                    return null
+                }
+                return doubleValue.toInt()
+            }
+            else -> return null
+        }
+        if (longValue < Int.MIN_VALUE.toLong() || longValue > Int.MAX_VALUE.toLong()) {
+            return null
+        }
+        return longValue.toInt()
+    }
+
+    private fun parseFiniteDouble(value: Any?): Double? {
+        val number = value as? Number ?: return null
+        val doubleValue = number.toDouble()
+        return if (doubleValue.isFinite()) doubleValue else null
+    }
+
+    companion object {
+        private const val CHANNEL_NAME = "orbit/media3"
+        private const val EVENT_METHOD = "onMediaEvent"
+        private const val POSITION_UPDATE_MS = 200L
+        private const val MAX_URL_LENGTH = 8192
+        private const val MIN_SPEED = 0.25
+        private const val MAX_SPEED = 4.0
+        private const val MAX_ERROR_LENGTH = 500
+        private const val MAX_SAFE_DOUBLE_LONG = 9_007_199_254_740_991.0
+        private val ALLOWED_SCHEMES = setOf("http", "https", "content", "file")
+        private val LOOPBACK_URL_REGEX = Regex(
+            """https?://(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?[^\s]*""",
+            RegexOption.IGNORE_CASE,
+        )
+        private val HTTP_URL_REGEX = Regex(
+            """https?://[^\s]+""",
+            RegexOption.IGNORE_CASE,
+        )
+        private val FILE_URL_REGEX = Regex(
+            """file://[^\s]+""",
+            RegexOption.IGNORE_CASE,
+        )
+        private val UNIX_PATH_REGEX = Regex(
+            """(?:/Users/|/home/|/data/|/storage/|/var/|/tmp/|/private/|/mnt/|/sdcard/|/cache/|/files/)[^\s,;:)\]]*""",
+        )
+        private val WINDOWS_PATH_REGEX = Regex(
+            """[A-Za-z]:\\[^\s,;:)\]]*""",
+        )
+        private val TOKEN_REGEX = Regex(
+            """token\s*[=:]\s*[^\s&,;)\]]+""",
+            RegexOption.IGNORE_CASE,
+        )
+        private val LONG_TOKEN_REGEX = Regex(
+            """\b[A-Za-z0-9_-]{24,}\b""",
+        )
+    }
+}

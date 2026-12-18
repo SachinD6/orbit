@@ -1,16 +1,12 @@
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-// Renderer interfaces only, like pdf_view.dart. The barrel pulls in widgets
-// that need a newer Flutter than this app ships.
-// ignore: implementation_imports
-import 'package:pdfx/src/renderer/interfaces/document.dart';
-// ignore: implementation_imports
-import 'package:pdfx/src/renderer/interfaces/page.dart';
+import 'package:pdfrx/pdfrx.dart';
 
 import 'ocr_service.dart';
 import 'tagging.dart';
@@ -95,34 +91,38 @@ class MlKitOcrService extends OcrServiceBase {
     PdfDocument? document;
     try {
       document = await PdfDocument.openFile(file.path);
-      final pageCount = min(document.pagesCount, maxPages);
+      final pageCount = min(document.pages.length, maxPages);
       final parts = <String>[];
       for (var pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
-        final page = await document.getPage(pageNumber);
+        final page = document.pages[pageNumber - 1];
+        final longest = max(page.width, page.height);
+        final scale = longest > 0 ? min(2.0, _maxPdfPageSide / longest) : 2.0;
+        final rendered = await page.render(
+          fullWidth: max(1.0, page.width * scale),
+          fullHeight: max(1.0, page.height * scale),
+        );
+        if (rendered == null) continue;
         try {
-          final longest = max(page.width, page.height);
-          final scale = longest > 0 ? min(2.0, _maxPdfPageSide / longest) : 2.0;
-          final rendered = await page.render(
-            width: max(1, page.width * scale),
-            height: max(1, page.height * scale),
-            format: PdfPageImageFormat.jpeg,
-            quality: 90,
-          );
-          if (rendered == null) continue;
-          final pageFile = File(p.join(dir.path, _tempName('.jpg')));
-          tempFiles.add(pageFile);
-          await pageFile.writeAsBytes(rendered.bytes, flush: true);
-          final recognized = await _active.processImage(
-            InputImage.fromFilePath(pageFile.path),
-          );
-          if (recognized.text.trim().isNotEmpty) parts.add(recognized.text);
-          await _deleteQuietly(pageFile);
-        } finally {
+          final image = await rendered.createImage();
           try {
-            await page.close();
-          } on Object {
-            // The page may already be closed.
+            final data = await image.toByteData(format: ui.ImageByteFormat.png);
+            if (data == null) continue;
+            final pageFile = File(p.join(dir.path, _tempName('.png')));
+            tempFiles.add(pageFile);
+            await pageFile.writeAsBytes(
+              data.buffer.asUint8List(),
+              flush: true,
+            );
+            final recognized = await _active.processImage(
+              InputImage.fromFilePath(pageFile.path),
+            );
+            if (recognized.text.trim().isNotEmpty) parts.add(recognized.text);
+            await _deleteQuietly(pageFile);
+          } finally {
+            image.dispose();
           }
+        } finally {
+          rendered.dispose();
         }
       }
       final text = parts.join('\n\n');
@@ -130,7 +130,7 @@ class MlKitOcrService extends OcrServiceBase {
     } finally {
       if (document != null) {
         try {
-          await document.close();
+          await document.dispose();
         } on Object {
           // The document may already be closed.
         }

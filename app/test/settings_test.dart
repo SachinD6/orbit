@@ -24,18 +24,25 @@ void main() {
     expect(find.byKey(const ValueKey('settings-trash')), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-export')), findsOneWidget);
     expect(find.text('Export decrypted'), findsOneWidget);
-    expect(find.byKey(const ValueKey('settings-health')), findsOneWidget);
-    expect(find.text('Where files live'), findsOneWidget);
-    expect(find.text('Design gallery'), findsOneWidget);
-    expect(find.text('Telegram API'), findsOneWidget);
-    expect(find.text('Source code'), findsOneWidget);
-    expect(find.text('MIT license'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('settings-trash')));
     await tester.pumpAndSettle();
     expect(find.text('Trash is empty.'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('settings-health')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-health')), findsOneWidget);
+    expect(find.text('Where files live'), findsOneWidget);
+    expect(find.text('Design gallery'), findsOneWidget);
+    expect(find.text('Telegram API'), findsOneWidget);
+    expect(find.text('Source code'), findsOneWidget);
+    expect(find.text('MIT license'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('settings-health')));
     await tester.pumpAndSettle();

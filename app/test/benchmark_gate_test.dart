@@ -142,7 +142,7 @@ void main() {
     skip: benchEnabled
         ? null
         : 'set ORBIT_BENCH=1 to run the 200k benchmark gate; '
-              'see docs/BENCHMARKS.md',
+            'see docs/BENCHMARKS.md',
     timeout: const Timeout(Duration(minutes: 10)),
   );
 }

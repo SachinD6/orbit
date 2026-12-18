@@ -1,24 +1,79 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-// Renderer interfaces only. The pdfx barrel exports viewer widgets that
-// need a newer Flutter than this app ships.
-// ignore: implementation_imports
-import 'package:pdfx/src/renderer/interfaces/document.dart';
-// ignore: implementation_imports
-import 'package:pdfx/src/renderer/interfaces/page.dart';
+import 'package:pdfrx/pdfrx.dart';
 
+import '../l10n/l10n.dart';
 import '../main.dart';
+import '../settings/backup_rules.dart';
 import '../ui/tokens.dart';
+import 'pdf_helpers.dart';
 
 /// Opens a decrypted temp file. Tests can swap out the PDFium platform call.
-typedef PdfDocumentOpener = Future<PdfDocument> Function(String path);
+typedef PdfDocumentOpener = Future<PdfDocument> Function(
+  String path, {
+  PdfPasswordProvider? passwordProvider,
+});
 
 /// Deletes a decrypted temp file. Defaults to the vault service helper.
 typedef PdfTempFileDeleter = Future<void> Function(File file);
+
+Future<PdfDocument> _defaultPdfOpener(
+  String path, {
+  PdfPasswordProvider? passwordProvider,
+}) {
+  return PdfDocument.openFile(path, passwordProvider: passwordProvider);
+}
+
+const _identityColorFilter = ColorFilter.matrix(<double>[
+  1,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  0,
+]);
+
+const _nightColorFilter = ColorFilter.matrix(<double>[
+  -1,
+  0,
+  0,
+  0,
+  255,
+  0,
+  -1,
+  0,
+  0,
+  255,
+  0,
+  0,
+  -1,
+  0,
+  255,
+  0,
+  0,
+  0,
+  1,
+  0,
+]);
+
+const int _maxPdfImageCacheBytes = 48 * 1024 * 1024;
 
 enum _PdfStage { loading, ready, error }
 
@@ -45,28 +100,48 @@ class PdfView extends ConsumerStatefulWidget {
 }
 
 class _PdfViewState extends ConsumerState<PdfView> {
+  final PdfViewerController _controller = PdfViewerController();
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
+
+  late final PdfTextSearcher _textSearcher;
+  late final PdfLinkHandlerParams _linkHandlerParams;
+
   _PdfStage _stage = _PdfStage.loading;
   PdfDocument? _document;
   File? _tempFile;
   PdfTempFileDeleter? _deleter;
-  Uint8List? _pageBytes;
-  int _page = 1;
-  int _pagesCount = 0;
-  var _loadingPage = false;
   int _attempt = 0;
-  int _pageAttempt = 0;
+  int _viewerSession = 0;
+  int _pagesCount = 0;
+  int _page = 1;
+  int _rememberedPage = 1;
+  bool _viewerReady = false;
+  bool _passwordError = false;
+  bool _nightMode = false;
+  bool _searchOpen = false;
+  List<PdfOutlineNode> _outline = const [];
+  Offset? _doubleTapGlobal;
 
   @override
   void initState() {
     super.initState();
-    _open();
+    _textSearcher = PdfTextSearcher(_controller)..addListener(_onSearchChanged);
+    _linkHandlerParams = PdfLinkHandlerParams(
+      onLinkTap: _onPdfLinkTap,
+      linkColor: OrbitColors.accent.withOpacity(0.18),
+    );
+    unawaited(_open());
   }
 
   @override
   void dispose() {
     _attempt++;
-    _pageAttempt++;
     _release();
+    _textSearcher.removeListener(_onSearchChanged);
+    _textSearcher.dispose();
+    _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -74,145 +149,462 @@ class _PdfViewState extends ConsumerState<PdfView> {
     final attempt = ++_attempt;
     if (retry) {
       _release();
-      setState(() {
-        _stage = _PdfStage.loading;
-        _pageBytes = null;
-        _page = 1;
-        _pagesCount = 0;
-        _loadingPage = false;
-      });
+      _prepareRetry();
     }
     File? file;
     PdfDocument? document;
+    PdfTempFileDeleter? deleter;
+    var passwordCancelled = false;
     try {
       final service = ref.read(vaultServiceProvider);
-      _deleter = widget.tempFileDeleter ?? service.deleteTempFile;
+      deleter = widget.tempFileDeleter ?? service.deleteTempFile;
+      _deleter = deleter;
       file = await service.decryptToTempFile(widget.nodeId);
       if (!mounted || attempt != _attempt) {
-        await _deleteQuietly(file);
+        await _deleteQuietly(file, deleter);
         return;
       }
-      _tempFile = file;
-      final opener = widget.documentOpener ?? PdfDocument.openFile;
-      document = await opener(file.path);
-      if (!mounted || attempt != _attempt) {
-        await _closeQuietly(document);
-        await _deleteQuietly(file);
-        if (identical(_tempFile, file)) _tempFile = null;
-        return;
+      var passwordAttempts = 0;
+      Future<String?> passwordProvider() async {
+        if (!mounted) return null;
+        final value = await _askPassword(retry: passwordAttempts > 0);
+        passwordAttempts++;
+        if (value == null) passwordCancelled = true;
+        return value;
       }
-      _document = document;
-      final opened = document;
-      final bytes = await _renderPage(opened, 1);
-      if (!mounted || attempt != _attempt) return;
+
+      final opener = widget.documentOpener ?? _defaultPdfOpener;
+      final opened =
+          await opener(file.path, passwordProvider: passwordProvider);
+      document = opened;
+      final loaded = await _prepareDocument(
+        opened,
+        file,
+        deleter,
+        attempt,
+      );
+      if (loaded == null || !mounted || attempt != _attempt) return;
       setState(() {
+        _document = opened;
+        _tempFile = file;
+        _viewerSession++;
+        _pagesCount = loaded.pageCount;
+        _page = loaded.page;
+        _rememberedPage = loaded.page;
+        _outline = loaded.outline;
+        _passwordError = false;
+        _viewerReady = false;
         _stage = _PdfStage.ready;
-        _pagesCount = opened.pagesCount;
-        _page = 1;
-        _pageBytes = bytes;
       });
-    } on Object {
-      await _fail(document, file, attempt);
+    } on Object catch (error) {
+      await _fail(
+        document: document,
+        file: file,
+        attempt: attempt,
+        deleter: deleter,
+        passwordError: passwordCancelled || error is PdfPasswordException,
+      );
     }
   }
 
-  Future<void> _fail(
-    PdfDocument? document,
-    File? file,
+  Future<_OpenedPdf?> _prepareDocument(
+    PdfDocument document,
+    File file,
+    PdfTempFileDeleter deleter,
     int attempt,
   ) async {
-    if (document != null) {
-      if (identical(_document, document)) _document = null;
-      await _closeQuietly(document);
+    if (!mounted || attempt != _attempt) {
+      await _releaseResources(document, file, deleter);
+      return null;
     }
-    if (file != null) {
-      if (identical(_tempFile, file)) _tempFile = null;
-      await _deleteQuietly(file);
+    if (document.pages.isEmpty) {
+      throw const FormatException('empty PDF');
     }
+    final remembered = await _loadRememberedPage();
+    if (!mounted || attempt != _attempt) {
+      await _releaseResources(document, file, deleter);
+      return null;
+    }
+    final outline = await _loadOutline(document);
+    if (!mounted || attempt != _attempt) {
+      await _releaseResources(document, file, deleter);
+      return null;
+    }
+    final pageCount = document.pages.length;
+    return _OpenedPdf(
+      pageCount: pageCount,
+      page: clampPdfPage(remembered, pageCount),
+      outline: outline,
+    );
+  }
+
+  void _prepareRetry() {
+    _searchOpen = false;
+    _searchController.clear();
+    _textSearcher.resetTextSearch();
+    if (!mounted) return;
+    setState(() {
+      _stage = _PdfStage.loading;
+      _pagesCount = 0;
+      _page = 1;
+      _rememberedPage = 1;
+      _outline = const [];
+      _passwordError = false;
+      _viewerReady = false;
+    });
+  }
+
+  Future<void> _fail({
+    required PdfDocument? document,
+    required File? file,
+    required int attempt,
+    required PdfTempFileDeleter? deleter,
+    required bool passwordError,
+  }) async {
+    if (document != null && identical(_document, document)) _document = null;
+    if (file != null && identical(_tempFile, file)) _tempFile = null;
+    await _releaseResources(document, file, deleter);
     if (!mounted || attempt != _attempt) return;
-    setState(() => _stage = _PdfStage.error);
-  }
-
-  Future<Uint8List> _renderPage(PdfDocument document, int pageNumber) async {
-    final page = await document.getPage(pageNumber);
-    try {
-      final image = await page.render(
-        width: page.width * 2,
-        height: page.height * 2,
-        format: PdfPageImageFormat.png,
-      );
-      if (image == null) throw const FormatException('empty page');
-      return image.bytes;
-    } finally {
-      await _closePageQuietly(page);
-    }
-  }
-
-  Future<void> _goToPage(int pageNumber) async {
-    final document = _document;
-    if (document == null || _loadingPage) return;
-    if (pageNumber < 1 || pageNumber > _pagesCount) return;
-    final attempt = ++_pageAttempt;
-    final openAttempt = _attempt;
-    setState(() => _loadingPage = true);
-    try {
-      final bytes = await _renderPage(document, pageNumber);
-      if (!mounted || attempt != _pageAttempt || openAttempt != _attempt) {
-        return;
-      }
-      setState(() {
-        _page = pageNumber;
-        _pageBytes = bytes;
-        _loadingPage = false;
-      });
-    } on Object {
-      if (!mounted || attempt != _pageAttempt) return;
-      setState(() {
-        _stage = _PdfStage.error;
-        _loadingPage = false;
-      });
-      _release();
-    }
+    setState(() {
+      _pagesCount = 0;
+      _passwordError = passwordError;
+      _stage = _PdfStage.error;
+    });
   }
 
   void _release() {
     final document = _document;
-    _document = null;
     final file = _tempFile;
+    final deleter = _deleter;
+    _document = null;
     _tempFile = null;
     if (document == null && file == null) return;
-    unawaited(_closeAndDelete(document, file));
+    unawaited(
+      _releaseResources(document, file, deleter, afterFrame: true),
+    );
   }
 
-  Future<void> _closeAndDelete(PdfDocument? document, File? file) async {
-    if (document != null) await _closeQuietly(document);
-    if (file != null) await _deleteQuietly(file);
-  }
-
-  Future<void> _closeQuietly(PdfDocument document) async {
-    try {
-      await document.close();
-    } on Object {
-      // The document may already be closed.
+  Future<void> _releaseResources(
+    PdfDocument? document,
+    File? file,
+    PdfTempFileDeleter? deleter, {
+    bool afterFrame = false,
+  }) async {
+    if (afterFrame) await Future<void>.delayed(Duration.zero);
+    if (document != null) {
+      try {
+        await document.dispose();
+      } on Object {
+        // The document may already be closed.
+      }
     }
+    if (file != null) await _deleteQuietly(file, deleter);
   }
 
-  Future<void> _closePageQuietly(PdfPage page) async {
-    try {
-      await page.close();
-    } on Object {
-      // The page may already be closed.
-    }
-  }
-
-  Future<void> _deleteQuietly(File file) async {
-    final deleter = _deleter;
+  Future<void> _deleteQuietly(File file, PdfTempFileDeleter? deleter) async {
     if (deleter == null) return;
     try {
       await deleter(file);
     } on Object {
       // Best effort. The system temp dir is swept by the OS.
     }
+  }
+
+  Future<int> _loadRememberedPage() async {
+    try {
+      final db = ref.read(databaseProvider);
+      final raw = await readSetting(db, pdfPageSettingKey(widget.nodeId));
+      return parseRememberedPdfPage(raw) ?? 1;
+    } on Object {
+      return 1;
+    }
+  }
+
+  Future<void> _saveRememberedPage(int page) async {
+    try {
+      final db = ref.read(databaseProvider);
+      await writeSetting(db, pdfPageSettingKey(widget.nodeId), '$page');
+    } on Object {
+      // Page memory is best effort and must not interrupt reading.
+    }
+  }
+
+  Future<List<PdfOutlineNode>> _loadOutline(PdfDocument document) async {
+    try {
+      return await document.loadOutline();
+    } on Object {
+      return const [];
+    }
+  }
+
+  Future<String?> _askPassword({required bool retry}) async {
+    if (!mounted) return null;
+    return showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => _PdfPasswordDialog(retry: retry),
+    );
+  }
+
+  void _onViewerReady(PdfDocument document, PdfViewerController controller) {
+    _viewerReady = true;
+    if (!mounted) return;
+    final current = controller.pageNumber;
+    if (current == null) return;
+    final page = clampPdfPage(current, _pagesCount);
+    if (page != _page) setState(() => _page = page);
+  }
+
+  void _onPageChanged(int? pageNumber) {
+    if (!mounted || !_viewerReady || _stage != _PdfStage.ready) return;
+    final current = _controller.isReady ? _controller.pageNumber : pageNumber;
+    if (current == null) return;
+    final page = clampPdfPage(current, _pagesCount);
+    if (page == _page) return;
+    setState(() => _page = page);
+    unawaited(_saveRememberedPage(page));
+  }
+
+  void _onSearchChanged() {
+    if (mounted && _searchOpen) setState(() {});
+  }
+
+  Future<void> _goToRelative(int delta) async {
+    if (!_controller.isReady) return;
+    final target = clampPdfPage(_page + delta, _pagesCount);
+    if (target == _page) return;
+    await _controller.goToPage(pageNumber: target);
+  }
+
+  void _onPdfLinkTap(PdfLink link) {
+    unawaited(_handlePdfLink(link));
+  }
+
+  Future<void> _handlePdfLink(PdfLink link) async {
+    final l10n = context.l10n;
+    final dest = link.dest;
+    if (dest != null) {
+      if (_controller.isReady) await _controller.goToDest(dest);
+      return;
+    }
+    final url = link.url;
+    if (url == null) return;
+    if (!isAllowedPdfLinkUri(url)) {
+      _showSnack(l10n.pdfOnlyWebEmailLinks);
+      return;
+    }
+    if (!mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        key: const ValueKey('pdf-link-dialog'),
+        title: Text(l10n.pdfOpenExternalLinkTitle),
+        content: SingleChildScrollView(child: SelectableText(url.toString())),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.actionCancel),
+          ),
+          FilledButton(
+            key: const ValueKey('pdf-link-open'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.actionOpen),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final opened = await openPdfLinkExternally(url);
+    if (!opened) _showSnack(l10n.pdfOpenLinkFailed);
+  }
+
+  void _showSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _handleDoubleTap() async {
+    if (!_controller.isReady) return;
+    final global = _doubleTapGlobal;
+    final center = global == null ? null : _controller.globalToDocument(global);
+    await _controller.zoomUp(loop: true, zoomCenter: center);
+  }
+
+  Future<void> _showPageJumpDialog() async {
+    if (_pagesCount < 1) return;
+    final target = await showDialog<int>(
+      context: context,
+      builder: (context) => _PdfPageJumpDialog(
+        page: _page,
+        pageCount: _pagesCount,
+      ),
+    );
+    if (target == null || !mounted || !_controller.isReady) return;
+    await _controller.goToPage(
+      pageNumber: clampPdfPage(target, _pagesCount),
+    );
+  }
+
+  Future<void> _showOutlineSheet() async {
+    final l10n = context.l10n;
+    final entries = flattenPdfOutline(_outline);
+    if (entries.isEmpty) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: OrbitColors.surfaceRaised,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(OrbitRadii.sheet),
+        ),
+      ),
+      builder: (sheetContext) => SizedBox(
+        key: const ValueKey('pdf-outline-sheet'),
+        height: MediaQuery.sizeOf(sheetContext).height * 0.65,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                OrbitSpacing.four,
+                OrbitSpacing.three,
+                OrbitSpacing.two,
+                OrbitSpacing.two,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.pdfOutline,
+                      style: Theme.of(sheetContext).textTheme.titleMedium,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: l10n.pdfCloseOutline,
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 1, color: OrbitColors.hairline),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.symmetric(vertical: OrbitSpacing.two),
+                itemCount: entries.length,
+                itemBuilder: (context, index) => _outlineTile(
+                  context,
+                  entries[index],
+                  index,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _outlineTile(
+    BuildContext context,
+    PdfOutlineEntry entry,
+    int index,
+  ) {
+    final l10n = context.l10n;
+    final dest = entry.node.dest;
+    final depth = entry.depth > 6 ? 6 : entry.depth;
+    return InkWell(
+      key: ValueKey('pdf-outline-item-$index'),
+      onTap: dest == null
+          ? null
+          : () {
+              Navigator.of(context).pop();
+              if (mounted && _controller.isReady) {
+                unawaited(_controller.goToDest(dest));
+              }
+            },
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          OrbitSpacing.four + depth * 12.0,
+          OrbitSpacing.two,
+          OrbitSpacing.four,
+          OrbitSpacing.two,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.bookmark_border,
+              size: 18,
+              color: OrbitColors.textSecondary,
+            ),
+            const SizedBox(width: OrbitSpacing.two),
+            Expanded(
+              child: Text(
+                entry.node.title.isEmpty ? l10n.pdfUntitled : entry.node.title,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _toggleSearch() {
+    if (_searchOpen) {
+      _closeSearch();
+      return;
+    }
+    setState(() => _searchOpen = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _searchOpen) _searchFocus.requestFocus();
+    });
+  }
+
+  void _closeSearch() {
+    _searchFocus.unfocus();
+    _searchOpen = false;
+    _searchController.clear();
+    _textSearcher.resetTextSearch();
+    if (mounted) setState(() {});
+  }
+
+  void _onSearchQueryChanged(String value) {
+    if (value.trim().isEmpty) {
+      _textSearcher.resetTextSearch();
+    } else {
+      _textSearcher.startTextSearch(value);
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _goToNextMatch() async {
+    if (_textSearcher.matches.isEmpty) return;
+    await _textSearcher.goToNextMatch();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _goToPreviousMatch() async {
+    if (_textSearcher.matches.isEmpty) return;
+    await _textSearcher.goToPrevMatch();
+    if (mounted) setState(() {});
+  }
+
+  String _searchStatus() {
+    final l10n = context.l10n;
+    if (_searchController.text.trim().isEmpty) {
+      return l10n.pdfSearchPrompt;
+    }
+    final count = _textSearcher.matches.length;
+    if (_textSearcher.isSearching) {
+      return count == 0 ? l10n.pdfSearching : l10n.pdfSearchingFound(count);
+    }
+    if (count == 0) return l10n.viewerNoMatches;
+    final current = (_textSearcher.currentIndex ?? 0) + 1;
+    return l10n.viewerPageIndicator(current, count);
   }
 
   @override
@@ -227,13 +619,14 @@ class _PdfViewState extends ConsumerState<PdfView> {
   Widget _loading() {
     return Center(
       child: Semantics(
-        label: 'Opening PDF',
+        label: context.l10n.pdfOpening,
         child: const CircularProgressIndicator(),
       ),
     );
   }
 
   Widget _error(BuildContext context) {
+    final l10n = context.l10n;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
@@ -261,14 +654,16 @@ class _PdfViewState extends ConsumerState<PdfView> {
             ),
             const SizedBox(height: OrbitSpacing.four),
             Text(
-              'Could not open this PDF.',
+              l10n.pdfOpenFailedTitle,
               key: const ValueKey('pdf-error'),
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: OrbitSpacing.one),
             Text(
-              'The file is still safe in your vault.',
+              _passwordError
+                  ? l10n.pdfPasswordNeededBody
+                  : l10n.viewerFileStillSafeInVault,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall,
             ),
@@ -276,7 +671,7 @@ class _PdfViewState extends ConsumerState<PdfView> {
             OutlinedButton(
               key: const ValueKey('pdf-retry'),
               onPressed: () => _open(retry: true),
-              child: const Text('Retry'),
+              child: Text(l10n.actionRetry),
             ),
           ],
         ),
@@ -285,101 +680,465 @@ class _PdfViewState extends ConsumerState<PdfView> {
   }
 
   Widget _ready(BuildContext context) {
-    final bytes = _pageBytes;
-    return Stack(
-      children: [
-        Positioned.fill(child: _pageBody(context, bytes)),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: _controls(context),
-        ),
-      ],
+    final document = _document;
+    if (document == null) return _loading();
+    return ColoredBox(
+      color: OrbitColors.background,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(0, 108, 0, 96),
+              child: ColorFiltered(
+                colorFilter:
+                    _nightMode ? _nightColorFilter : _identityColorFilter,
+                child: _viewer(document),
+              ),
+            ),
+          ),
+          if (_searchOpen)
+            Positioned(
+              left: OrbitSpacing.three,
+              right: OrbitSpacing.three,
+              top: 108,
+              child: _searchPanel(context),
+            ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: _controls(context),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _pageBody(BuildContext context, Uint8List? bytes) {
-    if (bytes == null) return _loading();
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(0, 108, 0, 96),
-          child: InteractiveViewer(
-            minScale: 1,
-            maxScale: 5,
-            child: Image.memory(
-              bytes,
-              key: const ValueKey('pdf-page-image'),
-              width: constraints.maxWidth,
-              fit: BoxFit.fitWidth,
-              semanticLabel: '${widget.name} page $_page',
+  Widget _viewer(PdfDocument document) {
+    return PdfViewer(
+      PdfDocumentRefDirect(document, autoDispose: false),
+      key: ValueKey('pdf-viewer-$_viewerSession'),
+      controller: _controller,
+      initialPageNumber: _rememberedPage,
+      params: PdfViewerParams(
+        margin: 12,
+        backgroundColor: const Color(0xFFE4E6EA),
+        maxScale: 8,
+        enableTextSelection: true,
+        maxImageBytesCachedOnMemory: _maxPdfImageCacheBytes,
+        horizontalCacheExtent: 0.5,
+        verticalCacheExtent: 0.5,
+        pageDropShadow: null,
+        pagePaintCallbacks: [_textSearcher.pageTextMatchPaintCallback],
+        linkHandlerParams: _linkHandlerParams,
+        onPageChanged: _onPageChanged,
+        onViewerReady: _onViewerReady,
+        viewerOverlayBuilder: _viewerOverlays,
+        loadingBannerBuilder: (context, _, __) => const Center(
+          child: CircularProgressIndicator(),
+        ),
+        errorBannerBuilder: (context, error, stack, ref) => _error(context),
+      ),
+    );
+  }
+
+  List<Widget> _viewerOverlays(
+    BuildContext context,
+    Size size,
+    PdfViewerHandleLinkTap handleLinkTap,
+  ) {
+    return [
+      GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTapUp: (details) {
+          handleLinkTap(details.localPosition);
+        },
+        onDoubleTapDown: (details) {
+          _doubleTapGlobal = details.globalPosition;
+        },
+        onDoubleTap: _handleDoubleTap,
+        child: IgnorePointer(
+          child: SizedBox(width: size.width, height: size.height),
+        ),
+      ),
+    ];
+  }
+
+  Widget _searchPanel(BuildContext context) {
+    final l10n = context.l10n;
+    final hasMatches = _textSearcher.matches.isNotEmpty;
+    return Material(
+      key: const ValueKey('pdf-search-panel'),
+      color: OrbitColors.surfaceRaised,
+      elevation: 3,
+      shadowColor: Colors.black.withOpacity(0.2),
+      borderRadius: BorderRadius.circular(OrbitRadii.medium),
+      child: Padding(
+        padding: const EdgeInsets.all(OrbitSpacing.two),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('pdf-search-field'),
+                    controller: _searchController,
+                    focusNode: _searchFocus,
+                    textInputAction: TextInputAction.search,
+                    onChanged: _onSearchQueryChanged,
+                    onSubmitted: (_) => _goToNextMatch(),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: l10n.pdfSearchHint,
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('pdf-search-prev'),
+                  tooltip: l10n.findPreviousMatch,
+                  onPressed: hasMatches ? _goToPreviousMatch : null,
+                  icon: const Icon(Icons.keyboard_arrow_up_rounded),
+                ),
+                IconButton(
+                  key: const ValueKey('pdf-search-next'),
+                  tooltip: l10n.findNextMatch,
+                  onPressed: hasMatches ? _goToNextMatch : null,
+                  icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                ),
+                IconButton(
+                  key: const ValueKey('pdf-search-close'),
+                  tooltip: l10n.pdfCloseSearch,
+                  onPressed: _closeSearch,
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
             ),
-          ),
-        );
-      },
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                OrbitSpacing.two,
+                OrbitSpacing.one,
+                OrbitSpacing.two,
+                0,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _searchStatus(),
+                        key: const ValueKey('pdf-search-count'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: OrbitColors.textSecondary,
+                            ),
+                      ),
+                    ),
+                  ),
+                  if (_textSearcher.isSearching)
+                    const Padding(
+                      padding: EdgeInsets.only(left: OrbitSpacing.two),
+                      child: SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
   Widget _controls(BuildContext context) {
+    final l10n = context.l10n;
     return SafeArea(
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
-          OrbitSpacing.four,
+          OrbitSpacing.three,
           0,
-          OrbitSpacing.four,
+          OrbitSpacing.three,
           OrbitSpacing.three,
         ),
         child: Center(
           child: Container(
+            key: const ValueKey('pdf-controls'),
+            constraints: const BoxConstraints(maxWidth: 560),
             padding: const EdgeInsets.symmetric(
-              horizontal: OrbitSpacing.two,
+              horizontal: OrbitSpacing.one,
               vertical: OrbitSpacing.one,
             ),
             decoration: BoxDecoration(
               color: OrbitColors.surfaceRaised,
               borderRadius: BorderRadius.circular(OrbitRadii.full),
               border: Border.all(color: OrbitColors.hairline),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.08),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 IconButton(
                   key: const ValueKey('pdf-prev'),
-                  tooltip: 'Previous page',
-                  onPressed: _page > 1 && !_loadingPage
-                      ? () => _goToPage(_page - 1)
-                      : null,
+                  tooltip: l10n.pdfPreviousPage,
+                  onPressed: _page > 1 ? () => _goToRelative(-1) : null,
                   icon: const Icon(Icons.chevron_left_rounded),
                 ),
-                Flexible(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: OrbitSpacing.two,
-                    ),
-                    child: Text(
-                      'Page $_page of $_pagesCount',
-                      key: const ValueKey('pdf-page-indicator'),
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            color: OrbitColors.textPrimary,
-                          ),
+                Tooltip(
+                  message: l10n.pdfGoToPage,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(OrbitRadii.small),
+                    onTap: _showPageJumpDialog,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: OrbitSpacing.two,
+                        vertical: OrbitSpacing.one,
+                      ),
+                      child: Text(
+                        l10n.pdfPageIndicator(_page, _pagesCount),
+                        key: const ValueKey('pdf-page-indicator'),
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                              color: OrbitColors.textPrimary,
+                            ),
+                      ),
                     ),
                   ),
                 ),
                 IconButton(
                   key: const ValueKey('pdf-next'),
-                  tooltip: 'Next page',
-                  onPressed: _page < _pagesCount && !_loadingPage
-                      ? () => _goToPage(_page + 1)
-                      : null,
+                  tooltip: l10n.pdfNextPage,
+                  onPressed:
+                      _page < _pagesCount ? () => _goToRelative(1) : null,
                   icon: const Icon(Icons.chevron_right_rounded),
+                ),
+                IconButton(
+                  key: const ValueKey('pdf-search-toggle'),
+                  tooltip:
+                      _searchOpen ? l10n.pdfCloseSearch : l10n.pdfSearchHint,
+                  onPressed: _toggleSearch,
+                  icon: Icon(
+                    _searchOpen
+                        ? Icons.search_off_rounded
+                        : Icons.search_rounded,
+                  ),
+                ),
+                if (_outline.isNotEmpty)
+                  IconButton(
+                    key: const ValueKey('pdf-outline-toggle'),
+                    tooltip: l10n.pdfOutline,
+                    onPressed: _showOutlineSheet,
+                    icon: const Icon(Icons.toc_rounded),
+                  ),
+                IconButton(
+                  key: const ValueKey('pdf-night-toggle'),
+                  tooltip: _nightMode ? l10n.pdfDayMode : l10n.pdfNightMode,
+                  onPressed: () => setState(() => _nightMode = !_nightMode),
+                  icon: Icon(
+                    _nightMode
+                        ? Icons.light_mode_outlined
+                        : Icons.dark_mode_outlined,
+                  ),
                 ),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _OpenedPdf {
+  const _OpenedPdf({
+    required this.pageCount,
+    required this.page,
+    required this.outline,
+  });
+
+  final int pageCount;
+  final int page;
+  final List<PdfOutlineNode> outline;
+}
+
+class _PdfPasswordDialog extends StatefulWidget {
+  const _PdfPasswordDialog({required this.retry});
+
+  final bool retry;
+
+  @override
+  State<_PdfPasswordDialog> createState() => _PdfPasswordDialogState();
+}
+
+class _PdfPasswordDialogState extends State<_PdfPasswordDialog> {
+  final TextEditingController _controller = TextEditingController();
+  bool _obscure = true;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_controller.text.isEmpty) return;
+    Navigator.of(context).pop(_controller.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AlertDialog(
+      key: const ValueKey('pdf-password-dialog'),
+      title: Text(l10n.pdfPasswordRequired),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.retry) ...[
+              Text(
+                l10n.pdfPasswordWrong,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: OrbitSpacing.two),
+            ],
+            Text(l10n.pdfPasswordProtected),
+            const SizedBox(height: OrbitSpacing.three),
+            TextField(
+              key: const ValueKey('pdf-password-field'),
+              controller: _controller,
+              autofocus: true,
+              obscureText: _obscure,
+              keyboardType: TextInputType.visiblePassword,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _submit(),
+              decoration: InputDecoration(
+                labelText: l10n.telegramPasswordLabel,
+                suffixIcon: IconButton(
+                  tooltip:
+                      _obscure ? l10n.pdfShowPassword : l10n.pdfHidePassword,
+                  onPressed: () => setState(() => _obscure = !_obscure),
+                  icon: Icon(
+                    _obscure
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('pdf-password-cancel'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.actionCancel),
+        ),
+        FilledButton(
+          key: const ValueKey('pdf-password-submit'),
+          onPressed: _submit,
+          child: Text(l10n.actionUnlock),
+        ),
+      ],
+    );
+  }
+}
+
+class _PdfPageJumpDialog extends StatefulWidget {
+  const _PdfPageJumpDialog({required this.page, required this.pageCount});
+
+  final int page;
+  final int pageCount;
+
+  @override
+  State<_PdfPageJumpDialog> createState() => _PdfPageJumpDialogState();
+}
+
+class _PdfPageJumpDialogState extends State<_PdfPageJumpDialog> {
+  late final TextEditingController _controller;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: '${widget.page}');
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final parsed = parsePdfPageInput(_controller.text, widget.pageCount);
+    if (parsed == null) {
+      setState(() {
+        _error = context.l10n.pdfPageRangeError(widget.pageCount);
+      });
+      return;
+    }
+    Navigator.of(context).pop(parsed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AlertDialog(
+      key: const ValueKey('pdf-page-jump-dialog'),
+      title: Text(l10n.pdfGoToPage),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.pdfPageIndicator(widget.page, widget.pageCount)),
+            const SizedBox(height: OrbitSpacing.three),
+            TextField(
+              key: const ValueKey('pdf-page-jump-field'),
+              controller: _controller,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.go,
+              onSubmitted: (_) => _submit(),
+              decoration: InputDecoration(
+                labelText: l10n.pdfPageNumberLabel,
+                errorText: _error,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.actionCancel),
+        ),
+        FilledButton(
+          key: const ValueKey('pdf-page-jump-go'),
+          onPressed: _submit,
+          child: Text(l10n.actionGo),
+        ),
+      ],
     );
   }
 }

@@ -69,6 +69,7 @@ Done.
 - 0.17.0 performance pass. Instant picker and share staging with source resume, parity built from upload parts on a background isolate, libsodium workspace reuse and prefix output, native HMAC dedup hashing, schema v4 indexes, indexed summary and recent, bounded search, page query counts and sizes, cached ThemeData, lazy tabs, preserved tab state under Transfers, thumbnail dedup and LRU, immediate branded first frame.
 - 0.17.0 premium UX refresh. CRED-inspired aurora backdrop, three-stop gradients, glass cards, bold category tiles, press-scale haptics, gradient progress bars, floating glass navigation, animated Transfers overlay, stacked-sheet welcome logo, gradient onboarding CTA, and refreshed screenshots.
 - 0.17.1 large import fix. Native Android Storage Access Framework picker streams straight into staging with a 1 MiB buffer, fused HMAC-SHA256 dedup hash, 150 ms byte progress, persistable URI grants, and crash resume. Parity collector caps out-of-order buffered parts at four and falls back to one download pass on overflow. Dart staging copies fuse the dedup hash into the copy loop.
+- 0.21.0 file manager and viewers. Full library navigation persistence, wide sidebar, favorites/hidden, selection batch move/copy/duplicate/rename/share/compress/delete, drag-to-move, sort/filter/view memory, action parity on all screens, search scopes/filters/persisted recents/paths/actions, first-class Trash with Empty Trash, outbound Share and Open with plaintext guardrails and scoped FileProvider, streaming export/temp, ZIP archive browse/extract/create, per-file history, storage dashboard, tags manager, schema v6 favorites/hidden/recent-search/playback tables. Continuous pdfrx/PDFium PDF viewer with search/text selection/outline/links/password/night/page memory; native Media3 1.8.1 ExoPlayer texture with audio/subtitle tracks, cues, PiP, background MediaSessionService, speed/fit/gestures/lock/fullscreen/resume; image viewer action sheet, bounded cache, HEIC extension handling, rotate, dimensions; document font controls and find. Optional device-credential app lock with auto-lock timeout and screenshot protection. Localization extended in English/Spanish/Hindi; CI installs NDK/CMake for pdfrx.
 - 0.20.0 gallery, polish, localization, OCR, resilience, and hardening. Dedicated category pages with date grouping and sizes, swipeable photo viewer with preloading/page counter/accessible controls, iOS/One UI-inspired UI polish and motion, English/Spanish/Hindi localization, opt-in on-device ML Kit OCR plus SQLCipher v5 encrypted tags and combined search, optional encrypted parity in a bound separate `Orbit Parity` channel with remote repair/restore/purge, internal security audit hardening (updater, compaction, import resume, TDLib caps/timeouts, migration ordering, reset cleanup, temp sweeps, native buffer wiping), and the phone benchmark integration gate harness.
 - 0.19.0 security and updates. Android backup and device transfer disabled in the manifest and backup rules for all app data domains. Release builds fail without key.properties and the Orbit signing key, with no debug fallback. In-app updater checks the latest GitHub release, shows a banner and Settings tile, streams the APK with SHA-256 verification, and installs through Android's package installer with the unknown-sources permission flow.
 - 0.18.0 liquid glass UI. Flat neutral palette with a single blue accent, GlassSurface/GlassPill/GlassIconButton floating chrome with clamped backdrop blur and high-contrast fallback, flat cards and type tiles, refreshed design gallery golden and device screenshots in light and dark.
@@ -114,6 +115,24 @@ Done.
 Remaining.
 
 - Optional open folders readable inside Telegram. Deliberately not shipped yet: plaintext upload conflicts with the zero-knowledge model and needs terms review plus an explicit opt-in design.
+
+## Phase 5. File manager and viewer maturity. Complete in 0.21.0.
+
+Done.
+
+- Real folder navigation with persisted folder/view/sort/filter and scroll restore.
+- Selection mode with batch move/copy/duplicate/rename/share/compress/delete.
+- Favorites, hidden items, per-file history, storage dashboard, tags manager.
+- Outbound Share and Open with via scoped FileProvider with plaintext guardrails.
+- ZIP archive browse/extract/create.
+- Continuous pdfrx PDF viewer with search, text selection, outline, links, password, night mode, page jump.
+- Media3 1.8.1 video/audio player with embedded tracks, cues, PiP, background playback, gestures, speed, fit, lock, fullscreen, resume.
+- App lock with device credential/biometric prompt, timeout, and screenshot protection.
+- Localization extended for all new UI in English/Spanish/Hindi.
+
+Remaining.
+
+- Physical-device verification of native biometric prompts, FLAG_SECURE, PiP, background notification, and video codec playback; emulator/host proofs passed in 0.21.0.
 
 ## Hard blockers
 

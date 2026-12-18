@@ -1344,4 +1344,928 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ocrSaved => 'Saved on this phone.';
+
+  @override
+  String get actionMove => 'Move';
+
+  @override
+  String get actionCopy => 'Copy';
+
+  @override
+  String get actionShare => 'Share';
+
+  @override
+  String get actionOpen => 'Open';
+
+  @override
+  String get actionOpenWith => 'Open with';
+
+  @override
+  String get actionHistory => 'History';
+
+  @override
+  String get actionFavorite => 'Favorite';
+
+  @override
+  String get actionHide => 'Hide';
+
+  @override
+  String get actionCompress => 'Compress';
+
+  @override
+  String get actionSelectAll => 'Select all';
+
+  @override
+  String get actionClearAll => 'Clear all';
+
+  @override
+  String get actionCloseSelection => 'Close selection';
+
+  @override
+  String get actionUnlock => 'Unlock';
+
+  @override
+  String get actionGo => 'Go';
+
+  @override
+  String get actionDone => 'Done';
+
+  @override
+  String get actionClear => 'Clear';
+
+  @override
+  String selectionCount(int count) {
+    return '$count selected';
+  }
+
+  @override
+  String commonVaultPath(String path) {
+    return 'Vault / $path';
+  }
+
+  @override
+  String libraryLocationPath(String path) {
+    return 'Library / $path';
+  }
+
+  @override
+  String get detailsCreated => 'Created';
+
+  @override
+  String get sidebarQuickAccess => 'QUICK ACCESS';
+
+  @override
+  String get favoritesTitle => 'Favorites';
+
+  @override
+  String get sidebarCategories => 'Categories';
+
+  @override
+  String get hiddenItemsTitle => 'Hidden items';
+
+  @override
+  String get storageTitle => 'Storage';
+
+  @override
+  String get sidebarRecentFolders => 'Recent folders';
+
+  @override
+  String hiddenItemShown(String name) {
+    return '$name is shown in the library again.';
+  }
+
+  @override
+  String get hiddenUnhideFailed => 'Could not unhide that item.';
+
+  @override
+  String get hiddenEmptyTitle => 'No hidden items';
+
+  @override
+  String get hiddenEmptyBody => 'Items you hide from the library are listed here.';
+
+  @override
+  String get hiddenUnhideButton => 'Unhide';
+
+  @override
+  String get hiddenItemSubtitle => 'Hidden from library';
+
+  @override
+  String get libraryHideFromLibrary => 'Hide from library';
+
+  @override
+  String get historyOpFolderCreated => 'Folder created';
+
+  @override
+  String get historyOpVersionAdded => 'Version added';
+
+  @override
+  String get historyOpFileAdded => 'File added';
+
+  @override
+  String historyOpAdded(String name) {
+    return 'Added $name';
+  }
+
+  @override
+  String get historyOpRenamed => 'Renamed';
+
+  @override
+  String historyOpRenamedTo(String name) {
+    return 'Renamed to $name';
+  }
+
+  @override
+  String get historyOpMoved => 'Moved';
+
+  @override
+  String get historyOpMovedToTrashLower => 'Moved to trash';
+
+  @override
+  String get historyOpMovedToTrash => 'Moved to Trash';
+
+  @override
+  String get historyOpRestored => 'Restored';
+
+  @override
+  String get historyOpRestoredFromTrash => 'Restored from Trash';
+
+  @override
+  String get historyOpPermanentlyDeleted => 'Permanently deleted';
+
+  @override
+  String get historyOpDeletedPermanently => 'Deleted permanently';
+
+  @override
+  String get historyOpCreatedFolder => 'Created folder';
+
+  @override
+  String get historyOpImportedFile => 'Imported file';
+
+  @override
+  String get historyLoadFailedTitle => 'Could not load history';
+
+  @override
+  String get historyEmptyTitle => 'No history yet';
+
+  @override
+  String get historyEmptyBody => 'Changes to this item will show up here.';
+
+  @override
+  String get favoriteRemove => 'Remove from favorites';
+
+  @override
+  String get favoriteAdd => 'Add to favorites';
+
+  @override
+  String get favoriteRemoveShort => 'Remove favorite';
+
+  @override
+  String get libraryBrowseArchive => 'Browse archive';
+
+  @override
+  String get batchRenameTitle => 'Batch rename';
+
+  @override
+  String batchSelected(int count) {
+    return '$count items selected';
+  }
+
+  @override
+  String get batchPrefixLabel => 'Prefix';
+
+  @override
+  String get batchSuffixLabel => 'Suffix';
+
+  @override
+  String get batchAddNumbering => 'Add numbering';
+
+  @override
+  String get batchStartAtLabel => 'Start at';
+
+  @override
+  String batchRenamedMany(int count) {
+    return 'Renamed $count items.';
+  }
+
+  @override
+  String get batchRenameFailed => 'Could not rename those items.';
+
+  @override
+  String movedCountToTrash(int count) {
+    return 'Moved $count items to Trash.';
+  }
+
+  @override
+  String restoredCountItems(int count) {
+    return 'Restored $count items.';
+  }
+
+  @override
+  String get hiddenFromLibrary => 'Hidden from library.';
+
+  @override
+  String hiddenCountItems(int count) {
+    return 'Hidden $count items from library.';
+  }
+
+  @override
+  String get libraryHideFailed => 'Could not hide that item.';
+
+  @override
+  String get favoriteAdded => 'Added to favorites.';
+
+  @override
+  String get favoriteRemoved => 'Removed from favorites.';
+
+  @override
+  String get favoriteUpdateFailed => 'Could not update favorites.';
+
+  @override
+  String get shareOutsideTitle => 'Share outside Orbit?';
+
+  @override
+  String shareCountTitle(int count) {
+    return 'Share $count files?';
+  }
+
+  @override
+  String shareCountOutsideTitle(int count) {
+    return 'Share $count files outside Orbit?';
+  }
+
+  @override
+  String get openOutsideTitle => 'Open outside Orbit?';
+
+  @override
+  String get outboundConfirmBody => 'Orbit will decrypt a plaintext copy into a temporary folder so another app can read it. That plaintext leaves Orbit\'s encryption while it exists outside the vault.';
+
+  @override
+  String get recentShareConfirmBody => 'This decrypts a plaintext copy into Orbit temporary app storage where other apps can read it. The copy stays on this phone.';
+
+  @override
+  String get shareSelectFiles => 'Select files to share.';
+
+  @override
+  String get shareUnavailable => 'Sharing is not available right now.';
+
+  @override
+  String get shareFilesFailed => 'Could not share those files.';
+
+  @override
+  String get openFileNoApp => 'No app can open that file.';
+
+  @override
+  String get openFileFailed => 'Could not open that file.';
+
+  @override
+  String get shareFileFailed => 'Could not share that file.';
+
+  @override
+  String get compressProgressSingle => 'Compressing…';
+
+  @override
+  String compressProgressMany(int count) {
+    return 'Compressing $count items…';
+  }
+
+  @override
+  String compressCreated(String name) {
+    return 'Created $name.';
+  }
+
+  @override
+  String get compressFailed => 'Could not create the ZIP archive.';
+
+  @override
+  String libraryMovedToFolder(String name) {
+    return 'Moved to $name.';
+  }
+
+  @override
+  String get libraryMoveFailed => 'Could not move that item.';
+
+  @override
+  String get libraryFolderUnavailable => 'That folder is no longer available.';
+
+  @override
+  String get pickerMoveToTitle => 'Move to';
+
+  @override
+  String get pickerCopyToTitle => 'Copy to';
+
+  @override
+  String get pickerMoveHere => 'Move here';
+
+  @override
+  String get pickerCopyHere => 'Copy here';
+
+  @override
+  String get pickerNoFolders => 'No folders here';
+
+  @override
+  String get pickerLoadFailed => 'Could not load folders.';
+
+  @override
+  String pickerMovedOne(String destination) {
+    return 'Moved 1 item to $destination.';
+  }
+
+  @override
+  String pickerMovedMany(int count, String destination) {
+    return 'Moved $count items to $destination.';
+  }
+
+  @override
+  String pickerCopiedOne(String destination) {
+    return 'Copied 1 item to $destination.';
+  }
+
+  @override
+  String pickerCopiedMany(int count, String destination) {
+    return 'Copied $count items to $destination.';
+  }
+
+  @override
+  String get pickerMoveFailed => 'Could not move those items.';
+
+  @override
+  String get pickerCopyFailed => 'Could not copy those items.';
+
+  @override
+  String get archiveEmptyTitle => 'Empty archive';
+
+  @override
+  String get archiveEmptyBody => 'This ZIP file has no entries to extract.';
+
+  @override
+  String get archiveExtractionComplete => 'Extraction complete';
+
+  @override
+  String archiveMoreErrors(int count) {
+    return '+$count more';
+  }
+
+  @override
+  String get archiveOpenLibrary => 'Open library';
+
+  @override
+  String get archiveOpenFailedTitle => 'Could not open archive';
+
+  @override
+  String get archiveReadFailed => 'Could not read this archive.';
+
+  @override
+  String archiveExtractingProgress(int done, int total) {
+    return 'Extracting $done/$total';
+  }
+
+  @override
+  String get archiveExtracting => 'Extracting…';
+
+  @override
+  String get archiveExtractAll => 'Extract all';
+
+  @override
+  String archiveEntriesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count entries',
+      one: '1 entry',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String archiveExtractedSummary(String files, String folders) {
+    return 'Extracted $files and $folders.';
+  }
+
+  @override
+  String archiveSkippedSummary(String entries) {
+    return 'Skipped $entries.';
+  }
+
+  @override
+  String archiveMoreErrorsInline(int count) {
+    return ' (+$count more)';
+  }
+
+  @override
+  String get storageEmptyTitle => 'No storage used yet';
+
+  @override
+  String get storageEmptyBody => 'Files you add will show up here with sizes, folders, and duplicates.';
+
+  @override
+  String get storageLoadFailed => 'Could not load storage details.';
+
+  @override
+  String get storageStoredInVault => 'Stored in your vault';
+
+  @override
+  String get storageInTrash => 'In Trash';
+
+  @override
+  String get storageInTrashSubtitle => 'Deleted files held until Trash is emptied.';
+
+  @override
+  String get storageByCategory => 'By category';
+
+  @override
+  String get storageByFolder => 'By folder';
+
+  @override
+  String get storageNoLiveFolders => 'No live folders yet.';
+
+  @override
+  String get storageVaultRoot => 'Vault root';
+
+  @override
+  String get storageLargestFiles => 'Largest files';
+
+  @override
+  String get storageNoFiles => 'No files yet.';
+
+  @override
+  String get storageDuplicates => 'Duplicates';
+
+  @override
+  String get storageNoDuplicates => 'No duplicate files.';
+
+  @override
+  String storageCopiesEach(int count, String size) {
+    return '$count copies · $size each';
+  }
+
+  @override
+  String storageReclaim(String size) {
+    return 'Reclaim $size';
+  }
+
+  @override
+  String get tagsRenameTitle => 'Rename tag';
+
+  @override
+  String get tagsTagNameLabel => 'Tag name';
+
+  @override
+  String get tagsNameEmpty => 'Tag name cannot be empty.';
+
+  @override
+  String get tagsRenamed => 'Tag renamed.';
+
+  @override
+  String get tagsNothingToRename => 'Nothing to rename.';
+
+  @override
+  String get tagsRenameFailed => 'Could not rename that tag.';
+
+  @override
+  String get tagsDeleteConfirmTitle => 'Delete tag?';
+
+  @override
+  String tagsDeleteConfirmBody(String files) {
+    return 'Remove this tag from $files? The files stay in your vault.';
+  }
+
+  @override
+  String get tagsDeleted => 'Tag deleted.';
+
+  @override
+  String get tagsDeleteFailed => 'Could not delete that tag.';
+
+  @override
+  String tagsFilesSheetTitle(String tag) {
+    return 'Files tagged \"$tag\"';
+  }
+
+  @override
+  String get tagsFilesLoadFailed => 'Could not load files for this tag.';
+
+  @override
+  String get tagsFilesEmpty => 'No files found for this tag.';
+
+  @override
+  String get tagsSearchHint => 'Search tags';
+
+  @override
+  String get tagsLoadFailed => 'Could not load tags.';
+
+  @override
+  String get tagsEmptyTitle => 'No tags yet';
+
+  @override
+  String get tagsEmptyBody => 'Tags created by OCR or added to files show up here.';
+
+  @override
+  String get tagsNoMatchesTitle => 'No matching tags';
+
+  @override
+  String get tagsNoMatchesBody => 'Try a shorter search.';
+
+  @override
+  String get tagsDeleteTooltip => 'Delete tag';
+
+  @override
+  String get searchThisFolder => 'This folder';
+
+  @override
+  String get searchDateAny => 'Any date';
+
+  @override
+  String get searchDateWeek => 'This week';
+
+  @override
+  String get searchSizeAny => 'Any size';
+
+  @override
+  String get searchSizeSmall => 'Small';
+
+  @override
+  String get searchSizeLarge => 'Large';
+
+  @override
+  String searchResultsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count results',
+      one: '1 result',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get searchFirstResultsHint => 'Showing first 200 results';
+
+  @override
+  String get trashEmptyAction => 'Empty trash';
+
+  @override
+  String get trashEmptyConfirmTitle => 'Empty trash?';
+
+  @override
+  String trashEmptyConfirmBody(String items) {
+    return 'Permanently delete $items? This cannot be undone.';
+  }
+
+  @override
+  String trashPurgeSelectedBody(int count) {
+    return 'Permanently delete $count items? This cannot be undone.';
+  }
+
+  @override
+  String get trashEmptied => 'Trash emptied.';
+
+  @override
+  String get trashEmptyFailed => 'Could not empty Trash.';
+
+  @override
+  String trashDeletedCount(int count) {
+    return 'Deleted $count items.';
+  }
+
+  @override
+  String get viewerActionsSyncNote => 'Changes sync to your encrypted vault.';
+
+  @override
+  String get viewerDetailsFormat => 'Format';
+
+  @override
+  String get viewerDetailsUnavailable => 'Unavailable';
+
+  @override
+  String get viewerDetailsReading => 'Reading…';
+
+  @override
+  String get viewerDetailsDimensions => 'Dimensions';
+
+  @override
+  String get viewerFileStillSafeInVault => 'The file is still safe in your vault.';
+
+  @override
+  String get viewerNoMatches => 'No matches';
+
+  @override
+  String get findPreviousMatch => 'Previous match';
+
+  @override
+  String get findNextMatch => 'Next match';
+
+  @override
+  String get viewerRotateTooltip => 'Rotate';
+
+  @override
+  String get viewerMoreTooltip => 'More';
+
+  @override
+  String get viewerOpenAsPlaintextTitle => 'Open as plaintext?';
+
+  @override
+  String get viewerShareAsPlaintextTitle => 'Share as plaintext?';
+
+  @override
+  String viewerPlaintextDialogBody(String name) {
+    return '\"$name\" will be decrypted to a temporary plaintext copy in orbit-tmp so another app can use it.';
+  }
+
+  @override
+  String get documentDecreaseTextSize => 'Decrease text size';
+
+  @override
+  String get documentIncreaseTextSize => 'Increase text size';
+
+  @override
+  String get documentResetTextSize => 'Reset text size';
+
+  @override
+  String get documentFindInDocument => 'Find in document';
+
+  @override
+  String get documentCloseFind => 'Close find';
+
+  @override
+  String get pdfOnlyWebEmailLinks => 'Only web and email links can be opened.';
+
+  @override
+  String get pdfOpenExternalLinkTitle => 'Open external link?';
+
+  @override
+  String get pdfOpenLinkFailed => 'Could not open link.';
+
+  @override
+  String get pdfOutline => 'Outline';
+
+  @override
+  String get pdfCloseOutline => 'Close outline';
+
+  @override
+  String get pdfUntitled => 'Untitled';
+
+  @override
+  String get pdfSearchPrompt => 'Type to search this document';
+
+  @override
+  String get pdfSearching => 'Searching...';
+
+  @override
+  String pdfSearchingFound(int count) {
+    return 'Searching... $count found';
+  }
+
+  @override
+  String get pdfOpening => 'Opening PDF';
+
+  @override
+  String get pdfOpenFailedTitle => 'Could not open this PDF.';
+
+  @override
+  String get pdfPasswordNeededBody => 'This PDF needs a password to open. The file is still safe in your vault.';
+
+  @override
+  String get pdfSearchHint => 'Search in document';
+
+  @override
+  String get pdfCloseSearch => 'Close search';
+
+  @override
+  String get pdfPreviousPage => 'Previous page';
+
+  @override
+  String get pdfNextPage => 'Next page';
+
+  @override
+  String get pdfGoToPage => 'Go to page';
+
+  @override
+  String pdfPageIndicator(int page, int pages) {
+    return 'Page $page of $pages';
+  }
+
+  @override
+  String get pdfDayMode => 'Day mode';
+
+  @override
+  String get pdfNightMode => 'Night mode';
+
+  @override
+  String get pdfPasswordRequired => 'Password required';
+
+  @override
+  String get pdfPasswordWrong => 'That password did not work. Try again.';
+
+  @override
+  String get pdfPasswordProtected => 'This PDF is password protected.';
+
+  @override
+  String get pdfShowPassword => 'Show password';
+
+  @override
+  String get pdfHidePassword => 'Hide password';
+
+  @override
+  String pdfPageRangeError(int count) {
+    return 'Enter a page from 1 to $count.';
+  }
+
+  @override
+  String get pdfPageNumberLabel => 'Page number';
+
+  @override
+  String get mediaNoFurtherDetails => 'No further details.';
+
+  @override
+  String get mediaPlaybackFailed => 'Playback failed.';
+
+  @override
+  String get mediaBackgroundStopped => 'Background playback stopped';
+
+  @override
+  String get mediaPlayingInBackground => 'Playing in background';
+
+  @override
+  String get mediaBackgroundUnavailable => 'Background playback unavailable';
+
+  @override
+  String get mediaTracksTitle => 'Audio and subtitles';
+
+  @override
+  String get mediaSubtitles => 'Subtitles';
+
+  @override
+  String get mediaTracksOff => 'Off';
+
+  @override
+  String get mediaNoEmbeddedTracks => 'No embedded tracks.';
+
+  @override
+  String get mediaPlaybackDetails => 'Playback details';
+
+  @override
+  String get mediaOpening => 'Opening media';
+
+  @override
+  String get mediaCannotPlay => 'This phone cannot play this file.';
+
+  @override
+  String get mediaUnlockControls => 'Unlock controls';
+
+  @override
+  String get mediaLockControls => 'Lock controls';
+
+  @override
+  String get mediaBack10Seconds => 'Back 10 seconds';
+
+  @override
+  String get mediaForward10Seconds => 'Forward 10 seconds';
+
+  @override
+  String get mediaMute => 'Mute';
+
+  @override
+  String get mediaUnmute => 'Unmute';
+
+  @override
+  String get mediaPictureInPicture => 'Picture in picture';
+
+  @override
+  String get mediaExitFullscreen => 'Exit fullscreen';
+
+  @override
+  String get mediaFullscreen => 'Fullscreen';
+
+  @override
+  String get mediaReplay => 'Replay';
+
+  @override
+  String get mediaPlay => 'Play';
+
+  @override
+  String get mediaStopBackground => 'Stop background playback';
+
+  @override
+  String get mediaPlayInBackground => 'Play in background';
+
+  @override
+  String get mediaPlaybackSpeed => 'Playback speed';
+
+  @override
+  String get mediaFitContain => 'Contain';
+
+  @override
+  String get mediaFitCover => 'Cover';
+
+  @override
+  String get mediaFitFill => 'Fill';
+
+  @override
+  String mediaFitHint(String fit) {
+    return 'Fit: $fit';
+  }
+
+  @override
+  String mediaVideoFitTooltip(String fit) {
+    return 'Video fit: $fit';
+  }
+
+  @override
+  String mediaVolumeHint(int percent) {
+    return 'Volume $percent%';
+  }
+
+  @override
+  String get lockUnlockTitle => 'Unlock Orbit';
+
+  @override
+  String get lockSubtitle => 'Orbit is locked';
+
+  @override
+  String get lockDescription => 'Verify your screen lock to open your vault.';
+
+  @override
+  String get lockScreenBody => 'Verify your screen lock to access your vault.';
+
+  @override
+  String get lockAuthCanceled => 'Authentication canceled. Try again.';
+
+  @override
+  String get settingsAppLockSaveFailed => 'Could not save app lock settings.';
+
+  @override
+  String get settingsAppLockNoScreenLock => 'Set a screen lock on your phone first.';
+
+  @override
+  String get settingsAppLockEnableTitle => 'Enable app lock';
+
+  @override
+  String get settingsAppLockConfirmSubtitle => 'Confirm your screen lock';
+
+  @override
+  String get settingsAppLockConfirmDescription => 'Orbit will require your screen lock to open.';
+
+  @override
+  String get settingsAppLockVerifyFailed => 'Could not verify your screen lock.';
+
+  @override
+  String get settingsAppLockTitle => 'App lock';
+
+  @override
+  String get settingsAppLockSubtitle => 'Require your screen lock to open Orbit';
+
+  @override
+  String get settingsBlockScreenshotsTitle => 'Block screenshots';
+
+  @override
+  String get settingsBlockScreenshotsSubtitle => 'Hide Orbit in screenshots and recent apps';
+
+  @override
+  String get settingsLockAfter => 'Lock after';
+
+  @override
+  String get settingsLockImmediately => 'Immediately';
+
+  @override
+  String get settingsLockOneMinute => '1 minute';
+
+  @override
+  String get settingsLockFiveMinutes => '5 minutes';
+
+  @override
+  String get librarySortTooltip => 'Sort';
+
+  @override
+  String get librarySortDate => 'Date';
+
+  @override
+  String get librarySortAscending => 'Ascending';
+
+  @override
+  String get librarySortDescending => 'Descending';
+
+  @override
+  String get librarySortFoldersFirst => 'Folders first';
+
+  @override
+  String get libraryFilterTooltip => 'Filter by type';
+
+  @override
+  String get libraryDragToMoveHint => 'Drag to a folder to move';
+
+  @override
+  String get shareFoldersUnsupported => 'Folders cannot be shared.';
+
+  @override
+  String get shareLimitExceeded => 'You can share up to 50 files at a time.';
+
+  @override
+  String get shareOrbitFilesTitle => 'Share Orbit files';
+
+  @override
+  String get sharePrepareFailed => 'Could not prepare that file to share.';
+
+  @override
+  String trashDeletedOn(String date) {
+    return 'Deleted $date';
+  }
 }

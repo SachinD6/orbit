@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="orbit_playback_channel_name">Orbit playback</string>
+    <string name="orbit_playback_notification_title">Orbit is playing</string>
+</resources>

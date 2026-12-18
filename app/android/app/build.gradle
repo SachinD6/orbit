@@ -41,7 +41,7 @@ gradle.taskGraph.whenReady { graph ->
 android {
     namespace = "com.sachind6.orbit"
     compileSdk = 35
-    ndkVersion = flutter.ndkVersion
+    ndkVersion = "27.1.12297006"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
@@ -88,6 +88,9 @@ android {
 
 dependencies {
     implementation "androidx.core:core:1.13.1"
+    implementation "androidx.media3:media3-exoplayer:1.8.1"
+    implementation "androidx.media3:media3-session:1.8.1"
+    implementation "androidx.media3:media3-common:1.8.1"
 }
 
 flutter {

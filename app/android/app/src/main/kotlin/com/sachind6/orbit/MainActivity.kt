@@ -1,20 +1,27 @@
 package com.sachind6.orbit
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.embedding.engine.dart.DartExecutor
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.util.Collections
 import java.util.UUID
 import java.util.WeakHashMap
@@ -23,6 +30,9 @@ class MainActivity : FlutterActivity() {
     private var shareChannel: MethodChannel? = null
     private var pickerBridge: DocumentPickerBridge? = null
     private var updateBridge: UpdateBridge? = null
+    private var appLockBridge: AppLockBridge? = null
+    private var media3Bridge: OrbitMedia3Bridge? = null
+    private var outboundChannel: MethodChannel? = null
     private var shareChannelReady = false
     private val pendingShares = mutableListOf<Map<String, String>>()
     private val handledIntents: MutableSet<Intent> =
@@ -62,15 +72,37 @@ class MainActivity : FlutterActivity() {
         if (pickerBridge?.onActivityResult(requestCode, resultCode, data) == true) {
             return
         }
+        if (appLockBridge?.onActivityResult(requestCode, resultCode, data) == true) {
+            return
+        }
         super.onActivityResult(requestCode, resultCode, data)
     }
 
+    override fun onResume() {
+        super.onResume()
+        appLockBridge?.onResume()
+    }
+
     override fun onDestroy() {
+        media3Bridge?.dispose()
+        media3Bridge = null
         pickerBridge?.dispose()
         pickerBridge = null
         updateBridge?.dispose()
         updateBridge = null
+        appLockBridge?.dispose()
+        appLockBridge = null
+        outboundChannel?.setMethodCallHandler(null)
+        outboundChannel = null
         super.onDestroy()
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration?,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        media3Bridge?.onPictureInPictureModeChanged(isInPictureInPictureMode)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -85,6 +117,31 @@ class MainActivity : FlutterActivity() {
             this,
             flutterEngine.dartExecutor.binaryMessenger,
         )
+        appLockBridge?.dispose()
+        appLockBridge = AppLockBridge(
+            this,
+            flutterEngine.dartExecutor.binaryMessenger,
+        )
+        media3Bridge?.dispose()
+        media3Bridge = OrbitMedia3Bridge(
+            this,
+            flutterEngine.dartExecutor.binaryMessenger,
+            flutterEngine.renderer,
+        )
+        outboundChannel?.setMethodCallHandler(null)
+        val outbound = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            OUTBOUND_CHANNEL_NAME,
+        )
+        outboundChannel = outbound
+        outbound.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "shareFiles" -> shareFilesOut(call, result)
+                "openFile" -> openFileOut(call, result)
+                "cleanupShared" -> result.success(cleanupSharedOut())
+                else -> result.notImplemented()
+            }
+        }
         val channel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             CHANNEL_NAME,
@@ -123,6 +180,182 @@ class MainActivity : FlutterActivity() {
             true
         } catch (_: Exception) {
             false
+        }
+    }
+
+    private fun shareFilesOut(call: MethodCall, result: MethodChannel.Result) {
+        val paths = call.argument<List<*>>("paths")
+        if (paths == null || paths.isEmpty() || paths.size > MAX_SHARE_FILES) {
+            result.error("bad_args", "Share needs 1 to 50 files.", null)
+            return
+        }
+        val rawMimes = call.argument<List<*>>("mimeTypes")
+        if (rawMimes != null && rawMimes.size != paths.size) {
+            result.error("bad_args", "MIME types must match the file list.", null)
+            return
+        }
+        val files = ArrayList<File>(paths.size)
+        val mimes = ArrayList<String>(paths.size)
+        for ((index, rawPath) in paths.withIndex()) {
+            val file = resolveOutboundFile(rawPath as? String)
+            if (file == null) {
+                result.error("bad_path", "Share path is outside app temp storage.", null)
+                return
+            }
+            val rawMime = rawMimes?.getOrNull(index)
+            if (rawMime != null && rawMime !is String) {
+                result.error("bad_args", "MIME types must be strings.", null)
+                return
+            }
+            files.add(file)
+            mimes.add(resolveMimeType(file, rawMime as? String))
+        }
+        val uris = try {
+            files.map { file ->
+                FileProvider.getUriForFile(
+                    applicationContext,
+                    "${applicationContext.packageName}.outbound",
+                    file,
+                )
+            }
+        } catch (_: IllegalArgumentException) {
+            result.error("bad_path", "Share path is outside app temp storage.", null)
+            return
+        } catch (_: Exception) {
+            result.error("share_failed", "Could not prepare files to share.", null)
+            return
+        }
+        val intent = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).apply {
+                type = mimes[0]
+                putExtra(Intent.EXTRA_STREAM, uris[0])
+            }
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "*/*"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+            }
+        }
+        val clip = ClipData.newUri(contentResolver, "Orbit file", uris[0])
+        for (index in 1 until uris.size) {
+            clip.addItem(ClipData.Item(uris[index]))
+        }
+        intent.clipData = clip
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val title = call.argument<String>("title")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: "Share"
+        val chooser = Intent.createChooser(intent, title).apply {
+            clipData = clip
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startOutboundIntent(chooser)
+            result.success(true)
+        } catch (_: ActivityNotFoundException) {
+            result.error("no_handler", "No app can receive these files.", null)
+        } catch (_: Exception) {
+            result.error("share_failed", "Could not open the share sheet.", null)
+        }
+    }
+
+    private fun openFileOut(call: MethodCall, result: MethodChannel.Result) {
+        val file = resolveOutboundFile(call.argument<String>("path"))
+        if (file == null) {
+            result.error("bad_path", "Open path is outside app temp storage.", null)
+            return
+        }
+        try {
+            val uri = FileProvider.getUriForFile(
+                applicationContext,
+                "${applicationContext.packageName}.outbound",
+                file,
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, resolveMimeType(file, null))
+                clipData = ClipData.newUri(contentResolver, "Orbit file", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startOutboundIntent(intent)
+            result.success(true)
+        } catch (_: ActivityNotFoundException) {
+            result.error("no_handler", "No app can open this file.", null)
+        } catch (_: IllegalArgumentException) {
+            result.error("bad_path", "Open path is outside app temp storage.", null)
+        } catch (_: Exception) {
+            result.error("open_failed", "Could not open the file.", null)
+        }
+    }
+
+    private fun cleanupSharedOut(): Boolean {
+        return try {
+            val root = outboundTempRoot() ?: return false
+            val children = root.listFiles() ?: return true
+            var allDeleted = true
+            for (child in children) {
+                try {
+                    val canonical = child.canonicalFile
+                    if (!canonical.path.startsWith(root.path + File.separator)) continue
+                    if (canonical.isFile && !canonical.delete()) {
+                        allDeleted = false
+                    }
+                } catch (_: Exception) {
+                    allDeleted = false
+                }
+            }
+            allDeleted
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun resolveOutboundFile(path: String?): File? {
+        if (path.isNullOrBlank()) return null
+        return try {
+            val root = outboundTempRoot() ?: return null
+            val canonical = File(path).canonicalFile
+            if (!canonical.path.startsWith(root.path + File.separator)) return null
+            if (!canonical.isFile) return null
+            canonical
+        } catch (_: IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        }
+    }
+
+    private fun outboundTempRoot(): File? {
+        return try {
+            File(filesDir, ORBIT_TMP_DIR).canonicalFile
+        } catch (_: IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        }
+    }
+
+    private fun resolveMimeType(file: File, supplied: String?): String {
+        val explicit = supplied?.trim()
+        if (!explicit.isNullOrEmpty() && MIME_PATTERN.matches(explicit)) {
+            return explicit
+        }
+        val name = file.name
+        val dot = name.lastIndexOf('.')
+        if (dot >= 0 && dot < name.length - 1) {
+            val extension = name.substring(dot + 1).lowercase()
+            MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)?.let {
+                return it
+            }
+        }
+        return DEFAULT_MIME_TYPE
+    }
+
+    private fun startOutboundIntent(intent: Intent) {
+        if (!isFinishing && !isDestroyed) {
+            startActivity(intent)
+        } else {
+            applicationContext.startActivity(
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
         }
     }
 
@@ -315,7 +548,13 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val CHANNEL_NAME = "orbit/share_inbox"
+        private const val OUTBOUND_CHANNEL_NAME = "orbit/share_out"
         private const val ENGINE_ID = "orbit-main-engine"
+        private const val ORBIT_TMP_DIR = "orbit-tmp"
+        private const val MAX_SHARE_FILES = 50
+        private const val DEFAULT_MIME_TYPE = "application/octet-stream"
+        private val MIME_PATTERN =
+            Regex("^[A-Za-z0-9._+*-]+/[A-Za-z0-9._+*-]+\$")
         private val MAX_TOTAL_BYTES = 4L * 1024 * 1024 * 1024
         private const val STALE_CACHE_MILLIS = 24L * 60L * 60L * 1000L
         private val STALE_CACHE_DIRS = listOf("shared", "picked")

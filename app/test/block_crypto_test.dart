@@ -100,8 +100,7 @@ void main() {
     test('wrong totalBlocks fails through AAD', () {
       final encrypted = _encryptAll(_randomBytes(20, 4));
       expect(
-        () =>
-            decryptBlock(_fileKey, 0, encrypted.length + 1, encrypted[0]),
+        () => decryptBlock(_fileKey, 0, encrypted.length + 1, encrypted[0]),
         throwsA(isA<CryptoFailure>()),
       );
     });

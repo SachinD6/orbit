@@ -895,6 +895,179 @@ class VaultService {
     await _saveSnapshot();
   }
 
+  /// Moves a live node under [newParentId] (null is vault root). Name
+  /// collisions inside the destination resolve with a unique " (2)" suffix.
+  Future<String> move(String nodeId, String? newParentId) async {
+    final name = await _moveInternal(nodeId, newParentId);
+    await _saveSnapshot();
+    return name;
+  }
+
+  /// Deep copies a live file or folder into [newParentId]. Returns the new
+  /// root node id. Stored parts are shared; parity shard files and bundle
+  /// membership are duplicated locally where present.
+  Future<String> copyNode(
+    String nodeId,
+    String? newParentId, {
+    String? name,
+  }) async {
+    final newId = await _copyNodeInternal(nodeId, newParentId, name: name);
+    await _saveSnapshot();
+    return newId;
+  }
+
+  /// Copies [nodeId] into its current parent with a unique name.
+  Future<String> duplicate(String nodeId) async {
+    final node = await _nodeById(nodeId);
+    if (node == null || node.isDeleted) {
+      throw const VaultServiceException('That item no longer exists.');
+    }
+    final newId = await _copyNodeInternal(nodeId, node.parentId);
+    await _saveSnapshot();
+    return newId;
+  }
+
+  Future<List<String>> moveMany(
+    Iterable<String> nodeIds,
+    String? newParentId,
+  ) async {
+    final ids = nodeIds.toList();
+    if (ids.isEmpty) return const <String>[];
+    final names = <String>[];
+    for (final id in ids) {
+      names.add(await _moveInternal(id, newParentId));
+    }
+    await _saveSnapshot();
+    return names;
+  }
+
+  Future<List<String>> copyMany(
+    Iterable<String> nodeIds,
+    String? newParentId,
+  ) async {
+    final ids = nodeIds.toList();
+    if (ids.isEmpty) return const <String>[];
+    final newIds = <String>[];
+    for (final id in ids) {
+      newIds.add(await _copyNodeInternal(id, newParentId));
+    }
+    await _saveSnapshot();
+    return newIds;
+  }
+
+  Future<void> restoreNode(String nodeId) async {
+    final node = await _nodeById(nodeId);
+    if (node == null) {
+      throw const VaultServiceException('That item no longer exists.');
+    }
+    if (!node.isDeleted) return;
+    await _restoreInternal(node);
+    await _saveSnapshot();
+  }
+
+  Future<List<String>> deleteMany(Iterable<String> nodeIds) async {
+    final nodes = {for (final node in await _db.allNodes()) node.id: node};
+    final processed = <String>[];
+    final seen = <String>{};
+    for (final id in nodeIds) {
+      if (!seen.add(id)) continue;
+      final node = nodes[id];
+      if (node == null || node.isDeleted) continue;
+      final clock = _clock();
+      node.deletedClock = clock;
+      node.updatedClock = clock;
+      await _db.saveNode(node);
+      await _appendOp(clock, OpKind.deleteTombstone, nodeId: id);
+      processed.add(id);
+    }
+    if (processed.isEmpty) return const <String>[];
+    await _saveSnapshot();
+    for (final id in processed) {
+      await _deleteThumbnail(id);
+    }
+    return processed;
+  }
+
+  Future<List<String>> restoreMany(Iterable<String> nodeIds) async {
+    final restored = <String>[];
+    final seen = <String>{};
+    for (final id in nodeIds) {
+      if (!seen.add(id)) continue;
+      final node = await _nodeById(id);
+      if (node == null || !node.isDeleted) continue;
+      await _restoreInternal(node);
+      restored.add(id);
+    }
+    if (restored.isEmpty) return const <String>[];
+    await _saveSnapshot();
+    return restored;
+  }
+
+  Future<List<String>> purgeMany(Iterable<String> nodeIds) async {
+    final nodes = await _db.allNodes();
+    final byId = {for (final node in nodes) node.id: node};
+    final roots = <String>{};
+    final processed = <String>[];
+    final seen = <String>{};
+    for (final id in nodeIds) {
+      if (!seen.add(id)) continue;
+      final node = byId[id];
+      if (node == null || !node.isDeleted) continue;
+      roots.add(id);
+      processed.add(id);
+    }
+    if (processed.isEmpty) return const <String>[];
+    await _purgeSubtrees(roots, nodes);
+    await _saveSnapshot();
+    return processed;
+  }
+
+  /// Purges every trashed subtree root in one pass and saves one snapshot.
+  Future<void> emptyTrash() async {
+    final roots = await trash();
+    if (roots.isEmpty) return;
+    final nodes = await _db.allNodes();
+    await _purgeSubtrees({for (final root in roots) root.id}, nodes);
+    await _saveSnapshot();
+  }
+
+  Future<List<String>> renameMany(Map<String, String> names) async {
+    if (names.isEmpty) return const <String>[];
+    final result = <String>[];
+    var changed = false;
+    for (final entry in names.entries) {
+      final node = await _nodeById(entry.key);
+      if (node == null) {
+        throw const VaultServiceException('That item no longer exists.');
+      }
+      final newName = _checkedName(entry.value);
+      if (node.name == newName) {
+        result.add(node.name);
+        continue;
+      }
+      final clock = _clock();
+      node.name = newName;
+      node.updatedClock = clock;
+      await _db.saveNode(node);
+      await _appendOp(clock, OpKind.rename, nodeId: node.id, name: newName);
+      result.add(newName);
+      changed = true;
+    }
+    if (changed) await _saveSnapshot();
+    return result;
+  }
+
+  /// Encrypted metadata ops touching [nodeId], oldest first.
+  Future<List<OrbitOp>> nodeHistory(String nodeId) async {
+    final ops = await _sync.loadOps();
+    return [
+      for (final op in ops)
+        if (op.nodeId == nodeId) op,
+    ];
+  }
+
+  Future<StorageSummary> storageSummary() => _db.storageSummary();
+
   /// Deleted nodes that are the root of a deleted subtree. Purging a root
   /// removes its whole subtree, so nested tombstones are not listed.
   Future<List<OrbitNode>> trash([String? parentId]) async {
@@ -937,20 +1110,6 @@ class VaultService {
     await _deleteThumbnail(nodeId);
   }
 
-  Future<void> restoreNode(String nodeId) async {
-    final node = await _nodeById(nodeId);
-    if (node == null) {
-      throw const VaultServiceException('That item no longer exists.');
-    }
-    if (!node.isDeleted) return;
-    final clock = _clock();
-    node.deletedClock = null;
-    node.updatedClock = clock;
-    await _db.saveNode(node);
-    await _appendOp(clock, OpKind.restore, nodeId: nodeId);
-    await _saveSnapshot();
-  }
-
   /// Deletes a trashed subtree and its local ciphertext. A part stays while
   /// any other version in the database still points at it, including one in
   /// Trash, so restoring that item cannot yield a broken file. A bundle
@@ -964,9 +1123,21 @@ class VaultService {
     if (!node.isDeleted) {
       throw const VaultServiceException('Only trashed items can be purged.');
     }
-    final clock = _clock();
     final nodes = await _db.allNodes();
-    final subtree = _subtreeIds(nodeId, nodes);
+    await _purgeSubtrees({nodeId}, nodes);
+    await _saveSnapshot();
+  }
+
+  Future<void> _purgeSubtrees(
+    Set<String> rootIds,
+    List<OrbitNode> nodes,
+  ) async {
+    if (rootIds.isEmpty) return;
+    final subtree = <String>{};
+    for (final rootId in rootIds) {
+      subtree.addAll(_subtreeIds(rootId, nodes));
+    }
+    final clock = _clock();
     final versions = await _db.allVersionsWithParts();
     final purgedVersions = versions
         .where((entry) => subtree.contains(entry.version.nodeId))
@@ -1026,6 +1197,14 @@ class VaultService {
             .go();
       }
       for (final id in subtree) {
+        await (_db.delete(_db.favorites)..where((row) => row.nodeId.equals(id)))
+            .go();
+        await (_db.delete(_db.hiddenNodes)
+              ..where((row) => row.nodeId.equals(id)))
+            .go();
+        await (_db.delete(_db.playbackPositions)
+              ..where((row) => row.nodeId.equals(id)))
+            .go();
         await (_db.delete(_db.nodeOcr)..where((row) => row.nodeId.equals(id)))
             .go();
         await (_db.delete(_db.nodeTags)..where((row) => row.nodeId.equals(id)))
@@ -1042,7 +1221,6 @@ class VaultService {
     for (final id in subtree) {
       await _deleteThumbnail(id);
     }
-    await _saveSnapshot();
   }
 
   /// Bundle versions whose every member version is being purged. A bundle
@@ -1300,17 +1478,120 @@ class VaultService {
 
   /// Writes the decrypted current version to a private temp file with an
   /// unguessable name. The caller owns the file and must delete it with
-  /// [deleteTempFile] when done.
+  /// [deleteTempFile] when done. [fileName] is treated as an untrusted
+  /// basename; default names keep the original file extension.
   Future<File> decryptToTempFile(
     String nodeId, {
     Directory? directory,
+    String? fileName,
   }) async {
-    final bytes = await readFileBytes(nodeId);
+    final node = await _nodeById(nodeId);
+    final extension = node == null ? '' : p.extension(node.name);
     final dir = directory ?? Directory.systemTemp;
     await dir.create(recursive: true);
-    final file = File(p.join(dir.path, '${_randomHex(16)}.pdf'));
-    await file.writeAsBytes(bytes, flush: true);
+    final randomName = '${_randomHex(16)}$extension';
+    final name =
+        fileName == null ? randomName : _safeTempBaseName(fileName, randomName);
+    final file = File(p.join(dir.path, name));
+    await exportNodeToFile(nodeId, file);
     return file;
+  }
+
+  /// Streams one decrypted file block by block into [destination]. Any
+  /// existing destination is replaced only after all blocks authenticate.
+  Future<void> exportNodeToFile(String nodeId, File destination) async {
+    final entry = await _currentVersion(nodeId);
+    if (entry == null) {
+      throw const VaultServiceException('This file has no stored content.');
+    }
+    final parent = destination.parent;
+    if (!await parent.exists()) {
+      await parent.create(recursive: true);
+    }
+    final temp = File(
+      p.join(parent.path, '.orbit-export-${_randomHex(8)}.tmp'),
+    );
+    IOSink? sink;
+    try {
+      sink = temp.openWrite();
+      await _writeVersionPlaintext(entry, sink);
+      await sink.flush();
+      await sink.close();
+      sink = null;
+      if (await destination.exists()) {
+        await destination.delete();
+      }
+      await temp.rename(destination.path);
+    } on Object {
+      try {
+        await sink?.close();
+      } on Object {
+        // Keep the original export error.
+      }
+      try {
+        if (await temp.exists()) await temp.delete();
+      } on Object {
+        // Best effort cleanup of the partial temp file.
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> _writeVersionPlaintext(
+    VersionWithParts entry,
+    IOSink sink,
+  ) async {
+    final bundled = await _bundledSourceFor(entry.version);
+    if (bundled != null) {
+      final total = entry.version.size;
+      final chunkSize = entry.version.blockSize > 0
+          ? entry.version.blockSize
+          : importBlockSize;
+      var offset = 0;
+      while (offset < total) {
+        final remaining = total - offset;
+        final take = remaining < chunkSize ? remaining : chunkSize;
+        final chunk = await bundled.readPlaintextRange(offset, take);
+        if (chunk.length != take) {
+          throw StateError('short plaintext read for ${entry.version.id}');
+        }
+        sink.add(chunk);
+        await sink.flush();
+        offset += take;
+      }
+      return;
+    }
+    final fileKey = unwrapFileKey(
+      _session.filewrapKey,
+      entry.version.wrappedFileKey,
+    );
+    final source = GatewayBlockSource(
+      parts: entry.parts,
+      version: entry.version,
+      fileKey: fileKey,
+      gateway: _gateway,
+      cacheBlocks: 1,
+    );
+    for (var index = 0; index < entry.version.totalBlocks; index++) {
+      final cipher = await source.readCipherBlock(index);
+      final plain = decryptBlock(
+        fileKey,
+        index,
+        entry.version.totalBlocks,
+        cipher,
+      );
+      sink.add(plain);
+      await sink.flush();
+    }
+  }
+
+  String _safeTempBaseName(String input, String fallback) {
+    var name = input.replaceAll('\\', '/');
+    final slash = name.lastIndexOf('/');
+    if (slash >= 0) name = name.substring(slash + 1);
+    name = name.replaceAll(RegExp(r'[\x00-\x1f\x7f]'), '').trim();
+    if (name.isEmpty || name == '.' || name == '..') return fallback;
+    return name;
   }
 
   /// Deletes a temp file from [decryptToTempFile], ignoring failures.
@@ -1358,9 +1639,7 @@ class VaultService {
         await _exportChildren(row.id, childDirectory, relative, manifest);
       } else {
         try {
-          final bytes = await readFileBytes(row.id);
-          File(p.join(directory.path, name))
-              .writeAsBytesSync(bytes, flush: true);
+          await exportNodeToFile(row.id, File(p.join(directory.path, name)));
           manifest.exported.add(relative);
         } on Object {
           manifest.failed.add(relative);
@@ -1532,6 +1811,249 @@ class VaultService {
       parent = _nearestAncestor(parent, byId);
     }
     return p.joinAll(names.reversed.toList());
+  }
+
+  Future<String> _moveInternal(String nodeId, String? newParentId) async {
+    final node = await _nodeById(nodeId);
+    if (node == null || node.isDeleted) {
+      throw const VaultServiceException('That item no longer exists.');
+    }
+    await _validateDestination(node, newParentId);
+    final siblings = await _db.childrenOf(newParentId);
+    final used = <String>{
+      for (final sibling in siblings)
+        if (sibling.id != nodeId) sibling.name,
+    };
+    final oldName = node.name;
+    final finalName = _uniqueName(oldName, used);
+    if (node.parentId == newParentId && finalName == oldName) {
+      return oldName;
+    }
+    final clock = _clock();
+    node.parentId = newParentId;
+    node.name = finalName;
+    node.updatedClock = clock;
+    await _db.saveNode(node);
+    await _appendOp(clock, OpKind.move, nodeId: nodeId, parentId: newParentId);
+    if (finalName != oldName) {
+      await _appendOp(clock, OpKind.rename, nodeId: nodeId, name: finalName);
+    }
+    return finalName;
+  }
+
+  Future<void> _validateDestination(
+    OrbitNode source,
+    String? newParentId,
+  ) async {
+    if (newParentId == null) return;
+    if (newParentId == source.id) {
+      throw const VaultServiceException(
+        'A folder cannot be placed inside itself.',
+      );
+    }
+    final destination = await _nodeById(newParentId);
+    if (destination == null ||
+        destination.isDeleted ||
+        destination.kind != NodeKind.folder) {
+      throw const VaultServiceException(
+        'Choose a live folder as the destination.',
+      );
+    }
+    if (source.kind != NodeKind.folder) return;
+    final nodes = await _db.allNodes();
+    final byId = {for (final node in nodes) node.id: node};
+    var current = destination;
+    final seen = <String>{};
+    while (seen.add(current.id)) {
+      if (current.id == source.id) {
+        throw const VaultServiceException(
+          'A folder cannot be placed inside itself.',
+        );
+      }
+      final parentId = current.parentId;
+      if (parentId == null) break;
+      final parent = byId[parentId];
+      if (parent == null) break;
+      current = parent;
+    }
+  }
+
+  Future<String> _copyNodeInternal(
+    String nodeId,
+    String? newParentId, {
+    String? name,
+  }) async {
+    final source = await _nodeById(nodeId);
+    if (source == null || source.isDeleted) {
+      throw const VaultServiceException('That item no longer exists.');
+    }
+    await _validateDestination(source, newParentId);
+    final desired = name == null ? source.name : _checkedName(name);
+    final siblings = await _db.childrenOf(newParentId);
+    final used = {for (final sibling in siblings) sibling.name};
+    final copyName = _uniqueName(desired, used);
+    return _copySubtree(source, newParentId, copyName, _clock());
+  }
+
+  Future<String> _copySubtree(
+    OrbitNode source,
+    String? newParentId,
+    String copyName,
+    HybridClock clock,
+  ) async {
+    final newId = _randomHex(16);
+    await _db.saveNode(
+      OrbitNode(
+        id: newId,
+        parentId: newParentId,
+        name: copyName,
+        kind: source.kind,
+        createdClock: clock,
+        updatedClock: clock,
+      ),
+    );
+    if (source.kind == NodeKind.folder) {
+      await _appendOp(
+        clock,
+        OpKind.createFolder,
+        nodeId: newId,
+        name: copyName,
+        parentId: newParentId,
+      );
+      final used = <String>{};
+      for (final row in await _db.childrenOf(source.id)) {
+        if (row.deletedPhysical != null) continue;
+        final child = await _nodeById(row.id);
+        if (child == null || child.isDeleted) continue;
+        final childName = _uniqueName(child.name, used);
+        await _copySubtree(child, newId, childName, _clock());
+      }
+      return newId;
+    }
+
+    String? newVersionId;
+    final sourceEntry = await _db.currentVersionWithParts(source.id);
+    if (sourceEntry != null) {
+      final version = sourceEntry.version;
+      newVersionId = 'version-${_randomHex(16)}';
+      await _db.saveVersion(
+        FileVersion(
+          id: newVersionId,
+          nodeId: newId,
+          size: version.size,
+          blockSize: version.blockSize,
+          partBlockCount: version.partBlockCount,
+          totalBlocks: version.totalBlocks,
+          wrappedFileKey: version.wrappedFileKey,
+          dedupHash: version.dedupHash,
+          createdClock: version.createdClock,
+        ),
+        [
+          for (final part in sourceEntry.parts)
+            PartRef(
+              versionId: newVersionId,
+              partNumber: part.partNumber,
+              chatId: part.chatId,
+              messageId: part.messageId,
+              remoteFileId: part.remoteFileId,
+              remoteUniqueId: part.remoteUniqueId,
+              offset: part.offset,
+              size: part.size,
+              blockCount: part.blockCount,
+            ),
+        ],
+      );
+      final bundleEntry = await _db.bundleEntryForVersion(version.id);
+      if (bundleEntry != null) {
+        await _db.saveBundleEntry(
+          BundleEntryRow(
+            versionId: newVersionId,
+            bundleId: bundleEntry.bundleId,
+            bundleOffset: bundleEntry.bundleOffset,
+            length: bundleEntry.length,
+          ),
+        );
+      }
+      await _copyParity(version.id, newVersionId);
+    }
+    await _appendOp(
+      clock,
+      OpKind.putVersion,
+      nodeId: newId,
+      name: copyName,
+      parentId: newParentId,
+      versionId: newVersionId,
+    );
+    return newId;
+  }
+
+  Future<void> _copyParity(
+    String sourceVersionId,
+    String newVersionId,
+  ) async {
+    final root = _vaultRoot;
+    if (root == null) return;
+    final parity = await _db.parityFor(sourceVersionId);
+    if (parity == null || parity.shardPaths.isEmpty) return;
+    final targetDirectory =
+        Directory(p.join(root.path, 'parity', newVersionId));
+    var saved = false;
+    try {
+      await targetDirectory.create(recursive: true);
+      final newPaths = <String>[];
+      for (var i = 0; i < parity.shardPaths.length; i++) {
+        final relative = parity.shardPaths[i];
+        if (p.isAbsolute(relative) ||
+            relative.contains('\\') ||
+            p.split(relative).contains('..')) {
+          return;
+        }
+        final source = File(p.join(root.path, relative));
+        if (!await source.exists()) return;
+        final newRelative = p.join('parity', newVersionId, 'parity-$i.bin');
+        final target = File(p.join(root.path, newRelative));
+        await target.parent.create(recursive: true);
+        await source.copy(target.path);
+        newPaths.add(newRelative);
+      }
+      await _db.saveParitySet(
+        versionId: newVersionId,
+        k: parity.set.k,
+        parityCount: parity.set.parityCount,
+        shardSize: parity.set.shardSize,
+        totalSize: parity.set.totalSize,
+        shardPaths: newPaths,
+      );
+      saved = true;
+    } on Object {
+      // Best effort local parity duplication; the copied file still reads.
+    } finally {
+      if (!saved) {
+        try {
+          if (await targetDirectory.exists()) {
+            await targetDirectory.delete(recursive: true);
+          }
+        } on Object {
+          // Orphan parity files for a version without a row are harmless.
+        }
+      }
+    }
+  }
+
+  Future<void> _restoreInternal(OrbitNode node) async {
+    final siblings = await _db.childrenOf(node.parentId);
+    final used = {for (final sibling in siblings) sibling.name};
+    final finalName = _uniqueName(node.name, used);
+    final renamed = finalName != node.name;
+    final clock = _clock();
+    node.deletedClock = null;
+    node.name = finalName;
+    node.updatedClock = clock;
+    await _db.saveNode(node);
+    await _appendOp(clock, OpKind.restore, nodeId: node.id);
+    if (renamed) {
+      await _appendOp(clock, OpKind.rename, nodeId: node.id, name: finalName);
+    }
   }
 
   String _checkedName(String name) {

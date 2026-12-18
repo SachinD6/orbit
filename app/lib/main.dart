@@ -21,6 +21,9 @@ import 'ocr/ocr_settings.dart';
 import 'settings/backup_rules.dart';
 import 'onboarding/onboarding_screen.dart';
 import 'onboarding/telegram_signin_screen.dart';
+import 'security/app_lock_service.dart';
+import 'security/app_lock_store.dart';
+import 'security/lock_screen.dart';
 import 'tdlib_spike/tdlib_ffi.dart';
 import 'telegram_gateway/gateway.dart';
 import 'telegram_gateway/metadata_gateway_tdlib.dart';
@@ -157,6 +160,23 @@ final backupRulesStoreProvider = Provider<BackupRulesStore>(
 final backupRulesProvider = StreamProvider<BackupRules>(
   (ref) => ref.watch(backupRulesStoreProvider).watch(),
 );
+
+final appLockStoreProvider = Provider<AppLockStore>(
+  (ref) => AppLockStore(ref.watch(databaseProvider)),
+);
+
+final appLockSettingsProvider = StreamProvider<AppLockSettings>(
+  (ref) => ref.watch(appLockStoreProvider).watch(),
+);
+
+final appLockServiceProvider = Provider<AppLockService>((ref) {
+  if (Platform.isAndroid) return const MethodChannelAppLockService();
+  return const UnavailableAppLockService();
+});
+
+/// Wall clock used by the lock gate timeout so tests can advance time.
+final appLockClockProvider =
+    Provider<DateTime Function()>((ref) => DateTime.now);
 
 final backupScannerProvider = Provider<BackupScanner>(
   (ref) => BackupScanner(ref.watch(databaseProvider)),
@@ -627,7 +647,9 @@ class _OrbitAppState extends ConsumerState<OrbitApp>
       themeMode: ThemeMode.light,
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: orbitOverlayStyle(dark: dark),
-        child: child ?? const SizedBox.shrink(),
+        child: session == null
+            ? (child ?? const SizedBox.shrink())
+            : _AppLockGate(child: child ?? const SizedBox.shrink()),
       ),
       home: session == null
           ? OnboardingScreen(
@@ -637,6 +659,113 @@ class _OrbitAppState extends ConsumerState<OrbitApp>
             )
           : const AppShell(),
     );
+  }
+}
+
+/// Keeps the app shell off the widget tree while the lock screen is active.
+/// The rest of the provider graph (vault, transfers) stays alive.
+class _AppLockGate extends ConsumerStatefulWidget {
+  const _AppLockGate({required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<_AppLockGate> createState() => _AppLockGateState();
+}
+
+class _AppLockGateState extends ConsumerState<_AppLockGate>
+    with WidgetsBindingObserver {
+  AppLockSettings? _settings;
+  var _locked = false;
+  DateTime? _leftForegroundAt;
+  bool? _appliedSecureFlag;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    ref.listenManual<AsyncValue<AppLockSettings>>(
+      appLockSettingsProvider,
+      (_, next) {
+        final settings = next.valueOrNull;
+        if (settings != null) _applySettings(settings);
+      },
+      fireImmediately: true,
+    );
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  void _applySettings(AppLockSettings next) {
+    final previous = _settings;
+    _settings = next;
+    if (previous == null) {
+      _locked = next.enabled;
+    } else if (!next.enabled || !previous.enabled) {
+      // Disabling unlocks; enabling only happens after settings authenticated.
+      _locked = false;
+      _leftForegroundAt = null;
+    }
+    if (mounted) setState(() {});
+    _syncSecureFlag(force: previous == null);
+  }
+
+  void _syncSecureFlag({bool force = false}) {
+    final settings = _settings;
+    if (settings == null) return;
+    final desired = settings.enabled && settings.screenshotProtection;
+    if (!force && _appliedSecureFlag == desired) return;
+    _appliedSecureFlag = desired;
+    unawaited(
+      ref
+          .read(appLockServiceProvider)
+          .setSecureFlag(desired)
+          .catchError((Object _) => false),
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final settings = _settings;
+    if (settings == null) return;
+    if (state == AppLifecycleState.resumed) {
+      final left = _leftForegroundAt;
+      _leftForegroundAt = null;
+      if (settings.enabled && !_locked && left != null) {
+        final elapsed = ref.read(appLockClockProvider)().difference(left);
+        final timeout = settings.timeoutSeconds;
+        if (timeout <= 0 || elapsed >= Duration(seconds: timeout)) {
+          setState(() => _locked = true);
+        }
+      }
+      _syncSecureFlag(force: true);
+      return;
+    }
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      _leftForegroundAt ??= ref.read(appLockClockProvider)();
+    }
+  }
+
+  void _unlock() {
+    if (!mounted) return;
+    _leftForegroundAt = null;
+    setState(() => _locked = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = _settings;
+    if (settings == null) return const _BootstrapLoadingScreen();
+    if (settings.enabled && _locked) {
+      return LockScreen(onUnlocked: _unlock);
+    }
+    return widget.child;
   }
 }
 

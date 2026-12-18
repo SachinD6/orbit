@@ -5,30 +5,45 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as p;
 
 import '../core_models/models.dart';
 import '../db/database.dart';
 import '../health/health_screen.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
+import '../sharing/orbit_picker.dart';
 import '../transfers/transfers_button.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/liquid_glass.dart';
 import '../ui/tokens.dart';
-import '../viewer/gallery_entry.dart';
-import '../viewer/viewer_screen.dart';
-import '../sharing/orbit_picker.dart';
 import '../vault/thumbnail_cache.dart';
 import '../vault/vault_service.dart';
+import '../viewer/gallery_entry.dart';
+import '../viewer/viewer_screen.dart';
 import 'category_screen.dart';
+import 'hidden_items_screen.dart';
+import 'library_file_actions.dart';
+import 'library_sidebar.dart';
+import 'library_view_store.dart';
+import 'move_copy_picker.dart';
 import 'rewind_screen.dart';
 import 'search_screen.dart';
+import 'selection_bar.dart';
+import 'storage_screen.dart';
+import 'tags_screen.dart';
 
-enum _LibraryAction { newFolder, rewind }
+enum _LibraryAction { newFolder, rewind, hidden, favorites, storage, tags }
 
-enum _RowAction { rename, details, saveCopy, delete }
+enum _SortMenuAction {
+  name,
+  date,
+  size,
+  type,
+  ascending,
+  descending,
+  foldersFirst,
+}
 
 const _pageSize = 100;
 const _prefetchRows = 20;
@@ -47,9 +62,24 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   final _scrollController = ScrollController();
   StreamSubscription<List<ChildPageEntry>>? _firstPageSub;
+  StreamSubscription<Set<String>>? _favoriteIdsSub;
+  StreamSubscription<Set<String>>? _hiddenIdsSub;
+  StreamSubscription<List<NodeRow>>? _nodesSub;
   var _staging = false;
   var _grid = false;
-  String? _menuRowId;
+  var _sortField = LibrarySortField.defaultOrder;
+  var _ascending = true;
+  var _foldersFirst = true;
+  var _typeFilter = FileFilter.all;
+  List<String> _recentFolderIds = const [];
+  Set<String> _favoriteIds = const {};
+  Set<String> _hiddenIds = const {};
+  Map<String, NodeRow> _allNodes = const {};
+  final Set<String> _selected = {};
+  var _selecting = false;
+  final Map<String, double> _scrollOffsets = {};
+  double? _pendingScrollOffset;
+  var _settingsLoaded = false;
   List<NodeRow> _rows = const [];
   Map<String, int> _counts = const {};
   Map<String, int> _sizes = const {};
@@ -71,58 +101,256 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    final db = ref.read(databaseProvider);
+    _favoriteIdsSub = db.watchFavoriteIds().listen((ids) {
+      if (mounted) setState(() => _favoriteIds = ids);
+    });
+    _hiddenIdsSub = db.watchHiddenIds().listen((ids) {
+      if (!mounted) return;
+      setState(() {
+        _hiddenIds = ids;
+        _selected.removeWhere(ids.contains);
+      });
+    });
+    _nodesSub = db.select(db.nodes).watch().listen((rows) {
+      if (!mounted) return;
+      setState(() {
+        _allNodes = {for (final row in rows) row.id: row};
+      });
+    });
     final path = ref.read(libraryPathProvider);
     _startFolder(path.isEmpty ? null : path.last.id, notify: false);
+    unawaited(_restoreSettings());
   }
 
   @override
   void dispose() {
     _firstPageSub?.cancel();
+    _favoriteIdsSub?.cancel();
+    _hiddenIdsSub?.cancel();
+    _nodesSub?.cancel();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  Future<void> _restoreSettings() async {
+    final db = ref.read(databaseProvider);
+    final store = LibraryViewStore(db);
+    final settings = await store.load();
+    final folderPath = await liveFolderPath(db, settings.folderId);
+    if (!mounted) return;
+    setState(() {
+      _grid = settings.grid;
+      _sortField = settings.sortField;
+      _ascending = settings.ascending;
+      _foldersFirst = settings.foldersFirst;
+      _typeFilter = settings.typeFilter;
+      _recentFolderIds = [...settings.recentFolderIds];
+      _settingsLoaded = true;
+    });
+    if (folderPath.isNotEmpty) {
+      ref.read(libraryViewProvider.notifier).state = settings;
+      ref.read(libraryPathProvider.notifier).state = [
+        for (final entry in folderPath)
+          FolderCrumb(id: entry.id, name: entry.name),
+      ];
+    } else {
+      if (settings.folderId != null) {
+        _persistSettings();
+      } else {
+        ref.read(libraryViewProvider.notifier).state = settings;
+      }
+    }
+  }
+
+  void _persistSettings() {
+    if (!_settingsLoaded) return;
+    final settings = LibraryViewSettings(
+      folderId: _folderParentId,
+      grid: _grid,
+      sortField: _sortField,
+      ascending: _ascending,
+      foldersFirst: _foldersFirst,
+      typeFilter: _typeFilter,
+      recentFolderIds: List.unmodifiable(_recentFolderIds),
+    );
+    ref.read(libraryViewProvider.notifier).state = settings;
+    unawaited(
+      LibraryViewStore(ref.read(databaseProvider)).save(settings),
+    );
+  }
+
+  String _folderKey(String? id) => id ?? '';
+
+  List<NodeRow> _favoriteNodes() {
+    final rows = [
+      for (final row in _allNodes.values)
+        if (_favoriteIds.contains(row.id) && row.deletedPhysical == null) row,
+    ];
+    rows.sort((a, b) {
+      final byKind = a.kind.compareTo(b.kind);
+      if (byKind != 0) return byKind;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    return rows;
+  }
+
+  List<FolderPathEntry> _recentFolders() {
+    final result = <FolderPathEntry>[];
+    for (final id in _recentFolderIds) {
+      final node = _allNodes[id];
+      if (node == null ||
+          node.deletedPhysical != null ||
+          node.kind != NodeKind.folder.index) {
+        continue;
+      }
+      result.add(FolderPathEntry(id: node.id, name: node.name));
+    }
+    return result;
+  }
+
+  List<NodeRow> _displayRows() {
+    var rows = [
+      for (final row in _rows)
+        if (!_hiddenIds.contains(row.id)) row,
+    ];
+    if (_typeFilter != FileFilter.all) {
+      rows = [
+        for (final row in rows)
+          if (row.kind == NodeKind.folder.index ||
+              matchesFileFilter(row.name, _typeFilter))
+            row,
+      ];
+    }
+    if (_sortField != LibrarySortField.defaultOrder) {
+      final settings = LibraryViewSettings(
+        sortField: _sortField,
+        ascending: _ascending,
+        foldersFirst: _foldersFirst,
+      );
+      rows.sort(
+        (a, b) => compareLibraryRows(
+          a,
+          b,
+          settings,
+          sizeA: _sizes[a.id],
+          sizeB: _sizes[b.id],
+        ),
+      );
+    }
+    return rows;
   }
 
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
-    final l10n = context.l10n;
     final path = ref.watch(libraryPathProvider);
     final ready = ref.watch(vaultReadyProvider);
+    final wide = MediaQuery.sizeOf(context).width >= 900;
     ref.listen(libraryPathProvider, (prev, next) {
       final prevParent = (prev == null || prev.isEmpty) ? null : prev.last.id;
       final nextParent = next.isEmpty ? null : next.last.id;
-      if (prevParent != nextParent) _startFolder(nextParent, notify: true);
+      if (prevParent == nextParent) return;
+      if (_selecting) {
+        // System back while selecting exits selection instead of leaving the
+        // folder, even though the shell handles back for folder navigation.
+        _endSelection();
+        ref.read(libraryPathProvider.notifier).state =
+            prev ?? const <FolderCrumb>[];
+        return;
+      }
+      _startFolder(nextParent, notify: true);
     });
-    return ScaffoldMessenger(
-      key: _messengerKey,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        floatingActionButton: FloatingActionButton.extended(
+    final visibleRows = _displayRows();
+    final favorites = _favoriteNodes();
+    final recent = _recentFolders();
+    final slivers = <Widget>[
+      _header(context, path),
+      SliverToBoxAdapter(child: _searchBar(context)),
+      if (path.isNotEmpty)
+        SliverToBoxAdapter(child: _breadcrumbs(context, path)),
+      if (path.isEmpty && ready.hasValue)
+        ..._homeExtras(context,
+            summary: _summary, favorites: favorites, showFavorites: !wide),
+      if (_rows.isNotEmpty || _typeFilter != FileFilter.all)
+        SliverToBoxAdapter(child: _viewBar(context)),
+      ..._content(context, ready: ready, rows: visibleRows),
+      _footerSliver(context),
+      const SliverToBoxAdapter(child: SizedBox(height: 96)),
+    ];
+    return PopScope(
+      canPop: !_selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || !_selecting) return;
+        final currentPath = ref.read(libraryPathProvider);
+        if (currentPath.isEmpty) _endSelection();
+      },
+      child: ScaffoldMessenger(
+        key: _messengerKey,
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          floatingActionButton: _selecting ? null : _fabColumn(context),
+          bottomNavigationBar: _selecting
+              ? FileSelectionBar(actions: _selectionActions(context))
+              : null,
+          body: SafeArea(
+            top: false,
+            child: wide
+                ? Row(
+                    children: [
+                      LibrarySidebar(
+                        favorites: favorites,
+                        recentFolders: recent,
+                        currentFolderId: _folderParentId,
+                        onOpenFolder: _openFolderById,
+                        onOpenNode: _openQuickNode,
+                        onOpenFavorites: _goRoot,
+                        onOpenCategories: _goRoot,
+                        onOpenHidden: _openHiddenItems,
+                        onOpenStorage: _openStorage,
+                        onOpenTags: _openTags,
+                      ),
+                      Expanded(
+                        child: CustomScrollView(
+                          controller: _scrollController,
+                          slivers: slivers,
+                        ),
+                      ),
+                    ],
+                  )
+                : CustomScrollView(
+                    controller: _scrollController,
+                    slivers: slivers,
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _fabColumn(BuildContext context) {
+    final l10n = context.l10n;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        FloatingActionButton(
+          key: const ValueKey('new-folder-fab'),
+          heroTag: 'library-new-folder',
+          tooltip: l10n.libraryNewFolder,
+          onPressed: _newFolder,
+          child: const Icon(Icons.create_new_folder_outlined, size: 22),
+        ),
+        const SizedBox(height: OrbitSpacing.three),
+        FloatingActionButton.extended(
           key: const ValueKey('import-fab'),
+          heroTag: 'library-import',
           tooltip: l10n.libraryImportTooltip,
           onPressed: _staging ? null : _importFile,
           icon: const Icon(Icons.add_rounded, size: 22),
           label: Text(l10n.libraryImport),
         ),
-        body: SafeArea(
-          top: false,
-          child: CustomScrollView(
-            controller: _scrollController,
-            slivers: [
-              _header(context, path),
-              SliverToBoxAdapter(child: _searchBar(context)),
-              if (path.isNotEmpty)
-                SliverToBoxAdapter(child: _breadcrumbs(context, path)),
-              if (path.isEmpty && ready.hasValue) ..._homeExtras(context),
-              if (_rows.isNotEmpty)
-                SliverToBoxAdapter(child: _viewBar(context)),
-              ..._content(context, ready: ready),
-              _footerSliver(context),
-              const SliverToBoxAdapter(child: SizedBox(height: 96)),
-            ],
-          ),
-        ),
-      ),
+      ],
     );
   }
 
@@ -131,8 +359,24 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   // their own counts and sizes, so no growing IN watchers are needed.
   void _startFolder(String? parentId, {required bool notify}) {
     if (_started && _folderParentId == parentId) return;
+    if (_started) {
+      _selecting = false;
+      _selected.clear();
+      if (_scrollController.hasClients) {
+        _scrollOffsets[_folderKey(_folderParentId)] = _scrollController.offset;
+      }
+    }
     _started = true;
     _folderParentId = parentId;
+    if (parentId != null) {
+      final next = [
+        parentId,
+        ..._recentFolderIds.where((id) => id != parentId),
+      ];
+      if (next.length > 6) next.removeRange(6, next.length);
+      _recentFolderIds = next;
+    }
+    _pendingScrollOffset = _scrollOffsets[_folderKey(parentId)] ?? 0;
     _folderGeneration++;
     _firstPageGeneration++;
     _firstPageSub?.cancel();
@@ -143,6 +387,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       _resetPaging();
     }
     if (_scrollController.hasClients) _scrollController.jumpTo(0);
+    _persistSettings();
     final generation = _folderGeneration;
     _firstPageSub = ref
         .read(databaseProvider)
@@ -192,6 +437,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       _moreError = false;
     });
     if (_folderParentId == null) _loadSummary();
+    _scheduleScrollRestore();
   }
 
   Future<void> _loadSummary() async {
@@ -211,9 +457,32 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   void _onScroll() {
     if (!_scrollController.hasClients) return;
+    if (_started) {
+      _scrollOffsets[_folderKey(_folderParentId)] = _scrollController.offset;
+    }
     if (_scrollController.position.extentAfter <= _prefetchPixels) {
       _scheduleLoadMore();
     }
+  }
+
+  void _scheduleScrollRestore() {
+    final pending = _pendingScrollOffset;
+    if (pending == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final currentPending = _pendingScrollOffset;
+      if (currentPending == null) return;
+      final max = _scrollController.position.maxScrollExtent;
+      final target = currentPending.clamp(0.0, max);
+      if ((_scrollController.offset - target).abs() > 0.5) {
+        _scrollController.jumpTo(target);
+      }
+      if (_hasMore && currentPending > max + 0.5) {
+        // More pages load on scroll; keep the target until it is reachable.
+      } else {
+        _pendingScrollOffset = null;
+      }
+    });
   }
 
   void _maybePrefetch({
@@ -269,6 +538,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         _moreLoading = false;
         _moreError = false;
       });
+      _scheduleScrollRestore();
     } on Object {
       if (!mounted || folderGeneration != _folderGeneration) return;
       setState(() {
@@ -323,6 +593,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Widget _header(BuildContext context, List<FolderCrumb> path) {
     final l10n = context.l10n;
+    final title = _selecting
+        ? l10n.selectionCount(_selected.length)
+        : path.isEmpty
+            ? l10n.tabLibrary
+            : path.last.name;
+    final visible = _displayRows();
+    final allSelected = visible.isNotEmpty &&
+        visible.every((row) => _selected.contains(row.id));
     return SliverAppBar(
       pinned: true,
       toolbarHeight: 64,
@@ -339,19 +617,28 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ),
         child: const SizedBox.expand(),
       ),
-      leading: path.isEmpty
-          ? null
-          : IconButton(
-              tooltip: l10n.actionBack,
-              onPressed: () => _jumpTo(path, path.length - 1),
-              icon: const Icon(Icons.arrow_back_rounded),
-            ),
-      titleSpacing: path.isEmpty ? OrbitSpacing.four : 0,
+      leading: _selecting
+          ? IconButton(
+              key: const ValueKey('selection-close'),
+              tooltip: l10n.actionCloseSelection,
+              onPressed: _endSelection,
+              icon: const Icon(Icons.close_rounded),
+            )
+          : path.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: l10n.actionBack,
+                  onPressed: () => _jumpTo(path, path.length - 1),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                ),
+      titleSpacing: path.isEmpty && !_selecting ? OrbitSpacing.four : 0,
       title: Semantics(
         header: true,
         child: Text(
-          l10n.tabLibrary,
+          title,
           key: const ValueKey('library-title'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 28,
             fontWeight: FontWeight.w800,
@@ -361,59 +648,153 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ),
       ),
       actions: [
-        const TransfersButton(),
-        PopupMenuButton<_LibraryAction>(
-          key: const ValueKey('library-more'),
-          tooltip: l10n.libraryOptionsTooltip,
-          icon: const Icon(Icons.more_horiz_rounded),
-          onSelected: (action) {
-            switch (action) {
-              case _LibraryAction.newFolder:
-                _newFolder();
-              case _LibraryAction.rewind:
-                _openRewind();
-            }
-          },
-          itemBuilder: (context) => [
-            PopupMenuItem(
-              key: const ValueKey('library-menu-new-folder'),
-              value: _LibraryAction.newFolder,
-              child: Row(
-                children: [
-                  const Icon(Icons.create_new_folder_outlined, size: 20),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    child: Text(
-                      l10n.libraryNewFolder,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
+        if (_selecting) ...[
+          TextButton(
+            key: const ValueKey('selection-select-all'),
+            onPressed: _toggleSelectAll,
+            child: Text(
+              allSelected ? l10n.actionClearAll : l10n.actionSelectAll,
+              style: TextStyle(
+                color: OrbitColors.accent,
+                fontWeight: FontWeight.w700,
               ),
             ),
-            PopupMenuItem(
-              key: const ValueKey('library-menu-rewind'),
-              value: _LibraryAction.rewind,
-              child: Row(
-                children: [
-                  const Icon(Icons.history, size: 20),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    child: Text(
-                      l10n.libraryRewindThisFolder,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(width: OrbitSpacing.two),
+        ] else ...[
+          const TransfersButton(),
+          PopupMenuButton<_LibraryAction>(
+            key: const ValueKey('library-more'),
+            tooltip: l10n.libraryOptionsTooltip,
+            icon: const Icon(Icons.more_horiz_rounded),
+            onSelected: _onLibraryMenu,
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                key: const ValueKey('library-menu-new-folder'),
+                value: _LibraryAction.newFolder,
+                child: Row(
+                  children: [
+                    const Icon(Icons.create_new_folder_outlined, size: 20),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: Text(
+                        l10n.libraryNewFolder,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(width: 4),
+              PopupMenuItem(
+                key: const ValueKey('library-menu-rewind'),
+                value: _LibraryAction.rewind,
+                child: Row(
+                  children: [
+                    const Icon(Icons.history, size: 20),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: Text(
+                        l10n.libraryRewindThisFolder,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const PopupMenuDivider(),
+              PopupMenuItem(
+                key: const ValueKey('library-menu-favorites'),
+                value: _LibraryAction.favorites,
+                child: Row(
+                  children: [
+                    const Icon(Icons.star_outline_rounded, size: 20),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: Text(
+                        l10n.favoritesTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                key: const ValueKey('library-menu-hidden'),
+                value: _LibraryAction.hidden,
+                child: Row(
+                  children: [
+                    const Icon(Icons.visibility_off_outlined, size: 20),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: Text(
+                        l10n.hiddenItemsTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                key: const ValueKey('library-menu-storage'),
+                value: _LibraryAction.storage,
+                child: Row(
+                  children: [
+                    const Icon(Icons.storage_rounded, size: 20),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: Text(
+                        l10n.storageTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                key: const ValueKey('library-menu-tags'),
+                value: _LibraryAction.tags,
+                child: Row(
+                  children: [
+                    const Icon(Icons.sell_outlined, size: 20),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: Text(
+                        l10n.ocrTagsLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(width: 4),
+        ],
       ],
     );
+  }
+
+  void _onLibraryMenu(_LibraryAction action) {
+    switch (action) {
+      case _LibraryAction.newFolder:
+        _newFolder();
+      case _LibraryAction.rewind:
+        _openRewind();
+      case _LibraryAction.hidden:
+        _openHiddenItems();
+      case _LibraryAction.favorites:
+        _goRoot();
+      case _LibraryAction.storage:
+        _openStorage();
+      case _LibraryAction.tags:
+        _openTags();
+    }
   }
 
   Widget _searchBar(BuildContext context) {
@@ -471,15 +852,111 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  List<Widget> _homeExtras(BuildContext context) {
-    final summary = _summary;
-    if (summary == null || summary.files + summary.folders == 0) {
-      return const [];
+  List<Widget> _homeExtras(
+    BuildContext context, {
+    required LibrarySummary? summary,
+    required List<NodeRow> favorites,
+    required bool showFavorites,
+  }) {
+    final slivers = <Widget>[];
+    final hasContent = summary != null && summary.files + summary.folders > 0;
+    if (hasContent) {
+      slivers.add(SliverToBoxAdapter(child: _summaryCard(context, summary)));
     }
-    return [
-      SliverToBoxAdapter(child: _summaryCard(context, summary)),
-      SliverToBoxAdapter(child: _categoryStrip(context, summary)),
-    ];
+    if (showFavorites && favorites.isNotEmpty) {
+      slivers.add(
+        SliverToBoxAdapter(
+          child: _favoritesRow(context, favorites),
+        ),
+      );
+    }
+    if (hasContent) {
+      slivers.add(SliverToBoxAdapter(child: _categoryStrip(context, summary)));
+    }
+    return slivers;
+  }
+
+  Widget _favoritesRow(BuildContext context, List<NodeRow> favorites) {
+    final theme = Theme.of(context);
+    final l10n = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: OrbitSpacing.three),
+      child: Column(
+        key: const ValueKey('favorites-row'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              OrbitSpacing.four,
+              0,
+              OrbitSpacing.four,
+              OrbitSpacing.two,
+            ),
+            child: Text(
+              l10n.favoritesTitle,
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: OrbitColors.textSecondary,
+              ),
+            ),
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
+            child: Row(
+              children: [
+                for (var i = 0; i < favorites.length; i++) ...[
+                  if (i > 0) const SizedBox(width: OrbitSpacing.two),
+                  _favoriteChip(context, favorites[i]),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _favoriteChip(BuildContext context, NodeRow row) {
+    final folder = row.kind == NodeKind.folder.index;
+    return OrbitPressable(
+      key: ValueKey('favorite-${row.id}'),
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => _openQuickNode(row),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 220, minHeight: 48),
+        padding: const EdgeInsets.symmetric(
+          horizontal: OrbitSpacing.three,
+          vertical: OrbitSpacing.two,
+        ),
+        decoration: BoxDecoration(
+          color: OrbitColors.surfaceRaised,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: OrbitColors.hairline),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              folder ? Icons.folder_outlined : Icons.insert_drive_file_outlined,
+              size: 20,
+              color: folder ? OrbitColors.accent : OrbitColors.textSecondary,
+            ),
+            const SizedBox(width: OrbitSpacing.two),
+            Flexible(
+              child: Text(
+                row.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _summaryCard(BuildContext context, LibrarySummary summary) {
@@ -733,6 +1210,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Widget _viewBar(BuildContext context) {
+    final l10n = context.l10n;
+    final activeSort = _sortField != LibrarySortField.defaultOrder;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         OrbitSpacing.four,
@@ -743,18 +1222,108 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: OrbitColors.surfaceRaised,
-              shape: BoxShape.circle,
-              border: Border.all(color: OrbitColors.hairline),
+          _roundMenu(
+            child: PopupMenuButton<_SortMenuAction>(
+              key: const ValueKey('library-sort-button'),
+              tooltip: l10n.librarySortTooltip,
+              padding: EdgeInsets.zero,
+              icon: Icon(
+                Icons.sort_rounded,
+                size: 21,
+                color:
+                    activeSort ? OrbitColors.accent : OrbitColors.textPrimary,
+              ),
+              onSelected: _onSortMenu,
+              itemBuilder: (context) => [
+                _sortItem(
+                  const ValueKey('library-sort-name'),
+                  l10n.libraryRenameNameLabel,
+                  LibrarySortField.name,
+                  Icons.sort_by_alpha_rounded,
+                ),
+                _sortItem(
+                  const ValueKey('library-sort-date'),
+                  l10n.librarySortDate,
+                  LibrarySortField.date,
+                  Icons.schedule_outlined,
+                ),
+                _sortItem(
+                  const ValueKey('library-sort-size'),
+                  l10n.detailsSize,
+                  LibrarySortField.size,
+                  Icons.saved_search_outlined,
+                ),
+                _sortItem(
+                  const ValueKey('library-sort-type'),
+                  l10n.detailsType,
+                  LibrarySortField.type,
+                  Icons.label_outline_rounded,
+                ),
+                const PopupMenuDivider(),
+                PopupMenuItem(
+                  key: const ValueKey('library-sort-ascending'),
+                  value: _SortMenuAction.ascending,
+                  child: _checkRow(
+                    _ascending,
+                    l10n.librarySortAscending,
+                  ),
+                ),
+                PopupMenuItem(
+                  key: const ValueKey('library-sort-descending'),
+                  value: _SortMenuAction.descending,
+                  child: _checkRow(
+                    !_ascending,
+                    l10n.librarySortDescending,
+                  ),
+                ),
+                PopupMenuItem(
+                  key: const ValueKey('library-sort-folders-first'),
+                  value: _SortMenuAction.foldersFirst,
+                  child: _checkRow(
+                    _foldersFirst,
+                    l10n.librarySortFoldersFirst,
+                  ),
+                ),
+              ],
             ),
+          ),
+          const SizedBox(width: OrbitSpacing.two),
+          _roundMenu(
+            child: PopupMenuButton<FileFilter>(
+              key: const ValueKey('library-filter-button'),
+              tooltip: l10n.libraryFilterTooltip,
+              padding: EdgeInsets.zero,
+              icon: Icon(
+                _typeFilter == FileFilter.all
+                    ? Icons.filter_list_rounded
+                    : Icons.filter_list_alt,
+                size: 21,
+                color: _typeFilter == FileFilter.all
+                    ? OrbitColors.textPrimary
+                    : OrbitColors.accent,
+              ),
+              onSelected: _setTypeFilter,
+              itemBuilder: (context) => [
+                for (final filter in FileFilter.values)
+                  PopupMenuItem(
+                    key: ValueKey('library-filter-${filter.name}'),
+                    value: filter,
+                    child: _checkRow(
+                      _typeFilter == filter,
+                      localizedFilterLabel(filter, l10n),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: OrbitSpacing.two),
+          _roundMenu(
             child: IconButton(
               key: const ValueKey('library-view-toggle'),
               tooltip: _grid
-                  ? context.l10n.libraryShowListTooltip
-                  : context.l10n.libraryShowGridTooltip,
-              onPressed: () => setState(() => _grid = !_grid),
+                  ? l10n.libraryShowListTooltip
+                  : l10n.libraryShowGridTooltip,
+              onPressed: _toggleView,
               icon: Icon(
                 _grid ? Icons.view_list_rounded : Icons.grid_view_rounded,
                 size: 21,
@@ -766,9 +1335,112 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
+  Widget _roundMenu({required Widget child}) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: OrbitColors.surfaceRaised,
+        shape: BoxShape.circle,
+        border: Border.all(color: OrbitColors.hairline),
+      ),
+      child: child,
+    );
+  }
+
+  PopupMenuItem<_SortMenuAction> _sortItem(
+    Key key,
+    String label,
+    LibrarySortField field,
+    IconData icon,
+  ) {
+    return PopupMenuItem(
+      key: key,
+      value: switch (field) {
+        LibrarySortField.name => _SortMenuAction.name,
+        LibrarySortField.date => _SortMenuAction.date,
+        LibrarySortField.size => _SortMenuAction.size,
+        LibrarySortField.type => _SortMenuAction.type,
+        LibrarySortField.defaultOrder => _SortMenuAction.name,
+      },
+      child: Row(
+        children: [
+          Icon(
+            _sortField == field ? Icons.check_rounded : icon,
+            size: 20,
+            color: _sortField == field
+                ? OrbitColors.accent
+                : OrbitColors.textSecondary,
+          ),
+          const SizedBox(width: OrbitSpacing.three),
+          Text(label),
+        ],
+      ),
+    );
+  }
+
+  Widget _checkRow(bool checked, String label) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 20,
+          child: checked
+              ? Icon(
+                  Icons.check_rounded,
+                  size: 20,
+                  color: OrbitColors.accent,
+                )
+              : null,
+        ),
+        const SizedBox(width: OrbitSpacing.three),
+        Text(label),
+      ],
+    );
+  }
+
+  void _onSortMenu(_SortMenuAction action) {
+    setState(() {
+      switch (action) {
+        case _SortMenuAction.name:
+          _sortField = LibrarySortField.name;
+        case _SortMenuAction.date:
+          _sortField = LibrarySortField.date;
+        case _SortMenuAction.size:
+          _sortField = LibrarySortField.size;
+        case _SortMenuAction.type:
+          _sortField = LibrarySortField.type;
+        case _SortMenuAction.ascending:
+          _ascending = true;
+          if (_sortField == LibrarySortField.defaultOrder) {
+            _sortField = LibrarySortField.name;
+          }
+        case _SortMenuAction.descending:
+          _ascending = false;
+          if (_sortField == LibrarySortField.defaultOrder) {
+            _sortField = LibrarySortField.name;
+          }
+        case _SortMenuAction.foldersFirst:
+          _foldersFirst = !_foldersFirst;
+          if (_sortField == LibrarySortField.defaultOrder) {
+            _sortField = LibrarySortField.name;
+          }
+      }
+    });
+    _persistSettings();
+  }
+
+  void _setTypeFilter(FileFilter filter) {
+    setState(() => _typeFilter = filter);
+    _persistSettings();
+  }
+
+  void _toggleView() {
+    setState(() => _grid = !_grid);
+    _persistSettings();
+  }
+
   List<Widget> _content(
     BuildContext context, {
     required AsyncValue<void> ready,
+    required List<NodeRow> rows,
   }) {
     Widget message(String text) => SliverToBoxAdapter(
           child: Padding(
@@ -797,7 +1469,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     if (_firstLoading) {
       return const [SliverToBoxAdapter(child: SizedBox.shrink())];
     }
-    final rows = _rows;
     if (rows.isEmpty) {
       return [
         SliverFillRemaining(
@@ -834,7 +1505,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               (context, index) {
                 _maybePrefetch(
                   loadedIndex: index,
-                  loadedCount: rows.length,
+                  loadedCount: _rows.length,
                   isLastVisible: index == rows.length - 1,
                 );
                 return _gridTile(
@@ -858,7 +1529,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             (context, index) {
               _maybePrefetch(
                 loadedIndex: index,
-                loadedCount: rows.length,
+                loadedCount: _rows.length,
                 isLastVisible: index == rows.length - 1,
               );
               return _row(
@@ -882,8 +1553,80 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     Map<String, int> sizes,
   ) {
     final folder = row.kind == NodeKind.folder.index;
-    final open = _menuRowId == row.id;
+    final selected = _selected.contains(row.id);
     final radius = BorderRadius.circular(16);
+    Widget child = Material(
+      color: selected ? OrbitColors.accentSoft : Colors.transparent,
+      borderRadius: radius,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _openRow(row),
+        onLongPress: () {
+          if (_selecting) {
+            _toggleSelected(row);
+          } else {
+            _enterSelection(row);
+          }
+        },
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 76),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: OrbitSpacing.three,
+              vertical: OrbitSpacing.two + 2,
+            ),
+            child: Row(
+              children: [
+                if (_selecting) ...[
+                  Checkbox(
+                    key: ValueKey('select-check-${row.id}'),
+                    value: selected,
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    onChanged: (_) => _toggleSelected(row),
+                  ),
+                  const SizedBox(width: OrbitSpacing.one),
+                ],
+                _leadingTile(row, folder, size: 52),
+                const SizedBox(width: OrbitSpacing.three + 2),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        row.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              height: 1.3,
+                            ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        _subtitle(row, folder, counts, sizes),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              fontSize: 13.5,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (!_selecting) _dragHandle(row),
+                if (!_selecting) _rowMenu(row),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (folder) {
+      child = _folderDropTarget(row, child);
+    }
     return Padding(
       key: ValueKey('row-${row.id}'),
       padding: const EdgeInsets.fromLTRB(
@@ -892,59 +1635,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         OrbitSpacing.three,
         OrbitSpacing.one,
       ),
-      child: Material(
-        color: open ? OrbitColors.surfaceRaised : Colors.transparent,
-        borderRadius: radius,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => _openRow(row),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 76),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: OrbitSpacing.three,
-                vertical: OrbitSpacing.two + 2,
-              ),
-              child: Row(
-                children: [
-                  _leadingTile(row, folder, size: 52),
-                  const SizedBox(width: OrbitSpacing.three + 2),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          row.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.3,
-                                  ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          _subtitle(row, folder, counts, sizes),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    fontSize: 13.5,
-                                  ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  _rowMenu(row),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+      child: child,
     );
   }
 
@@ -955,13 +1646,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     Map<String, int> sizes,
   ) {
     final folder = row.kind == NodeKind.folder.index;
+    final selected = _selected.contains(row.id);
     final radius = BorderRadius.circular(18);
-    return DecoratedBox(
+    Widget child = DecoratedBox(
       key: ValueKey('grid-${row.id}'),
       decoration: BoxDecoration(
-        color: OrbitColors.surfaceRaised,
+        color: selected ? OrbitColors.accentSoft : OrbitColors.surfaceRaised,
         borderRadius: radius,
-        border: Border.all(color: OrbitColors.hairline),
+        border: Border.all(
+          color: selected ? OrbitColors.accent : OrbitColors.hairline,
+        ),
       ),
       child: Material(
         color: Colors.transparent,
@@ -969,40 +1663,151 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => _openRow(row),
-          child: Padding(
-            padding: const EdgeInsets.all(OrbitSpacing.three),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          onLongPress: () {
+            if (_selecting) {
+              _toggleSelected(row);
+            } else {
+              _enterSelection(row);
+            }
+          },
+          child: Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(OrbitSpacing.three),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _leadingTile(row, folder, size: 56),
+                    LayoutBuilder(
+                      builder: (context, tileConstraints) => Row(
+                        children: [
+                          _leadingTile(row, folder, size: 56),
+                          const Spacer(),
+                          if (!_selecting && tileConstraints.maxWidth >= 126)
+                            _dragHandle(row, compact: true),
+                          if (!_selecting) _rowMenu(row),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: OrbitSpacing.three),
+                    Text(
+                      row.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
                     const Spacer(),
-                    if (!folder) _rowMenu(row),
+                    Text(
+                      _subtitle(row, folder, counts, sizes),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                   ],
                 ),
-                const SizedBox(height: OrbitSpacing.three),
-                Text(
-                  row.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+              ),
+              if (_selecting)
+                Positioned(
+                  top: 6,
+                  left: 6,
+                  child: IgnorePointer(
+                    child: Icon(
+                      selected
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      key: ValueKey('select-check-${row.id}'),
+                      color: selected
+                          ? OrbitColors.accent
+                          : OrbitColors.textSecondary,
+                      size: 22,
+                    ),
+                  ),
                 ),
-                const Spacer(),
-                Text(
-                  _subtitle(row, folder, counts, sizes),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ),
+            ],
           ),
         ),
       ),
     );
+    if (folder) {
+      child = _folderDropTarget(row, child);
+    }
+    return child;
+  }
+
+  Widget _folderDropTarget(NodeRow folder, Widget child) {
+    return DragTarget<String>(
+      onWillAcceptWithDetails: (details) =>
+          details.data.isNotEmpty && details.data != folder.id,
+      onAcceptWithDetails: (details) => _moveDragged(details.data, folder),
+      builder: (context, candidateData, rejectedData) {
+        if (candidateData.isEmpty) return child;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: OrbitColors.accent, width: 1.5),
+          ),
+          child: child,
+        );
+      },
+    );
+  }
+
+  Widget _dragHandle(NodeRow row, {bool compact = false}) {
+    return Draggable<String>(
+      key: ValueKey('drag-${row.id}'),
+      data: row.id,
+      feedback: Material(
+        color: Colors.transparent,
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 200),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: OrbitColors.surfaceRaised,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: OrbitColors.accent),
+          ),
+          child: Text(
+            row.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ),
+      childWhenDragging: Opacity(
+        opacity: 0.35,
+        child: Icon(Icons.drag_indicator, size: compact ? 16 : 18),
+      ),
+      child: Tooltip(
+        message: context.l10n.libraryDragToMoveHint,
+        child: Padding(
+          padding: EdgeInsets.all(compact ? 1 : 3),
+          child: Icon(
+            Icons.drag_indicator,
+            size: compact ? 16 : 18,
+            color: OrbitColors.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _moveDragged(String draggedId, NodeRow folder) async {
+    final l10n = context.l10n;
+    final messenger = _messenger;
+    try {
+      await ref.read(vaultServiceProvider).move(draggedId, folder.id);
+      HapticFeedback.selectionClick();
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.libraryMovedToFolder(folder.name))),
+      );
+    } on VaultServiceException catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    } on Object {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.libraryMoveFailed)),
+      );
+    }
   }
 
   Widget _leadingTile(NodeRow row, bool folder, {double size = 44}) {
@@ -1020,187 +1825,244 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Widget _rowMenu(NodeRow row) {
     final l10n = context.l10n;
-    return PopupMenuButton<_RowAction>(
+    return IconButton(
       key: ValueKey('menu-${row.id}'),
       tooltip: l10n.libraryMoreActionsTooltip(row.name),
       icon: const Icon(Icons.more_vert, size: 20),
-      onOpened: () => setState(() => _menuRowId = row.id),
-      onCanceled: () {
-        if (mounted) setState(() => _menuRowId = null);
-      },
-      onSelected: (action) {
-        setState(() => _menuRowId = null);
-        switch (action) {
-          case _RowAction.rename:
-            _rename(row);
-          case _RowAction.details:
-            _showDetails(row);
-          case _RowAction.saveCopy:
-            _saveCopy(row);
-          case _RowAction.delete:
-            _delete(row);
-        }
-      },
-      itemBuilder: (context) => [
-        PopupMenuItem(
-          key: ValueKey('menu-rename-${row.id}'),
-          value: _RowAction.rename,
-          child: Row(
-            children: [
-              const Icon(Icons.edit_outlined, size: 20),
-              const SizedBox(width: 12),
-              Text(l10n.actionRename),
-            ],
-          ),
-        ),
-        PopupMenuItem(
-          key: ValueKey('menu-details-${row.id}'),
-          value: _RowAction.details,
-          child: Row(
-            children: [
-              const Icon(Icons.info_outline, size: 20),
-              const SizedBox(width: 12),
-              Text(l10n.actionDetails),
-            ],
-          ),
-        ),
-        if (row.kind == NodeKind.fileNode.index)
-          PopupMenuItem(
-            key: ValueKey('menu-save-copy-${row.id}'),
-            value: _RowAction.saveCopy,
-            child: Row(
-              children: [
-                const Icon(Icons.download_outlined, size: 20),
-                const SizedBox(width: 12),
-                Text(l10n.librarySaveCopy),
-              ],
-            ),
-          ),
-        const PopupMenuDivider(),
-        PopupMenuItem(
-          key: ValueKey('menu-delete-${row.id}'),
-          value: _RowAction.delete,
-          child: Row(
-            children: [
-              Icon(
-                Icons.delete_outline,
-                size: 20,
-                color: OrbitColors.danger,
-              ),
-              const SizedBox(width: 12),
-              Text(
-                l10n.actionDelete,
-                style: TextStyle(color: OrbitColors.danger),
-              ),
-            ],
-          ),
-        ),
-      ],
+      onPressed: () => _openActions(row),
     );
   }
 
-  Future<void> _rename(NodeRow row) async {
-    final l10n = context.l10n;
-    var edited = row.name;
-    final name = await showDialog<String>(
+  Future<void> _openActions(NodeRow row) async {
+    await openNodeActionSheet(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.actionRename),
-        content: TextFormField(
-          key: const ValueKey('rename-field'),
-          initialValue: row.name,
-          autofocus: true,
-          textInputAction: TextInputAction.done,
-          decoration: InputDecoration(labelText: l10n.libraryRenameNameLabel),
-          onChanged: (value) => edited = value,
-          onFieldSubmitted: (value) => Navigator.of(dialogContext).pop(value),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(l10n.actionCancel),
-          ),
-          FilledButton(
-            key: const ValueKey('rename-save'),
-            onPressed: () => Navigator.of(dialogContext).pop(edited),
-            child: Text(l10n.actionRename),
-          ),
-        ],
-      ),
+      ref: ref,
+      messenger: _messenger,
+      row: row,
+      size: _sizes[row.id],
+      itemCount: _counts[row.id],
+      archiveParentId: _folderParentId,
+      loadThumbnail: ref.read(vaultServiceProvider).thumbnailEntryFor,
     );
-    if (name == null || name.trim().isEmpty || !mounted) return;
-    final messenger = _messenger;
-    try {
-      await ref.read(vaultServiceProvider).rename(row.id, name);
-      messenger.showSnackBar(SnackBar(content: Text(l10n.libraryRenamed)));
-    } on VaultServiceException catch (error) {
-      messenger.showSnackBar(_importFailed(error.message, l10n));
-    } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.libraryRenameFailed)),
-      );
+  }
+
+  void _enterSelection(NodeRow row) {
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _selecting = true;
+      _selected.add(row.id);
+    });
+  }
+
+  void _endSelection() {
+    if (!mounted) return;
+    if (_selecting || _selected.isNotEmpty) {
+      setState(() {
+        _selecting = false;
+        _selected.clear();
+      });
     }
   }
 
-  void _showDetails(NodeRow row) {
-    final path = ref.read(libraryPathProvider);
-    final root = context.l10n.tabLibrary;
-    final location = path.isEmpty
-        ? root
-        : '$root / ${path.map((crumb) => crumb.name).join(' / ')}';
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) => _DetailsSheet(
-        row: row,
-        size: _sizes[row.id],
-        itemCount: _counts[row.id],
-        location: location,
-      ),
-    );
+  void _toggleSelected(NodeRow row) {
+    setState(() {
+      if (!_selected.add(row.id)) _selected.remove(row.id);
+    });
   }
 
-  Future<void> _saveCopy(NodeRow row) async {
-    final l10n = context.l10n;
-    String? target;
-    try {
-      target = await FilePicker.platform.getDirectoryPath(
-        dialogTitle: l10n.librarySaveCopyDialogTitle,
-      );
-    } on Object {
-      if (mounted) {
-        _messenger.showSnackBar(
-          SnackBar(content: Text(l10n.folderPickerFailed)),
-        );
+  void _toggleSelectAll() {
+    final visible = _displayRows();
+    final allSelected = visible.isNotEmpty &&
+        visible.every((row) => _selected.contains(row.id));
+    setState(() {
+      if (allSelected) {
+        _selected.clear();
+      } else {
+        _selected.addAll([for (final row in visible) row.id]);
       }
+    });
+  }
+
+  List<NodeRow> _selectedRows() => [
+        for (final row in _rows)
+          if (_selected.contains(row.id) && !_hiddenIds.contains(row.id)) row,
+      ];
+
+  List<SelectionAction> _selectionActions(BuildContext context) {
+    final l10n = context.l10n;
+    final rows = _selectedRows();
+    final single = rows.length == 1;
+    final allFavorite =
+        rows.isNotEmpty && rows.every((row) => _favoriteIds.contains(row.id));
+    return [
+      if (single)
+        SelectionAction(
+          key: const ValueKey('selection-details'),
+          icon: Icons.info_outline,
+          label: l10n.actionDetails,
+          onTap: _showSelectionDetails,
+        ),
+      if (single && rows.first.kind == NodeKind.fileNode.index)
+        SelectionAction(
+          key: const ValueKey('selection-save-copy'),
+          icon: Icons.download_outlined,
+          label: l10n.librarySaveCopy,
+          onTap: _saveSelectionCopy,
+        ),
+      SelectionAction(
+        key: const ValueKey('selection-move'),
+        icon: Icons.drive_file_move_outlined,
+        label: l10n.actionMove,
+        onTap: () => _moveSelection(moving: true),
+      ),
+      SelectionAction(
+        key: const ValueKey('selection-copy'),
+        icon: Icons.copy_outlined,
+        label: l10n.actionCopy,
+        onTap: () => _moveSelection(moving: false),
+      ),
+      SelectionAction(
+        key: const ValueKey('selection-rename'),
+        icon: Icons.edit_outlined,
+        label: l10n.actionRename,
+        onTap: _renameSelection,
+      ),
+      SelectionAction(
+        key: const ValueKey('selection-share'),
+        icon: Icons.ios_share_rounded,
+        label: l10n.actionShare,
+        onTap: _shareSelection,
+      ),
+      SelectionAction(
+        key: const ValueKey('selection-favorite'),
+        icon: allFavorite ? Icons.star_rounded : Icons.star_border_rounded,
+        label: l10n.actionFavorite,
+        onTap: () => _favoriteSelection(allFavorite),
+      ),
+      SelectionAction(
+        key: const ValueKey('selection-hide'),
+        icon: Icons.visibility_off_outlined,
+        label: l10n.actionHide,
+        onTap: _hideSelection,
+      ),
+      SelectionAction(
+        key: const ValueKey('selection-compress'),
+        icon: Icons.archive_outlined,
+        label: l10n.actionCompress,
+        onTap: _compressSelection,
+      ),
+      SelectionAction(
+        key: const ValueKey('selection-delete'),
+        icon: Icons.delete_outline,
+        label: l10n.actionDelete,
+        danger: true,
+        onTap: _deleteSelection,
+      ),
+    ];
+  }
+
+  Future<void> _moveSelection({required bool moving}) async {
+    final rows = _selectedRows();
+    if (rows.isEmpty) return;
+    final outcome = await Navigator.of(context).push<MoveCopyOutcome>(
+      MaterialPageRoute(
+        builder: (_) => MoveCopyPicker(
+          nodeIds: [for (final row in rows) row.id],
+          moving: moving,
+        ),
+      ),
+    );
+    if (!mounted || outcome == null) return;
+    _messenger.removeCurrentSnackBar();
+    _messenger.showSnackBar(SnackBar(content: Text(outcome.message)));
+    if (outcome.success) _endSelection();
+  }
+
+  Future<void> _renameSelection() async {
+    final rows = _selectedRows();
+    if (rows.isEmpty) return;
+    if (rows.length == 1) {
+      await renameNodeWithDialog(
+        context,
+        ref,
+        _messenger,
+        rows.single,
+        onRenamed: () {
+          if (mounted) _endSelection();
+        },
+      );
       return;
     }
-    if (target == null || target.isEmpty || !mounted) return;
-    final messenger = _messenger;
-    try {
-      final bytes = await ref.read(vaultServiceProvider).readFileBytes(row.id);
-      final safeName = p.basename(row.name);
-      var destination = File(p.join(target, safeName));
-      var suffix = 1;
-      while (await destination.exists()) {
-        final stem = p.basenameWithoutExtension(safeName);
-        final ext = p.extension(safeName);
-        destination = File(p.join(target, '$stem ($suffix)$ext'));
-        suffix++;
-      }
-      await destination.writeAsBytes(bytes, flush: true);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(l10n.librarySaved(p.basename(destination.path))),
-        ),
-      );
-    } on VaultServiceException catch (error) {
-      messenger.showSnackBar(_importFailed(error.message, l10n));
-    } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.librarySaveFailed)),
-      );
-    }
+    final ok = await batchRenameNodes(context, ref, _messenger, rows);
+    if (ok && mounted) _endSelection();
+  }
+
+  Future<void> _shareSelection() async {
+    final rows = _selectedRows();
+    if (rows.isEmpty) return;
+    final ok = await shareNodes(context, ref, _messenger, rows);
+    if (ok && mounted) _endSelection();
+  }
+
+  Future<void> _saveSelectionCopy() async {
+    final rows = _selectedRows();
+    if (rows.length != 1) return;
+    await saveCopyNode(context, ref, _messenger, rows.single);
+  }
+
+  Future<void> _showSelectionDetails() async {
+    final rows = _selectedRows();
+    if (rows.length != 1) return;
+    final row = rows.single;
+    final location = await locationForParent(ref, row.parentId, context.l10n);
+    if (!mounted) return;
+    showDetailsSheet(
+      context,
+      row: row,
+      size: _sizes[row.id],
+      itemCount: _counts[row.id],
+      location: location,
+    );
+  }
+
+  Future<void> _favoriteSelection(bool allFavorite) async {
+    final rows = _selectedRows();
+    if (rows.isEmpty) return;
+    await setFavoriteNodes(
+      ref,
+      _messenger,
+      [for (final row in rows) row.id],
+      !allFavorite,
+      context.l10n,
+    );
+    if (mounted) _endSelection();
+  }
+
+  Future<void> _hideSelection() async {
+    final rows = _selectedRows();
+    if (rows.isEmpty) return;
+    final ok = await hideNodes(ref, _messenger, rows, context.l10n);
+    if (ok && mounted) _endSelection();
+  }
+
+  Future<void> _compressSelection() async {
+    final rows = _selectedRows();
+    if (rows.isEmpty) return;
+    final ok = await compressNodes(
+      ref,
+      _messenger,
+      rows,
+      context.l10n,
+      parentId: _folderParentId,
+    );
+    if (ok && mounted) _endSelection();
+  }
+
+  Future<void> _deleteSelection() async {
+    final rows = _selectedRows();
+    if (rows.isEmpty) return;
+    final ok = await deleteNodes(context, ref, _messenger, rows);
+    if (ok && mounted) _endSelection();
   }
 
   String _subtitle(
@@ -1222,6 +2084,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   void _openRow(NodeRow row) {
     HapticFeedback.selectionClick();
+    if (_selecting) {
+      _toggleSelected(row);
+      return;
+    }
     if (row.kind == NodeKind.folder.index) {
       final path = ref.read(libraryPathProvider);
       ref.read(libraryPathProvider.notifier).state = [
@@ -1235,10 +2101,67 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   void _jumpTo(List<FolderCrumb> path, int index) {
     if (index >= path.length) return;
+    if (_selecting) _endSelection();
     ref.read(libraryPathProvider.notifier).state = path.sublist(0, index);
   }
 
+  Future<void> _openFolderById(String folderId) async {
+    if (_selecting) _endSelection();
+    final entries = await liveFolderPath(ref.read(databaseProvider), folderId);
+    if (!mounted) return;
+    if (entries.isEmpty) {
+      _messenger.showSnackBar(
+        SnackBar(content: Text(context.l10n.libraryFolderUnavailable)),
+      );
+      return;
+    }
+    ref.read(libraryPathProvider.notifier).state = [
+      for (final entry in entries) FolderCrumb(id: entry.id, name: entry.name),
+    ];
+  }
+
+  void _goRoot() {
+    if (_selecting) _endSelection();
+    ref.read(libraryPathProvider.notifier).state = const [];
+  }
+
+  void _openQuickNode(NodeRow node) {
+    if (_selecting) _endSelection();
+    HapticFeedback.selectionClick();
+    if (node.kind == NodeKind.folder.index) {
+      _openFolderById(node.id);
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => ViewerScreen(
+          nodeId: node.id,
+          name: node.name,
+        ),
+      ),
+    );
+  }
+
+  void _openHiddenItems() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (context) => const HiddenItemsScreen()),
+    );
+  }
+
+  void _openStorage() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (context) => const StorageScreen()),
+    );
+  }
+
+  void _openTags() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (context) => const TagsScreen()),
+    );
+  }
+
   void _openCategory(FileFilter filter) {
+    if (_selecting) _endSelection();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => CategoryScreen(filter: filter),
@@ -1248,7 +2171,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   void _openFile(NodeRow row) {
     final images = [
-      for (final candidate in _rows)
+      for (final candidate in _displayRows())
         if (candidate.kind == NodeKind.fileNode.index &&
             isThumbnailImageName(candidate.name))
           GalleryEntry(nodeId: candidate.id, name: candidate.name),
@@ -1467,6 +2390,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       builder: (dialogContext) => AlertDialog(
         title: Text(l10n.libraryNewFolder),
         content: TextField(
+          key: const ValueKey('new-folder-field'),
           autofocus: true,
           textInputAction: TextInputAction.done,
           decoration: InputDecoration(labelText: l10n.libraryFolderNameLabel),
@@ -1479,6 +2403,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             child: Text(l10n.actionCancel),
           ),
           FilledButton(
+            key: const ValueKey('new-folder-create'),
             onPressed: () => Navigator.of(dialogContext).pop(name),
             child: Text(l10n.actionCreate),
           ),
@@ -1501,182 +2426,5 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         SnackBar(content: Text(l10n.libraryFolderCreateFailed)),
       );
     }
-  }
-
-  Future<void> _delete(NodeRow row) async {
-    final messenger = _messenger;
-    final service = ref.read(vaultServiceProvider);
-    final l10n = context.l10n;
-    try {
-      await service.delete(row.id);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(l10n.movedToTrash),
-          action: SnackBarAction(
-            label: l10n.actionUndo,
-            onPressed: () => _undoDelete(service, messenger, row, l10n),
-          ),
-        ),
-      );
-    } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.libraryDeleteFailed)),
-      );
-    }
-  }
-
-  Future<void> _undoDelete(
-    VaultService service,
-    ScaffoldMessengerState messenger,
-    NodeRow row,
-    AppLocalizations l10n,
-  ) async {
-    try {
-      await service.restoreNode(row.id);
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.libraryRestored(row.name))),
-      );
-    } on VaultServiceException catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(error.message)));
-    } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.libraryRestoreFailed)),
-      );
-    }
-  }
-}
-
-class _DetailsSheet extends StatelessWidget {
-  const _DetailsSheet({
-    required this.row,
-    required this.size,
-    required this.itemCount,
-    required this.location,
-  });
-
-  final NodeRow row;
-  final int? size;
-  final int? itemCount;
-  final String location;
-
-  @override
-  Widget build(BuildContext context) {
-    final folder = row.kind == NodeKind.folder.index;
-    final theme = Theme.of(context);
-    final l10n = context.l10n;
-    final rows = <(IconData, String, String)>[
-      (
-        folder ? Icons.folder_outlined : Icons.insert_drive_file_outlined,
-        l10n.detailsType,
-        folder ? l10n.commonFolder : _fileTypeLabel(row.name, l10n),
-      ),
-      (
-        Icons.saved_search_outlined,
-        l10n.detailsSize,
-        folder
-            ? (itemCount == null ? '—' : l10n.itemsCount(itemCount!))
-            : (size == null ? '—' : formatBytes(size!)),
-      ),
-      (Icons.folder_outlined, l10n.detailsLocation, location),
-      (
-        Icons.schedule_outlined,
-        l10n.detailsModified,
-        formatFullDate(row.updatedPhysical, l10n: l10n),
-      ),
-      (
-        Icons.lock_outline,
-        l10n.detailsStored,
-        l10n.detailsEncryptedBeforeStorage,
-      ),
-    ];
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          OrbitSpacing.four,
-          0,
-          OrbitSpacing.four,
-          OrbitSpacing.six,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(l10n.actionDetails, style: theme.textTheme.titleLarge),
-              const SizedBox(height: OrbitSpacing.four),
-              Row(
-                children: [
-                  TypeTile(name: row.name, folder: folder, size: 48),
-                  const SizedBox(width: OrbitSpacing.three),
-                  Expanded(
-                    child: Text(
-                      row.name,
-                      style: theme.textTheme.titleMedium,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: OrbitSpacing.four),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: OrbitSpacing.three,
-                  vertical: OrbitSpacing.one,
-                ),
-                decoration: BoxDecoration(
-                  color: OrbitColors.surface,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: OrbitColors.hairline),
-                ),
-                child: Column(
-                  children: [
-                    for (final entry in rows)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: OrbitSpacing.two + 2,
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              entry.$1,
-                              size: 20,
-                              color: OrbitColors.accent,
-                            ),
-                            const SizedBox(width: OrbitSpacing.three),
-                            Text(
-                              entry.$2,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: OrbitColors.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(width: OrbitSpacing.four),
-                            Expanded(
-                              child: Text(
-                                entry.$3,
-                                textAlign: TextAlign.end,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  String _fileTypeLabel(String name, AppLocalizations l10n) {
-    final ext = p.extension(name).replaceFirst('.', '').toLowerCase();
-    if (ext.isEmpty) return l10n.commonFile;
-    return l10n.detailsFileType(ext.toUpperCase());
   }
 }

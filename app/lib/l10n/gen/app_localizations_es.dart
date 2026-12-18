@@ -1344,4 +1344,928 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get ocrSaved => 'Guardado en este teléfono.';
+
+  @override
+  String get actionMove => 'Mover';
+
+  @override
+  String get actionCopy => 'Copiar';
+
+  @override
+  String get actionShare => 'Compartir';
+
+  @override
+  String get actionOpen => 'Abrir';
+
+  @override
+  String get actionOpenWith => 'Abrir con';
+
+  @override
+  String get actionHistory => 'Historial';
+
+  @override
+  String get actionFavorite => 'Favorito';
+
+  @override
+  String get actionHide => 'Ocultar';
+
+  @override
+  String get actionCompress => 'Comprimir';
+
+  @override
+  String get actionSelectAll => 'Seleccionar todo';
+
+  @override
+  String get actionClearAll => 'Quitar selección';
+
+  @override
+  String get actionCloseSelection => 'Cerrar selección';
+
+  @override
+  String get actionUnlock => 'Desbloquear';
+
+  @override
+  String get actionGo => 'Ir';
+
+  @override
+  String get actionDone => 'Listo';
+
+  @override
+  String get actionClear => 'Limpiar';
+
+  @override
+  String selectionCount(int count) {
+    return '$count seleccionados';
+  }
+
+  @override
+  String commonVaultPath(String path) {
+    return 'Bóveda / $path';
+  }
+
+  @override
+  String libraryLocationPath(String path) {
+    return 'Biblioteca / $path';
+  }
+
+  @override
+  String get detailsCreated => 'Creado';
+
+  @override
+  String get sidebarQuickAccess => 'ACCESO RÁPIDO';
+
+  @override
+  String get favoritesTitle => 'Favoritos';
+
+  @override
+  String get sidebarCategories => 'Categorías';
+
+  @override
+  String get hiddenItemsTitle => 'Elementos ocultos';
+
+  @override
+  String get storageTitle => 'Almacenamiento';
+
+  @override
+  String get sidebarRecentFolders => 'Carpetas recientes';
+
+  @override
+  String hiddenItemShown(String name) {
+    return '$name vuelve a mostrarse en la biblioteca.';
+  }
+
+  @override
+  String get hiddenUnhideFailed => 'No se pudo mostrar ese elemento.';
+
+  @override
+  String get hiddenEmptyTitle => 'No hay elementos ocultos';
+
+  @override
+  String get hiddenEmptyBody => 'Los elementos que ocultas de la biblioteca aparecen aquí.';
+
+  @override
+  String get hiddenUnhideButton => 'Mostrar';
+
+  @override
+  String get hiddenItemSubtitle => 'Oculto de la biblioteca';
+
+  @override
+  String get libraryHideFromLibrary => 'Ocultar de la biblioteca';
+
+  @override
+  String get historyOpFolderCreated => 'Carpeta creada';
+
+  @override
+  String get historyOpVersionAdded => 'Versión añadida';
+
+  @override
+  String get historyOpFileAdded => 'Archivo añadido';
+
+  @override
+  String historyOpAdded(String name) {
+    return 'Se añadió $name';
+  }
+
+  @override
+  String get historyOpRenamed => 'Se cambió el nombre';
+
+  @override
+  String historyOpRenamedTo(String name) {
+    return 'Se cambió el nombre a $name';
+  }
+
+  @override
+  String get historyOpMoved => 'Movido';
+
+  @override
+  String get historyOpMovedToTrashLower => 'Movido a la papelera';
+
+  @override
+  String get historyOpMovedToTrash => 'Movido a la Papelera';
+
+  @override
+  String get historyOpRestored => 'Restaurado';
+
+  @override
+  String get historyOpRestoredFromTrash => 'Restaurado desde la Papelera';
+
+  @override
+  String get historyOpPermanentlyDeleted => 'Eliminado permanentemente';
+
+  @override
+  String get historyOpDeletedPermanently => 'Eliminado permanentemente';
+
+  @override
+  String get historyOpCreatedFolder => 'Carpeta creada';
+
+  @override
+  String get historyOpImportedFile => 'Archivo importado';
+
+  @override
+  String get historyLoadFailedTitle => 'No se pudo cargar el historial';
+
+  @override
+  String get historyEmptyTitle => 'Aún no hay historial';
+
+  @override
+  String get historyEmptyBody => 'Los cambios de este elemento aparecerán aquí.';
+
+  @override
+  String get favoriteRemove => 'Quitar de favoritos';
+
+  @override
+  String get favoriteAdd => 'Añadir a favoritos';
+
+  @override
+  String get favoriteRemoveShort => 'Quitar de favoritos';
+
+  @override
+  String get libraryBrowseArchive => 'Explorar archivo';
+
+  @override
+  String get batchRenameTitle => 'Renombrar en lote';
+
+  @override
+  String batchSelected(int count) {
+    return '$count elementos seleccionados';
+  }
+
+  @override
+  String get batchPrefixLabel => 'Prefijo';
+
+  @override
+  String get batchSuffixLabel => 'Sufijo';
+
+  @override
+  String get batchAddNumbering => 'Añadir numeración';
+
+  @override
+  String get batchStartAtLabel => 'Empezar en';
+
+  @override
+  String batchRenamedMany(int count) {
+    return 'Se cambió el nombre a $count elementos.';
+  }
+
+  @override
+  String get batchRenameFailed => 'No se pudo cambiar el nombre de esos elementos.';
+
+  @override
+  String movedCountToTrash(int count) {
+    return 'Se movieron $count elementos a la Papelera.';
+  }
+
+  @override
+  String restoredCountItems(int count) {
+    return 'Se restauraron $count elementos.';
+  }
+
+  @override
+  String get hiddenFromLibrary => 'Oculto de la biblioteca.';
+
+  @override
+  String hiddenCountItems(int count) {
+    return '$count elementos ocultos de la biblioteca.';
+  }
+
+  @override
+  String get libraryHideFailed => 'No se pudo ocultar ese elemento.';
+
+  @override
+  String get favoriteAdded => 'Añadido a favoritos.';
+
+  @override
+  String get favoriteRemoved => 'Quitado de favoritos.';
+
+  @override
+  String get favoriteUpdateFailed => 'No se pudieron actualizar los favoritos.';
+
+  @override
+  String get shareOutsideTitle => '¿Compartir fuera de Orbit?';
+
+  @override
+  String shareCountTitle(int count) {
+    return '¿Compartir $count archivos?';
+  }
+
+  @override
+  String shareCountOutsideTitle(int count) {
+    return '¿Compartir $count archivos fuera de Orbit?';
+  }
+
+  @override
+  String get openOutsideTitle => '¿Abrir fuera de Orbit?';
+
+  @override
+  String get outboundConfirmBody => 'Orbit descifrará una copia en texto plano en una carpeta temporal para que otra app pueda leerla. Ese texto plano sale del cifrado de Orbit mientras exista fuera de la bóveda.';
+
+  @override
+  String get recentShareConfirmBody => 'Esto descifra una copia en texto plano en el almacenamiento temporal de Orbit, donde otras apps pueden leerla. La copia permanece en este teléfono.';
+
+  @override
+  String get shareSelectFiles => 'Selecciona archivos para compartir.';
+
+  @override
+  String get shareUnavailable => 'Compartir no está disponible en este momento.';
+
+  @override
+  String get shareFilesFailed => 'No se pudieron compartir esos archivos.';
+
+  @override
+  String get openFileNoApp => 'Ninguna app puede abrir ese archivo.';
+
+  @override
+  String get openFileFailed => 'No se pudo abrir ese archivo.';
+
+  @override
+  String get shareFileFailed => 'No se pudo compartir ese archivo.';
+
+  @override
+  String get compressProgressSingle => 'Comprimiendo…';
+
+  @override
+  String compressProgressMany(int count) {
+    return 'Comprimiendo $count elementos…';
+  }
+
+  @override
+  String compressCreated(String name) {
+    return 'Se creó $name.';
+  }
+
+  @override
+  String get compressFailed => 'No se pudo crear el archivo ZIP.';
+
+  @override
+  String libraryMovedToFolder(String name) {
+    return 'Movido a $name.';
+  }
+
+  @override
+  String get libraryMoveFailed => 'No se pudo mover ese elemento.';
+
+  @override
+  String get libraryFolderUnavailable => 'Esa carpeta ya no está disponible.';
+
+  @override
+  String get pickerMoveToTitle => 'Mover a';
+
+  @override
+  String get pickerCopyToTitle => 'Copiar a';
+
+  @override
+  String get pickerMoveHere => 'Mover aquí';
+
+  @override
+  String get pickerCopyHere => 'Copiar aquí';
+
+  @override
+  String get pickerNoFolders => 'No hay carpetas aquí';
+
+  @override
+  String get pickerLoadFailed => 'No se pudieron cargar las carpetas.';
+
+  @override
+  String pickerMovedOne(String destination) {
+    return 'Se movió 1 elemento a $destination.';
+  }
+
+  @override
+  String pickerMovedMany(int count, String destination) {
+    return 'Se movieron $count elementos a $destination.';
+  }
+
+  @override
+  String pickerCopiedOne(String destination) {
+    return 'Se copió 1 elemento a $destination.';
+  }
+
+  @override
+  String pickerCopiedMany(int count, String destination) {
+    return 'Se copiaron $count elementos a $destination.';
+  }
+
+  @override
+  String get pickerMoveFailed => 'No se pudieron mover esos elementos.';
+
+  @override
+  String get pickerCopyFailed => 'No se pudieron copiar esos elementos.';
+
+  @override
+  String get archiveEmptyTitle => 'Archivo vacío';
+
+  @override
+  String get archiveEmptyBody => 'Este archivo ZIP no tiene entradas para extraer.';
+
+  @override
+  String get archiveExtractionComplete => 'Extracción completada';
+
+  @override
+  String archiveMoreErrors(int count) {
+    return '+$count más';
+  }
+
+  @override
+  String get archiveOpenLibrary => 'Abrir biblioteca';
+
+  @override
+  String get archiveOpenFailedTitle => 'No se pudo abrir el archivo';
+
+  @override
+  String get archiveReadFailed => 'No se pudo leer este archivo.';
+
+  @override
+  String archiveExtractingProgress(int done, int total) {
+    return 'Extrayendo $done/$total';
+  }
+
+  @override
+  String get archiveExtracting => 'Extrayendo…';
+
+  @override
+  String get archiveExtractAll => 'Extraer todo';
+
+  @override
+  String archiveEntriesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count entradas',
+      one: '1 entrada',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String archiveExtractedSummary(String files, String folders) {
+    return 'Se extrajeron $files y $folders.';
+  }
+
+  @override
+  String archiveSkippedSummary(String entries) {
+    return 'Se omitieron $entries.';
+  }
+
+  @override
+  String archiveMoreErrorsInline(int count) {
+    return ' (+$count más)';
+  }
+
+  @override
+  String get storageEmptyTitle => 'Aún no se usa almacenamiento';
+
+  @override
+  String get storageEmptyBody => 'Los archivos que añadas aparecerán aquí con tamaños, carpetas y duplicados.';
+
+  @override
+  String get storageLoadFailed => 'No se pudieron cargar los detalles de almacenamiento.';
+
+  @override
+  String get storageStoredInVault => 'Guardado en tu bóveda';
+
+  @override
+  String get storageInTrash => 'En la Papelera';
+
+  @override
+  String get storageInTrashSubtitle => 'Archivos eliminados retenidos hasta que se vacíe la Papelera.';
+
+  @override
+  String get storageByCategory => 'Por categoría';
+
+  @override
+  String get storageByFolder => 'Por carpeta';
+
+  @override
+  String get storageNoLiveFolders => 'Aún no hay carpetas activas.';
+
+  @override
+  String get storageVaultRoot => 'Raíz de la bóveda';
+
+  @override
+  String get storageLargestFiles => 'Archivos más grandes';
+
+  @override
+  String get storageNoFiles => 'Aún no hay archivos.';
+
+  @override
+  String get storageDuplicates => 'Duplicados';
+
+  @override
+  String get storageNoDuplicates => 'No hay archivos duplicados.';
+
+  @override
+  String storageCopiesEach(int count, String size) {
+    return '$count copias · $size cada una';
+  }
+
+  @override
+  String storageReclaim(String size) {
+    return 'Recuperar $size';
+  }
+
+  @override
+  String get tagsRenameTitle => 'Cambiar nombre de etiqueta';
+
+  @override
+  String get tagsTagNameLabel => 'Nombre de etiqueta';
+
+  @override
+  String get tagsNameEmpty => 'El nombre de la etiqueta no puede estar vacío.';
+
+  @override
+  String get tagsRenamed => 'Etiqueta renombrada.';
+
+  @override
+  String get tagsNothingToRename => 'Nada que renombrar.';
+
+  @override
+  String get tagsRenameFailed => 'No se pudo cambiar el nombre de esa etiqueta.';
+
+  @override
+  String get tagsDeleteConfirmTitle => '¿Eliminar etiqueta?';
+
+  @override
+  String tagsDeleteConfirmBody(String files) {
+    return '¿Quitar esta etiqueta de $files? Los archivos permanecen en tu bóveda.';
+  }
+
+  @override
+  String get tagsDeleted => 'Etiqueta eliminada.';
+
+  @override
+  String get tagsDeleteFailed => 'No se pudo eliminar esa etiqueta.';
+
+  @override
+  String tagsFilesSheetTitle(String tag) {
+    return 'Archivos con la etiqueta \"$tag\"';
+  }
+
+  @override
+  String get tagsFilesLoadFailed => 'No se pudieron cargar los archivos de esta etiqueta.';
+
+  @override
+  String get tagsFilesEmpty => 'No se encontraron archivos para esta etiqueta.';
+
+  @override
+  String get tagsSearchHint => 'Buscar etiquetas';
+
+  @override
+  String get tagsLoadFailed => 'No se pudieron cargar las etiquetas.';
+
+  @override
+  String get tagsEmptyTitle => 'Aún no hay etiquetas';
+
+  @override
+  String get tagsEmptyBody => 'Las etiquetas creadas por OCR o añadidas a archivos aparecen aquí.';
+
+  @override
+  String get tagsNoMatchesTitle => 'No hay etiquetas coincidentes';
+
+  @override
+  String get tagsNoMatchesBody => 'Prueba una búsqueda más corta.';
+
+  @override
+  String get tagsDeleteTooltip => 'Eliminar etiqueta';
+
+  @override
+  String get searchThisFolder => 'Esta carpeta';
+
+  @override
+  String get searchDateAny => 'Cualquier fecha';
+
+  @override
+  String get searchDateWeek => 'Esta semana';
+
+  @override
+  String get searchSizeAny => 'Cualquier tamaño';
+
+  @override
+  String get searchSizeSmall => 'Pequeño';
+
+  @override
+  String get searchSizeLarge => 'Grande';
+
+  @override
+  String searchResultsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count resultados',
+      one: '1 resultado',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get searchFirstResultsHint => 'Mostrando los primeros 200 resultados';
+
+  @override
+  String get trashEmptyAction => 'Vaciar papelera';
+
+  @override
+  String get trashEmptyConfirmTitle => '¿Vaciar papelera?';
+
+  @override
+  String trashEmptyConfirmBody(String items) {
+    return '¿Eliminar $items permanentemente? Esto no se puede deshacer.';
+  }
+
+  @override
+  String trashPurgeSelectedBody(int count) {
+    return '¿Eliminar $count elementos permanentemente? Esto no se puede deshacer.';
+  }
+
+  @override
+  String get trashEmptied => 'Papelera vaciada.';
+
+  @override
+  String get trashEmptyFailed => 'No se pudo vaciar la Papelera.';
+
+  @override
+  String trashDeletedCount(int count) {
+    return 'Se eliminaron $count elementos.';
+  }
+
+  @override
+  String get viewerActionsSyncNote => 'Los cambios se sincronizan con tu bóveda cifrada.';
+
+  @override
+  String get viewerDetailsFormat => 'Formato';
+
+  @override
+  String get viewerDetailsUnavailable => 'No disponible';
+
+  @override
+  String get viewerDetailsReading => 'Leyendo…';
+
+  @override
+  String get viewerDetailsDimensions => 'Dimensiones';
+
+  @override
+  String get viewerFileStillSafeInVault => 'El archivo sigue a salvo en tu bóveda.';
+
+  @override
+  String get viewerNoMatches => 'Sin coincidencias';
+
+  @override
+  String get findPreviousMatch => 'Coincidencia anterior';
+
+  @override
+  String get findNextMatch => 'Siguiente coincidencia';
+
+  @override
+  String get viewerRotateTooltip => 'Girar';
+
+  @override
+  String get viewerMoreTooltip => 'Más';
+
+  @override
+  String get viewerOpenAsPlaintextTitle => '¿Abrir como texto plano?';
+
+  @override
+  String get viewerShareAsPlaintextTitle => '¿Compartir como texto plano?';
+
+  @override
+  String viewerPlaintextDialogBody(String name) {
+    return '\"$name\" se descifrará en una copia temporal en texto plano en orbit-tmp para que otra app pueda usarla.';
+  }
+
+  @override
+  String get documentDecreaseTextSize => 'Reducir tamaño del texto';
+
+  @override
+  String get documentIncreaseTextSize => 'Aumentar tamaño del texto';
+
+  @override
+  String get documentResetTextSize => 'Restablecer tamaño del texto';
+
+  @override
+  String get documentFindInDocument => 'Buscar en el documento';
+
+  @override
+  String get documentCloseFind => 'Cerrar búsqueda';
+
+  @override
+  String get pdfOnlyWebEmailLinks => 'Solo se pueden abrir enlaces web y de correo.';
+
+  @override
+  String get pdfOpenExternalLinkTitle => '¿Abrir enlace externo?';
+
+  @override
+  String get pdfOpenLinkFailed => 'No se pudo abrir el enlace.';
+
+  @override
+  String get pdfOutline => 'Esquema';
+
+  @override
+  String get pdfCloseOutline => 'Cerrar esquema';
+
+  @override
+  String get pdfUntitled => 'Sin título';
+
+  @override
+  String get pdfSearchPrompt => 'Escribe para buscar en este documento';
+
+  @override
+  String get pdfSearching => 'Buscando...';
+
+  @override
+  String pdfSearchingFound(int count) {
+    return 'Buscando... $count encontrados';
+  }
+
+  @override
+  String get pdfOpening => 'Abriendo PDF';
+
+  @override
+  String get pdfOpenFailedTitle => 'No se pudo abrir este PDF.';
+
+  @override
+  String get pdfPasswordNeededBody => 'Este PDF necesita una contraseña para abrirse. El archivo sigue a salvo en tu bóveda.';
+
+  @override
+  String get pdfSearchHint => 'Buscar en el documento';
+
+  @override
+  String get pdfCloseSearch => 'Cerrar búsqueda';
+
+  @override
+  String get pdfPreviousPage => 'Página anterior';
+
+  @override
+  String get pdfNextPage => 'Página siguiente';
+
+  @override
+  String get pdfGoToPage => 'Ir a la página';
+
+  @override
+  String pdfPageIndicator(int page, int pages) {
+    return 'Página $page de $pages';
+  }
+
+  @override
+  String get pdfDayMode => 'Modo diurno';
+
+  @override
+  String get pdfNightMode => 'Modo nocturno';
+
+  @override
+  String get pdfPasswordRequired => 'Se requiere contraseña';
+
+  @override
+  String get pdfPasswordWrong => 'Esa contraseña no funcionó. Inténtalo de nuevo.';
+
+  @override
+  String get pdfPasswordProtected => 'Este PDF está protegido con contraseña.';
+
+  @override
+  String get pdfShowPassword => 'Mostrar contraseña';
+
+  @override
+  String get pdfHidePassword => 'Ocultar contraseña';
+
+  @override
+  String pdfPageRangeError(int count) {
+    return 'Escribe una página del 1 al $count.';
+  }
+
+  @override
+  String get pdfPageNumberLabel => 'Número de página';
+
+  @override
+  String get mediaNoFurtherDetails => 'No hay más detalles.';
+
+  @override
+  String get mediaPlaybackFailed => 'No se pudo reproducir.';
+
+  @override
+  String get mediaBackgroundStopped => 'Reproducción en segundo plano detenida';
+
+  @override
+  String get mediaPlayingInBackground => 'Reproduciendo en segundo plano';
+
+  @override
+  String get mediaBackgroundUnavailable => 'Reproducción en segundo plano no disponible';
+
+  @override
+  String get mediaTracksTitle => 'Audio y subtítulos';
+
+  @override
+  String get mediaSubtitles => 'Subtítulos';
+
+  @override
+  String get mediaTracksOff => 'Ninguno';
+
+  @override
+  String get mediaNoEmbeddedTracks => 'No hay pistas integradas.';
+
+  @override
+  String get mediaPlaybackDetails => 'Detalles de reproducción';
+
+  @override
+  String get mediaOpening => 'Abriendo contenido multimedia';
+
+  @override
+  String get mediaCannotPlay => 'Este teléfono no puede reproducir este archivo.';
+
+  @override
+  String get mediaUnlockControls => 'Desbloquear controles';
+
+  @override
+  String get mediaLockControls => 'Bloquear controles';
+
+  @override
+  String get mediaBack10Seconds => 'Retroceder 10 segundos';
+
+  @override
+  String get mediaForward10Seconds => 'Avanzar 10 segundos';
+
+  @override
+  String get mediaMute => 'Silenciar';
+
+  @override
+  String get mediaUnmute => 'Activar sonido';
+
+  @override
+  String get mediaPictureInPicture => 'Imagen en imagen';
+
+  @override
+  String get mediaExitFullscreen => 'Salir de pantalla completa';
+
+  @override
+  String get mediaFullscreen => 'Pantalla completa';
+
+  @override
+  String get mediaReplay => 'Reproducir de nuevo';
+
+  @override
+  String get mediaPlay => 'Reproducir';
+
+  @override
+  String get mediaStopBackground => 'Detener reproducción en segundo plano';
+
+  @override
+  String get mediaPlayInBackground => 'Reproducir en segundo plano';
+
+  @override
+  String get mediaPlaybackSpeed => 'Velocidad de reproducción';
+
+  @override
+  String get mediaFitContain => 'Contener';
+
+  @override
+  String get mediaFitCover => 'Cubrir';
+
+  @override
+  String get mediaFitFill => 'Rellenar';
+
+  @override
+  String mediaFitHint(String fit) {
+    return 'Ajuste: $fit';
+  }
+
+  @override
+  String mediaVideoFitTooltip(String fit) {
+    return 'Ajuste de vídeo: $fit';
+  }
+
+  @override
+  String mediaVolumeHint(int percent) {
+    return 'Volumen $percent%';
+  }
+
+  @override
+  String get lockUnlockTitle => 'Desbloquear Orbit';
+
+  @override
+  String get lockSubtitle => 'Orbit está bloqueado';
+
+  @override
+  String get lockDescription => 'Verifica el bloqueo de pantalla para abrir tu bóveda.';
+
+  @override
+  String get lockScreenBody => 'Verifica el bloqueo de pantalla para acceder a tu bóveda.';
+
+  @override
+  String get lockAuthCanceled => 'Autenticación cancelada. Inténtalo de nuevo.';
+
+  @override
+  String get settingsAppLockSaveFailed => 'No se pudo guardar la configuración del bloqueo de la app.';
+
+  @override
+  String get settingsAppLockNoScreenLock => 'Primero configura un bloqueo de pantalla en tu teléfono.';
+
+  @override
+  String get settingsAppLockEnableTitle => 'Activar bloqueo de la app';
+
+  @override
+  String get settingsAppLockConfirmSubtitle => 'Confirma tu bloqueo de pantalla';
+
+  @override
+  String get settingsAppLockConfirmDescription => 'Orbit pedirá tu bloqueo de pantalla para abrirse.';
+
+  @override
+  String get settingsAppLockVerifyFailed => 'No se pudo verificar tu bloqueo de pantalla.';
+
+  @override
+  String get settingsAppLockTitle => 'Bloqueo de la app';
+
+  @override
+  String get settingsAppLockSubtitle => 'Pedir tu bloqueo de pantalla para abrir Orbit';
+
+  @override
+  String get settingsBlockScreenshotsTitle => 'Bloquear capturas de pantalla';
+
+  @override
+  String get settingsBlockScreenshotsSubtitle => 'Oculta Orbit en capturas de pantalla y apps recientes';
+
+  @override
+  String get settingsLockAfter => 'Bloquear tras';
+
+  @override
+  String get settingsLockImmediately => 'Inmediatamente';
+
+  @override
+  String get settingsLockOneMinute => '1 minuto';
+
+  @override
+  String get settingsLockFiveMinutes => '5 minutos';
+
+  @override
+  String get librarySortTooltip => 'Ordenar';
+
+  @override
+  String get librarySortDate => 'Fecha';
+
+  @override
+  String get librarySortAscending => 'Ascendente';
+
+  @override
+  String get librarySortDescending => 'Descendente';
+
+  @override
+  String get librarySortFoldersFirst => 'Carpetas primero';
+
+  @override
+  String get libraryFilterTooltip => 'Filtrar por tipo';
+
+  @override
+  String get libraryDragToMoveHint => 'Arrastra a una carpeta para mover';
+
+  @override
+  String get shareFoldersUnsupported => 'No se pueden compartir carpetas.';
+
+  @override
+  String get shareLimitExceeded => 'Puedes compartir hasta 50 archivos a la vez.';
+
+  @override
+  String get shareOrbitFilesTitle => 'Compartir archivos de Orbit';
+
+  @override
+  String get sharePrepareFailed => 'No se pudo preparar ese archivo para compartir.';
+
+  @override
+  String trashDeletedOn(String date) {
+    return 'Eliminado el $date';
+  }
 }

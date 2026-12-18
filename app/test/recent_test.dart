@@ -1,12 +1,29 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_models/models.dart';
 import 'package:orbit/db/database.dart';
 import 'package:orbit/library/recent_screen.dart';
+import 'package:orbit/main.dart';
+import 'package:orbit/sharing/share_service.dart';
+import 'package:path/path.dart' as p;
 
 import 'ui_harness.dart';
+
+Future<void> _settle(WidgetTester tester) async {
+  await tester.pump();
+  for (var i = 0; i < 12; i++) {
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    });
+    await tester.pump();
+  }
+  await tester.pumpAndSettle();
+}
 
 NodeRow _row(String id, String name, DateTime time) {
   final millis = time.millisecondsSinceEpoch;
@@ -130,6 +147,173 @@ void main() {
     final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
     expect(bar.selectedIndex, 0);
     expect(find.text('Nothing here yet'), findsOneWidget);
+
+    await stopUi(tester);
+  });
+
+  testWidgets('recent menu shows details, toggles favorite, and hides a row',
+      (tester) async {
+    final app = await startUi(tester);
+    final id = await app.service.importFile(
+      null,
+      'notes.txt',
+      utf8.encode('hello'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tab-recent')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(ValueKey('recent-menu-$id')));
+    await tester.pumpAndSettle();
+    expect(find.text('Open with'), findsOneWidget);
+    expect(find.text('Share'), findsOneWidget);
+    expect(find.text('History'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('node-action-details')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('node-details-sheet')), findsOneWidget);
+    Navigator.of(
+      tester.element(find.byKey(const ValueKey('node-details-sheet'))),
+    ).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(ValueKey('recent-menu-$id')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('node-action-favorite')));
+    await _settle(tester);
+    expect(find.text('Added to favorites.'), findsOneWidget);
+    expect(await app.db.isFavorite(id), isTrue);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(ValueKey('recent-menu-$id')));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove favorite'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('node-action-hide')));
+    await _settle(tester);
+    expect(find.byKey(ValueKey('recent-file-$id')), findsNothing);
+    expect(find.text('No recent files'), findsOneWidget);
+    expect(await app.db.isHidden(id), isTrue);
+
+    await stopUi(tester);
+  });
+
+  testWidgets(
+      'recent long-press selection batch favorites, deletes with Undo, and hides',
+      (tester) async {
+    final app = await startUi(tester);
+    final a = await app.service.importFile(
+      null,
+      'a.txt',
+      utf8.encode('a'),
+    );
+    final b = await app.service.importFile(
+      null,
+      'b.txt',
+      utf8.encode('b'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tab-recent')));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.byKey(ValueKey('recent-file-$a')));
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected'), findsOneWidget);
+    expect(find.byKey(ValueKey('recent-check-$a')), findsOneWidget);
+    expect(find.byKey(const ValueKey('selection-bar')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('selection-select-all')));
+    await tester.pumpAndSettle();
+    expect(find.text('2 selected'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('recent-batch-favorite')));
+    await _settle(tester);
+    expect(find.text('Added to favorites.'), findsOneWidget);
+    expect(await app.db.isFavorite(a), isTrue);
+    expect(await app.db.isFavorite(b), isTrue);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.byKey(ValueKey('recent-file-$a')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('selection-select-all')));
+    await tester.pumpAndSettle();
+    expect(find.text('2 selected'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('recent-batch-delete')));
+    await _settle(tester);
+    expect(find.text('Moved to Trash.'), findsOneWidget);
+    expect(find.byKey(ValueKey('recent-file-$a')), findsNothing);
+    expect(find.byKey(ValueKey('recent-file-$b')), findsNothing);
+    await tester.tap(find.text('Undo'));
+    await _settle(tester);
+    expect(find.byKey(ValueKey('recent-file-$a')), findsOneWidget);
+    expect(find.byKey(ValueKey('recent-file-$b')), findsOneWidget);
+    expect(await app.service.childrenOf(null), hasLength(2));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.byKey(ValueKey('recent-file-$a')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('recent-batch-hide')));
+    await _settle(tester);
+    expect(find.byKey(ValueKey('recent-file-$a')), findsNothing);
+    expect(find.byKey(ValueKey('recent-file-$b')), findsOneWidget);
+    expect(await app.db.isHidden(a), isTrue);
+
+    await stopUi(tester);
+  });
+
+  testWidgets('recent share confirms plaintext and decrypts to orbit-tmp',
+      (tester) async {
+    const channel = MethodChannel('orbit/share_out');
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return true;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+    final app = await startUi(tester);
+    final id = await app.service.importFile(
+      null,
+      'notes.txt',
+      utf8.encode('hello'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tab-recent')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(ValueKey('recent-menu-$id')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('node-action-share')));
+    await tester.pumpAndSettle();
+    expect(find.text('Share outside Orbit?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('plaintext-cancel')));
+    await tester.pumpAndSettle();
+    expect(calls, isEmpty);
+
+    await tester.tap(find.byKey(ValueKey('recent-menu-$id')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('node-action-share')));
+    await tester.pumpAndSettle();
+    expect(find.text('Share outside Orbit?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('plaintext-confirm')));
+    await _settle(tester);
+    expect(calls, hasLength(1));
+    expect(calls.single.method, 'shareFiles');
+    final args = calls.single.arguments as Map<Object?, Object?>;
+    final paths = (args['paths'] as List<Object?>).cast<String>();
+    expect(paths, hasLength(1));
+    expect(p.basename(paths.single), 'notes.txt');
+    final appDir = ProviderScope.containerOf(
+      tester.element(find.byType(OrbitApp)),
+      listen: false,
+    ).read(appDirectoryProvider);
+    expect(
+        p.dirname(paths.single), p.join(appDir.path, shareTempDirectoryName));
+    final file = File(paths.single);
+    expect(file.existsSync(), isTrue);
+    expect(file.readAsStringSync(), 'hello');
 
     await stopUi(tester);
   });
