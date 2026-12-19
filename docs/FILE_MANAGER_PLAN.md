@@ -1,6 +1,6 @@
 # Orbit file manager and viewer plan
 
-Status: implemented in Orbit 0.21.0; release packaging fixed in 0.21.1. This document is retained as the research and scope record.
+Status: implemented in Orbit 0.21.0; release packaging fixed in 0.21.1 and 0.21.2. This document is retained as the research and scope record.
 Date: 2026-12-18. Baseline: Orbit 0.20.0.
 
 ## Diagnosis

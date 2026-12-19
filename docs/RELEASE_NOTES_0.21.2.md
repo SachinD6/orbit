@@ -43,7 +43,8 @@ Upgrade note: because the 0.20.0 and 0.21.0 in-app installers hang in their own 
 - SHA-256 of `Orbit.apk`: 1e810556650b2295b27a1685cd1e011fd8096421653b8d97a05d4f88fae8e4ff.
 - Dex check: `androidx.core.content.FileProvider.parsePathStrategy` invokes `org.xmlpull.v1.XmlPullParser` directly like 0.19.0; no synthetic interface and no `kxml2` classes remain in the release dex. Manifest provider names are `.UpdateFileProvider` and `.OutboundFileProvider`.
 - Full suite 741 tests pass, 2 skipped by design; CLI 6 tests pass; `flutter analyze` is clean.
--
+- Live in-app updates on Android 14 x86_64 emulator. Public 0.19.0 showed "Orbit 0.21.1 is available", downloaded and verified the APK, walked Android's Install unknown apps screen and auto-resumed to the package installer, and installed versionCode 24 versionName 0.21.1 with the vault intact. After 0.21.2 was published, public 0.21.1 showed "Orbit 0.21.2 is available" and installed 0.21.2 (versionCode 25) through the system installer with the retained permission. The vault reopened with multipage.pdf on Library and Settings > App updates showed v0.21.2 "You're on the latest version". 0.20.0 cannot self-update because its own broken build hangs in `FileProvider.getUriForFile`; 0.20.0 users must install 0.21.2 manually once.
+- Outbound Share and Open with on the 0.21.2 release APK. Share opened Android's sharesheet with "Sharing 1 file" multipage.pdf. Open with launched Google PDF viewer for `content://com.sachind6.orbit.outbound/...`. No FileProvider warning, crash, or ANR appeared.
 
 ## Fixes
 
