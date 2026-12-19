@@ -81,9 +81,16 @@ android {
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.release
             }
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
+}
+
+configurations.all {
+    // The integration_test dev-only test runner pulls in kxml2, which
+    // duplicates Android's org.xmlpull classes and makes R8 rewrite
+    // XmlResourceParser calls onto a broken synthetic interface (FileProvider
+    // hangs). Android already provides org.xmlpull.v1.
+    exclude group: "net.sf.kxml", module: "kxml2"
 }
 
 dependencies {
