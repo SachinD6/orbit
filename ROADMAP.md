@@ -116,7 +116,7 @@ Remaining.
 
 - Optional open folders readable inside Telegram. Deliberately not shipped yet: plaintext upload conflicts with the zero-knowledge model and needs terms review plus an explicit opt-in design.
 
-## Phase 5. File manager and viewer maturity. Complete in 0.21.0; release packaging hotfix 0.21.2.
+## Phase 5. File manager and viewer maturity. Complete in 0.21.0; release packaging hotfix 0.21.2; viewer UI redesign 0.22.0.
 
 Done.
 
@@ -132,7 +132,9 @@ Done.
 
 Remaining.
 
-- Physical-device verification of native biometric prompts, FLAG_SECURE, PiP, background notification, and video codec playback; emulator/host proofs passed in 0.21.0.
+- Physical-device verification of native biometric prompts, FLAG_SECURE, PiP, background notification, and video codec playback; emulator/host proofs passed in 0.21.0 and 0.22.0.
+
+0.22.0 viewer UI redesign. Native-style video player with full-screen stage, buffered progress bar, time row, one transport row, compact utility dock, and synced viewer chrome auto-hide. Immersive Spotify-style audio screen with large album art tile, format label, buffered seek bar, large white play/pause, skip 10, and speed/tracks/background pills. Samsung Gallery-style image viewer with black canvas, minimal top bar, bottom action bar, and zoom-only pill. Docs screenshots refreshed for video, audio, and viewer. Live update from 0.21.2 verified on the emulator; 742 app tests and 6 CLI tests pass.
 
 0.21.2 hotfix. Release builds exclude the duplicate `net.sf.kxml:kxml2` jar pulled in by `integration_test`, fixing the R8-rewritten `XmlResourceParser` calls that hung `FileProvider.getUriForFile` in 0.20.0 and 0.21.0. Separate `UpdateFileProvider` and `OutboundFileProvider` subclasses let the updater and outbound share authorities publish independently, fixing outbound Share/Open with after 0.21.1.
 

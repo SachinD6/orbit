@@ -42,6 +42,8 @@ Orbit's video, audio, and image viewers now follow native Android media app patt
 - Release APK: 55,344,797 bytes (55.3 MB), versionCode 26, versionName 0.22.0, signed with the Orbit release key (`CN=Orbit`, certificate SHA-256 `16c7f9a8ea21653625cf56ebc8fd95e7b4ce0cb9a63b574cfb44f83164bece23`), arm64-v8a and x86_64. `libtdjson.so` stays arm64 only; PDFium and pdfrx are packaged for both ABIs.
 - SHA-256 of `Orbit.apk`: 3958a72cd640813cc28076aee6752337ec2cd2eeefa21a8f7e1efa726b59eb22.
 - App suite: 742 tests pass, 2 skipped by design; CLI 6 tests pass; `flutter analyze` clean. New widget test covers the video chrome visibility callback.
+- Live in-app update on Android 14 x86_64 emulator. Public 0.21.2 showed "Orbit 0.22.0 is available", downloaded 55,344,797 bytes, opened Android's Install unknown apps screen, auto-resumed to the package installer after Allow, installed versionCode 26 versionName 0.22.0, and reopened the vault with sample.mp4 intact. The release build opened sample.mp4 through Media3 1.8.1 and rendered the new controls and dock.
+- Debug emulator smoke opened sample.mp4, sample.mkv, sample.webm, a generated 30 second tone.wav, and ocr-test.png. Video controls and the viewer top bar auto-hid after 3 seconds and returned on tap; replay restarted at 0:00; audio showed the dark now-playing layout at 0:02 / 0:30; the image viewer showed the black canvas with top and bottom bars. Screenshots are in docs/img/video.png, docs/img/audio.png, and docs/img/viewer.png.
 
 ## Notes
 
