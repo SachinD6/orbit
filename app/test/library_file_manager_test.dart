@@ -479,8 +479,17 @@ void main() {
     await tester.tap(find.byKey(ValueKey('action-favorite-$a')));
     await tester.pumpAndSettle();
     expect(await app.db.isFavorite(a), isTrue);
-    expect(find.byKey(const ValueKey('favorites-row')), findsOneWidget);
-    expect(find.byKey(ValueKey('favorite-$a')), findsOneWidget);
+    expect(find.byKey(const ValueKey('favorites-row')), findsNothing);
+    expect(find.byKey(ValueKey('favorite-item-$a')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('library-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('library-menu-favorites')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('favorites-screen')), findsOneWidget);
+    expect(find.byKey(ValueKey('favorite-item-$a')), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(ValueKey('menu-$b')));
     await tester.pumpAndSettle();
@@ -488,7 +497,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(await app.db.isHidden(b), isTrue);
     expect(find.byKey(ValueKey('row-$b')), findsNothing);
-    expect(find.byKey(const ValueKey('favorites-row')), findsOneWidget);
+    expect(find.byKey(const ValueKey('favorites-row')), findsNothing);
+    expect(find.byKey(ValueKey('favorite-item-$a')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('category-documents')));
     await tester.pumpAndSettle();
@@ -550,6 +560,83 @@ void main() {
     expect(find.textContaining('Version added'), findsWidgets);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
+    await _stop(tester);
+  });
+
+  testWidgets('favorites page orders favorites and opens a folder',
+      (tester) async {
+    final app = await _pumpApp(tester, width: 600, height: 1200);
+    final alpha = await app.service.createFolder(null, 'alpha');
+    final zeta = await app.service.createFolder(null, 'Zeta');
+    final fileA = await app.service.importFile(
+      null,
+      'a.txt',
+      utf8.encode('a'),
+    );
+    final fileB = await app.service.importFile(
+      null,
+      'B.txt',
+      utf8.encode('b'),
+    );
+    await app.db.addFavorite(alpha);
+    await app.db.addFavorite(zeta);
+    await app.db.addFavorite(fileA);
+    await app.db.addFavorite(fileB);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('favorites-row')), findsNothing);
+    expect(find.byKey(ValueKey('favorite-item-$alpha')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('library-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('library-menu-favorites')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('favorites-screen')), findsOneWidget);
+    final alphaTile = find.byKey(ValueKey('favorite-item-$alpha'));
+    final zetaTile = find.byKey(ValueKey('favorite-item-$zeta'));
+    final fileATile = find.byKey(ValueKey('favorite-item-$fileA'));
+    final fileBTile = find.byKey(ValueKey('favorite-item-$fileB'));
+    expect(alphaTile, findsOneWidget);
+    expect(zetaTile, findsOneWidget);
+    expect(fileATile, findsOneWidget);
+    expect(fileBTile, findsOneWidget);
+    expect(
+      tester.getTopLeft(alphaTile).dy,
+      lessThan(tester.getTopLeft(zetaTile).dy),
+    );
+    expect(
+      tester.getTopLeft(zetaTile).dy,
+      lessThan(tester.getTopLeft(fileATile).dy),
+    );
+    expect(
+      tester.getTopLeft(fileATile).dy,
+      lessThan(tester.getTopLeft(fileBTile).dy),
+    );
+    expect(
+      find.descendant(of: alphaTile, matching: find.text('Folder')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: fileATile, matching: find.text('File')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: fileATile,
+        matching: find.byTooltip('Remove from favorites'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(alphaTile);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('favorites-screen')), findsNothing);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('library-title'))).data,
+      'alpha',
+    );
+    expect(find.byKey(const ValueKey('crumb-1')), findsOneWidget);
     await _stop(tester);
   });
 
@@ -806,15 +893,27 @@ void main() {
       'a very long document name that ellipsizes.txt',
       utf8.encode('hello'),
     );
-    await app.service.importFile(
+    final otherImage = await app.service.importFile(
       null,
       'another long image name that ellipsizes.png',
       base64Decode(_png),
     );
     await app.db.addFavorite(folder);
+    await app.db.addFavorite(otherImage);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.byKey(const ValueKey('favorites-row')), findsOneWidget);
+    expect(find.byKey(const ValueKey('favorites-row')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('library-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('library-menu-favorites')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('favorites-screen')), findsOneWidget);
+    expect(find.byKey(ValueKey('favorite-item-$folder')), findsOneWidget);
+    expect(find.byKey(ValueKey('favorite-item-$otherImage')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
 
     final mainScroll = find
         .descendant(
@@ -851,13 +950,39 @@ void main() {
     await _stop(tester);
   });
 
-  testWidgets('wide sidebar opens hidden items, storage and tags',
+  testWidgets('wide sidebar opens favorites, hidden items, storage and tags',
       (tester) async {
     final app = await _pumpApp(tester, width: 1280, height: 900);
-    await app.service.importFile(null, 'note.txt', utf8.encode('hello'));
+    final note = await app.service.importFile(
+      null,
+      'note.txt',
+      utf8.encode('hello'),
+    );
+    await app.db.addFavorite(note);
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('library-sidebar')), findsOneWidget);
+    expect(find.byKey(ValueKey('sidebar-favorite-$note')), findsNothing);
+    expect(find.byKey(ValueKey('favorite-item-$note')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('sidebar-favorites')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('favorites-screen')), findsOneWidget);
+    expect(find.byKey(ValueKey('favorite-item-$note')), findsOneWidget);
+    await tester.tap(find.byKey(ValueKey('favorite-remove-$note')));
+    await tester.pumpAndSettle();
+    expect(await app.db.isFavorite(note), isFalse);
+    expect(find.byKey(ValueKey('favorite-item-$note')), findsNothing);
+    expect(find.text('Removed from favorites.'), findsOneWidget);
+    expect(find.text('No favorites yet'), findsOneWidget);
+    expect(
+      find.text('Star files and folders to find them here.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('favorites-screen')), findsNothing);
+
     await tester.tap(find.byKey(const ValueKey('sidebar-hidden')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('hidden-items-screen')), findsOneWidget);

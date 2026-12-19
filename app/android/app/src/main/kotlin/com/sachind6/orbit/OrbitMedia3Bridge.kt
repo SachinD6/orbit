@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Rational
+import android.view.WindowManager
 import androidx.annotation.OptIn
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
@@ -58,6 +59,7 @@ class OrbitMedia3Bridge(
     private var surfaceHeight = 0
     private var emitScheduled = false
     private var tickerRunning = false
+    private var keepScreenOn = false
 
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -136,6 +138,7 @@ class OrbitMedia3Bridge(
         if (disposed) return
         disposed = true
         channel.setMethodCallHandler(null)
+        applyKeepScreenOn(false)
         host = null
         releasePlayerInternal()
         mainHandler.removeCallbacksAndMessages(null)
@@ -719,10 +722,32 @@ class OrbitMedia3Bridge(
         }
     }
 
+    private fun applyKeepScreenOn(enabled: Boolean) {
+        if (keepScreenOn == enabled) return
+        keepScreenOn = enabled
+        val activity = host ?: return
+        try {
+            val window = activity.window
+            if (enabled) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        } catch (_: Exception) {
+            // Keeping the screen on is best effort while the activity detaches.
+        }
+    }
+
     private fun emitStateNow() {
         if (disposed) return
         val exo = player ?: return
         val videoSize = exo.videoSize
+        applyKeepScreenOn(
+            exo.isPlaying &&
+                videoSize.width > 0 &&
+                videoSize.height > 0 &&
+                !OrbitBackgroundHandoff.active,
+        )
         val duration = exo.duration
         val playbackState = exo.playbackState
         val state = linkedMapOf<String, Any?>(
@@ -767,6 +792,7 @@ class OrbitMedia3Bridge(
 
     private fun releasePlayerInternal() {
         tickerRunning = false
+        applyKeepScreenOn(false)
         mainHandler.removeCallbacks(positionTicker)
         val exo = player
         player = null

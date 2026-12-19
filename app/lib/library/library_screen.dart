@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +23,7 @@ import '../vault/vault_service.dart';
 import '../viewer/gallery_entry.dart';
 import '../viewer/viewer_screen.dart';
 import 'category_screen.dart';
+import 'favorites_screen.dart';
 import 'hidden_items_screen.dart';
 import 'library_file_actions.dart';
 import 'library_sidebar.dart';
@@ -64,7 +66,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   StreamSubscription<List<ChildPageEntry>>? _firstPageSub;
   StreamSubscription<Set<String>>? _favoriteIdsSub;
   StreamSubscription<Set<String>>? _hiddenIdsSub;
-  StreamSubscription<List<NodeRow>>? _nodesSub;
+  StreamSubscription<List<NodeRow>>? _recentNodesSub;
+  List<String> _recentNodesIds = const [];
   var _staging = false;
   var _grid = false;
   var _sortField = LibrarySortField.defaultOrder;
@@ -74,7 +77,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   List<String> _recentFolderIds = const [];
   Set<String> _favoriteIds = const {};
   Set<String> _hiddenIds = const {};
-  Map<String, NodeRow> _allNodes = const {};
+  Map<String, NodeRow> _recentNodes = const {};
   final Set<String> _selected = {};
   var _selecting = false;
   final Map<String, double> _scrollOffsets = {};
@@ -112,12 +115,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         _selected.removeWhere(ids.contains);
       });
     });
-    _nodesSub = db.select(db.nodes).watch().listen((rows) {
-      if (!mounted) return;
-      setState(() {
-        _allNodes = {for (final row in rows) row.id: row};
-      });
-    });
     final path = ref.read(libraryPathProvider);
     _startFolder(path.isEmpty ? null : path.last.id, notify: false);
     unawaited(_restoreSettings());
@@ -128,7 +125,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     _firstPageSub?.cancel();
     _favoriteIdsSub?.cancel();
     _hiddenIdsSub?.cancel();
-    _nodesSub?.cancel();
+    _recentNodesSub?.cancel();
     _scrollController.dispose();
     super.dispose();
   }
@@ -148,6 +145,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       _recentFolderIds = [...settings.recentFolderIds];
       _settingsLoaded = true;
     });
+    _resubscribeRecentNodes();
     if (folderPath.isNotEmpty) {
       ref.read(libraryViewProvider.notifier).state = settings;
       ref.read(libraryPathProvider.notifier).state = [
@@ -182,23 +180,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   String _folderKey(String? id) => id ?? '';
 
-  List<NodeRow> _favoriteNodes() {
-    final rows = [
-      for (final row in _allNodes.values)
-        if (_favoriteIds.contains(row.id) && row.deletedPhysical == null) row,
-    ];
-    rows.sort((a, b) {
-      final byKind = a.kind.compareTo(b.kind);
-      if (byKind != 0) return byKind;
-      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-    });
-    return rows;
-  }
-
   List<FolderPathEntry> _recentFolders() {
     final result = <FolderPathEntry>[];
     for (final id in _recentFolderIds) {
-      final node = _allNodes[id];
+      final node = _recentNodes[id];
       if (node == null ||
           node.deletedPhysical != null ||
           node.kind != NodeKind.folder.index) {
@@ -207,6 +192,26 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       result.add(FolderPathEntry(id: node.id, name: node.name));
     }
     return result;
+  }
+
+  void _resubscribeRecentNodes() {
+    if (listEquals(_recentFolderIds, _recentNodesIds)) return;
+    _recentNodesIds = List.unmodifiable(_recentFolderIds);
+    _recentNodesSub?.cancel();
+    _recentNodesSub = null;
+    if (_recentFolderIds.isEmpty) {
+      _recentNodes = const {};
+      return;
+    }
+    _recentNodesSub = ref
+        .read(databaseProvider)
+        .watchNodesByIds(_recentFolderIds)
+        .listen((rows) {
+      if (!mounted) return;
+      final next = {for (final row in rows) row.id: row};
+      if (mapEquals(_recentNodes, next)) return;
+      setState(() => _recentNodes = next);
+    });
   }
 
   List<NodeRow> _displayRows() {
@@ -262,7 +267,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       _startFolder(nextParent, notify: true);
     });
     final visibleRows = _displayRows();
-    final favorites = _favoriteNodes();
     final recent = _recentFolders();
     final slivers = <Widget>[
       _header(context, path),
@@ -270,8 +274,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       if (path.isNotEmpty)
         SliverToBoxAdapter(child: _breadcrumbs(context, path)),
       if (path.isEmpty && ready.hasValue)
-        ..._homeExtras(context,
-            summary: _summary, favorites: favorites, showFavorites: !wide),
+        ..._homeExtras(context, summary: _summary),
       if (_rows.isNotEmpty || _typeFilter != FileFilter.all)
         SliverToBoxAdapter(child: _viewBar(context)),
       ..._content(context, ready: ready, rows: visibleRows),
@@ -299,12 +302,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 ? Row(
                     children: [
                       LibrarySidebar(
-                        favorites: favorites,
                         recentFolders: recent,
                         currentFolderId: _folderParentId,
                         onOpenFolder: _openFolderById,
-                        onOpenNode: _openQuickNode,
-                        onOpenFavorites: _goRoot,
+                        onOpenFavorites: _openFavorites,
                         onOpenCategories: _goRoot,
                         onOpenHidden: _openHiddenItems,
                         onOpenStorage: _openStorage,
@@ -376,6 +377,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       if (next.length > 6) next.removeRange(6, next.length);
       _recentFolderIds = next;
     }
+    _resubscribeRecentNodes();
     _pendingScrollOffset = _scrollOffsets[_folderKey(parentId)] ?? 0;
     _folderGeneration++;
     _firstPageGeneration++;
@@ -633,6 +635,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 ),
       titleSpacing: path.isEmpty && !_selecting ? OrbitSpacing.four : 0,
       title: Semantics(
+        identifier: 'library-title',
         header: true,
         child: Text(
           title,
@@ -663,116 +666,123 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           const SizedBox(width: OrbitSpacing.two),
         ] else ...[
           const TransfersButton(),
-          PopupMenuButton<_LibraryAction>(
-            key: const ValueKey('library-more'),
-            tooltip: l10n.libraryOptionsTooltip,
-            icon: const Icon(Icons.more_horiz_rounded),
-            onSelected: _onLibraryMenu,
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                key: const ValueKey('library-menu-new-folder'),
-                value: _LibraryAction.newFolder,
-                child: Row(
-                  children: [
-                    const Icon(Icons.create_new_folder_outlined, size: 20),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: Text(
-                        l10n.libraryNewFolder,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+          MergeSemantics(
+            child: Semantics(
+              identifier: 'library-more',
+              label: l10n.libraryOptionsTooltip,
+              button: true,
+              child: PopupMenuButton<_LibraryAction>(
+                key: const ValueKey('library-more'),
+                tooltip: l10n.libraryOptionsTooltip,
+                icon: const Icon(Icons.more_horiz_rounded),
+                onSelected: _onLibraryMenu,
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    key: const ValueKey('library-menu-new-folder'),
+                    value: _LibraryAction.newFolder,
+                    child: Row(
+                      children: [
+                        const Icon(Icons.create_new_folder_outlined, size: 20),
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: Text(
+                            l10n.libraryNewFolder,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                key: const ValueKey('library-menu-rewind'),
-                value: _LibraryAction.rewind,
-                child: Row(
-                  children: [
-                    const Icon(Icons.history, size: 20),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: Text(
-                        l10n.libraryRewindThisFolder,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                  ),
+                  PopupMenuItem(
+                    key: const ValueKey('library-menu-rewind'),
+                    value: _LibraryAction.rewind,
+                    child: Row(
+                      children: [
+                        const Icon(Icons.history, size: 20),
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: Text(
+                            l10n.libraryRewindThisFolder,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-              const PopupMenuDivider(),
-              PopupMenuItem(
-                key: const ValueKey('library-menu-favorites'),
-                value: _LibraryAction.favorites,
-                child: Row(
-                  children: [
-                    const Icon(Icons.star_outline_rounded, size: 20),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: Text(
-                        l10n.favoritesTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                  ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem(
+                    key: const ValueKey('library-menu-favorites'),
+                    value: _LibraryAction.favorites,
+                    child: Row(
+                      children: [
+                        const Icon(Icons.star_outline_rounded, size: 20),
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: Text(
+                            l10n.favoritesTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                key: const ValueKey('library-menu-hidden'),
-                value: _LibraryAction.hidden,
-                child: Row(
-                  children: [
-                    const Icon(Icons.visibility_off_outlined, size: 20),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: Text(
-                        l10n.hiddenItemsTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                  ),
+                  PopupMenuItem(
+                    key: const ValueKey('library-menu-hidden'),
+                    value: _LibraryAction.hidden,
+                    child: Row(
+                      children: [
+                        const Icon(Icons.visibility_off_outlined, size: 20),
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: Text(
+                            l10n.hiddenItemsTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                key: const ValueKey('library-menu-storage'),
-                value: _LibraryAction.storage,
-                child: Row(
-                  children: [
-                    const Icon(Icons.storage_rounded, size: 20),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: Text(
-                        l10n.storageTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                  ),
+                  PopupMenuItem(
+                    key: const ValueKey('library-menu-storage'),
+                    value: _LibraryAction.storage,
+                    child: Row(
+                      children: [
+                        const Icon(Icons.storage_rounded, size: 20),
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: Text(
+                            l10n.storageTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                key: const ValueKey('library-menu-tags'),
-                value: _LibraryAction.tags,
-                child: Row(
-                  children: [
-                    const Icon(Icons.sell_outlined, size: 20),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: Text(
-                        l10n.ocrTagsLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                  ),
+                  PopupMenuItem(
+                    key: const ValueKey('library-menu-tags'),
+                    value: _LibraryAction.tags,
+                    child: Row(
+                      children: [
+                        const Icon(Icons.sell_outlined, size: 20),
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: Text(
+                            l10n.ocrTagsLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
           const SizedBox(width: 4),
         ],
@@ -789,7 +799,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       case _LibraryAction.hidden:
         _openHiddenItems();
       case _LibraryAction.favorites:
-        _goRoot();
+        _openFavorites();
       case _LibraryAction.storage:
         _openStorage();
       case _LibraryAction.tags:
@@ -855,108 +865,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   List<Widget> _homeExtras(
     BuildContext context, {
     required LibrarySummary? summary,
-    required List<NodeRow> favorites,
-    required bool showFavorites,
   }) {
     final slivers = <Widget>[];
     final hasContent = summary != null && summary.files + summary.folders > 0;
     if (hasContent) {
       slivers.add(SliverToBoxAdapter(child: _summaryCard(context, summary)));
-    }
-    if (showFavorites && favorites.isNotEmpty) {
-      slivers.add(
-        SliverToBoxAdapter(
-          child: _favoritesRow(context, favorites),
-        ),
-      );
-    }
-    if (hasContent) {
       slivers.add(SliverToBoxAdapter(child: _categoryStrip(context, summary)));
     }
     return slivers;
-  }
-
-  Widget _favoritesRow(BuildContext context, List<NodeRow> favorites) {
-    final theme = Theme.of(context);
-    final l10n = context.l10n;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: OrbitSpacing.three),
-      child: Column(
-        key: const ValueKey('favorites-row'),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              OrbitSpacing.four,
-              0,
-              OrbitSpacing.four,
-              OrbitSpacing.two,
-            ),
-            child: Text(
-              l10n.favoritesTitle,
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: OrbitColors.textSecondary,
-              ),
-            ),
-          ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
-            child: Row(
-              children: [
-                for (var i = 0; i < favorites.length; i++) ...[
-                  if (i > 0) const SizedBox(width: OrbitSpacing.two),
-                  _favoriteChip(context, favorites[i]),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _favoriteChip(BuildContext context, NodeRow row) {
-    final folder = row.kind == NodeKind.folder.index;
-    return OrbitPressable(
-      key: ValueKey('favorite-${row.id}'),
-      borderRadius: BorderRadius.circular(14),
-      onTap: () => _openQuickNode(row),
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 220, minHeight: 48),
-        padding: const EdgeInsets.symmetric(
-          horizontal: OrbitSpacing.three,
-          vertical: OrbitSpacing.two,
-        ),
-        decoration: BoxDecoration(
-          color: OrbitColors.surfaceRaised,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: OrbitColors.hairline),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              folder ? Icons.folder_outlined : Icons.insert_drive_file_outlined,
-              size: 20,
-              color: folder ? OrbitColors.accent : OrbitColors.textSecondary,
-            ),
-            const SizedBox(width: OrbitSpacing.two),
-            Flexible(
-              child: Text(
-                row.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   Widget _summaryCard(BuildContext context, LibrarySummary summary) {
@@ -2125,21 +2041,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     ref.read(libraryPathProvider.notifier).state = const [];
   }
 
-  void _openQuickNode(NodeRow node) {
+  Future<void> _openFavorites() async {
     if (_selecting) _endSelection();
-    HapticFeedback.selectionClick();
-    if (node.kind == NodeKind.folder.index) {
-      _openFolderById(node.id);
-      return;
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => ViewerScreen(
-          nodeId: node.id,
-          name: node.name,
-        ),
-      ),
+    final folderId = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (context) => const FavoritesScreen()),
     );
+    if (!mounted || folderId == null) return;
+    await _openFolderById(folderId);
   }
 
   void _openHiddenItems() {

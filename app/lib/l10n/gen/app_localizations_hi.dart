@@ -1444,6 +1444,12 @@ class AppLocalizationsHi extends AppLocalizations {
   String get hiddenEmptyBody => 'लाइब्रेरी से छिपाए गए आइटम यहाँ दिखते हैं।';
 
   @override
+  String get favoritesEmptyTitle => 'अभी कोई पसंदीदा नहीं';
+
+  @override
+  String get favoritesEmptyBody => 'फ़ाइलों और फ़ोल्डरों को स्टार करें ताकि वे यहाँ दिखें।';
+
+  @override
   String get hiddenUnhideButton => 'दिखाएँ';
 
   @override
@@ -2172,6 +2178,28 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String mediaVolumeHint(int percent) {
     return 'वॉल्यूम $percent%';
+  }
+
+  @override
+  String mediaBrightnessHint(int percent) {
+    return 'चमक $percent%';
+  }
+
+  @override
+  String get mediaOrientationTooltip => 'स्क्रीन ओरिएंटेशन';
+
+  @override
+  String get mediaOrientationAuto => 'ऑटो घुमाएँ';
+
+  @override
+  String get mediaOrientationPortrait => 'पोर्ट्रेट';
+
+  @override
+  String get mediaOrientationLandscape => 'लैंडस्केप';
+
+  @override
+  String mediaOrientationHint(String mode) {
+    return 'ओरिएंटेशन: $mode';
   }
 
   @override

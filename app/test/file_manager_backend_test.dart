@@ -244,6 +244,45 @@ void main() {
     expect(() => db.renameTag('bills', '  '), throwsArgumentError);
   });
 
+  test('watchFavoriteNodes joins live nodes and watchNodesByIds scopes ids',
+      () async {
+    final db = OrbitDatabase.memory();
+    addTearDown(db.close);
+    const clock = HybridClock(
+      physicalMillis: 1700000000000,
+      counter: 1,
+      deviceId: 'fav-test',
+    );
+    OrbitNode node(String id, String name, {bool deleted = false}) => OrbitNode(
+          id: id,
+          parentId: null,
+          name: name,
+          kind: NodeKind.fileNode,
+          createdClock: clock,
+          updatedClock: clock,
+          deletedClock: deleted ? clock : null,
+        );
+    await db.saveNode(node('live', 'live.txt'));
+    await db.saveNode(node('deleted', 'deleted.txt', deleted: true));
+    expect(
+      (await db.watchNodesByIds(['live', 'deleted', 'missing']).first)
+          .map((row) => row.id)
+          .toSet(),
+      {'live', 'deleted'},
+    );
+    expect(await db.watchNodesByIds(const []).first, isEmpty);
+
+    await db.addFavorite('live', createdAt: 1);
+    await db.addFavorite('deleted', createdAt: 2);
+    await db.addFavorite('missing', createdAt: 3);
+    expect(
+      (await db.watchFavoriteNodes().first).map((row) => row.id),
+      ['live'],
+    );
+    await db.removeFavorite('live');
+    expect(await db.watchFavoriteNodes().first, isEmpty);
+  });
+
   test('store wrappers survive watch and restart semantics', () async {
     final db = OrbitDatabase.memory();
     addTearDown(db.close);

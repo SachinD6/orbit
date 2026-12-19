@@ -2719,6 +2719,18 @@ abstract class AppLocalizations {
   /// **'Items you hide from the library are listed here.'**
   String get hiddenEmptyBody;
 
+  /// No description provided for @favoritesEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No favorites yet'**
+  String get favoritesEmptyTitle;
+
+  /// No description provided for @favoritesEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Star files and folders to find them here.'**
+  String get favoritesEmptyBody;
+
   /// No description provided for @hiddenUnhideButton.
   ///
   /// In en, this message translates to:
@@ -4008,6 +4020,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Volume {percent}%'**
   String mediaVolumeHint(int percent);
+
+  /// No description provided for @mediaBrightnessHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Brightness {percent}%'**
+  String mediaBrightnessHint(int percent);
+
+  /// No description provided for @mediaOrientationTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen orientation'**
+  String get mediaOrientationTooltip;
+
+  /// No description provided for @mediaOrientationAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto rotate'**
+  String get mediaOrientationAuto;
+
+  /// No description provided for @mediaOrientationPortrait.
+  ///
+  /// In en, this message translates to:
+  /// **'Portrait'**
+  String get mediaOrientationPortrait;
+
+  /// No description provided for @mediaOrientationLandscape.
+  ///
+  /// In en, this message translates to:
+  /// **'Landscape'**
+  String get mediaOrientationLandscape;
+
+  /// No description provided for @mediaOrientationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Orientation: {mode}'**
+  String mediaOrientationHint(String mode);
 
   /// No description provided for @lockUnlockTitle.
   ///

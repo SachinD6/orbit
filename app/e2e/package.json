@@ -1,0 +1,12 @@
+{
+  "name": "orbit-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "e2e run --target orbit-android"
+  },
+  "dependencies": {
+    "@e2e-dev/mobile": "^0.12.9",
+    "e2e": "^0.25.0"
+  }
+}

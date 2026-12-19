@@ -33,7 +33,7 @@
 </p>
 
 > [!NOTE]
-> Orbit is an early preview. Version 0.22.0 turns Orbit into a real file manager: long-press selection, batch move/copy/rename/delete, drag to move, sort and filter, favorites, hidden items, Trash, storage dashboard, tags manager, per-file history, ZIP archives, outbound Share and Open with plaintext warnings, continuous PDF viewing with search and text selection, full Media3 video/audio controls with tracks, subtitle cues, PiP and background playback, on-device OCR with encrypted tags, localization, Resilient parity, and an optional device-credential app lock with screenshot protection. Local vaults stay on the device; Android backup is off, so reinstalling after uninstall needs the recovery phrase. Live Telegram proof still covers single-part upload and read-back on an emulator. Large Telegram transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Users on 0.20.0 or 0.21.0 should install 0.22.0 manually once because their in-app installer hangs; 0.21.2 users update in-app. Do not use this build as the only copy of anything important.
+> Orbit is an early preview. Version 0.23.0 adds video brightness and volume gestures, double-tap seeking, compact landscape controls, orientation options, and a dedicated Favorites page. It keeps the file manager, encryption, Media3 playback, PDF and document viewers, OCR tags, localization, Resilient parity, and optional app lock from earlier releases. Local vaults stay on the device; Android backup is off, so reinstalling after uninstall needs the recovery phrase. Live Telegram proof still covers single-part upload and read-back on an emulator. Large Telegram transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Users on 0.20.0 or 0.21.0 should install 0.23.0 manually once because their in-app installer hangs; 0.21.2 and 0.22.0 users update in-app. Do not use this build as the only copy of anything important.
 
 ## Why Orbit
 
@@ -63,7 +63,8 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | Storage dashboard and tags manager | Available |
 | ZIP archive browse, extract, and create | Available |
 | PDF continuous viewer with pinch/double-tap zoom, search, text selection, outline, links, password prompt, night mode, page jump | Available. pdfrx/PDFium; emulator host-tested, native run pending |
-| Media3 video and audio: speed, fit modes, gestures, lock, fullscreen, subtitles and audio tracks, PiP, background playback, resume | Available. Native compile-tested; device playback smoke pending |
+| Media3 video and audio: speed, fit modes, brightness and volume gestures, double-tap seek, orientation menu, compact landscape controls, lock, fullscreen, subtitles and audio tracks, PiP, background playback, resume | Available. Emulator e2e passed |
+| Dedicated Favorites page with unfavorite and folder/file opening | Available |
 | App lock with device credential/biometric prompt, auto-lock timeout, and optional screenshot protection | Available |
 | Android backup and device transfer disabled for keys, index, and staging | Available |
 | Release builds fail without the Orbit signing key | Available |
@@ -164,7 +165,7 @@ Known limits.
 - Outbound Share and Open with decrypt the chosen files into app-private `orbit-tmp` after a plaintext warning; the folder is cleared before the next outbound action and at startup. PDFs and archives also use private temp data or bounded in-memory processing and never leave the device by themselves.
 - Video background playback uses a Media3 MediaSessionService with a generic "Orbit is playing" notification. Casting is not supported because the local stream is loopback-only.
 - Archives are capped at 512 MiB input, 10,000 entries, 2 GiB expanded total, and 512 MiB per entry. Extraction and ZIP creation call the vault direct import path, which currently caps each entry at 32 MiB.
-- PDF adds PDFium native libraries; the release APK is 55.3 MB.
+- PDF adds PDFium native libraries; the release APK is 55.4 MB.
 - Startup update checks contact GitHub (`api.github.com`) and send your IP address and the `Orbit` User-Agent. There is no setting to disable the check yet.
 - Transfers run under a foreground service with a notification. Android may still stop long jobs under battery pressure.
 - Plaintext staging copies exist in app private storage while an import is queued, running, paused, or failed and are deleted on completion or cancel. PDF temp files are deleted on close and swept at startup; startup also sweeps other stale plaintext temp and cache residue.

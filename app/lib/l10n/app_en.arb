@@ -823,6 +823,8 @@
   "hiddenUnhideFailed": "Could not unhide that item.",
   "hiddenEmptyTitle": "No hidden items",
   "hiddenEmptyBody": "Items you hide from the library are listed here.",
+  "favoritesEmptyTitle": "No favorites yet",
+  "favoritesEmptyBody": "Star files and folders to find them here.",
   "hiddenUnhideButton": "Unhide",
   "hiddenItemSubtitle": "Hidden from library",
   "libraryHideFromLibrary": "Hide from library",
@@ -1312,6 +1314,26 @@
     "placeholders": {
       "percent": {
         "type": "int"
+      }
+    }
+  },
+  "mediaBrightnessHint": "Brightness {percent}%",
+  "@mediaBrightnessHint": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "mediaOrientationTooltip": "Screen orientation",
+  "mediaOrientationAuto": "Auto rotate",
+  "mediaOrientationPortrait": "Portrait",
+  "mediaOrientationLandscape": "Landscape",
+  "mediaOrientationHint": "Orientation: {mode}",
+  "@mediaOrientationHint": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
       }
     }
   },

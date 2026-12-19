@@ -1,21 +1,16 @@
 import 'package:flutter/material.dart';
 
-import '../core_models/models.dart';
-import '../db/database.dart';
 import '../l10n/l10n.dart';
-import '../ui/components.dart';
 import '../ui/tokens.dart';
 import 'library_view_store.dart';
 
-/// Wide-layout side panel with quick access, favorites and recent folders.
+/// Wide-layout side panel with quick access and recent folders.
 class LibrarySidebar extends StatelessWidget {
   const LibrarySidebar({
     super.key,
-    required this.favorites,
     required this.recentFolders,
     required this.currentFolderId,
     required this.onOpenFolder,
-    required this.onOpenNode,
     required this.onOpenFavorites,
     required this.onOpenCategories,
     required this.onOpenHidden,
@@ -23,11 +18,9 @@ class LibrarySidebar extends StatelessWidget {
     required this.onOpenTags,
   });
 
-  final List<NodeRow> favorites;
   final List<FolderPathEntry> recentFolders;
   final String? currentFolderId;
   final ValueChanged<String> onOpenFolder;
-  final ValueChanged<NodeRow> onOpenNode;
   final VoidCallback onOpenFavorites;
   final VoidCallback onOpenCategories;
   final VoidCallback onOpenHidden;
@@ -105,31 +98,6 @@ class LibrarySidebar extends StatelessWidget {
             label: l10n.ocrTagsLabel,
             onTap: onOpenTags,
           ),
-          if (favorites.isNotEmpty) ...[
-            _sectionLabel(context, l10n.favoritesTitle),
-            for (final row in favorites)
-              ListTile(
-                key: ValueKey('sidebar-favorite-${row.id}'),
-                dense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                leading: TypeTile(
-                  name: row.name,
-                  folder: row.kind == NodeKind.folder.index,
-                  size: 32,
-                ),
-                title: Text(
-                  row.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text(
-                  row.kind == NodeKind.folder.index
-                      ? l10n.commonFolder
-                      : l10n.commonFile,
-                ),
-                onTap: () => onOpenNode(row),
-              ),
-          ],
           if (recentFolders.isNotEmpty) ...[
             _sectionLabel(context, l10n.sidebarRecentFolders),
             for (final folder in recentFolders)

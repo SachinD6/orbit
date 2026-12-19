@@ -908,6 +908,17 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     final chrome = darkChrome ? Colors.white : OrbitColors.textPrimary;
     final scrim = darkChrome ? const Color(0xFF000000) : OrbitColors.background;
     final chromeVisible = _isVideo ? _mediaChromeVisible : _controlsVisible;
+    final compact =
+        _isVideo && MediaQuery.orientationOf(context) == Orientation.landscape;
+    final buttonConstraints =
+        compact ? const BoxConstraints.tightFor(width: 40, height: 40) : null;
+    final titleStyle = (compact
+            ? Theme.of(context).textTheme.titleSmall
+            : Theme.of(context).textTheme.titleMedium)
+        ?.copyWith(
+      color: chrome,
+      fontWeight: FontWeight.w600,
+    );
     return Positioned(
       top: 0,
       left: 0,
@@ -931,21 +942,25 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
             child: SafeArea(
               bottom: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  4,
-                  4,
-                  4,
-                  OrbitSpacing.six,
-                ),
+                padding: compact
+                    ? const EdgeInsets.fromLTRB(4, 0, 4, OrbitSpacing.two)
+                    : const EdgeInsets.fromLTRB(
+                        4,
+                        4,
+                        4,
+                        OrbitSpacing.six,
+                      ),
                 child: Row(
                   children: [
                     IconButton(
                       tooltip: l10n.actionBack,
                       onPressed: () => Navigator.of(context).maybePop(),
+                      constraints: buttonConstraints,
+                      padding: compact ? EdgeInsets.zero : null,
                       icon: Icon(
                         Icons.arrow_back_ios_new_rounded,
                         color: chrome,
-                        size: 22,
+                        size: compact ? 18 : 22,
                       ),
                     ),
                     const SizedBox(width: 2),
@@ -960,13 +975,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                               _isAudio ? l10n.filterAudio : _currentName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(
-                                    color: chrome,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                              style: titleStyle,
                             ),
                           ),
                           if (byteCount != null && !_showPageIndicator) ...[
@@ -995,6 +1004,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                         key: const ValueKey('viewer-ocr'),
                         tooltip: l10n.viewerOcrTooltip,
                         onPressed: _deleting ? null : _openOcr,
+                        constraints: buttonConstraints,
+                        padding: compact ? EdgeInsets.zero : null,
+                        iconSize: compact ? 20 : null,
                         icon: Icon(
                           Icons.document_scanner_outlined,
                           color: chrome,
@@ -1004,6 +1016,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                       IconButton(
                         tooltip: l10n.actionDelete,
                         onPressed: _deleting ? null : _delete,
+                        constraints: buttonConstraints,
+                        padding: compact ? EdgeInsets.zero : null,
+                        iconSize: compact ? 20 : null,
                         icon: _deleting
                             ? SizedBox(
                                 width: 20,
@@ -1020,6 +1035,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                       tooltip: l10n.viewerMoreTooltip,
                       onPressed:
                           _deleting ? null : () => _openActions(byteCount),
+                      constraints: buttonConstraints,
+                      padding: compact ? EdgeInsets.zero : null,
+                      iconSize: compact ? 20 : null,
                       icon: Icon(Icons.more_horiz_rounded, color: chrome),
                     ),
                   ],

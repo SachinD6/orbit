@@ -1752,6 +1752,30 @@ class OrbitDatabase extends _$OrbitDatabase {
       .watch()
       .map((rows) => {for (final row in rows) row.nodeId});
 
+  /// Favorite nodes joined to their live node rows; deleted favorites are
+  /// skipped.
+  Stream<List<NodeRow>> watchFavoriteNodes() {
+    final query = select(favorites).join([
+      innerJoin(nodes, nodes.id.equalsExp(favorites.nodeId)),
+    ])
+      ..where(nodes.deletedPhysical.isNull());
+    return query.watch().map(
+          (rows) => [
+            for (final row in rows) row.readTable(nodes),
+          ],
+        );
+  }
+
+  /// Live rows for a small set of node ids, used by sidebar lookups without
+  /// subscribing to the whole nodes table.
+  Stream<List<NodeRow>> watchNodesByIds(List<String> ids) {
+    final unique = ids.toSet().toList(growable: false);
+    if (unique.isEmpty) {
+      return Stream<List<NodeRow>>.value(const <NodeRow>[]);
+    }
+    return (select(nodes)..where((row) => row.id.isIn(unique))).watch();
+  }
+
   Future<void> setHidden(String nodeId, bool hidden) async {
     if (hidden) {
       await into(hiddenNodes).insertOnConflictUpdate(

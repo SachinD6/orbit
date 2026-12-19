@@ -1444,6 +1444,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get hiddenEmptyBody => 'Los elementos que ocultas de la biblioteca aparecen aquí.';
 
   @override
+  String get favoritesEmptyTitle => 'No hay favoritos aún';
+
+  @override
+  String get favoritesEmptyBody => 'Marca archivos y carpetas para encontrarlos aquí.';
+
+  @override
   String get hiddenUnhideButton => 'Mostrar';
 
   @override
@@ -2172,6 +2178,28 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String mediaVolumeHint(int percent) {
     return 'Volumen $percent%';
+  }
+
+  @override
+  String mediaBrightnessHint(int percent) {
+    return 'Brillo $percent%';
+  }
+
+  @override
+  String get mediaOrientationTooltip => 'Orientación de pantalla';
+
+  @override
+  String get mediaOrientationAuto => 'Girar automáticamente';
+
+  @override
+  String get mediaOrientationPortrait => 'Vertical';
+
+  @override
+  String get mediaOrientationLandscape => 'Horizontal';
+
+  @override
+  String mediaOrientationHint(String mode) {
+    return 'Orientación: $mode';
   }
 
   @override

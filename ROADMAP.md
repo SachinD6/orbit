@@ -134,6 +134,8 @@ Remaining.
 
 - Physical-device verification of native biometric prompts, FLAG_SECURE, PiP, background notification, and video codec playback; emulator/host proofs passed in 0.21.0 and 0.22.0.
 
+0.23.0 video gestures, landscape controls, and Favorites page. Left-side brightness and right-side volume drags with HUDs, double-tap seek with side HUD and hidden controls preserved, compact landscape controls, orientation menu with Auto rotate restored on exit, screen wake lock, video surface rebuild fix, dedicated Favorites page, recent-folder-only watch, accessibility labels, and a deterministic tester.army e2e Android suite. Release APK e2e passed 3 of 3; 749 app tests and 6 CLI tests pass.
+
 0.22.0 viewer UI redesign. Native-style video player with full-screen stage, buffered progress bar, time row, one transport row, compact utility dock, and synced viewer chrome auto-hide. Immersive Spotify-style audio screen with large album art tile, format label, buffered seek bar, large white play/pause, skip 10, and speed/tracks/background pills. Samsung Gallery-style image viewer with black canvas, minimal top bar, bottom action bar, and zoom-only pill. Docs screenshots refreshed for video, audio, and viewer. Live update from 0.21.2 verified on the emulator; 742 app tests and 6 CLI tests pass.
 
 0.21.2 hotfix. Release builds exclude the duplicate `net.sf.kxml:kxml2` jar pulled in by `integration_test`, fixing the R8-rewritten `XmlResourceParser` calls that hung `FileProvider.getUriForFile` in 0.20.0 and 0.21.0. Separate `UpdateFileProvider` and `OutboundFileProvider` subclasses let the updater and outbound share authorities publish independently, fixing outbound Share/Open with after 0.21.1.

@@ -1,6 +1,5 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_models/models.dart';
@@ -15,6 +14,7 @@ import 'package:orbit/vault/vault_service.dart';
 import 'package:orbit/viewer/media_tracks.dart';
 import 'package:orbit/viewer/media_view.dart';
 import 'package:orbit/viewer/orbit_player.dart';
+import 'package:orbit/viewer/screen_brightness_service.dart';
 import 'package:orbit/viewer/viewer_screen.dart';
 
 class _FakeStreamService extends VaultService {
@@ -342,6 +342,26 @@ class _FakeMedia3Player extends OrbitMedia3Player {
   }
 }
 
+class _FakeBrightnessService implements ScreenBrightnessService {
+  _FakeBrightnessService({this.value = 0.5});
+
+  double? value;
+  final List<double?> writes = [];
+  int reads = 0;
+
+  @override
+  Future<double?> currentBrightness() async {
+    reads++;
+    return value;
+  }
+
+  @override
+  Future<void> setBrightness(double? value) async {
+    writes.add(value);
+    if (value != null) this.value = value;
+  }
+}
+
 _FakeStreamService _service() {
   final db = OrbitDatabase.memory();
   addTearDown(db.close);
@@ -379,6 +399,7 @@ Widget _videoApp(
   String name = 'clip.mp4',
   String nodeId = 'node-1',
   PlaybackPositionStore? playbackStore,
+  ScreenBrightnessService? brightnessService,
 }) {
   return _app(
     Scaffold(
@@ -387,6 +408,7 @@ Widget _videoApp(
         name: name,
         media3PlayerFactory: () => player,
         playbackStore: playbackStore,
+        brightnessService: brightnessService,
       ),
     ),
     service,
@@ -521,10 +543,10 @@ void main() {
     await tester.pump();
     expect(player.state.playing, isFalse);
 
-    await tester.tap(find.byType(MediaView));
+    await tester.tapAt(const Offset(100, 400));
     await tester.pump();
     expect(find.byTooltip('Play'), findsNothing);
-    await tester.tap(find.byType(MediaView));
+    await tester.tapAt(const Offset(300, 400));
     await tester.pump();
     expect(find.byTooltip('Play'), findsOneWidget);
 
@@ -776,6 +798,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 40));
     await tester.tapAt(const Offset(200, 300));
     await tester.pump();
+    expect(player.state.playing, isFalse);
+    expect(player.state.position, const Duration(seconds: 30));
+    expect(find.byTooltip('Play'), findsOneWidget);
+
+    await tester.tapAt(const Offset(200, 300));
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.tapAt(const Offset(200, 300));
+    await tester.pump();
     expect(player.state.playing, isTrue);
     expect(player.state.position, const Duration(seconds: 30));
     expect(find.byTooltip('Pause'), findsOneWidget);
@@ -989,6 +1019,8 @@ void main() {
     expect(find.byKey(const ValueKey('media-pip')), findsOneWidget);
     expect(find.byKey(const ValueKey('media-lock')), findsOneWidget);
     expect(find.byKey(const ValueKey('media-fullscreen')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-orientation')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-play')), findsOneWidget);
 
     player.emit(
       _copyState(
@@ -1229,6 +1261,314 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+    expect(player.disposed, isTrue);
+  });
+
+  testWidgets(
+      'vertical drag brightness and volume update HUDs without revealing hidden controls',
+      (tester) async {
+    _useView(tester);
+    final service = _service();
+    final brightness = _FakeBrightnessService(value: 0.5);
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(
+      _videoApp(service, player, brightnessService: brightness),
+    );
+    await tester.pumpAndSettle();
+    expect(brightness.reads, 1);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(find.byType(Slider), findsNothing);
+
+    final bright = await tester.startGesture(const Offset(60, 500));
+    await bright.moveBy(const Offset(0, -40));
+    await tester.pump();
+    await bright.moveBy(const Offset(0, -40));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('media-gesture-hud')), findsOneWidget);
+    expect(find.textContaining('Brightness'), findsOneWidget);
+    expect(brightness.writes.last, isNotNull);
+    expect(brightness.writes.last!, greaterThan(0.5));
+    expect(find.byType(Slider), findsNothing);
+    await bright.up();
+    await tester.pump();
+    expect(find.byType(Slider), findsNothing);
+
+    final dim = await tester.startGesture(const Offset(60, 100));
+    await dim.moveBy(const Offset(0, 30));
+    await tester.pump();
+    await dim.moveBy(const Offset(0, 600));
+    await tester.pump();
+    expect(find.text('Brightness 0%'), findsOneWidget);
+    expect(brightness.writes.last, 0.01);
+    await dim.up();
+    await tester.pump();
+
+    final volume = await tester.startGesture(const Offset(350, 500));
+    await volume.moveBy(const Offset(0, 40));
+    await tester.pump();
+    await volume.moveBy(const Offset(0, 40));
+    await tester.pump();
+    expect(find.textContaining('Volume'), findsOneWidget);
+    expect(player.volume, lessThan(1.0));
+    expect(player.volume, greaterThan(0.5));
+    expect(find.byType(Slider), findsNothing);
+    await volume.up();
+    await tester.pump();
+    expect(find.byType(Slider), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(brightness.writes.last, isNull);
+    expect(player.disposed, isTrue);
+  });
+
+  testWidgets(
+      'double tap seeks keep hidden controls hidden while center toggles playback',
+      (tester) async {
+    _useView(tester);
+    final service = _service();
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(_videoApp(service, player));
+    await tester.pumpAndSettle();
+    await player.seekTo(const Duration(seconds: 30));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(find.byType(Slider), findsNothing);
+    expect(find.byTooltip('Pause'), findsNothing);
+
+    await tester.tapAt(const Offset(60, 300));
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.tapAt(const Offset(85, 320));
+    await tester.pump();
+    expect(player.state.position, const Duration(seconds: 20));
+    expect(find.text('-10s'), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-gesture-hud')), findsOneWidget);
+    expect(find.byType(Slider), findsNothing);
+
+    await tester.tapAt(const Offset(340, 300));
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.tapAt(const Offset(325, 315));
+    await tester.pump();
+    expect(player.state.position, const Duration(seconds: 30));
+    expect(find.text('+10s'), findsOneWidget);
+    expect(find.byType(Slider), findsNothing);
+
+    await tester.tapAt(const Offset(200, 300));
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.tapAt(const Offset(205, 310));
+    await tester.pump();
+    expect(player.state.playing, isFalse);
+    expect(player.state.position, const Duration(seconds: 30));
+    expect(find.byKey(const ValueKey('media-gesture-hud')), findsOneWidget);
+
+    await tester.tapAt(const Offset(200, 300));
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.tapAt(const Offset(198, 305));
+    await tester.pump();
+    expect(player.state.playing, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(player.disposed, isTrue);
+  });
+
+  testWidgets('orientation menu applies each mode and restores auto on dispose',
+      (tester) async {
+    _useView(tester);
+    final calls = <MethodCall>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        calls.add(call);
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final service = _service();
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(_videoApp(service, player));
+    await tester.pumpAndSettle();
+
+    List<Object?>? lastOrientations() {
+      final matching = calls.where(
+        (call) => call.method == 'SystemChrome.setPreferredOrientations',
+      );
+      if (matching.isEmpty) return null;
+      return matching.last.arguments as List<Object?>;
+    }
+
+    expect(find.byKey(const ValueKey('media-orientation')), findsOneWidget);
+    expect(lastOrientations(), isNull);
+
+    Future<void> choose(String modeName) async {
+      await tester.tap(find.byKey(const ValueKey('media-orientation')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('media-orientation-$modeName')));
+      await tester.pump();
+      await tester.pumpAndSettle();
+    }
+
+    await choose('portrait');
+    expect(lastOrientations(), ['DeviceOrientation.portraitUp']);
+    expect(find.text('Orientation: Portrait'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('media-orientation')),
+        matching: find.byIcon(Icons.stay_current_portrait_rounded),
+      ),
+      findsOneWidget,
+    );
+
+    await choose('landscape');
+    expect(lastOrientations(), [
+      'DeviceOrientation.landscapeLeft',
+      'DeviceOrientation.landscapeRight',
+    ]);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('media-orientation')),
+        matching: find.byIcon(Icons.stay_current_landscape_rounded),
+      ),
+      findsOneWidget,
+    );
+
+    await choose('auto');
+    expect(lastOrientations(), isEmpty);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('media-orientation')),
+        matching: find.byIcon(Icons.screen_rotation_rounded),
+      ),
+      findsOneWidget,
+    );
+
+    await choose('portrait');
+    expect(lastOrientations(), ['DeviceOrientation.portraitUp']);
+
+    await tester.tap(find.byKey(const ValueKey('media-fullscreen')));
+    await tester.pump();
+    await tester.pump();
+    final uiModes = calls
+        .where((call) => call.method == 'SystemChrome.setEnabledSystemUIMode')
+        .toList();
+    expect(uiModes, isNotEmpty);
+    expect(uiModes.last.arguments, 'SystemUiMode.immersiveSticky');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(lastOrientations(), isEmpty);
+    expect(player.disposed, isTrue);
+  });
+
+  testWidgets(
+      'landscape video controls stay compact with every control present',
+      (tester) async {
+    tester.view.physicalSize = const Size(800, 400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final service = _service();
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(_videoApp(service, player));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    const keys = [
+      'media-play',
+      'media-speed',
+      'media-tracks',
+      'media-fit',
+      'media-background',
+      'media-pip',
+      'media-lock',
+      'media-fullscreen',
+      'media-orientation',
+    ];
+    for (final key in keys) {
+      expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+    }
+    expect(find.byType(Slider), findsOneWidget);
+    final controls = find.byKey(const ValueKey('media-controls'));
+    expect(controls, findsOneWidget);
+    final height = tester.getSize(controls).height;
+    expect(height, lessThan(180));
+    expect(height, lessThan(200));
+
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    for (final key in keys) {
+      expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+    }
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(player.disposed, isTrue);
+  });
+
+  testWidgets(
+      'system back exits fullscreen and unlocks controls before closing',
+      (tester) async {
+    _useView(tester);
+    final service = _service();
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => Scaffold(
+                    body: MediaView(
+                      nodeId: 'node-1',
+                      name: 'clip.mp4',
+                      media3PlayerFactory: () => player,
+                      brightnessService: _FakeBrightnessService(),
+                    ),
+                  ),
+                ),
+              ),
+              child: const Text('open video'),
+            ),
+          ),
+        ),
+        service,
+      ),
+    );
+    await tester.tap(find.text('open video'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-play')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-fullscreen')));
+    await tester.pump();
+    expect(find.byTooltip('Exit fullscreen'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('media-play')), findsOneWidget);
+    expect(find.byTooltip('Fullscreen'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-lock')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('media-unlock')), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('media-play')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-unlock')), findsNothing);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('open video'), findsOneWidget);
     expect(player.disposed, isTrue);
   });
 }
