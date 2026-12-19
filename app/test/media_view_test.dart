@@ -460,13 +460,13 @@ void main() {
     expect(find.byKey(const ValueKey('media-speed')), findsOneWidget);
     expect(find.byKey(const ValueKey('media-tracks')), findsOneWidget);
     expect(find.byKey(const ValueKey('media-background')), findsOneWidget);
-    expect(find.text('Pause'), findsOneWidget);
+    expect(find.byTooltip('Pause'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Pause'));
+    await tester.tap(find.byKey(const ValueKey('media-play')));
     await tester.pump();
     expect(player.state.playing, isFalse);
-    expect(find.text('Play'), findsOneWidget);
+    expect(find.byTooltip('Play'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('media-background')));
     await tester.pump();
@@ -1167,6 +1167,40 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     expect(player.disposed, isTrue);
+  });
+
+  testWidgets('video chrome visibility follows controls for the viewer',
+      (tester) async {
+    _useView(tester);
+    final service = _service();
+    final player = _FakeMedia3Player();
+    final events = <bool>[];
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: MediaView(
+            nodeId: 'node-1',
+            name: 'clip.mp4',
+            media3PlayerFactory: () => player,
+            onControlsVisibilityChanged: events.add,
+          ),
+        ),
+        service,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(events, isEmpty);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(events, [false]);
+
+    await tester.tapAt(const Offset(200, 300));
+    await tester.pump();
+    expect(events, [false, true]);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 
   testWidgets('background playback action starts and stops background',

@@ -87,6 +87,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   var _zoomed = false;
   var _suppressZoomSync = false;
   var _quarterTurns = 0;
+  var _mediaChromeVisible = true;
 
   bool get _isImage =>
       _imageExtensions.contains(p.extension(widget.name).toLowerCase());
@@ -94,7 +95,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   bool get _isVideo =>
       mediaContentTypeFor(widget.name)?.startsWith('video/') ?? false;
 
-  bool get _darkChrome => _isImage || _isVideo;
+  bool get _isAudio =>
+      mediaContentTypeFor(widget.name)?.startsWith('audio/') ?? false;
+
+  bool get _darkChrome => _isImage || _isVideo || _isAudio;
 
   GalleryEntry get _currentEntry => _entries.isEmpty
       ? GalleryEntry(nodeId: widget.nodeId, name: _name)
@@ -202,6 +206,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
           children: [
             Positioned.fill(child: _content(context, snapshot)),
             if (_isImage && data != null) _zoomControls(context),
+            if (_isImage) _imageActionBar(context, canOcr),
             _topScrim(context, data?.length, canOcr),
           ],
         );
@@ -222,6 +227,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
             Positioned.fill(child: _galleryPager(context)),
             if (_galleryActive && _entries.length > 1) _galleryNav(context),
             if (data != null) _zoomControls(context),
+            _imageActionBar(context, canOcr),
             _topScrim(context, data?.length, canOcr),
           ],
         );
@@ -256,6 +262,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
             context,
             Icons.lock_outline,
             l10n.viewerOpenFailed,
+            dark: true,
           );
         }
         final bytes = snapshot.data;
@@ -263,7 +270,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
           return Center(
             child: Semantics(
               label: l10n.viewerOpeningFile,
-              child: const CircularProgressIndicator(),
+              child: const CircularProgressIndicator(color: Colors.white),
             ),
           );
         }
@@ -303,6 +310,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                   context,
                   Icons.broken_image_outlined,
                   l10n.viewerShowImageFailed,
+                  dark: true,
                 ),
               ),
             ),
@@ -471,7 +479,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     return Positioned(
       left: 0,
       right: 0,
-      bottom: OrbitSpacing.six,
+      bottom: 96,
       child: SafeArea(
         top: false,
         child: Padding(
@@ -482,58 +490,50 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
               builder: (context, matrix, child) {
                 final scale = matrix.getMaxScaleOnAxis();
                 final zoomed = scale > 1.02;
+                if (!zoomed) return const SizedBox.shrink();
                 return AnimatedOpacity(
                   opacity: _controlsVisible ? 1 : 0,
                   duration: orbitFade(context),
                   child: IgnorePointer(
                     ignoring: !_controlsVisible,
-                    child: GlassSurface(
-                      borderRadius: BorderRadius.circular(OrbitRadii.full),
-                      blur: 10,
-                      tint: Colors.black,
-                      opacity: 0.50,
-                      border: Border.all(
-                        color: Colors.white.withOpacity(0.18),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.62),
+                        borderRadius: BorderRadius.circular(OrbitRadii.full),
+                        border: Border.all(
+                          color: Colors.white.withOpacity(0.16),
+                        ),
                       ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: OrbitSpacing.three,
-                        vertical: 4,
-                      ),
+                      padding: const EdgeInsets.only(left: 16),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Flexible(
-                            child: Text(
-                              zoomed
-                                  ? '${(scale * 100).round()}%'
-                                  : l10n.viewerDoubleTapZoom,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelMedium
-                                  ?.copyWith(color: Colors.white),
+                          _clampedLabel(
+                            context,
+                            '${(scale * 100).round()}%',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelMedium
+                                ?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                          IconButton(
+                            key: const ValueKey('viewer-reset-zoom'),
+                            tooltip: l10n.viewerResetZoom,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 48,
+                              height: 48,
+                            ),
+                            padding: EdgeInsets.zero,
+                            onPressed: _resetZoom,
+                            icon: const Icon(
+                              Icons.center_focus_strong_rounded,
+                              color: Colors.white,
+                              size: 22,
                             ),
                           ),
-                          if (zoomed) ...[
-                            const SizedBox(width: OrbitSpacing.one),
-                            IconButton(
-                              key: const ValueKey('viewer-reset-zoom'),
-                              tooltip: l10n.viewerResetZoom,
-                              constraints: const BoxConstraints.tightFor(
-                                width: 48,
-                                height: 48,
-                              ),
-                              padding: EdgeInsets.zero,
-                              onPressed: _resetZoom,
-                              icon: const Icon(
-                                Icons.center_focus_strong_outlined,
-                                color: Colors.white,
-                                size: 20,
-                              ),
-                            ),
-                          ],
                         ],
                       ),
                     ),
@@ -547,13 +547,35 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     );
   }
 
+  Widget _clampedLabel(
+    BuildContext context,
+    String text, {
+    TextStyle? style,
+  }) {
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.25,
+      child: Text(text, maxLines: 1, style: style),
+    );
+  }
+
   Widget _media(BuildContext context, bool canOcr) {
     return Stack(
       children: [
         Positioned.fill(
           child: _isPdfName(widget.name)
               ? PdfView(nodeId: widget.nodeId, name: widget.name)
-              : MediaView(nodeId: widget.nodeId, name: widget.name),
+              : MediaView(
+                  nodeId: widget.nodeId,
+                  name: widget.name,
+                  onControlsVisibilityChanged: _isVideo
+                      ? (visible) {
+                          if (!mounted || _mediaChromeVisible == visible) {
+                            return;
+                          }
+                          setState(() => _mediaChromeVisible = visible);
+                        }
+                      : null,
+                ),
         ),
         _topScrim(context, null, canOcr),
       ],
@@ -885,14 +907,15 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     final darkChrome = _darkChrome;
     final chrome = darkChrome ? Colors.white : OrbitColors.textPrimary;
     final scrim = darkChrome ? const Color(0xFF000000) : OrbitColors.background;
+    final chromeVisible = _isVideo ? _mediaChromeVisible : _controlsVisible;
     return Positioned(
       top: 0,
       left: 0,
       right: 0,
       child: IgnorePointer(
-        ignoring: !_controlsVisible,
+        ignoring: !chromeVisible,
         child: AnimatedOpacity(
-          opacity: _controlsVisible ? 1 : 0,
+          opacity: chromeVisible ? 1 : 0,
           duration: orbitFade(context),
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -900,7 +923,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  scrim.withOpacity(0.92),
+                  scrim.withOpacity(darkChrome ? 0.82 : 0.92),
                   scrim.withOpacity(0),
                 ],
               ),
@@ -909,9 +932,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
               bottom: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  OrbitSpacing.one,
-                  OrbitSpacing.two,
-                  OrbitSpacing.two,
+                  4,
+                  4,
+                  4,
                   OrbitSpacing.six,
                 ),
                 child: Row(
@@ -919,9 +942,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                     IconButton(
                       tooltip: l10n.actionBack,
                       onPressed: () => Navigator.of(context).maybePop(),
-                      icon: Icon(Icons.arrow_back, color: chrome),
+                      icon: Icon(
+                        Icons.arrow_back_ios_new_rounded,
+                        color: chrome,
+                        size: 22,
+                      ),
                     ),
-                    const SizedBox(width: OrbitSpacing.one),
+                    const SizedBox(width: 2),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -930,16 +957,19 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                           Semantics(
                             header: true,
                             child: Text(
-                              _currentName,
+                              _isAudio ? l10n.filterAudio : _currentName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: Theme.of(context)
                                   .textTheme
-                                  .titleSmall
-                                  ?.copyWith(color: chrome),
+                                  .titleMedium
+                                  ?.copyWith(
+                                    color: chrome,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                             ),
                           ),
-                          if (byteCount != null) ...[
+                          if (byteCount != null && !_showPageIndicator) ...[
                             const SizedBox(height: 1),
                             Text(
                               formatBytes(byteCount),
@@ -960,7 +990,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                         ],
                       ),
                     ),
-                    if (canOcr)
+                    if (!_isImage && canOcr)
                       IconButton(
                         key: const ValueKey('viewer-ocr'),
                         tooltip: l10n.viewerOcrTooltip,
@@ -970,33 +1000,117 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                           color: chrome,
                         ),
                       ),
-                    if (_isImage)
+                    if (!_isImage && !_isVideo && !_isAudio)
                       IconButton(
-                        key: const ValueKey('viewer-rotate'),
-                        tooltip: l10n.viewerRotateTooltip,
-                        onPressed: _deleting ? null : _rotateImage,
-                        icon: Icon(Icons.rotate_right, color: chrome),
+                        tooltip: l10n.actionDelete,
+                        onPressed: _deleting ? null : _delete,
+                        icon: _deleting
+                            ? SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: chrome,
+                                ),
+                              )
+                            : Icon(Icons.delete_outline_rounded, color: chrome),
                       ),
-                    IconButton(
-                      tooltip: l10n.actionDelete,
-                      onPressed: _deleting ? null : _delete,
-                      icon: _deleting
-                          ? SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: chrome,
-                              ),
-                            )
-                          : Icon(Icons.delete_outline, color: chrome),
-                    ),
                     IconButton(
                       key: const ValueKey('viewer-more'),
                       tooltip: l10n.viewerMoreTooltip,
                       onPressed:
                           _deleting ? null : () => _openActions(byteCount),
-                      icon: Icon(Icons.more_vert, color: chrome),
+                      icon: Icon(Icons.more_horiz_rounded, color: chrome),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _imageActionBar(BuildContext context, bool canOcr) {
+    final l10n = context.l10n;
+    Widget action({
+      Key? key,
+      required IconData icon,
+      required String tooltip,
+      required VoidCallback onPressed,
+    }) {
+      return IconButton(
+        key: key,
+        tooltip: tooltip,
+        onPressed: _deleting ? null : onPressed,
+        iconSize: 25,
+        style: IconButton.styleFrom(
+          foregroundColor: Colors.white,
+          fixedSize: const Size(48, 48),
+          padding: EdgeInsets.zero,
+          shape: const CircleBorder(),
+        ),
+        icon: Icon(icon),
+      );
+    }
+
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      child: IgnorePointer(
+        ignoring: !_controlsVisible,
+        child: AnimatedOpacity(
+          opacity: _controlsVisible ? 1 : 0,
+          duration: orbitFade(context),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.bottomCenter,
+                end: Alignment.topCenter,
+                colors: [
+                  Colors.black.withOpacity(0.84),
+                  Colors.black.withOpacity(0),
+                ],
+              ),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 36, 12, 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    action(
+                      key: const ValueKey('viewer-share'),
+                      icon: Icons.ios_share_rounded,
+                      tooltip: l10n.actionShare,
+                      onPressed: () => _shareOrOpen(_currentEntry, open: false),
+                    ),
+                    action(
+                      key: const ValueKey('viewer-rotate'),
+                      icon: Icons.rotate_right_rounded,
+                      tooltip: l10n.viewerRotateTooltip,
+                      onPressed: _rotateImage,
+                    ),
+                    if (canOcr)
+                      action(
+                        key: const ValueKey('viewer-ocr'),
+                        icon: Icons.document_scanner_outlined,
+                        tooltip: l10n.viewerOcrTooltip,
+                        onPressed: _openOcr,
+                      ),
+                    action(
+                      icon: Icons.info_outline_rounded,
+                      tooltip: l10n.actionDetails,
+                      onPressed: () => _showDetails(_currentEntry),
+                    ),
+                    action(
+                      key: const ValueKey('viewer-delete'),
+                      icon: Icons.delete_outline_rounded,
+                      tooltip: l10n.actionDelete,
+                      onPressed: _delete,
                     ),
                   ],
                 ),
@@ -1073,6 +1187,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
         context,
         Icons.lock_outline,
         l10n.viewerOpenFailed,
+        dark: _isImage,
       );
     }
     final bytes = snapshot.data;
@@ -1080,7 +1195,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       return Center(
         child: Semantics(
           label: l10n.viewerOpeningFile,
-          child: const CircularProgressIndicator(),
+          child: CircularProgressIndicator(
+            color: _isImage ? Colors.white : null,
+          ),
         ),
       );
     }
@@ -1146,6 +1263,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                   context,
                   Icons.broken_image_outlined,
                   l10n.viewerShowImageFailed,
+                  dark: true,
                 ),
               ),
             ),
@@ -1364,7 +1482,9 @@ Widget _previewMessage(
   IconData icon,
   String title, {
   String? detail,
+  bool dark = false,
 }) {
+  final foreground = dark ? Colors.white : OrbitColors.textSecondary;
   return Center(
     child: Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -1376,16 +1496,23 @@ Widget _previewMessage(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 36, color: OrbitColors.textSecondary),
+          Icon(icon, size: 36, color: foreground),
           const SizedBox(height: OrbitSpacing.three),
           Text(
             title,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: dark ? Colors.white : null,
+                ),
           ),
           if (detail != null) ...[
             const SizedBox(height: OrbitSpacing.one),
-            Text(detail, style: Theme.of(context).textTheme.bodySmall),
+            Text(
+              detail,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: dark ? Colors.white70 : null,
+                  ),
+            ),
           ],
         ],
       ),

@@ -33,7 +33,7 @@
 </p>
 
 > [!NOTE]
-> Orbit is an early preview. Version 0.21.2 turns Orbit into a real file manager: long-press selection, batch move/copy/rename/delete, drag to move, sort and filter, favorites, hidden items, Trash, storage dashboard, tags manager, per-file history, ZIP archives, outbound Share and Open with plaintext warnings, continuous PDF viewing with search and text selection, full Media3 video/audio controls with tracks, subtitle cues, PiP and background playback, on-device OCR with encrypted tags, localization, Resilient parity, and an optional device-credential app lock with screenshot protection. Local vaults stay on the device; Android backup is off, so reinstalling after uninstall needs the recovery phrase. Live Telegram proof still covers single-part upload and read-back on an emulator. Large Telegram transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Users on 0.20.0 or 0.21.0 should install 0.21.2 manually once because their in-app installer hangs; 0.21.2 users update in-app. Do not use this build as the only copy of anything important.
+> Orbit is an early preview. Version 0.22.0 turns Orbit into a real file manager: long-press selection, batch move/copy/rename/delete, drag to move, sort and filter, favorites, hidden items, Trash, storage dashboard, tags manager, per-file history, ZIP archives, outbound Share and Open with plaintext warnings, continuous PDF viewing with search and text selection, full Media3 video/audio controls with tracks, subtitle cues, PiP and background playback, on-device OCR with encrypted tags, localization, Resilient parity, and an optional device-credential app lock with screenshot protection. Local vaults stay on the device; Android backup is off, so reinstalling after uninstall needs the recovery phrase. Live Telegram proof still covers single-part upload and read-back on an emulator. Large Telegram transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Users on 0.20.0 or 0.21.0 should install 0.22.0 manually once because their in-app installer hangs; 0.21.2 users update in-app. Do not use this build as the only copy of anything important.
 
 ## Why Orbit
 
@@ -119,12 +119,12 @@ Android 8 or newer, 64-bit phone. The APK is self-signed, so Android may ask you
 | Recent | Images page | Transfers |
 | --- | --- | --- |
 | <img src="docs/img/recent.png" width="220" alt="Recent files grouped by day"> | <img src="docs/img/images.png" width="220" alt="Dedicated Images page with photo grid and date headers"> | <img src="docs/img/transfers.png" width="220" alt="Completed transfer with progress"> |
-| **Settings** | **Library** | **Welcome** |
-| <img src="docs/img/settings.png" width="220" alt="Settings with Appearance, Trash, Export, Health, About"> | <img src="docs/img/library.png" width="220" alt="Library with categories and files"> | <img src="docs/img/welcome.png" width="220" alt="Orbit welcome screen"> |
+| **Settings** | **Library** | **Document preview** |
+| <img src="docs/img/settings.png" width="220" alt="Settings with Appearance, Trash, Export, Health, About"> | <img src="docs/img/library.png" width="220" alt="Library with categories and files"> | <img src="docs/img/document.png" width="220" alt="DOCX document preview inside Orbit"> |
 | **Library dark** | **Settings dark** | **Image viewer** |
-| <img src="docs/img/library-dark.png" width="220" alt="Orbit library in dark mode"> | <img src="docs/img/settings-dark.png" width="220" alt="Orbit settings in dark mode"> | <img src="docs/img/viewer.png" width="220" alt="Orbit image viewer with zoom controls"> |
-| **Document preview** | **Video playback** | **PDF viewer** |
-| <img src="docs/img/document.png" width="220" alt="DOCX document preview inside Orbit"> | <img src="docs/img/video.png" width="220" alt="Encrypted video playback inside Orbit"> | <img src="docs/img/pdf.png" width="220" alt="Continuous PDF viewer inside Orbit"> |
+| <img src="docs/img/library-dark.png" width="220" alt="Orbit library in dark mode"> | <img src="docs/img/settings-dark.png" width="220" alt="Orbit settings in dark mode"> | <img src="docs/img/viewer.png" width="220" alt="Orbit image viewer with bottom action bar"> |
+| **PDF viewer** | **Video playback** | **Audio player** |
+| <img src="docs/img/pdf.png" width="220" alt="Continuous PDF viewer inside Orbit"> | <img src="docs/img/video.png" width="220" alt="Orbit video player with progress bar and native controls"> | <img src="docs/img/audio.png" width="220" alt="Orbit audio player with album art and large transport controls"> |
 
 ## How it works
 
