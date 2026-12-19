@@ -1,5 +1,8 @@
 # Orbit 0.21.1
 
+> Superseded by [0.21.2](RELEASE_NOTES_0.21.2.md): 0.21.1 fixed the R8 `FileProvider` hang but still declared both updater and outbound providers with the same `FileProvider` class, so outbound Share/Open with failed. Install 0.21.2; 0.21.1 updates to it in-app.
+
+
 Orbit becomes a proper file manager and a proper media viewer. Navigate, select, move, copy, share, sort, tag, view PDFs continuously, and play video like a real app, with an optional device-credential lock protecting the vault.
 
 This patch fixes a release-only bug in 0.20.0 and 0.21.0 where `FileProvider.getUriForFile` spun forever on the main thread, blocking the in-app installer and outbound Share/Open with. The `integration_test` dev dependency pulled `net.sf.kxml:kxml2` into the release build, duplicating Android's `org.xmlpull.v1` classes. R8 rewrote `XmlResourceParser` calls to a synthetic interface that ART dispatched to the wrong method, looping in `XmlBlock$Parser.getAttributeNameResource`. Release builds now exclude `kxml2` and use Flutter's default non-optimized R8 rules.

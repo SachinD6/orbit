@@ -63,7 +63,7 @@
             </intent-filter>
         </service>
         <provider
-            android:name="androidx.core.content.FileProvider"
+            android:name=".UpdateFileProvider"
             android:authorities="${applicationId}.updates"
             android:exported="false"
             android:grantUriPermissions="true">
@@ -72,7 +72,7 @@
                 android:resource="@xml/update_paths" />
         </provider>
         <provider
-            android:name="androidx.core.content.FileProvider"
+            android:name=".OutboundFileProvider"
             android:authorities="${applicationId}.outbound"
             android:exported="false"
             android:grantUriPermissions="true">

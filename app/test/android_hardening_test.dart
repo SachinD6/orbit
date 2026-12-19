@@ -89,9 +89,17 @@ void main() {
         manifest,
         contains('android.permission.REQUEST_INSTALL_PACKAGES'),
       );
-      expect(manifest, contains('androidx.core.content.FileProvider'));
+      expect(manifest, contains('android:name=".UpdateFileProvider"'));
       expect(manifest,
           contains('android:authorities="\${applicationId}.updates"'));
+      expect(manifest, contains('android:name=".OutboundFileProvider"'));
+      expect(manifest,
+          contains('android:authorities="\${applicationId}.outbound"'));
+      final providers = _read(
+          'android/app/src/main/kotlin/com/sachind6/orbit/OrbitFileProviders.kt');
+      expect(providers, contains('class UpdateFileProvider : FileProvider()'));
+      expect(
+          providers, contains('class OutboundFileProvider : FileProvider()'));
       expect(manifest, contains('android:exported="false"'));
       expect(manifest, contains('android.support.FILE_PROVIDER_PATHS'));
       expect(manifest, contains('@xml/update_paths'));

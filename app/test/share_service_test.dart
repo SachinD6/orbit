@@ -230,7 +230,7 @@ void main() {
       expect(providerStart, greaterThanOrEqualTo(0));
       expect(providerEnd, greaterThan(authorityIndex));
       final provider = manifest.substring(providerStart, providerEnd);
-      expect(provider, contains('androidx.core.content.FileProvider'));
+      expect(provider, contains('android:name=".OutboundFileProvider"'));
       expect(provider, contains('android:exported="false"'));
       expect(provider, contains('android:grantUriPermissions="true"'));
       expect(provider, contains('android.support.FILE_PROVIDER_PATHS'));

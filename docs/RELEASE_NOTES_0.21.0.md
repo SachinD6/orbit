@@ -1,6 +1,6 @@
 # Orbit 0.21.0
 
-> Note: this release and 0.20.0 have a release-only `FileProvider.getUriForFile` hang that blocks in-app updates and outbound Share/Open with. Install 0.21.1 manually once; see [0.21.1](RELEASE_NOTES_0.21.1.md).
+> Note: this release and 0.20.0 have a release-only `FileProvider.getUriForFile` hang that blocks in-app updates and outbound Share/Open with. Install 0.21.2 manually once; see [0.21.2](RELEASE_NOTES_0.21.2.md).
 
 
 Orbit becomes a proper file manager and a proper media viewer. Navigate, select, move, copy, share, sort, tag, view PDFs continuously, and play video like a real app, with an optional device-credential lock protecting the vault.
