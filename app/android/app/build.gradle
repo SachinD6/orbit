@@ -66,6 +66,16 @@ android {
         }
     }
 
+    packaging {
+        jniLibs {
+            // Legacy packaging keeps .so files compressed in the APK and
+            // extracts them at install. The Flutter template drops it at
+            // minSdk 26 (stored libs), which more than doubles the
+            // download size for no runtime gain.
+            useLegacyPackaging = true
+        }
+    }
+
     signingConfigs {
         if (keystorePropertiesFile.exists()) {
             release {
