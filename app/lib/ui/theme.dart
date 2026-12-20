@@ -254,7 +254,7 @@ ThemeData _buildOrbitTheme({required bool dark}) {
       elevation: 0,
       indicatorColor: OrbitColors.accentSoft,
       indicatorShape: const StadiumBorder(),
-      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+      labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return TextStyle(
@@ -279,6 +279,7 @@ ThemeData _buildOrbitTheme({required bool dark}) {
       indicatorColor: OrbitColors.accentSoft,
       indicatorShape: const StadiumBorder(),
       useIndicator: true,
+      labelType: NavigationRailLabelType.selected,
       minWidth: 72,
       selectedIconTheme: IconThemeData(color: OrbitColors.accent, size: 23),
       unselectedIconTheme:

@@ -367,6 +367,8 @@ void main() {
     await tester.pumpAndSettle();
 
     Future<void> openCategory(String name) async {
+      await tester.ensureVisible(find.byKey(ValueKey('category-$name')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey('category-$name')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
@@ -449,6 +451,8 @@ void main() {
       String expectedCount,
       List<String> expectedHeadings,
     ) async {
+      await tester.ensureVisible(find.byKey(ValueKey('category-$name')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey('category-$name')));
       await tester.pumpAndSettle();
       expect(find.text(expectedCount), findsOneWidget, reason: name);

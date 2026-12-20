@@ -503,6 +503,10 @@ void main() {
     expect(find.byKey(const ValueKey('favorites-row')), findsNothing);
     expect(find.byKey(ValueKey('favorite-item-$a')), findsNothing);
 
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('category-documents')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('category-documents')));
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('category-item-$a')), findsOneWidget);
@@ -871,6 +875,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
 
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('category-documents')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('category-documents')));
     await tester.pumpAndSettle();
     await tester.longPress(find.byKey(ValueKey('category-item-$doc1')));

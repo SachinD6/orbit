@@ -217,6 +217,8 @@
   "libraryEncryptedOnPhone": "Cifrado en este teléfono",
   "libraryEncryptedSemantics": "Cifrado en este teléfono, {files}, {folders}. Abre Salud.",
   "libraryCategorySemantics": "{label}, {count}. Abre la página {page}.",
+  "homeCategoriesTitle": "Categorías",
+  "homeViewAll": "Ver todo",
   "libraryShowListTooltip": "Mostrar lista",
   "libraryShowGridTooltip": "Mostrar cuadrícula",
   "libraryVaultOpenFailed": "No se pudo abrir la bóveda guardada.",

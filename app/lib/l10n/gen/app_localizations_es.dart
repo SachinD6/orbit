@@ -714,6 +714,12 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get homeCategoriesTitle => 'Categorías';
+
+  @override
+  String get homeViewAll => 'Ver todo';
+
+  @override
   String get libraryShowListTooltip => 'Mostrar lista';
 
   @override

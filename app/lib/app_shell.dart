@@ -114,7 +114,6 @@ class _AppShellState extends ConsumerState<AppShell> {
       child: NavigationRail(
         selectedIndex: index,
         onDestinationSelected: _select,
-        labelType: NavigationRailLabelType.all,
         leading: const Padding(
           padding: EdgeInsets.fromLTRB(0, 14, 0, 8),
           child: _OrbitMark(),
