@@ -32,17 +32,17 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
-  intl: 0.19.0
+  intl: 0.20.3
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   cryptography: ^2.9.0
   bip39: ^1.0.6
-  drift: ^2.20.0
-  sqlite3: ^2.9.4
+  drift: ^2.36.0
+  sqlite3: ^3.9.3
   path_provider: ^2.1.5
-  path: ^1.9.0
+  path: ^1.9.1
   flutter_riverpod: ^2.5.1
   flutter_secure_storage: ^9.2.2
   file_picker: ^8.1.7
@@ -51,12 +51,12 @@ dependencies:
   google_mlkit_text_recognition: 0.14.0
   flutter_foreground_task: ^8.17.0
   image: ^4.2.0
-  sqlcipher_flutter_libs: ^0.6.8
+  sqlcipher_flutter_libs: ^0.7.0+eol
   connectivity_plus: ^6.0.5
   battery_plus: ^6.0.2
   archive: ^4.7.1
   xml: ^6.5.0
-  flutter_svg: ^2.1.0
+  flutter_svg: ^2.5.1
 
 dev_dependencies:
   flutter_test:
@@ -70,8 +70,8 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^4.0.0
-  drift_dev: ^2.20.0
-  build_runner: ^2.4.13
+  drift_dev: ^2.36.0
+  build_runner: ^2.17.2
   flutter_launcher_icons: ^0.14.4
 
 # For information on the generic Dart part of this file, see the
