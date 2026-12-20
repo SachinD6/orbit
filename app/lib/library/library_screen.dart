@@ -993,8 +993,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: OrbitColors.surfaceRaised,
+            gradient: OrbitColors.heroGradient,
             borderRadius: radius,
+            border: Border.all(color: OrbitColors.hairline),
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -1006,10 +1007,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             child: Row(
               children: [
                 IconBadge(
-                  icon: Icons.lock_outline_rounded,
+                  icon: Icons.lock_rounded,
                   color: OrbitColors.accent,
                   filled: true,
-                  size: 38,
+                  size: 44,
                 ),
                 const SizedBox(width: OrbitSpacing.three),
                 Expanded(
@@ -1098,37 +1099,41 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     ),
                     onTap: () => _openCategory(filter),
                     child: Container(
-                      constraints: const BoxConstraints(minHeight: 80),
-                      padding: const EdgeInsets.all(OrbitSpacing.two),
+                      constraints: const BoxConstraints(minHeight: 88),
+                      padding: const EdgeInsets.all(OrbitSpacing.three),
                       decoration: BoxDecoration(
                         color: OrbitColors.surfaceRaised,
                         borderRadius: radius,
+                        border: Border.all(color: OrbitColors.hairline),
                       ),
                       child: ExcludeSemantics(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
-                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(
-                              filterIcon(filter),
-                              size: 20,
-                              color: OrbitColors.textSecondary,
+                            IconBadge(
+                              icon: filterIcon(filter),
+                              color: filterTint(filter),
+                              size: 36,
                             ),
                             const SizedBox(height: OrbitSpacing.two),
                             Text(
                               localizedFilterLabel(filter, l10n),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.titleSmall,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               '${countFor(filter)}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodySmall,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: OrbitColors.textSecondary,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ],
                         ),

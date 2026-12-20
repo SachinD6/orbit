@@ -28,6 +28,7 @@ class WelcomeStep extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: OrbitSpacing.two),
+        const Spacer(flex: 2),
         const Center(child: _LogoFrame()),
         const SizedBox(height: OrbitSpacing.four),
         Semantics(
@@ -84,30 +85,63 @@ class WelcomeStep extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: OrbitSpacing.five),
+        const SizedBox(height: OrbitSpacing.eight),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 340),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _FeatureRow(
+                  icon: Icons.lock_rounded,
+                  color: OrbitColors.accent,
+                  label: l10n.welcomeFeatureEncrypted,
+                ),
+                const SizedBox(height: OrbitSpacing.three),
+                _FeatureRow(
+                  icon: Icons.send_rounded,
+                  color: OrbitColors.accent,
+                  label: l10n.welcomeFeatureTelegram,
+                ),
+                const SizedBox(height: OrbitSpacing.three),
+                _FeatureRow(
+                  icon: Icons.cloud_off_rounded,
+                  color: OrbitColors.accent,
+                  label: l10n.welcomeFeatureOffline,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const Spacer(flex: 3),
         _PrimaryButton(
           key: const ValueKey('create-vault'),
           label: l10n.welcomeCreateVault,
           busyLabel: l10n.welcomeCreatingVault,
           busy: saving,
+          icon: Icons.lock_rounded,
           onPressed: saving ? null : onCreateVault,
         ),
         const SizedBox(height: OrbitSpacing.three),
         SizedBox(
           width: double.infinity,
-          child: OutlinedButton(
+          child: OutlinedButton.icon(
             key: const ValueKey('restore-instead'),
             onPressed: saving ? null : onRestore,
-            child: Text(l10n.welcomeRestoreVault),
+            icon: const Icon(Icons.settings_backup_restore_rounded, size: 18),
+            label: Text(l10n.welcomeRestoreVault),
           ),
         ),
         if (onTelegramSignIn != null) ...[
-          const SizedBox(height: OrbitSpacing.one),
-          TextButton.icon(
-            key: const ValueKey('telegram-sign-in'),
-            onPressed: saving ? null : onTelegramSignIn,
-            icon: const Icon(Icons.send_outlined, size: 16),
-            label: Text(l10n.welcomeTelegramSignIn),
+          const SizedBox(height: OrbitSpacing.three),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              key: const ValueKey('telegram-sign-in'),
+              onPressed: saving ? null : onTelegramSignIn,
+              icon: const Icon(Icons.send_rounded, size: 18),
+              label: Text(l10n.welcomeTelegramSignIn),
+            ),
           ),
         ],
         if (error != null) ...[
@@ -142,20 +176,27 @@ class _LogoFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      width: 92,
+      height: 92,
       decoration: BoxDecoration(
-        color: OrbitColors.surfaceRaised,
-        borderRadius: BorderRadius.circular(OrbitRadii.xl),
-        border: Border.all(color: OrbitColors.hairline),
+        gradient: OrbitColors.accentGradient,
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: [
+          BoxShadow(
+            color: OrbitColors.accent.withOpacity(0.35),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(OrbitRadii.large),
+        borderRadius: BorderRadius.circular(28),
         child: Image.asset(
           'assets/img/logo.png',
           key: const ValueKey('welcome-logo'),
-          width: 76,
-          height: 76,
-          fit: BoxFit.contain,
+          width: 92,
+          height: 92,
+          fit: BoxFit.cover,
           excludeFromSemantics: true,
         ),
       ),
@@ -173,6 +214,7 @@ class RestoreStep extends StatelessWidget {
     required this.onRestore,
     this.telegramConnected = false,
     this.onTelegramSignIn,
+    this.onCreateNewVault,
   });
 
   final TextEditingController controller;
@@ -182,6 +224,10 @@ class RestoreStep extends StatelessWidget {
   final VoidCallback onRestore;
   final bool telegramConnected;
   final Future<void> Function()? onTelegramSignIn;
+
+  /// Shown once Telegram is connected so a first-time user can still start
+  /// a new vault instead of being forced into the phrase field.
+  final VoidCallback? onCreateNewVault;
 
   @override
   Widget build(BuildContext context) {
@@ -244,12 +290,13 @@ class RestoreStep extends StatelessWidget {
             text: error!,
           ),
         ],
-        const SizedBox(height: OrbitSpacing.four),
+        const Spacer(),
         _PrimaryButton(
           key: const ValueKey('restore-vault-submit'),
           label: l10n.welcomeRestoreVault,
           busyLabel: l10n.restoringVault,
           busy: saving,
+          icon: Icons.settings_backup_restore_rounded,
           onPressed: saving ? null : onRestore,
         ),
         const SizedBox(height: OrbitSpacing.one),
@@ -299,11 +346,50 @@ class RestoreStep extends StatelessWidget {
                           : l10n.restoreTelegramConnect,
                     ),
                   ),
+                  if (telegramConnected && onCreateNewVault != null) ...[
+                    const SizedBox(height: OrbitSpacing.one),
+                    TextButton.icon(
+                      key: const ValueKey('restore-create-new-vault'),
+                      onPressed: saving ? null : onCreateNewVault,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: Text(l10n.welcomeCreateVault),
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
         ],
+      ],
+    );
+  }
+}
+
+class _FeatureRow extends StatelessWidget {
+  const _FeatureRow({
+    required this.icon,
+    required this.color,
+    required this.label,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        IconBadge(icon: icon, color: color, size: 36),
+        const SizedBox(width: OrbitSpacing.three),
+        Expanded(
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+        ),
       ],
     );
   }
@@ -359,21 +445,26 @@ class _PrimaryButton extends StatelessWidget {
     required this.label,
     this.busyLabel,
     this.busy = false,
+    this.icon,
     required this.onPressed,
   });
 
   final String label;
   final String? busyLabel;
   final bool busy;
+  final IconData? icon;
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       width: double.infinity,
-      child: FilledButton(
+      child: FilledButton.icon(
         onPressed: busy ? null : onPressed,
-        child: busy
+        icon: busy || icon == null
+            ? const SizedBox(height: 18, width: 18)
+            : Icon(icon, size: 18),
+        label: busy
             ? Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

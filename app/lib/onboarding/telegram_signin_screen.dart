@@ -163,6 +163,12 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
   var _completing = false;
   var _authDisposed = false;
 
+  /// True between tapping Send code / Verify / Sign in and the next auth
+  /// state or error, so the tapped button shows its busy state instead of
+  /// looking unresponsive while TDLib works.
+  var _busyAction = false;
+  String _dialCode = '+91';
+
   bool get _hasInjectedSeam =>
       widget.authFactory != null || widget.transportFactory != null;
 
@@ -250,6 +256,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     setState(() {
       _error = message;
       _info = null;
+      _busyAction = false;
     });
   }
 
@@ -394,6 +401,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     setState(() {
       _authState = state;
       _error = null;
+      _busyAction = false;
     });
     if (state is AuthWaitTdlibParameters) {
       try {
@@ -436,16 +444,28 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     );
   }
 
+  /// National number with the picked dial code applied. A number already
+  /// starting with + is kept as typed, and one leading trunk zero is
+  /// dropped before prefixing.
+  String _phoneWithDialCode() {
+    final text = _phoneController.text.trim();
+    if (text.startsWith('+')) return text;
+    final digits = text.replaceAll(RegExp(r'\D'), '');
+    final national = digits.startsWith('0') ? digits.substring(1) : digits;
+    return '$_dialCode$national';
+  }
+
   void _submitPhoneNumber() {
     final auth = _auth;
-    if (auth == null) return;
+    if (auth == null || _busyAction) return;
     final String normalized;
     try {
-      normalized = TdlibAuth.normalizePhoneNumber(_phoneController.text);
+      normalized = TdlibAuth.normalizePhoneNumber(_phoneWithDialCode());
     } on Object {
       _setError(context.l10n.telegramEnterPhone);
       return;
     }
+    setState(() => _busyAction = true);
     try {
       auth.submitPhoneNumber(normalized);
     } on Object catch (error) {
@@ -455,12 +475,13 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
 
   void _submitCode() {
     final auth = _auth;
-    if (auth == null) return;
+    if (auth == null || _busyAction) return;
     final code = _codeController.text.trim();
     if (code.isEmpty) {
       _setError(context.l10n.telegramEnterCode);
       return;
     }
+    setState(() => _busyAction = true);
     try {
       auth.submitCode(code);
     } on Object catch (error) {
@@ -484,11 +505,12 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
 
   void _submitPassword() {
     final auth = _auth;
-    if (auth == null) return;
+    if (auth == null || _busyAction) return;
     if (_passwordController.text.isEmpty) {
       _setError(context.l10n.telegramEnterPassword);
       return;
     }
+    setState(() => _busyAction = true);
     try {
       auth.submitPassword(_passwordController.text);
     } on Object catch (error) {
@@ -505,16 +527,20 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
         child: Scaffold(
           backgroundColor: OrbitColors.background,
           body: SafeArea(
-            child: SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.symmetric(
-                horizontal: OrbitSpacing.five,
-                vertical: OrbitSpacing.five,
-              ),
-              child: Center(
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: OrbitSpacing.five,
+                  vertical: OrbitSpacing.five,
+                ),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  child: _buildContent(),
+                  constraints: BoxConstraints(
+                    minHeight: constraints.maxHeight - OrbitSpacing.five * 2,
+                    maxWidth: 520,
+                  ),
+                  child: IntrinsicHeight(child: _buildContent()),
                 ),
               ),
             ),
@@ -625,17 +651,46 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
       title: l10n.telegramPhoneTitle,
       subtitle: l10n.telegramPhoneSubtitle,
       children: [
-        _field(
-          key: const ValueKey('telegram-phone'),
-          controller: _phoneController,
-          label: l10n.telegramPhoneLabel,
-          keyboardType: TextInputType.phone,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              height: 56,
+              child: OutlinedButton.icon(
+                key: const ValueKey('telegram-country-code'),
+                onPressed: _busyAction ? null : _pickCountry,
+                icon: const Icon(Icons.arrow_drop_down_rounded, size: 18),
+                label: Text(_dialCode),
+              ),
+            ),
+            const SizedBox(width: OrbitSpacing.two),
+            Expanded(
+              child: _field(
+                key: const ValueKey('telegram-phone'),
+                controller: _phoneController,
+                label: l10n.telegramPhoneLabel,
+                keyboardType: TextInputType.phone,
+              ),
+            ),
+          ],
         ),
       ],
       primaryKey: const ValueKey('telegram-phone-submit'),
       primaryLabel: l10n.telegramSendCode,
-      onPrimary: _submitPhoneNumber,
+      onPrimary: _busyAction ? null : _submitPhoneNumber,
+      busy: _busyAction,
     );
+  }
+
+  Future<void> _pickCountry() async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const _CountryPickerSheet(),
+    );
+    if (picked != null && mounted) {
+      setState(() => _dialCode = picked);
+    }
   }
 
   Widget _codeStep() {
@@ -662,7 +717,8 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
       ],
       primaryKey: const ValueKey('telegram-code-submit'),
       primaryLabel: l10n.telegramVerifyCode,
-      onPrimary: _submitCode,
+      onPrimary: _busyAction ? null : _submitCode,
+      busy: _busyAction,
     );
   }
 
@@ -683,7 +739,8 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
       ],
       primaryKey: const ValueKey('telegram-password-submit'),
       primaryLabel: l10n.telegramSignInButton,
-      onPrimary: _submitPassword,
+      onPrimary: _busyAction ? null : _submitPassword,
+      busy: _busyAction,
     );
   }
 
@@ -846,6 +903,143 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
       keyboardType: keyboardType,
       textInputAction: TextInputAction.next,
       decoration: InputDecoration(labelText: label),
+    );
+  }
+}
+
+/// Common dial codes for the phone step. Names stay in English in every
+/// locale; the matching dial code is what the user is choosing.
+const List<({String name, String dial})> telegramCountries = [
+  (name: 'India', dial: '+91'),
+  (name: 'United States', dial: '+1'),
+  (name: 'United Kingdom', dial: '+44'),
+  (name: 'United Arab Emirates', dial: '+971'),
+  (name: 'Singapore', dial: '+65'),
+  (name: 'Malaysia', dial: '+60'),
+  (name: 'Indonesia', dial: '+62'),
+  (name: 'Thailand', dial: '+66'),
+  (name: 'Philippines', dial: '+63'),
+  (name: 'Vietnam', dial: '+84'),
+  (name: 'Japan', dial: '+81'),
+  (name: 'South Korea', dial: '+82'),
+  (name: 'Australia', dial: '+61'),
+  (name: 'New Zealand', dial: '+64'),
+  (name: 'Canada', dial: '+1'),
+  (name: 'Germany', dial: '+49'),
+  (name: 'France', dial: '+33'),
+  (name: 'Spain', dial: '+34'),
+  (name: 'Italy', dial: '+39'),
+  (name: 'Netherlands', dial: '+31'),
+  (name: 'Saudi Arabia', dial: '+966'),
+  (name: 'Qatar', dial: '+974'),
+  (name: 'Kuwait', dial: '+965'),
+  (name: 'Pakistan', dial: '+92'),
+  (name: 'Bangladesh', dial: '+880'),
+  (name: 'Sri Lanka', dial: '+94'),
+  (name: 'Nepal', dial: '+977'),
+  (name: 'South Africa', dial: '+27'),
+  (name: 'Nigeria', dial: '+234'),
+  (name: 'Kenya', dial: '+254'),
+  (name: 'Brazil', dial: '+55'),
+  (name: 'Mexico', dial: '+52'),
+  (name: 'Russia', dial: '+7'),
+  (name: 'Turkey', dial: '+90'),
+  (name: 'Egypt', dial: '+20'),
+];
+
+/// Searchable country list shown from the phone step country chip.
+class _CountryPickerSheet extends StatefulWidget {
+  const _CountryPickerSheet();
+
+  @override
+  State<_CountryPickerSheet> createState() => _CountryPickerSheetState();
+}
+
+class _CountryPickerSheetState extends State<_CountryPickerSheet> {
+  final TextEditingController _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final query = _search.text.trim().toLowerCase();
+    final filtered = [
+      for (final country in telegramCountries)
+        if (query.isEmpty ||
+            country.name.toLowerCase().contains(query) ||
+            country.dial.contains(query))
+          country,
+    ];
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.72,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                OrbitSpacing.four,
+                OrbitSpacing.four,
+                OrbitSpacing.four,
+                OrbitSpacing.two,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    l10n.telegramCountryCode,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: OrbitSpacing.three),
+                  TextField(
+                    key: const ValueKey('telegram-country-search'),
+                    controller: _search,
+                    autofocus: true,
+                    enableSuggestions: false,
+                    autocorrect: false,
+                    decoration: InputDecoration(
+                      hintText: l10n.telegramCountrySearch,
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView.builder(
+                itemCount: filtered.length,
+                itemBuilder: (context, index) {
+                  final country = filtered[index];
+                  return ListTile(
+                    key: ValueKey(
+                      'telegram-country-${country.name}-${country.dial}',
+                    ),
+                    leading: Icon(
+                      Icons.phone_outlined,
+                      size: 20,
+                      color: OrbitColors.textSecondary,
+                    ),
+                    title: Text(country.name),
+                    trailing: Text(
+                      country.dial,
+                      style: TextStyle(
+                        color: OrbitColors.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    onTap: () => Navigator.of(context).pop(country.dial),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

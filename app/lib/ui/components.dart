@@ -296,7 +296,10 @@ class OrbitCard extends StatelessWidget {
     return Material(
       color: OrbitColors.surfaceRaised,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: radius),
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(color: OrbitColors.hairline),
+      ),
       child: child,
     );
   }
