@@ -303,7 +303,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       if (path.isNotEmpty)
         SliverToBoxAdapter(child: _breadcrumbs(context, path)),
       if (path.isEmpty && !_selecting && ready.hasValue)
-        ..._homeExtras(context, summary: _summary),
+        ..._homeExtras(
+          context,
+          summary: _summary,
+          fillHeight: visibleRows.isEmpty && _typeFilter == FileFilter.all,
+        ),
       if (_rows.isNotEmpty || _typeFilter != FileFilter.all)
         SliverToBoxAdapter(child: _viewBar(context)),
       ..._content(
@@ -901,6 +905,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   List<Widget> _homeExtras(
     BuildContext context, {
     required LibrarySummary? summary,
+    bool fillHeight = false,
   }) {
     final recent = SliverToBoxAdapter(child: _recentSection(context));
     if (summary == null && !_summaryFailed) {
@@ -925,10 +930,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           otherBytes: 0,
           appsBytes: 0,
         );
+    final categories = _categoryStrip(context, effective);
+    final collections = _collectionsSection(context);
+    if (!fillHeight) {
+      return [
+        recent,
+        SliverToBoxAdapter(child: categories),
+        SliverToBoxAdapter(child: collections),
+      ];
+    }
+    final freeHeight = MediaQuery.sizeOf(context).height - 796;
+    final sectionGap = (freeHeight / 2).clamp(0.0, 120.0).toDouble();
     return [
       recent,
-      SliverToBoxAdapter(child: _categoryStrip(context, effective)),
-      SliverToBoxAdapter(child: _collectionsSection(context)),
+      SliverToBoxAdapter(child: SizedBox(height: sectionGap)),
+      SliverToBoxAdapter(child: categories),
+      SliverToBoxAdapter(child: SizedBox(height: sectionGap)),
+      SliverToBoxAdapter(child: collections),
     ];
   }
 
