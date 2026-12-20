@@ -941,6 +941,53 @@ class AppLocalizationsHi extends AppLocalizations {
   String get trashDeleteConfirmTitle => 'हमेशा के लिए हटाएँ?';
 
   @override
+  String get deleteConfirmTitle => 'ट्रैश में ले जाएँ?';
+
+  @override
+  String get deleteConfirmAction => 'ट्रैश में ले जाएँ';
+
+  @override
+  String deleteConfirmSingleBody(String name) {
+    return '$name को ट्रैश में ले जाया जाएगा। आप इसे बाद में वापस ला सकते हैं।';
+  }
+
+  @override
+  String deleteConfirmManyBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count आइटम ट्रैश में ले जाए जाएँगे। आप उन्हें बाद में वापस ला सकते हैं।',
+      one: '1 आइटम ट्रैश में ले जाया जाएगा। आप इसे बाद में वापस ला सकते हैं।',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get exportConfirmTitle => 'डिक्रिप्टेड फ़ाइलें एक्सपोर्ट करें?';
+
+  @override
+  String get exportConfirmBody => 'हर फ़ाइल आपकी चुनी हुई फ़ोल्डर में प्लेनटेक्स्ट के रूप में लिखी जाएगी। वह डिक्रिप्टेड कॉपी आपके हटाने तक वॉल्ट के बाहर रहेगी।';
+
+  @override
+  String get exportConfirmAction => 'फ़ोल्डर चुनें';
+
+  @override
+  String get cameraFolderRemoveConfirmTitle => 'कैमरा फ़ोल्डर हटाएँ?';
+
+  @override
+  String cameraFolderRemoveConfirmBody(String path) {
+    return '$path से अपने आप इम्पोर्ट करना बंद हो जाएगा।';
+  }
+
+  @override
+  String get cancelUploadConfirmTitle => 'अपलोड रद्द करें?';
+
+  @override
+  String cancelUploadConfirmBody(String name) {
+    return '$name अपलोड होना बंद हो जाएगा और अधूरे ट्रांसफ़र डेटा को हटा दिया जाएगा।';
+  }
+
+  @override
   String trashDeleteConfirmBody(String name) {
     return '$name और उसके अंदर की सब कुछ हट जाएगी। इसे पूर्ववत नहीं किया जा सकता।';
   }

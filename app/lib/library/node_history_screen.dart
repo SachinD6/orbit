@@ -6,6 +6,7 @@ import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
 
 String historyOpLabel(OrbitOp op, AppLocalizations l10n) {
@@ -88,7 +89,7 @@ class _NodeHistoryScreenState extends ConsumerState<NodeHistoryScreen> {
           future: _future,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
+              return const Center(child: OrbitLoadingBlock());
             }
             if (snapshot.hasError) {
               return OrbitEmptyState(
@@ -111,27 +112,52 @@ class _NodeHistoryScreenState extends ConsumerState<NodeHistoryScreen> {
               );
             }
             return ListView.separated(
-              padding: const EdgeInsets.symmetric(
-                horizontal: OrbitSpacing.four,
-                vertical: OrbitSpacing.three,
+              padding: const EdgeInsets.fromLTRB(
+                OrbitSpacing.two,
+                OrbitSpacing.three,
+                OrbitSpacing.two,
+                OrbitSpacing.six,
               ),
               itemCount: ops.length,
-              separatorBuilder: (context, index) => const Divider(height: 1),
+              separatorBuilder: (context, index) =>
+                  const OrbitRowDivider(indent: 56),
               itemBuilder: (context, index) {
                 final op = ops[index];
-                return ListTile(
+                return Padding(
                   key: ValueKey('history-op-$index'),
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
-                    historyOpIcon(op.kind),
-                    color: OrbitColors.textSecondary,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: OrbitSpacing.two,
+                    vertical: OrbitSpacing.three - 2,
                   ),
-                  title: Text(
-                    historyOpLabel(op, l10n),
-                    style: theme.textTheme.bodyLarge,
-                  ),
-                  subtitle: Text(
-                    formatFullDate(op.clock.physicalMillis, l10n: l10n),
+                  child: Row(
+                    children: [
+                      IconBadge(
+                        icon: historyOpIcon(op.kind),
+                        color: OrbitColors.accent,
+                        size: 36,
+                      ),
+                      const SizedBox(width: OrbitSpacing.three),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              historyOpLabel(op, l10n),
+                              style: theme.textTheme.titleSmall,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              formatFullDate(
+                                op.clock.physicalMillis,
+                                l10n: l10n,
+                              ),
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 );
               },

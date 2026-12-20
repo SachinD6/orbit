@@ -6,15 +6,10 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import '../core_crypto/block_cipher.dart';
+import '../core_models/file_kinds.dart';
 
-const Set<String> thumbnailImageExtensions = {
-  '.png',
-  '.jpg',
-  '.jpeg',
-  '.gif',
-  '.webp',
-  '.bmp',
-};
+/// Raster image names that get a decoded thumbnail.
+const Set<String> thumbnailImageExtensions = photoExtensions;
 
 bool isThumbnailImageName(String name) =>
     thumbnailImageExtensions.contains(p.extension(name).toLowerCase());
@@ -78,6 +73,9 @@ class ThumbnailCache {
   // scrolling back does not repeat file IO and decryption.
   static const int _memoryEntryLimit = 160;
   final Map<String, ThumbnailEntry> _entries = {};
+  // Fingerprints stay in memory so a name or kind change invalidates a cached
+  // entry even when the rename happened outside VaultService.
+  final Map<String, String> _fingerprints = {};
 
   static final RegExp _nodeIdPattern = RegExp(r'^[0-9a-f]{32}$');
 
@@ -93,8 +91,9 @@ class ThumbnailCache {
   Future<void> put(
     String nodeId,
     Uint8List jpegBytes,
-    List<int> averageColorRgb,
-  ) async {
+    List<int> averageColorRgb, {
+    String? fingerprint,
+  }) async {
     _validateNodeId(nodeId);
     if (averageColorRgb.length != 3) {
       throw ArgumentError.value(
@@ -128,23 +127,36 @@ class ThumbnailCache {
     final target = fileFor(nodeId);
     final temp = File('${target.path}.tmp-${_randomHex()}');
     try {
-      await temp.writeAsBytes(stored, flush: true);
-      await temp.rename(target.path);
+      temp.writeAsBytesSync(stored, flush: true);
+      temp.renameSync(target.path);
     } on Object {
       try {
-        if (temp.existsSync()) await temp.delete();
+        if (temp.existsSync()) temp.deleteSync();
       } on Object {
         // Best effort. A leftover temp file holds only ciphertext.
       }
       rethrow;
     }
+    if (fingerprint != null) {
+      _fingerprints[nodeId] = fingerprint;
+    } else {
+      _fingerprints.remove(nodeId);
+    }
   }
 
-  Future<ThumbnailEntry?> get(String nodeId) async {
+  Future<ThumbnailEntry?> get(
+    String nodeId, {
+    String? fingerprint,
+  }) async {
     _validateNodeId(nodeId);
+    if (!_fingerprintMatches(nodeId, fingerprint)) {
+      await _dropEntry(nodeId);
+      return null;
+    }
     final cached = _entries.remove(nodeId);
     if (cached != null) {
       _entries[nodeId] = cached;
+      _rememberFingerprint(nodeId, fingerprint);
       return cached;
     }
     final file = fileFor(nodeId);
@@ -168,10 +180,23 @@ class ThumbnailCache {
         color: plain.sublist(0, 3),
         jpegBytes: Uint8List.fromList(plain.sublist(3)),
       );
+      _rememberFingerprint(nodeId, fingerprint);
       _remember(nodeId, entry);
       return entry;
     } on Object {
       return null;
+    }
+  }
+
+  bool _fingerprintMatches(String nodeId, String? expected) {
+    if (expected == null) return true;
+    final stored = _fingerprints[nodeId];
+    return stored == null || stored == expected;
+  }
+
+  void _rememberFingerprint(String nodeId, String? fingerprint) {
+    if (fingerprint != null) {
+      _fingerprints[nodeId] = fingerprint;
     }
   }
 
@@ -185,10 +210,15 @@ class ThumbnailCache {
 
   Future<void> delete(String nodeId) async {
     _validateNodeId(nodeId);
+    await _dropEntry(nodeId);
+  }
+
+  Future<void> _dropEntry(String nodeId) async {
     _entries.remove(nodeId);
+    _fingerprints.remove(nodeId);
     try {
       final file = fileFor(nodeId);
-      if (file.existsSync()) await file.delete();
+      if (file.existsSync()) file.deleteSync();
     } on Object {
       // Quiet by design. A missing or locked cache file is stale data,
       // never a reason to fail the vault operation that dropped it.

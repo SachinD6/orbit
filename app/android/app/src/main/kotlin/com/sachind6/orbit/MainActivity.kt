@@ -32,6 +32,7 @@ class MainActivity : FlutterActivity() {
     private var updateBridge: UpdateBridge? = null
     private var appLockBridge: AppLockBridge? = null
     private var brightnessBridge: ScreenBrightnessBridge? = null
+    private var thumbnailBridge: ThumbnailBridge? = null
     private var media3Bridge: OrbitMedia3Bridge? = null
     private var outboundChannel: MethodChannel? = null
     private var shareChannelReady = false
@@ -95,6 +96,8 @@ class MainActivity : FlutterActivity() {
         appLockBridge = null
         brightnessBridge?.dispose()
         brightnessBridge = null
+        thumbnailBridge?.dispose()
+        thumbnailBridge = null
         outboundChannel?.setMethodCallHandler(null)
         outboundChannel = null
         super.onDestroy()
@@ -128,6 +131,10 @@ class MainActivity : FlutterActivity() {
         brightnessBridge?.dispose()
         brightnessBridge = ScreenBrightnessBridge(
             this,
+            flutterEngine.dartExecutor.binaryMessenger,
+        )
+        thumbnailBridge?.dispose()
+        thumbnailBridge = ThumbnailBridge(
             flutterEngine.dartExecutor.binaryMessenger,
         )
         media3Bridge?.dispose()

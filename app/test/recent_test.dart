@@ -237,6 +237,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2 selected'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('recent-batch-delete')));
+    await tester.pumpAndSettle();
+    expect(find.text('Move to Trash?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('delete-confirm')));
     await _settle(tester);
     expect(find.text('Moved to Trash.'), findsOneWidget);
     expect(find.byKey(ValueKey('recent-file-$a')), findsNothing);

@@ -1,0 +1,231 @@
+import 'package:flutter/material.dart';
+
+import '../l10n/l10n.dart';
+import 'tokens.dart';
+
+/// One fixed floating toast for every screen. Removes any current toast first
+/// so messages never stack or slide offscreen.
+abstract final class OrbitToast {
+  static const double bottomInset = 12;
+  static const double barClearance = 76;
+
+  static void show(
+    BuildContext context,
+    String message, {
+    String? actionLabel,
+    VoidCallback? onAction,
+    Duration? duration,
+    double bottomOffset = 0,
+  }) {
+    showOn(
+      ScaffoldMessenger.maybeOf(context),
+      message,
+      actionLabel: actionLabel,
+      onAction: onAction,
+      duration: duration,
+      bottomOffset: bottomOffset,
+    );
+  }
+
+  static void showOn(
+    ScaffoldMessengerState? messenger,
+    String message, {
+    String? actionLabel,
+    VoidCallback? onAction,
+    Duration? duration,
+    double bottomOffset = 0,
+  }) {
+    if (messenger == null) return;
+    messenger.removeCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        margin: EdgeInsets.fromLTRB(
+          12,
+          0,
+          12,
+          bottomInset + bottomOffset,
+        ),
+        duration: duration ??
+            (actionLabel == null
+                ? const Duration(milliseconds: 2600)
+                : const Duration(milliseconds: 4200)),
+        content: Text(message),
+        action: actionLabel == null || onAction == null
+            ? null
+            : SnackBarAction(label: actionLabel, onPressed: onAction),
+      ),
+    );
+  }
+}
+
+/// Sleek confirmation used before destructive or irreversible actions.
+abstract final class OrbitConfirmDialog {
+  static Future<bool> show(
+    BuildContext context, {
+    Key? key,
+    Key? confirmKey,
+    Key? cancelKey,
+    required String title,
+    required String body,
+    required String confirmLabel,
+    String? cancelLabel,
+    bool destructive = false,
+  }) async {
+    final l10n = context.l10n;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: key,
+        title: Text(title),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Text(body),
+        ),
+        actions: [
+          TextButton(
+            key: cancelKey,
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(cancelLabel ?? l10n.actionCancel),
+          ),
+          FilledButton(
+            key: confirmKey,
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: destructive
+                ? FilledButton.styleFrom(
+                    backgroundColor: OrbitColors.danger,
+                    foregroundColor: Colors.white,
+                  )
+                : null,
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+}
+
+/// Button with an inline spinner and disabled state while an async action runs.
+class OrbitBusyButton extends StatelessWidget {
+  const OrbitBusyButton({
+    super.key,
+    required this.busy,
+    required this.onPressed,
+    required this.child,
+    this.outlined = false,
+    this.expanded = false,
+    this.style,
+  });
+
+  final bool busy;
+  final VoidCallback? onPressed;
+  final Widget child;
+  final bool outlined;
+  final bool expanded;
+  final ButtonStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = outlined
+        ? OrbitColors.accent
+        : OrbitColors.onAccent;
+    final content = Row(
+      mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (busy) ...[
+          SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: foreground,
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+        Flexible(child: child),
+      ],
+    );
+    if (outlined) {
+      return OutlinedButton(
+        onPressed: busy ? null : onPressed,
+        style: style,
+        child: content,
+      );
+    }
+    return FilledButton(
+      onPressed: busy ? null : onPressed,
+      style: style,
+      child: content,
+    );
+  }
+}
+
+/// Small inline spinner with an optional label for card and section loading.
+class OrbitLoadingBlock extends StatelessWidget {
+  const OrbitLoadingBlock({
+    super.key,
+    this.label,
+    this.padding = const EdgeInsets.symmetric(
+      horizontal: OrbitSpacing.four,
+      vertical: OrbitSpacing.five,
+    ),
+  });
+
+  final String? label;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = label;
+    return Padding(
+      padding: padding,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          if (text != null) ...[
+            const SizedBox(width: OrbitSpacing.three),
+            Flexible(
+              child: Text(
+                text,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Calm static placeholder used while the first page loads.
+class OrbitSkeleton extends StatelessWidget {
+  const OrbitSkeleton({
+    super.key,
+    this.width,
+    this.height = 14,
+    this.radius = OrbitRadii.small,
+  });
+
+  final double? width;
+  final double height;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: OrbitColors.surface,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+    );
+  }
+}

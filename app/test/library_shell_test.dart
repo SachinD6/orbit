@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/viewer/gallery_entry.dart';
 import 'package:orbit/viewer/viewer_screen.dart';
@@ -47,6 +48,19 @@ class _MultiPicker extends FilePicker {
 }
 
 void main() {
+  const thumbnails = MethodChannel('orbit/thumbnails');
+
+  // Media thumbnails query the native channel; stub it so widget tests settle.
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(thumbnails, (call) async => null);
+  });
+
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(thumbnails, null);
+  });
+
   testWidgets('bottom navigation keeps the open library folder',
       (tester) async {
     final app = await startUi(tester);
@@ -298,6 +312,14 @@ void main() {
 
     await tester.tap(find.byTooltip('Delete'));
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('viewer-delete-confirm')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('viewer-delete-confirm-action')),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Moved to Trash.'), findsOneWidget);
     expect(find.byKey(ValueKey('row-$note')), findsNothing);
 
@@ -375,6 +397,17 @@ void main() {
     await tester.tap(find.byKey(ValueKey('menu-$note')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(ValueKey('menu-delete-$note')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('delete-confirm-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('delete-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('row-$note')), findsOneWidget);
+
+    await tester.tap(find.byKey(ValueKey('menu-$note')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('menu-delete-$note')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('delete-confirm')));
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('row-$note')), findsNothing);
     await stopUi(tester);

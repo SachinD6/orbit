@@ -263,6 +263,24 @@ void main() {
 
     await tester.tap(find.byTooltip('Delete'));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('viewer-delete-confirm')), findsOneWidget);
+    expect(find.text('Move to Trash?'), findsOneWidget);
+    expect(
+      find.text('three.png will be moved to Trash. You can restore it later.'),
+      findsOneWidget,
+    );
+    await tester
+        .tap(find.byKey(const ValueKey('viewer-delete-confirm-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('viewer-delete-confirm')), findsNothing);
+    expect(find.text('3 of 3'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('viewer-delete-confirm-action')),
+    );
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('viewer-pager')), findsOneWidget);
     expect(find.text('three.png'), findsNothing);
     expect(find.text('two.png'), findsOneWidget);

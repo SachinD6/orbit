@@ -229,6 +229,11 @@ void main() {
 
       expect(averageColorOf(rgba, 32, 1), [127, 127, 0]);
     });
+
+    test('heic and heif count as image names', () {
+      expect(isThumbnailImageName('photo.heic'), isTrue);
+      expect(isThumbnailImageName('photo.HEIF'), isTrue);
+    });
   });
 
   group('vault service thumbnails', () {
@@ -265,9 +270,15 @@ void main() {
         'note.txt',
         utf8.encode('hello'),
       );
-      expect(await harness.service.thumbnailFor(noteId), isNull);
+      final noteThumb = await harness.service.thumbnailFor(noteId);
+      expect(noteThumb, isNotNull);
+      expect(noteThumb!.length, greaterThan(2));
+      expect(noteThumb[0], 0xFF);
+      expect(noteThumb[1], 0xD8);
+      final noteCache = harness.service.thumbnailCache!.fileFor(noteId);
+      expect(noteCache.existsSync(), isTrue);
       expect(
-        harness.service.thumbnailCache!.fileFor(noteId).existsSync(),
+        _containsBytes(noteCache.readAsBytesSync(), utf8.encode('JFIF')),
         isFalse,
       );
 
@@ -290,6 +301,40 @@ void main() {
         await harness.service.thumbnailFor('f' * 32),
         isNull,
       );
+    });
+
+    test('corrupt images and unknown binaries still get generated covers',
+        () async {
+      final harness = await _harness();
+      final brokenId = await harness.service.importFile(
+        null,
+        'broken.png',
+        [1, 2, 3, 4],
+      );
+      final broken = await harness.service.thumbnailFor(brokenId);
+      expect(broken, isNotNull);
+      expect(broken![0], 0xFF);
+      expect(broken[1], 0xD8);
+      expect(
+        harness.service.thumbnailCache!.fileFor(brokenId).existsSync(),
+        isTrue,
+      );
+
+      final binaryId = await harness.service.importFile(
+        null,
+        'blob.bin',
+        [9, 8, 7, 6],
+      );
+      final parts = Directory(
+        p.join(harness.dataDirectory.path, 'gateway', 'parts'),
+      );
+      for (final file in parts.listSync().whereType<File>()) {
+        file.deleteSync();
+      }
+      final binary = await harness.service.thumbnailFor(binaryId);
+      expect(binary, isNotNull);
+      expect(binary![0], 0xFF);
+      expect(binary[1], 0xD8);
     });
   });
 

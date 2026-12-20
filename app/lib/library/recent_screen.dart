@@ -14,10 +14,9 @@ import '../sharing/share_service.dart';
 import '../transfers/transfers_button.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
-import '../ui/liquid_glass.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
 import '../ui/theme.dart';
-import '../vault/thumbnail_cache.dart';
 import '../vault/vault_service.dart';
 import '../viewer/gallery_entry.dart';
 import '../viewer/viewer_screen.dart';
@@ -73,17 +72,10 @@ Future<NodeAction?> showNodeActionSheet(
   return showModalBottomSheet<NodeAction>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: OrbitColors.surfaceRaised,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(
-        top: Radius.circular(OrbitRadii.sheet),
-      ),
-    ),
     builder: (sheetContext) {
       final theme = Theme.of(sheetContext);
       final l10n = sheetContext.l10n;
       final folder = row.kind == NodeKind.folder.index;
-      final isImage = !folder && isThumbnailImageName(row.name);
       final meta = [
         if (!folder && size != null) formatBytes(size),
         relativeDate(row.updatedPhysical, l10n: l10n),
@@ -133,15 +125,15 @@ Future<NodeAction?> showNodeActionSheet(
               children: [
                 Row(
                   children: [
-                    if (isImage)
-                      ThumbnailImage(
+                    if (folder)
+                      TypeTile(name: row.name, folder: true, size: 48)
+                    else
+                      FileTile(
                         nodeId: row.id,
                         name: row.name,
                         size: 48,
                         loadThumbnail: loadThumbnail,
-                      )
-                    else
-                      TypeTile(name: row.name, folder: folder, size: 48),
+                      ),
                     const SizedBox(width: OrbitSpacing.three),
                     Expanded(
                       child: Column(
@@ -260,6 +252,7 @@ Future<void> showNodeActions(
     action,
     location: location,
     size: size,
+    loadThumbnail: loadThumbnail,
     onChanged: onChanged,
   );
 }
@@ -271,6 +264,7 @@ Future<void> runNodeAction(
   NodeAction action, {
   required String location,
   int? size,
+  ThumbnailLoader? loadThumbnail,
   Future<void> Function()? onChanged,
 }) async {
   switch (action) {
@@ -281,7 +275,13 @@ Future<void> runNodeAction(
     case NodeAction.rename:
       await _renameNode(context, ref, row, onChanged: onChanged);
     case NodeAction.details:
-      _showDetails(context, row, location: location, size: size);
+      _showDetails(
+        context,
+        row,
+        location: location,
+        size: size,
+        loadThumbnail: loadThumbnail,
+      );
     case NodeAction.saveCopy:
       await _saveCopy(context, ref, row);
     case NodeAction.favorite:
@@ -314,26 +314,16 @@ Future<bool> _confirmShare(
       : (count == 1
           ? l10n.shareOutsideTitle
           : l10n.shareCountOutsideTitle(count));
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: Text(title),
-      content: Text(l10n.recentShareConfirmBody),
-      actions: [
-        TextButton(
-          key: const ValueKey('plaintext-cancel'),
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: Text(l10n.actionCancel),
-        ),
-        FilledButton(
-          key: const ValueKey('plaintext-confirm'),
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: Text(actionLabel),
-        ),
-      ],
-    ),
+  return OrbitConfirmDialog.show(
+    context,
+    key: const ValueKey('plaintext-dialog'),
+    confirmKey: const ValueKey('plaintext-confirm'),
+    cancelKey: const ValueKey('plaintext-cancel'),
+    title: title,
+    body: l10n.recentShareConfirmBody,
+    confirmLabel: actionLabel,
+    destructive: true,
   );
-  return confirmed ?? false;
 }
 
 Future<void> _shareRows(
@@ -349,15 +339,11 @@ Future<void> _shareRows(
   ];
   final messenger = ScaffoldMessenger.of(context);
   if (files.isEmpty) {
-    messenger.showSnackBar(
-      SnackBar(content: Text(l10n.shareFoldersUnsupported)),
-    );
+    OrbitToast.showOn(messenger, l10n.shareFoldersUnsupported);
     return;
   }
   if (files.length > 50) {
-    messenger.showSnackBar(
-      SnackBar(content: Text(l10n.shareLimitExceeded)),
-    );
+    OrbitToast.showOn(messenger, l10n.shareLimitExceeded);
     return;
   }
   final confirmed = await _confirmShare(
@@ -392,22 +378,17 @@ Future<void> _shareRows(
                 : l10n.shareOrbitFilesTitle,
           );
     if (!ok) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            openWith ? l10n.openFileNoApp : l10n.shareUnavailable,
-          ),
-        ),
+      OrbitToast.showOn(
+        messenger,
+        openWith ? l10n.openFileNoApp : l10n.shareUnavailable,
       );
     }
   } on ShareException catch (error) {
-    messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    OrbitToast.showOn(messenger, error.message);
   } on VaultServiceException catch (error) {
-    messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    OrbitToast.showOn(messenger, error.message);
   } on Object {
-    messenger.showSnackBar(
-      SnackBar(content: Text(l10n.sharePrepareFailed)),
-    );
+    OrbitToast.showOn(messenger, l10n.sharePrepareFailed);
   }
 }
 
@@ -449,12 +430,12 @@ Future<void> _renameNode(
   final messenger = ScaffoldMessenger.of(context);
   try {
     await ref.read(vaultServiceProvider).rename(row.id, name);
-    messenger.showSnackBar(SnackBar(content: Text(l10n.libraryRenamed)));
+    OrbitToast.showOn(messenger, l10n.libraryRenamed);
     await onChanged?.call();
   } on VaultServiceException catch (error) {
-    messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    OrbitToast.showOn(messenger, error.message);
   } on Object {
-    messenger.showSnackBar(SnackBar(content: Text(l10n.libraryRenameFailed)));
+    OrbitToast.showOn(messenger, l10n.libraryRenameFailed);
   }
 }
 
@@ -463,17 +444,12 @@ void _showDetails(
   NodeRow row, {
   required String location,
   int? size,
+  ThumbnailLoader? loadThumbnail,
 }) {
   final folder = row.kind == NodeKind.folder.index;
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: OrbitColors.surfaceRaised,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(
-        top: Radius.circular(OrbitRadii.sheet),
-      ),
-    ),
     builder: (sheetContext) {
       final theme = Theme.of(sheetContext);
       final l10n = sheetContext.l10n;
@@ -525,7 +501,15 @@ void _showDetails(
               const SizedBox(height: OrbitSpacing.four),
               Row(
                 children: [
-                  TypeTile(name: row.name, folder: folder, size: 48),
+                  if (folder)
+                    TypeTile(name: row.name, folder: true, size: 48)
+                  else
+                    FileTile(
+                      nodeId: row.id,
+                      name: row.name,
+                      size: 48,
+                      loadThumbnail: loadThumbnail,
+                    ),
                   const SizedBox(width: OrbitSpacing.three),
                   Expanded(
                     child: Text(
@@ -545,7 +529,7 @@ void _showDetails(
                 ),
                 decoration: BoxDecoration(
                   color: OrbitColors.surface,
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(OrbitRadii.large),
                   border: Border.all(color: OrbitColors.hairline),
                 ),
                 child: Column(
@@ -603,11 +587,7 @@ Future<void> _saveCopy(
       dialogTitle: l10n.librarySaveCopyDialogTitle,
     );
   } on Object {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.folderPickerFailed)),
-      );
-    }
+    if (context.mounted) OrbitToast.show(context, l10n.folderPickerFailed);
     return;
   }
   if (target == null || target.isEmpty || !context.mounted) return;
@@ -623,15 +603,14 @@ Future<void> _saveCopy(
       suffix++;
     }
     await ref.read(vaultServiceProvider).exportNodeToFile(row.id, destination);
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(l10n.librarySaved(p.basename(destination.path))),
-      ),
+    OrbitToast.showOn(
+      messenger,
+      l10n.librarySaved(p.basename(destination.path)),
     );
   } on VaultServiceException catch (error) {
-    messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    OrbitToast.showOn(messenger, error.message);
   } on Object {
-    messenger.showSnackBar(SnackBar(content: Text(l10n.librarySaveFailed)));
+    OrbitToast.showOn(messenger, l10n.librarySaveFailed);
   }
 }
 
@@ -644,12 +623,6 @@ Future<void> _showHistory(
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: OrbitColors.surfaceRaised,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(
-        top: Radius.circular(OrbitRadii.sheet),
-      ),
-    ),
     builder: (sheetContext) {
       final l10n = sheetContext.l10n;
       return SafeArea(
@@ -691,12 +664,7 @@ Future<void> _showHistory(
                         );
                       }
                       if (!snapshot.hasData) {
-                        return const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(OrbitSpacing.four),
-                            child: CircularProgressIndicator(),
-                          ),
-                        );
+                        return const Center(child: OrbitLoadingBlock());
                       }
                       final ops = snapshot.data!;
                       if (ops.isEmpty) {
@@ -757,15 +725,28 @@ String _historyLabel(OrbitOp op, AppLocalizations l10n) => switch (op.kind) {
       OpKind.purge => l10n.historyOpDeletedPermanently,
     };
 
-Future<void> deleteNodeRows(
+Future<bool> deleteNodeRows(
   BuildContext context,
   WidgetRef ref,
   List<NodeRow> rows, {
   Future<void> Function()? onChanged,
 }) async {
-  if (rows.isEmpty) return;
-  final messenger = ScaffoldMessenger.of(context);
+  if (rows.isEmpty) return false;
   final l10n = context.l10n;
+  final confirmed = await OrbitConfirmDialog.show(
+    context,
+    key: const ValueKey('delete-dialog'),
+    confirmKey: const ValueKey('delete-confirm'),
+    cancelKey: const ValueKey('delete-cancel'),
+    title: l10n.deleteConfirmTitle,
+    body: rows.length == 1
+        ? l10n.deleteConfirmSingleBody(rows.single.name)
+        : l10n.deleteConfirmManyBody(rows.length),
+    confirmLabel: l10n.deleteConfirmAction,
+    destructive: true,
+  );
+  if (!confirmed || !context.mounted) return false;
+  final messenger = ScaffoldMessenger.of(context);
   final service = ref.read(vaultServiceProvider);
   try {
     if (rows.length == 1) {
@@ -773,21 +754,17 @@ Future<void> deleteNodeRows(
     } else {
       await service.deleteMany([for (final row in rows) row.id]);
     }
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(l10n.movedToTrash),
-        action: SnackBarAction(
-          label: l10n.actionUndo,
-          onPressed: () =>
-              _restoreRows(service, rows, messenger, l10n, onChanged),
-        ),
-      ),
+    OrbitToast.showOn(
+      messenger,
+      l10n.movedToTrash,
+      actionLabel: l10n.actionUndo,
+      onAction: () => _restoreRows(service, rows, messenger, l10n, onChanged),
     );
     await onChanged?.call();
+    return true;
   } on Object {
-    messenger.showSnackBar(
-      SnackBar(content: Text(l10n.libraryDeleteFailed)),
-    );
+    OrbitToast.showOn(messenger, l10n.libraryDeleteFailed);
+    return false;
   }
 }
 
@@ -801,22 +778,16 @@ Future<void> _restoreRows(
   try {
     if (rows.length == 1) {
       await service.restoreNode(rows.single.id);
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.libraryRestored(rows.single.name))),
-      );
+      OrbitToast.showOn(messenger, l10n.libraryRestored(rows.single.name));
     } else {
       await service.restoreMany([for (final row in rows) row.id]);
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.restoredCountItems(rows.length))),
-      );
+      OrbitToast.showOn(messenger, l10n.restoredCountItems(rows.length));
     }
     await onChanged?.call();
   } on VaultServiceException catch (error) {
-    messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    OrbitToast.showOn(messenger, error.message);
   } on Object {
-    messenger.showSnackBar(
-      SnackBar(content: Text(l10n.libraryRestoreFailed)),
-    );
+    OrbitToast.showOn(messenger, l10n.libraryRestoreFailed);
   }
 }
 
@@ -836,18 +807,13 @@ Future<void> toggleFavoriteNodeRows(
     for (final row in rows) {
       await store.setFavorite(row.id, !remove);
     }
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          remove ? l10n.favoriteRemoved : l10n.favoriteAdded,
-        ),
-      ),
+    OrbitToast.showOn(
+      messenger,
+      remove ? l10n.favoriteRemoved : l10n.favoriteAdded,
     );
     await onChanged?.call();
   } on Object {
-    messenger.showSnackBar(
-      SnackBar(content: Text(l10n.favoriteUpdateFailed)),
-    );
+    OrbitToast.showOn(messenger, l10n.favoriteUpdateFailed);
   }
 }
 
@@ -865,20 +831,15 @@ Future<void> hideNodeRows(
     for (final row in rows) {
       await store.hide(row.id);
     }
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          rows.length == 1
-              ? l10n.hiddenFromLibrary
-              : l10n.hiddenCountItems(rows.length),
-        ),
-      ),
+    OrbitToast.showOn(
+      messenger,
+      rows.length == 1
+          ? l10n.hiddenFromLibrary
+          : l10n.hiddenCountItems(rows.length),
     );
     await onChanged?.call();
   } on Object {
-    messenger.showSnackBar(
-      SnackBar(content: Text(l10n.libraryHideFailed)),
-    );
+    OrbitToast.showOn(messenger, l10n.libraryHideFailed);
   }
 }
 
@@ -1015,8 +976,8 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
   Future<void> _batchDelete() async {
     final rows = _selectedRows();
     if (rows.isEmpty) return;
-    setState(_selected.clear);
-    await deleteNodeRows(context, ref, rows);
+    final ok = await deleteNodeRows(context, ref, rows);
+    if (ok && mounted) setState(_selected.clear);
   }
 
   Future<void> _batchShare() async {
@@ -1078,14 +1039,13 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                         icon: const Icon(Icons.close_rounded),
                       )
                     : null,
-                flexibleSpace: GlassSurface(
-                  borderRadius: BorderRadius.zero,
-                  blur: 16,
-                  tint: OrbitColors.glassTint,
-                  opacity: OrbitColors.isDark ? 0.80 : 0.82,
-                  border: Border(
-                    bottom: BorderSide(
-                      color: OrbitColors.hairline.withOpacity(0.7),
+                flexibleSpace: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: OrbitColors.background,
+                    border: Border(
+                      bottom: BorderSide(
+                        color: OrbitColors.hairline.withOpacity(0.7),
+                      ),
                     ),
                   ),
                   child: const SizedBox.expand(),
@@ -1127,12 +1087,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                       )
                     : Text(
                         l10n.tabRecent,
-                        style: theme.textTheme.displaySmall?.copyWith(
-                          fontSize: 30,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.7,
-                          color: OrbitColors.textPrimary,
-                        ),
+                        style: theme.textTheme.displaySmall,
                       ),
               ),
               ..._body(
@@ -1154,47 +1109,51 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
 
   Widget _selectionBar(BuildContext context) {
     final l10n = context.l10n;
-    return Container(
+    return Material(
       key: const ValueKey('selection-bar'),
-      decoration: BoxDecoration(
-        color: OrbitColors.surfaceRaised,
-        border: Border(top: BorderSide(color: OrbitColors.hairline)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(
-            horizontal: OrbitSpacing.three,
-            vertical: OrbitSpacing.two,
+      color: OrbitColors.surfaceRaised,
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: OrbitColors.hairline.withOpacity(0.7)),
           ),
-          child: Row(
-            children: [
-              TextButton.icon(
-                key: const ValueKey('recent-batch-delete'),
-                onPressed: _batchDelete,
-                icon: const Icon(Icons.delete_outline_rounded),
-                label: Text(l10n.actionDelete),
-              ),
-              TextButton.icon(
-                key: const ValueKey('recent-batch-share'),
-                onPressed: _batchShare,
-                icon: const Icon(Icons.ios_share_rounded),
-                label: Text(l10n.actionShare),
-              ),
-              TextButton.icon(
-                key: const ValueKey('recent-batch-favorite'),
-                onPressed: _batchFavorite,
-                icon: const Icon(Icons.star_border_rounded),
-                label: Text(l10n.actionFavorite),
-              ),
-              TextButton.icon(
-                key: const ValueKey('recent-batch-hide'),
-                onPressed: _batchHide,
-                icon: const Icon(Icons.visibility_off_outlined),
-                label: Text(l10n.actionHide),
-              ),
-            ],
+        ),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(
+              horizontal: OrbitSpacing.three,
+              vertical: OrbitSpacing.two,
+            ),
+            child: Row(
+              children: [
+                TextButton.icon(
+                  key: const ValueKey('recent-batch-delete'),
+                  onPressed: _batchDelete,
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  label: Text(l10n.actionDelete),
+                ),
+                TextButton.icon(
+                  key: const ValueKey('recent-batch-share'),
+                  onPressed: _batchShare,
+                  icon: const Icon(Icons.ios_share_rounded),
+                  label: Text(l10n.actionShare),
+                ),
+                TextButton.icon(
+                  key: const ValueKey('recent-batch-favorite'),
+                  onPressed: _batchFavorite,
+                  icon: const Icon(Icons.star_border_rounded),
+                  label: Text(l10n.actionFavorite),
+                ),
+                TextButton.icon(
+                  key: const ValueKey('recent-batch-hide'),
+                  onPressed: _batchHide,
+                  icon: const Icon(Icons.visibility_off_outlined),
+                  label: Text(l10n.actionHide),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1224,7 +1183,12 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
       ];
     }
     if (files.valueOrNull == null) {
-      return const [SliverToBoxAdapter(child: SizedBox.shrink())];
+      return const [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(child: OrbitLoadingBlock()),
+        ),
+      ];
     }
     if (rows.isEmpty) {
       return [
@@ -1244,7 +1208,8 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     }
     final gallery = <GalleryEntry>[
       for (final row in rows)
-        if (isThumbnailImageName(row.name))
+        if (row.kind == NodeKind.fileNode.index &&
+            matchesFileFilter(row.name, FileFilter.images))
           GalleryEntry(nodeId: row.id, name: row.name),
     ];
     final galleryIndex = <String, int>{
@@ -1284,9 +1249,9 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(
-              OrbitSpacing.four + OrbitSpacing.one,
               OrbitSpacing.four,
-              OrbitSpacing.four + OrbitSpacing.one,
+              OrbitSpacing.three,
+              OrbitSpacing.four,
               OrbitSpacing.two,
             ),
             child: Row(
@@ -1297,11 +1262,9 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                   child: Text(
                     group.title,
                     key: ValueKey('recent-group-${group.title}'),
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontSize: 20,
+                    style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
-                      letterSpacing: -0.3,
-                      color: OrbitColors.textPrimary,
+                      color: OrbitColors.textSecondary,
                     ),
                   ),
                 ),
@@ -1318,7 +1281,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
               child: Column(
                 children: [
                   for (var i = 0; i < group.rows.length; i++) ...[
-                    if (i > 0) const OrbitRowDivider(indent: 78),
+                    if (i > 0) const OrbitRowDivider(indent: 68),
                     _row(
                       context,
                       group.rows[i],
@@ -1347,17 +1310,17 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
   ) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
+    final folder = row.kind == NodeKind.folder.index;
     final imageIndex = galleryIndex[row.id];
-    final isImage = imageIndex != null;
     final selected = _selected.contains(row.id);
-    Widget tile = isImage
-        ? ThumbnailImage(
+    Widget tile = folder
+        ? TypeTile(name: row.name, folder: true, size: 44)
+        : FileTile(
             nodeId: row.id,
             name: row.name,
-            size: 52,
+            size: 44,
             loadThumbnail: loadThumbnail,
-          )
-        : TypeTile(name: row.name, size: 52);
+          );
     if (selecting) {
       tile = Stack(
         clipBehavior: Clip.none,
@@ -1407,7 +1370,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
               builder: (context) => ViewerScreen(
                 nodeId: row.id,
                 name: row.name,
-                gallery: isImage ? gallery : null,
+                gallery: imageIndex != null ? gallery : null,
                 initialIndex: imageIndex ?? 0,
               ),
             ),
@@ -1415,11 +1378,11 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
         },
         onLongPress: () => _toggleSelected(row.id),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 74),
+          constraints: const BoxConstraints(minHeight: 60),
           child: Padding(
             padding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 11,
+              horizontal: OrbitSpacing.three,
+              vertical: OrbitSpacing.two,
             ),
             child: Row(
               children: [
@@ -1435,17 +1398,14 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyLarge?.copyWith(
-                          fontSize: 15.5,
                           fontWeight: FontWeight.w600,
                           height: 1.3,
                         ),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 2),
                       Text(
                         _timeLabel(row.updatedPhysical, l10n),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontSize: 13,
-                        ),
+                        style: theme.textTheme.bodySmall,
                       ),
                     ],
                   ),

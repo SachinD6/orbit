@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core_models/models.dart';
@@ -8,9 +9,9 @@ import '../main.dart';
 import '../ocr/tagging.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/theme.dart';
 import '../ui/tokens.dart';
-import '../vault/thumbnail_cache.dart';
 import '../viewer/gallery_entry.dart';
 import '../viewer/viewer_screen.dart';
 
@@ -37,6 +38,8 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
   final _searchController = TextEditingController();
   late Stream<List<TagCount>> _tagsStream;
   var _query = '';
+  final Set<String> _busy = <String>{};
+  final Set<String> _confirming = <String>{};
 
   @override
   void initState() {
@@ -81,9 +84,13 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
   }
 
   Future<void> _renameTag(TagCount tag) async {
+    if (_busy.contains(tag.tag) || _confirming.contains('rename:${tag.tag}')) {
+      return;
+    }
     final l10n = context.l10n;
     final oldTag = tag.tag;
     var edited = oldTag;
+    _confirming.add('rename:$oldTag');
     final renamed = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -110,71 +117,60 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
         ],
       ),
     );
+    _confirming.remove('rename:$oldTag');
     if (renamed == null || !mounted) return;
     final normalized = normalizeTag(renamed);
     if (normalized.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.tagsNameEmpty)),
-      );
+      OrbitToast.show(context, l10n.tagsNameEmpty);
       return;
     }
-    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy.add(oldTag));
     try {
       final changed =
           await ref.read(databaseProvider).renameTag(oldTag, normalized);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            changed > 0 ? l10n.tagsRenamed : l10n.tagsNothingToRename,
-          ),
-        ),
+      if (!mounted) return;
+      OrbitToast.show(
+        context,
+        changed > 0 ? l10n.tagsRenamed : l10n.tagsNothingToRename,
       );
-      if (mounted) _reloadTags();
+      _reloadTags();
     } on ArgumentError {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.tagsNameEmpty)),
-      );
+      if (mounted) OrbitToast.show(context, l10n.tagsNameEmpty);
     } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.tagsRenameFailed)),
-      );
+      if (mounted) OrbitToast.show(context, l10n.tagsRenameFailed);
+    } finally {
+      if (mounted) setState(() => _busy.remove(oldTag));
     }
   }
 
   Future<void> _deleteTag(TagCount tag) async {
+    if (_busy.contains(tag.tag) || _confirming.contains('delete:${tag.tag}')) {
+      return;
+    }
     final l10n = context.l10n;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.tagsDeleteConfirmTitle),
-        content: Text(
-          l10n.tagsDeleteConfirmBody(l10n.filesCount(tag.count)),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.actionCancel),
-          ),
-          FilledButton(
-            key: const ValueKey('tag-delete-confirm'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.actionDelete),
-          ),
-        ],
-      ),
+    _confirming.add('delete:${tag.tag}');
+    final confirmed = await OrbitConfirmDialog.show(
+      context,
+      key: const ValueKey('tag-delete-dialog'),
+      confirmKey: const ValueKey('tag-delete-confirm'),
+      cancelKey: const ValueKey('tag-delete-cancel'),
+      title: l10n.tagsDeleteConfirmTitle,
+      body: l10n.tagsDeleteConfirmBody(l10n.filesCount(tag.count)),
+      confirmLabel: l10n.actionDelete,
+      destructive: true,
     );
-    if (confirmed != true || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
+    _confirming.remove('delete:${tag.tag}');
+    if (!confirmed || !mounted) return;
+    setState(() => _busy.add(tag.tag));
     try {
       await ref.read(databaseProvider).deleteTag(tag.tag);
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.tagsDeleted)),
-      );
-      if (mounted) _reloadTags();
+      if (!mounted) return;
+      OrbitToast.show(context, l10n.tagsDeleted);
+      _reloadTags();
     } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.tagsDeleteFailed)),
-      );
+      if (mounted) OrbitToast.show(context, l10n.tagsDeleteFailed);
+    } finally {
+      if (mounted) setState(() => _busy.remove(tag.tag));
     }
   }
 
@@ -231,12 +227,6 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: OrbitColors.surfaceRaised,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(OrbitRadii.sheet),
-        ),
-      ),
       builder: (sheetContext) => SafeArea(
         top: false,
         child: ConstrainedBox(
@@ -278,12 +268,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                         );
                       }
                       if (!snapshot.hasData) {
-                        return const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(OrbitSpacing.four),
-                            child: CircularProgressIndicator(),
-                          ),
-                        );
+                        return const Center(child: OrbitLoadingBlock());
                       }
                       final files = snapshot.data!;
                       if (files.isEmpty) {
@@ -295,7 +280,10 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                       final images = <GalleryEntry>[
                         for (final file in files)
                           if (file.row.kind == NodeKind.fileNode.index &&
-                              isThumbnailImageName(file.row.name))
+                              matchesFileFilter(
+                                file.row.name,
+                                FileFilter.images,
+                              ))
                             GalleryEntry(
                               nodeId: file.row.id,
                               name: file.row.name,
@@ -308,8 +296,6 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                           final file = files[index];
                           final row = file.row;
                           final folder = row.kind == NodeKind.folder.index;
-                          final isImage =
-                              !folder && isThumbnailImageName(row.name);
                           final imageIndex = images.indexWhere(
                             (entry) => entry.nodeId == row.id,
                           );
@@ -319,7 +305,8 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                               bottom: OrbitSpacing.two,
                             ),
                             child: InkWell(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius:
+                                  BorderRadius.circular(OrbitRadii.medium),
                               onTap: () {
                                 if (folder) {
                                   Navigator.of(sheetContext).pop();
@@ -337,70 +324,77 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                                   ),
                                 );
                               },
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: OrbitSpacing.one,
-                                ),
-                                child: Row(
-                                  children: [
-                                    if (isImage)
-                                      ThumbnailImage(
-                                        nodeId: row.id,
-                                        name: row.name,
-                                        size: 44,
-                                        loadThumbnail: loadThumbnail,
-                                      )
-                                    else
-                                      TypeTile(
-                                        name: row.name,
-                                        folder: folder,
-                                        size: 44,
+                              child: ConstrainedBox(
+                                constraints:
+                                    const BoxConstraints(minHeight: 60),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: OrbitSpacing.one,
+                                    vertical: OrbitSpacing.two - 2,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      if (folder)
+                                        TypeTile(
+                                          name: row.name,
+                                          folder: true,
+                                          size: 44,
+                                        )
+                                      else
+                                        FileTile(
+                                          nodeId: row.id,
+                                          name: row.name,
+                                          size: 44,
+                                          loadThumbnail: loadThumbnail,
+                                        ),
+                                      const SizedBox(width: OrbitSpacing.three),
+                                      Expanded(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              row.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: Theme.of(sheetContext)
+                                                  .textTheme
+                                                  .titleSmall
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              file.location,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: Theme.of(sheetContext)
+                                                  .textTheme
+                                                  .bodySmall
+                                                  ?.copyWith(
+                                                    color: OrbitColors
+                                                        .textSecondary,
+                                                  ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              folder
+                                                  ? l10n.commonFolder
+                                                  : (file.size == null
+                                                      ? '—'
+                                                      : formatBytes(
+                                                          file.size!)),
+                                              style: Theme.of(sheetContext)
+                                                  .textTheme
+                                                  .bodySmall,
+                                            ),
+                                          ],
+                                        ),
                                       ),
-                                    const SizedBox(width: OrbitSpacing.three),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            row.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: Theme.of(sheetContext)
-                                                .textTheme
-                                                .titleSmall
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            file.location,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: Theme.of(sheetContext)
-                                                .textTheme
-                                                .bodySmall
-                                                ?.copyWith(
-                                                  color:
-                                                      OrbitColors.textSecondary,
-                                                ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            folder
-                                                ? l10n.commonFolder
-                                                : (file.size == null
-                                                    ? '—'
-                                                    : formatBytes(file.size!)),
-                                            style: Theme.of(sheetContext)
-                                                .textTheme
-                                                .bodySmall,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -425,7 +419,17 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
     return Scaffold(
       key: const ValueKey('tags-screen'),
       backgroundColor: OrbitColors.background,
-      appBar: AppBar(title: Text(l10n.ocrTagsLabel)),
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: l10n.actionBack,
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () {
+            HapticFeedback.selectionClick();
+            Navigator.of(context).maybePop();
+          },
+        ),
+        title: Text(l10n.ocrTagsLabel),
+      ),
       body: SafeArea(
         top: false,
         child: Column(
@@ -488,7 +492,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                   }
                   final tags = snapshot.data;
                   if (tags == null) {
-                    return const Center(child: CircularProgressIndicator());
+                    return const Center(child: OrbitLoadingBlock());
                   }
                   if (tags.isEmpty) {
                     return OrbitEmptyState(
@@ -540,62 +544,79 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
   Widget _tagRow(BuildContext context, TagCount tag) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
+    final busy = _busy.contains(tag.tag);
     return OrbitCard(
       child: InkWell(
         key: ValueKey('tag-row-${tag.tag}'),
         onTap: () => _openTag(tag),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            OrbitSpacing.three,
-            OrbitSpacing.two,
-            OrbitSpacing.one,
-            OrbitSpacing.two,
-          ),
-          child: Row(
-            children: [
-              IconBadge(
-                icon: Icons.label_outline_rounded,
-                color: OrbitColors.accent,
-                size: 40,
-              ),
-              const SizedBox(width: OrbitSpacing.three),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tag.tag,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 60),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              OrbitSpacing.three,
+              OrbitSpacing.two,
+              OrbitSpacing.one,
+              OrbitSpacing.two,
+            ),
+            child: Row(
+              children: [
+                IconBadge(
+                  icon: Icons.label_outline_rounded,
+                  color: OrbitColors.accent,
+                  size: 40,
+                ),
+                const SizedBox(width: OrbitSpacing.three),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tag.tag,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      l10n.filesCount(tag.count),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
+                      const SizedBox(height: 2),
+                      Text(
+                        l10n.filesCount(tag.count),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              IconButton(
-                key: ValueKey('tag-rename-${tag.tag}'),
-                tooltip: l10n.tagsRenameTitle,
-                onPressed: () => _renameTag(tag),
-                icon: const Icon(Icons.edit_outlined, size: 20),
-              ),
-              IconButton(
-                key: ValueKey('tag-delete-${tag.tag}'),
-                tooltip: l10n.tagsDeleteTooltip,
-                onPressed: () => _deleteTag(tag),
-                icon: Icon(
-                  Icons.delete_outline_rounded,
-                  size: 20,
-                  color: OrbitColors.danger,
+                IconButton(
+                  key: ValueKey('tag-rename-${tag.tag}'),
+                  tooltip: l10n.tagsRenameTitle,
+                  onPressed: busy ? null : () => _renameTag(tag),
+                  icon: busy
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.edit_outlined, size: 20),
                 ),
-              ),
-            ],
+                IconButton(
+                  key: ValueKey('tag-delete-${tag.tag}'),
+                  tooltip: l10n.tagsDeleteTooltip,
+                  onPressed: busy ? null : () => _deleteTag(tag),
+                  icon: busy
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
+                          Icons.delete_outline_rounded,
+                          size: 20,
+                          color: OrbitColors.danger,
+                        ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

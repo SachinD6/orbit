@@ -213,8 +213,10 @@ void main() {
     final first = await app.service.importFile(null, 'first.png', png);
     final second = await app.service.importFile(null, 'second.png', png);
     await app.service.importFile(null, 'note.txt', utf8.encode('hello'));
-    await tester.runAsync(() => app.service.thumbnailFor(first));
-    await tester.runAsync(() => app.service.thumbnailFor(second));
+    await tester.runAsync(() async {
+      await app.service.thumbnailFor(first);
+      await app.service.thumbnailFor(second);
+    });
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('tab-recent')));
@@ -242,8 +244,10 @@ void main() {
     final a = await app.service.importFile(null, 'photo-a.png', png);
     final b = await app.service.importFile(null, 'photo-b.png', png);
     await app.service.importFile(null, 'report.txt', utf8.encode('hello'));
-    await tester.runAsync(() => app.service.thumbnailFor(a));
-    await tester.runAsync(() => app.service.thumbnailFor(b));
+    await tester.runAsync(() async {
+      await app.service.thumbnailFor(a);
+      await app.service.thumbnailFor(b);
+    });
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Search'));

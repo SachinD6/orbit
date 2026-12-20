@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core_models/models.dart';
@@ -8,6 +9,7 @@ import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 import 'rewind_view.dart';
@@ -34,6 +36,7 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
   var _position = 1.0;
   var _startMillis = 0;
   var _endMillis = 0;
+  final Set<String> _pending = <String>{};
 
   @override
   void initState() {
@@ -73,10 +76,20 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
 
   @override
   Widget build(BuildContext context) {
-    Theme.of(context);
+    final l10n = context.l10n;
     return Scaffold(
       backgroundColor: OrbitColors.background,
-      appBar: AppBar(title: Text(context.l10n.rewindTitle)),
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: l10n.actionBack,
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () {
+            HapticFeedback.selectionClick();
+            Navigator.of(context).maybePop();
+          },
+        ),
+        title: Text(l10n.rewindTitle),
+      ),
       body: SafeArea(child: _body(context)),
     );
   }
@@ -84,9 +97,20 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
   Widget _body(BuildContext context) {
     final l10n = context.l10n;
     if (_failed) {
-      return Center(child: Text(l10n.rewindLoadFailed));
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(OrbitSpacing.six),
+          child: Text(
+            l10n.rewindLoadFailed,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: OrbitColors.textSecondary,
+                ),
+          ),
+        ),
+      );
     }
-    if (!_loaded) return const SizedBox.shrink();
+    if (!_loaded) return const Center(child: OrbitLoadingBlock());
     if (_ops.isEmpty) {
       return OrbitEmptyState(
         icon: Icons.history,
@@ -95,6 +119,7 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
       );
     }
     final now = _clockAt(_endMillis);
+    final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
     final view = rewindView(
       ops: _ops,
       folderId: widget.folderId,
@@ -121,7 +146,7 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
                   itemCount: view.entries.length,
                   itemBuilder: (context, index) => Padding(
                     padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
-                    child: _row(context, view.entries[index]),
+                    child: _row(context, view.entries[index], loadThumbnail),
                   ),
                 ),
         ),
@@ -132,6 +157,8 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
 
   Widget _header(BuildContext context, RewindView view) {
     final name = view.folderName.isEmpty ? widget.folderName : view.folderName;
+    final folderId = widget.folderId;
+    final pending = folderId != null && _pending.contains(folderId);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         OrbitSpacing.four,
@@ -148,20 +175,29 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (view.folderRestoreName != null)
+          if (view.folderRestoreName != null && folderId != null)
             TextButton(
-              onPressed: () => _rename(
-                widget.folderId!,
-                view.folderRestoreName!,
-              ),
-              child: Text(context.l10n.rewindRestoreName),
+              onPressed: pending
+                  ? null
+                  : () => _rename(folderId, view.folderRestoreName!),
+              child: pending
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(context.l10n.rewindRestoreName),
             ),
         ],
       ),
     );
   }
 
-  Widget _row(BuildContext context, RewindEntry entry) {
+  Widget _row(
+    BuildContext context,
+    RewindEntry entry,
+    ThumbnailLoader loadThumbnail,
+  ) {
     final folder = entry.node.kind == NodeKind.folder;
     final theme = Theme.of(context);
     final actions = _actions(context, entry);
@@ -169,13 +205,13 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
       color: OrbitColors.surfaceRaised,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: OrbitColors.hairline),
+        borderRadius: BorderRadius.circular(OrbitRadii.large),
+        side: BorderSide(color: OrbitColors.hairline.withOpacity(0.7)),
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           OrbitSpacing.three,
-          OrbitSpacing.three,
+          OrbitSpacing.three - 2,
           OrbitSpacing.three,
           OrbitSpacing.one,
         ),
@@ -184,7 +220,15 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
           children: [
             Row(
               children: [
-                TypeTile(name: entry.node.name, folder: folder, size: 46),
+                if (folder)
+                  TypeTile(name: entry.node.name, folder: true, size: 44)
+                else
+                  FileTile(
+                    nodeId: entry.node.id,
+                    name: entry.node.name,
+                    size: 44,
+                    loadThumbnail: loadThumbnail,
+                  ),
                 const SizedBox(width: OrbitSpacing.three),
                 Expanded(
                   child: Column(
@@ -196,7 +240,7 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyLarge
-                            ?.copyWith(fontWeight: FontWeight.w700),
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -228,6 +272,7 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
 
   List<Widget>? _actions(BuildContext context, RewindEntry entry) {
     final l10n = context.l10n;
+    final pending = _pending.contains(entry.node.id);
     if (entry.goneNow) {
       return [
         Container(
@@ -247,8 +292,14 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
           ),
         ),
         TextButton.icon(
-          onPressed: () => _restore(entry.node),
-          icon: const Icon(Icons.restore_rounded, size: 18),
+          onPressed: pending ? null : () => _restore(entry.node),
+          icon: pending
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.restore_rounded, size: 18),
           label: Text(l10n.actionRestore),
         ),
       ];
@@ -257,8 +308,14 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
     if (name == null) return null;
     return [
       TextButton.icon(
-        onPressed: () => _rename(entry.node.id, name),
-        icon: const Icon(Icons.history_rounded, size: 18),
+        onPressed: pending ? null : () => _rename(entry.node.id, name),
+        icon: pending
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.history_rounded, size: 18),
         label: Text(l10n.rewindRestoreName),
       ),
     ];
@@ -272,46 +329,43 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
         OrbitSpacing.four,
         OrbitSpacing.four,
       ),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(
-          OrbitSpacing.four,
-          OrbitSpacing.four,
-          OrbitSpacing.four,
-          OrbitSpacing.two,
-        ),
-        decoration: BoxDecoration(
-          color: OrbitColors.surfaceRaised,
-          borderRadius: BorderRadius.circular(OrbitRadii.large),
-          border: Border.all(color: OrbitColors.hairline),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                IconBadge(
-                  icon: Icons.history_rounded,
-                  color: OrbitColors.accent,
-                  filled: true,
-                  size: 34,
-                ),
-                const SizedBox(width: OrbitSpacing.three),
-                Flexible(
-                  child: Text(
-                    _formatTime(_millisAt(_position)),
-                    style: Theme.of(context).textTheme.titleMedium,
+      child: OrbitCard(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            OrbitSpacing.four,
+            OrbitSpacing.four,
+            OrbitSpacing.four,
+            OrbitSpacing.two,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconBadge(
+                    icon: Icons.history_rounded,
+                    color: OrbitColors.accent,
+                    filled: true,
+                    size: 34,
                   ),
-                ),
-              ],
-            ),
-            Slider(
-              value: _position,
-              onChanged: (value) => setState(() => _position = value),
-              semanticFormatterCallback: (value) =>
-                  _formatTime(_millisAt(value)),
-            ),
-          ],
+                  const SizedBox(width: OrbitSpacing.three),
+                  Flexible(
+                    child: Text(
+                      _formatTime(_millisAt(_position)),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                ],
+              ),
+              Slider(
+                value: _position,
+                onChanged: (value) => setState(() => _position = value),
+                semanticFormatterCallback: (value) =>
+                    _formatTime(_millisAt(value)),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -330,39 +384,39 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
       );
 
   Future<void> _restore(OrbitNode node) async {
+    if (_pending.contains(node.id)) return;
     final messenger = ScaffoldMessenger.of(context);
     final l10n = context.l10n;
+    setState(() => _pending.add(node.id));
     try {
       await ref.read(vaultServiceProvider).restoreNode(node.id);
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.libraryRestored(node.name))),
-      );
+      OrbitToast.showOn(messenger, l10n.libraryRestored(node.name));
     } on VaultServiceException catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+      OrbitToast.showOn(messenger, error.message);
     } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.libraryRestoreFailed)),
-      );
+      OrbitToast.showOn(messenger, l10n.libraryRestoreFailed);
     }
+    if (!mounted) return;
     await _load();
+    if (mounted) setState(() => _pending.remove(node.id));
   }
 
   Future<void> _rename(String nodeId, String name) async {
+    if (_pending.contains(nodeId)) return;
     final messenger = ScaffoldMessenger.of(context);
     final l10n = context.l10n;
+    setState(() => _pending.add(nodeId));
     try {
       await ref.read(vaultServiceProvider).rename(nodeId, name);
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.rewindRenamedTo(name))),
-      );
+      OrbitToast.showOn(messenger, l10n.rewindRenamedTo(name));
     } on VaultServiceException catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+      OrbitToast.showOn(messenger, error.message);
     } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.rewindRenameFailed)),
-      );
+      OrbitToast.showOn(messenger, l10n.rewindRenameFailed);
     }
+    if (!mounted) return;
     await _load();
+    if (mounted) setState(() => _pending.remove(nodeId));
   }
 
   String _formatTime(int millis) => formatFullDate(millis, l10n: context.l10n);

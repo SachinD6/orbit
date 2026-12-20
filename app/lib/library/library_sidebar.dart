@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
+import '../ui/components.dart';
 import '../ui/tokens.dart';
 import 'library_view_store.dart';
 
@@ -33,10 +35,11 @@ class LibrarySidebar extends StatelessWidget {
     final l10n = context.l10n;
     return Container(
       key: const ValueKey('library-sidebar'),
-      width: 288,
+      width: 260,
       decoration: BoxDecoration(
+        color: OrbitColors.surface,
         border: Border(
-          right: BorderSide(color: OrbitColors.hairline.withOpacity(0.7)),
+          right: BorderSide(color: OrbitColors.hairline.withOpacity(0.5)),
         ),
       ),
       child: ListView(
@@ -56,11 +59,7 @@ class LibrarySidebar extends StatelessWidget {
             ),
             child: Text(
               l10n.sidebarQuickAccess,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: OrbitColors.textSecondary,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.6,
-              ),
+              style: theme.textTheme.labelSmall,
             ),
           ),
           _quickTile(
@@ -104,20 +103,34 @@ class LibrarySidebar extends StatelessWidget {
               ListTile(
                 key: ValueKey('sidebar-recent-${folder.id}'),
                 dense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                leading: Icon(
-                  folder.id == currentFolderId
-                      ? Icons.folder_rounded
-                      : Icons.folder_outlined,
-                  color: OrbitColors.accent,
-                  size: 21,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: OrbitSpacing.two,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(OrbitRadii.medium),
+                ),
+                leading: TypeTile(
+                  name: folder.name,
+                  folder: true,
+                  size: 32,
                 ),
                 title: Text(
                   folder.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: folder.id == currentFolderId
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                    color: folder.id == currentFolderId
+                        ? OrbitColors.accent
+                        : OrbitColors.textPrimary,
+                  ),
                 ),
-                onTap: () => onOpenFolder(folder.id),
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onOpenFolder(folder.id);
+                },
               ),
           ],
         ],
@@ -128,18 +141,14 @@ class LibrarySidebar extends StatelessWidget {
   Widget _sectionLabel(BuildContext context, String label) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        8,
+        OrbitSpacing.two,
         OrbitSpacing.four,
-        8,
+        OrbitSpacing.two,
         OrbitSpacing.one,
       ),
       child: Text(
         label.toUpperCase(),
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: OrbitColors.textSecondary,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.6,
-            ),
+        style: Theme.of(context).textTheme.labelSmall,
       ),
     );
   }
@@ -154,18 +163,21 @@ class LibrarySidebar extends StatelessWidget {
     return ListTile(
       key: key,
       dense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      leading: Icon(icon, size: 21, color: OrbitColors.textSecondary),
+      contentPadding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.two),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(OrbitRadii.medium),
+      ),
+      leading: Icon(icon, size: 20, color: OrbitColors.textSecondary),
       title: Text(
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
+        style: Theme.of(context).textTheme.titleSmall,
       ),
-      onTap: onTap,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
     );
   }
 }

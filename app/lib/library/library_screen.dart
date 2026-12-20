@@ -16,7 +16,7 @@ import '../sharing/orbit_picker.dart';
 import '../transfers/transfers_button.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
-import '../ui/liquid_glass.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
 import '../vault/thumbnail_cache.dart';
 import '../vault/vault_service.dart';
@@ -96,13 +96,35 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   var _loadScheduled = false;
   var _folderGeneration = 0;
   var _firstPageGeneration = 0;
+  var _summaryFailed = false;
   LibrarySummary? _summary;
+  final Set<String> _movingIds = {};
+  final Set<String> _openingActionIds = {};
+  Key? _selectionBusyKey;
+  late final ThumbnailLoader _loadThumbnail;
 
   ScaffoldMessengerState get _messenger => _messengerKey.currentState!;
+
+  void _toast(
+    String message, {
+    String? actionLabel,
+    VoidCallback? onAction,
+    double bottomOffset = 0,
+  }) {
+    if (!mounted) return;
+    OrbitToast.showOn(
+      _messengerKey.currentState,
+      message,
+      actionLabel: actionLabel,
+      onAction: onAction,
+      bottomOffset: bottomOffset,
+    );
+  }
 
   @override
   void initState() {
     super.initState();
+    _loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
     _scrollController.addListener(_onScroll);
     final db = ref.read(databaseProvider);
     _favoriteIdsSub = db.watchFavoriteIds().listen((ids) {
@@ -293,9 +315,27 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         child: Scaffold(
           backgroundColor: Colors.transparent,
           floatingActionButton: _selecting ? null : _fabColumn(context),
-          bottomNavigationBar: _selecting
-              ? FileSelectionBar(actions: _selectionActions(context))
-              : null,
+          bottomNavigationBar: AnimatedSwitcher(
+            duration: orbitFade(context),
+            transitionBuilder: (child, animation) {
+              final offset = Tween<Offset>(
+                begin: const Offset(0, 0.25),
+                end: Offset.zero,
+              ).animate(
+                CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+              );
+              return FadeTransition(
+                opacity: animation,
+                child: SlideTransition(position: offset, child: child),
+              );
+            },
+            child: _selecting
+                ? FileSelectionBar(
+                    actions: _selectionActions(context),
+                    busyKey: _selectionBusyKey,
+                  )
+                : const SizedBox.shrink(),
+          ),
           body: SafeArea(
             top: false,
             child: wide
@@ -335,20 +375,37 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        FloatingActionButton(
+        FloatingActionButton.small(
           key: const ValueKey('new-folder-fab'),
           heroTag: 'library-new-folder',
           tooltip: l10n.libraryNewFolder,
+          backgroundColor: OrbitColors.surfaceRaised,
+          foregroundColor: OrbitColors.accent,
+          elevation: 0,
+          focusElevation: 0,
+          hoverElevation: 0,
+          highlightElevation: 0,
           onPressed: _newFolder,
-          child: const Icon(Icons.create_new_folder_outlined, size: 22),
+          child: const Icon(Icons.create_new_folder_outlined, size: 20),
         ),
-        const SizedBox(height: OrbitSpacing.three),
+        const SizedBox(height: OrbitSpacing.two),
         FloatingActionButton.extended(
           key: const ValueKey('import-fab'),
           heroTag: 'library-import',
           tooltip: l10n.libraryImportTooltip,
+          extendedPadding: const EdgeInsets.symmetric(horizontal: 14),
+          extendedIconLabelSpacing: 6,
           onPressed: _staging ? null : _importFile,
-          icon: const Icon(Icons.add_rounded, size: 22),
+          icon: _staging
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: OrbitColors.onAccent,
+                  ),
+                )
+              : const Icon(Icons.add_rounded, size: 20),
           label: Text(l10n.libraryImport),
         ),
       ],
@@ -363,6 +420,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     if (_started) {
       _selecting = false;
       _selected.clear();
+      _selectionBusyKey = null;
       if (_scrollController.hasClients) {
         _scrollOffsets[_folderKey(_folderParentId)] = _scrollController.offset;
       }
@@ -413,6 +471,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     _counts = const {};
     _sizes = const {};
     _summary = null;
+    _summaryFailed = false;
     _firstLoading = true;
     _firstError = false;
     _moreLoading = false;
@@ -451,9 +510,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           _folderParentId != null) {
         return;
       }
-      setState(() => _summary = summary);
+      setState(() {
+        _summary = summary;
+        _summaryFailed = false;
+      });
     } on Object {
-      // The list stays usable when the summary query fails.
+      if (!mounted || generation != _folderGeneration) return;
+      setState(() => _summaryFailed = true);
     }
   }
 
@@ -605,17 +668,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         visible.every((row) => _selected.contains(row.id));
     return SliverAppBar(
       pinned: true,
-      toolbarHeight: 64,
-      backgroundColor: Colors.transparent,
+      toolbarHeight: 56,
+      backgroundColor: OrbitColors.background,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
-      flexibleSpace: GlassSurface(
-        borderRadius: BorderRadius.zero,
-        blur: 16,
-        tint: OrbitColors.glassTint,
-        opacity: OrbitColors.isDark ? 0.80 : 0.82,
-        border: Border(
-          bottom: BorderSide(color: OrbitColors.hairline.withOpacity(0.7)),
+      flexibleSpace: DecoratedBox(
+        decoration: BoxDecoration(
+          color: OrbitColors.background,
+          border: Border(
+            bottom: BorderSide(color: OrbitColors.hairline.withOpacity(0.6)),
+          ),
         ),
         child: const SizedBox.expand(),
       ),
@@ -633,7 +695,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   onPressed: () => _jumpTo(path, path.length - 1),
                   icon: const Icon(Icons.arrow_back_rounded),
                 ),
-      titleSpacing: path.isEmpty && !_selecting ? OrbitSpacing.four : 0,
+      titleSpacing: path.isEmpty && !_selecting ? OrbitSpacing.page : 0,
       title: Semantics(
         identifier: 'library-title',
         header: true,
@@ -642,12 +704,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           key: const ValueKey('library-title'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 28,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.6,
-            color: OrbitColors.textPrimary,
-          ),
+          style: Theme.of(context).textTheme.headlineSmall,
         ),
       ),
       actions: [
@@ -657,10 +714,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             onPressed: _toggleSelectAll,
             child: Text(
               allSelected ? l10n.actionClearAll : l10n.actionSelectAll,
-              style: TextStyle(
-                color: OrbitColors.accent,
-                fontWeight: FontWeight.w700,
-              ),
             ),
           ),
           const SizedBox(width: OrbitSpacing.two),
@@ -812,48 +865,44 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        OrbitSpacing.four,
+        OrbitSpacing.page,
         OrbitSpacing.two,
-        OrbitSpacing.four,
+        OrbitSpacing.page,
         OrbitSpacing.three,
       ),
       child: Tooltip(
         message: l10n.librarySearchTooltip,
-        child: GlassSurface(
-          borderRadius: BorderRadius.circular(18),
-          blur: 16,
-          tint: OrbitColors.glassTint,
-          opacity: OrbitColors.isDark ? 0.68 : 0.72,
-          child: Material(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(18),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: const ValueKey('library-search'),
-              onTap: _openSearch,
-              child: SizedBox(
-                height: 52,
-                child: Row(
-                  children: [
-                    const SizedBox(width: OrbitSpacing.four),
-                    Icon(
-                      Icons.search_rounded,
-                      size: 22,
-                      color: OrbitColors.textSecondary,
-                    ),
-                    const SizedBox(width: OrbitSpacing.three),
-                    Expanded(
-                      child: Text(
-                        l10n.librarySearchPlaceholder,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: OrbitColors.textSecondary,
-                          fontWeight: FontWeight.w500,
-                        ),
+        child: Material(
+          color: OrbitColors.surfaceRaised,
+          borderRadius: BorderRadius.circular(OrbitRadii.medium),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: const ValueKey('library-search'),
+            onTap: _openSearch,
+            child: SizedBox(
+              height: 48,
+              child: Row(
+                children: [
+                  const SizedBox(width: OrbitSpacing.three),
+                  Icon(
+                    Icons.search_rounded,
+                    size: 20,
+                    color: OrbitColors.textSecondary,
+                  ),
+                  const SizedBox(width: OrbitSpacing.two),
+                  Expanded(
+                    child: Text(
+                      l10n.librarySearchPlaceholder,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: OrbitColors.textSecondary,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
-                    const SizedBox(width: OrbitSpacing.four),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: OrbitSpacing.three),
+                ],
               ),
             ),
           ),
@@ -867,7 +916,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     required LibrarySummary? summary,
   }) {
     final slivers = <Widget>[];
-    final hasContent = summary != null && summary.files + summary.folders > 0;
+    if (summary == null) {
+      if (!_summaryFailed && !_firstError) {
+        slivers.add(
+          SliverToBoxAdapter(child: _summarySkeleton(context)),
+        );
+      }
+      return slivers;
+    }
+    final hasContent = summary.files + summary.folders > 0;
     if (hasContent) {
       slivers.add(SliverToBoxAdapter(child: _summaryCard(context, summary)));
       slivers.add(SliverToBoxAdapter(child: _categoryStrip(context, summary)));
@@ -875,75 +932,117 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     return slivers;
   }
 
-  Widget _summaryCard(BuildContext context, LibrarySummary summary) {
-    final theme = Theme.of(context);
-    final l10n = context.l10n;
-    final filesLabel = l10n.filesCount(summary.files);
-    final foldersLabel = l10n.foldersCount(summary.folders);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        OrbitSpacing.four,
-        0,
-        OrbitSpacing.four,
-        OrbitSpacing.three,
-      ),
-      child: OrbitPressable(
-        key: const ValueKey('library-summary-card'),
-        borderRadius: BorderRadius.circular(OrbitRadii.large),
-        semanticLabel: l10n.libraryEncryptedSemantics(filesLabel, foldersLabel),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (context) => const HealthScreen()),
+  Widget _summarySkeleton(BuildContext context) {
+    final radius = BorderRadius.circular(OrbitRadii.large);
+    return ExcludeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          OrbitSpacing.page,
+          0,
+          OrbitSpacing.page,
+          OrbitSpacing.three,
         ),
-        child: GlassSurface(
-          borderRadius: BorderRadius.circular(OrbitRadii.large),
-          blur: 14,
-          tint: OrbitColors.glassTint,
-          opacity: OrbitColors.isDark ? 0.72 : 0.78,
-          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-          child: Row(
+        child: Container(
+          height: 68,
+          padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.three),
+          decoration: BoxDecoration(
+            color: OrbitColors.surfaceRaised,
+            borderRadius: radius,
+          ),
+          child: const Row(
             children: [
-              IconBadge(
-                icon: Icons.lock_outline_rounded,
-                color: OrbitColors.accent,
-                filled: true,
-                size: 44,
-              ),
-              const SizedBox(width: OrbitSpacing.three),
+              OrbitSkeleton(width: 40, height: 40, radius: OrbitRadii.tile),
+              SizedBox(width: OrbitSpacing.three),
               Expanded(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      l10n.libraryEncryptedOnPhone,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '$filesLabel · $foldersLabel',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontSize: 13.5,
-                      ),
-                    ),
+                    OrbitSkeleton(width: 140, height: 12),
+                    SizedBox(height: OrbitSpacing.two),
+                    OrbitSkeleton(width: 96, height: 10),
                   ],
                 ),
               ),
-              const SizedBox(width: OrbitSpacing.two),
-              ExcludeSemantics(
-                child: Icon(
-                  Icons.chevron_right_rounded,
-                  color: OrbitColors.textSecondary,
-                  size: 22,
-                ),
-              ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _summaryCard(BuildContext context, LibrarySummary summary) {
+    final theme = Theme.of(context);
+    final l10n = context.l10n;
+    final filesLabel = l10n.filesCount(summary.files);
+    final foldersLabel = l10n.foldersCount(summary.folders);
+    final radius = BorderRadius.circular(OrbitRadii.large);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        OrbitSpacing.page,
+        0,
+        OrbitSpacing.page,
+        OrbitSpacing.three,
+      ),
+      child: OrbitPressable(
+        key: const ValueKey('library-summary-card'),
+        borderRadius: radius,
+        semanticLabel: l10n.libraryEncryptedSemantics(filesLabel, foldersLabel),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (context) => const HealthScreen()),
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: OrbitColors.surfaceRaised,
+            borderRadius: radius,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              OrbitSpacing.three,
+              OrbitSpacing.three,
+              OrbitSpacing.two,
+              OrbitSpacing.three,
+            ),
+            child: Row(
+              children: [
+                IconBadge(
+                  icon: Icons.lock_outline_rounded,
+                  color: OrbitColors.accent,
+                  filled: true,
+                  size: 38,
+                ),
+                const SizedBox(width: OrbitSpacing.three),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.libraryEncryptedOnPhone,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '$filesLabel · $foldersLabel',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: OrbitSpacing.two),
+                ExcludeSemantics(
+                  child: Icon(
+                    Icons.chevron_right_rounded,
+                    color: OrbitColors.textSecondary,
+                    size: 20,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -970,15 +1069,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final l10n = context.l10n;
     return LayoutBuilder(
       builder: (context, constraints) {
-        const gap = OrbitSpacing.three - 2;
-        final available = constraints.maxWidth - OrbitSpacing.four * 2;
+        const gap = OrbitSpacing.two;
+        final available = constraints.maxWidth - OrbitSpacing.page * 2;
         final columns = available >= 552 ? 5 : 3;
         final tileWidth = (available - gap * (columns - 1)) / columns;
+        final radius = BorderRadius.circular(OrbitRadii.large);
         return Padding(
           padding: const EdgeInsets.fromLTRB(
-            OrbitSpacing.four,
+            OrbitSpacing.page,
             0,
-            OrbitSpacing.four,
+            OrbitSpacing.page,
             OrbitSpacing.three,
           ),
           child: Wrap(
@@ -990,7 +1090,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   width: tileWidth,
                   child: OrbitPressable(
                     key: ValueKey('category-${filter.name}'),
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: radius,
                     semanticLabel: l10n.libraryCategorySemantics(
                       localizedFilterLabel(filter, l10n),
                       l10n.itemsCount(countFor(filter)),
@@ -998,32 +1098,21 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     ),
                     onTap: () => _openCategory(filter),
                     child: Container(
-                      constraints: const BoxConstraints(minHeight: 92),
-                      padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
+                      constraints: const BoxConstraints(minHeight: 80),
+                      padding: const EdgeInsets.all(OrbitSpacing.two),
                       decoration: BoxDecoration(
                         color: OrbitColors.surfaceRaised,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: OrbitColors.hairline),
+                        borderRadius: radius,
                       ),
                       child: ExcludeSemantics(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  filterIcon(filter),
-                                  size: 22,
-                                  color: OrbitColors.textSecondary,
-                                ),
-                                const SizedBox(width: 2),
-                                Icon(
-                                  Icons.chevron_right_rounded,
-                                  size: 16,
-                                  color: OrbitColors.textSecondary,
-                                ),
-                              ],
+                            Icon(
+                              filterIcon(filter),
+                              size: 20,
+                              color: OrbitColors.textSecondary,
                             ),
                             const SizedBox(height: OrbitSpacing.two),
                             Text(
@@ -1031,11 +1120,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                height: 1.2,
-                              ),
+                              style: theme.textTheme.titleSmall,
                             ),
                             const SizedBox(height: 2),
                             Text(
@@ -1043,10 +1128,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                fontSize: 13,
-                                color: OrbitColors.textSecondary,
-                              ),
+                              style: theme.textTheme.bodySmall,
                             ),
                           ],
                         ),
@@ -1256,7 +1338,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       decoration: BoxDecoration(
         color: OrbitColors.surfaceRaised,
         shape: BoxShape.circle,
-        border: Border.all(color: OrbitColors.hairline),
       ),
       child: child,
     );
@@ -1377,13 +1458,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       return [message(l10n.libraryVaultOpenFailed)];
     }
     if (ready.isLoading) {
-      return const [SliverToBoxAdapter(child: SizedBox.shrink())];
+      return [SliverToBoxAdapter(child: _loadingSkeleton())];
     }
     if (_firstError) {
       return [message(l10n.libraryLoadFailed)];
     }
     if (_firstLoading) {
-      return const [SliverToBoxAdapter(child: SizedBox.shrink())];
+      return [SliverToBoxAdapter(child: _loadingSkeleton())];
     }
     if (rows.isEmpty) {
       return [
@@ -1462,79 +1543,151 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     ];
   }
 
+  Widget _loadingSkeleton() {
+    return ExcludeSemantics(
+      child: Padding(
+        key: const ValueKey('library-loading-skeleton'),
+        padding: const EdgeInsets.fromLTRB(
+          OrbitSpacing.three,
+          OrbitSpacing.two,
+          OrbitSpacing.three,
+          OrbitSpacing.four,
+        ),
+        child: Column(
+          children: [
+            for (var i = 0; i < 6; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: OrbitSpacing.two,
+                ),
+                child: Row(
+                  children: [
+                    const OrbitSkeleton(
+                      width: 44,
+                      height: 44,
+                      radius: OrbitRadii.tile,
+                    ),
+                    const SizedBox(width: OrbitSpacing.three),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          OrbitSkeleton(
+                            width: 150.0 + (i % 3) * 24,
+                            height: 12,
+                          ),
+                          const SizedBox(height: OrbitSpacing.two),
+                          const OrbitSkeleton(width: 96, height: 10),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _busyIndicator(NodeRow row) {
+    return Padding(
+      padding: const EdgeInsets.all(OrbitSpacing.two),
+      child: SizedBox(
+        key: ValueKey('busy-${row.id}'),
+        width: 18,
+        height: 18,
+        child: const CircularProgressIndicator(strokeWidth: 2),
+      ),
+    );
+  }
+
   Widget _row(
     BuildContext context,
     NodeRow row,
     Map<String, int> counts,
     Map<String, int> sizes,
   ) {
+    final theme = Theme.of(context);
     final folder = row.kind == NodeKind.folder.index;
     final selected = _selected.contains(row.id);
-    final radius = BorderRadius.circular(16);
-    Widget child = Material(
-      color: selected ? OrbitColors.accentSoft : Colors.transparent,
-      borderRadius: radius,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _openRow(row),
-        onLongPress: () {
-          if (_selecting) {
-            _toggleSelected(row);
-          } else {
-            _enterSelection(row);
-          }
-        },
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 76),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: OrbitSpacing.three,
-              vertical: OrbitSpacing.two + 2,
-            ),
-            child: Row(
-              children: [
-                if (_selecting) ...[
-                  Checkbox(
-                    key: ValueKey('select-check-${row.id}'),
-                    value: selected,
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    onChanged: (_) => _toggleSelected(row),
+    final busy =
+        _movingIds.contains(row.id) || _openingActionIds.contains(row.id);
+    final radius = BorderRadius.circular(OrbitRadii.large);
+    Widget child = AnimatedContainer(
+      duration: orbitFade(context),
+      decoration: BoxDecoration(
+        color: selected
+            ? OrbitColors.accentSoft.withOpacity(0.85)
+            : Colors.transparent,
+        borderRadius: radius,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _openRow(row),
+          onLongPress: () {
+            if (_selecting) {
+              _toggleSelected(row);
+            } else {
+              _enterSelection(row);
+            }
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: OrbitSpacing.three,
+                vertical: OrbitSpacing.two,
+              ),
+              child: Row(
+                children: [
+                  if (_selecting) ...[
+                    Checkbox(
+                      key: ValueKey('select-check-${row.id}'),
+                      value: selected,
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      onChanged: (_) => _toggleSelected(row),
+                    ),
+                    const SizedBox(width: OrbitSpacing.one),
+                  ],
+                  _leadingTile(row, folder, size: 44),
+                  const SizedBox(width: OrbitSpacing.three),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          row.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            height: 1.3,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _subtitle(row, folder, counts, sizes),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(width: OrbitSpacing.one),
+                  if (!_selecting && busy)
+                    _busyIndicator(row)
+                  else ...[
+                    if (!_selecting) _dragHandle(row),
+                    if (!_selecting) _rowMenu(row),
+                  ],
                 ],
-                _leadingTile(row, folder, size: 52),
-                const SizedBox(width: OrbitSpacing.three + 2),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        row.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              height: 1.3,
-                            ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        _subtitle(row, folder, counts, sizes),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              fontSize: 13.5,
-                            ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (!_selecting) _dragHandle(row),
-                if (!_selecting) _rowMenu(row),
-              ],
+              ),
             ),
           ),
         ),
@@ -1561,16 +1714,24 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     Map<String, int> counts,
     Map<String, int> sizes,
   ) {
+    final theme = Theme.of(context);
     final folder = row.kind == NodeKind.folder.index;
     final selected = _selected.contains(row.id);
-    final radius = BorderRadius.circular(18);
-    Widget child = DecoratedBox(
+    final busy =
+        _movingIds.contains(row.id) || _openingActionIds.contains(row.id);
+    final radius = BorderRadius.circular(OrbitRadii.large);
+    Widget child = AnimatedContainer(
       key: ValueKey('grid-${row.id}'),
+      duration: orbitFade(context),
       decoration: BoxDecoration(
-        color: selected ? OrbitColors.accentSoft : OrbitColors.surfaceRaised,
+        color: selected
+            ? OrbitColors.accentSoft.withOpacity(0.85)
+            : OrbitColors.surfaceRaised,
         borderRadius: radius,
         border: Border.all(
-          color: selected ? OrbitColors.accent : OrbitColors.hairline,
+          color: selected
+              ? OrbitColors.accent
+              : OrbitColors.hairline.withOpacity(0.55),
         ),
       ),
       child: Material(
@@ -1596,29 +1757,31 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     LayoutBuilder(
                       builder: (context, tileConstraints) => Row(
                         children: [
-                          _leadingTile(row, folder, size: 56),
+                          _leadingTile(row, folder, size: 48),
                           const Spacer(),
-                          if (!_selecting && tileConstraints.maxWidth >= 126)
-                            _dragHandle(row, compact: true),
-                          if (!_selecting) _rowMenu(row),
+                          if (busy)
+                            _busyIndicator(row)
+                          else ...[
+                            if (!_selecting && tileConstraints.maxWidth >= 126)
+                              _dragHandle(row, compact: true),
+                            if (!_selecting) _rowMenu(row),
+                          ],
                         ],
                       ),
                     ),
-                    const SizedBox(height: OrbitSpacing.three),
+                    const SizedBox(height: OrbitSpacing.two),
                     Text(
                       row.name,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                      style: theme.textTheme.titleSmall,
                     ),
                     const Spacer(),
                     Text(
                       _subtitle(row, folder, counts, sizes),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: theme.textTheme.bodySmall,
                     ),
                   ],
                 ),
@@ -1628,15 +1791,31 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   top: 6,
                   left: 6,
                   child: IgnorePointer(
-                    child: Icon(
-                      selected
-                          ? Icons.check_circle_rounded
-                          : Icons.radio_button_unchecked_rounded,
+                    child: SizedBox(
                       key: ValueKey('select-check-${row.id}'),
-                      color: selected
-                          ? OrbitColors.accent
-                          : OrbitColors.textSecondary,
-                      size: 22,
+                      width: 22,
+                      height: 22,
+                      child: AnimatedSwitcher(
+                        duration: orbitFade(context),
+                        transitionBuilder: (child, animation) =>
+                            ScaleTransition(
+                          scale: animation,
+                          child: FadeTransition(
+                            opacity: animation,
+                            child: child,
+                          ),
+                        ),
+                        child: Icon(
+                          selected
+                              ? Icons.check_circle_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          key: ValueKey(selected),
+                          color: selected
+                              ? OrbitColors.accent
+                              : OrbitColors.textSecondary,
+                          size: 22,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -1660,7 +1839,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         if (candidateData.isEmpty) return child;
         return DecoratedBox(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(OrbitRadii.large),
             border: Border.all(color: OrbitColors.accent, width: 1.5),
           ),
           child: child,
@@ -1673,6 +1852,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     return Draggable<String>(
       key: ValueKey('drag-${row.id}'),
       data: row.id,
+      onDragStarted: () {
+        HapticFeedback.selectionClick();
+      },
       feedback: Material(
         color: Colors.transparent,
         child: Container(
@@ -1680,7 +1862,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             color: OrbitColors.surfaceRaised,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(OrbitRadii.small),
             border: Border.all(color: OrbitColors.accent),
           ),
           child: Text(
@@ -1709,33 +1891,44 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Future<void> _moveDragged(String draggedId, NodeRow folder) async {
+    if (_movingIds.contains(draggedId)) return;
     final l10n = context.l10n;
-    final messenger = _messenger;
+    setState(() {
+      _movingIds.add(draggedId);
+      _movingIds.add(folder.id);
+    });
     try {
       await ref.read(vaultServiceProvider).move(draggedId, folder.id);
+      if (!mounted) return;
       HapticFeedback.selectionClick();
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.libraryMovedToFolder(folder.name))),
-      );
+      _toast(l10n.libraryMovedToFolder(folder.name));
     } on VaultServiceException catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(error.message)));
-    } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.libraryMoveFailed)),
+      if (!mounted) return;
+      _toast(
+        error.message.isEmpty ? l10n.libraryMoveFailed : error.message,
       );
+    } on Object {
+      if (!mounted) return;
+      _toast(l10n.libraryMoveFailed);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _movingIds.remove(draggedId);
+          _movingIds.remove(folder.id);
+        });
+      }
     }
   }
 
   Widget _leadingTile(NodeRow row, bool folder, {double size = 44}) {
-    if (folder || !isThumbnailImageName(row.name)) {
-      return TypeTile(name: row.name, folder: folder, size: size);
+    if (folder) {
+      return TypeTile(name: row.name, folder: true, size: size);
     }
-    final service = ref.read(vaultServiceProvider);
-    return ThumbnailImage(
+    return FileTile(
       nodeId: row.id,
       name: row.name,
       size: size,
-      loadThumbnail: service.thumbnailEntryFor,
+      loadThumbnail: _loadThumbnail,
     );
   }
 
@@ -1758,35 +1951,63 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       size: _sizes[row.id],
       itemCount: _counts[row.id],
       archiveParentId: _folderParentId,
-      loadThumbnail: ref.read(vaultServiceProvider).thumbnailEntryFor,
+      loadThumbnail: _loadThumbnail,
+      onBusy: (busy) {
+        if (!mounted) return;
+        setState(() {
+          if (busy) {
+            _openingActionIds.add(row.id);
+          } else {
+            _openingActionIds.remove(row.id);
+          }
+        });
+      },
     );
+  }
+
+  ValueChanged<bool> _selectionBusy(String name) {
+    final key = ValueKey(name);
+    return (busy) {
+      if (!mounted) return;
+      if (busy) {
+        setState(() => _selectionBusyKey = key);
+      } else if (_selectionBusyKey == key) {
+        setState(() => _selectionBusyKey = null);
+      }
+    };
   }
 
   void _enterSelection(NodeRow row) {
     HapticFeedback.mediumImpact();
+    ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
+    _messengerKey.currentState?.removeCurrentSnackBar();
     setState(() {
       _selecting = true;
       _selected.add(row.id);
+      _selectionBusyKey = null;
     });
   }
 
   void _endSelection() {
     if (!mounted) return;
-    if (_selecting || _selected.isNotEmpty) {
+    if (_selecting || _selected.isNotEmpty || _selectionBusyKey != null) {
       setState(() {
         _selecting = false;
         _selected.clear();
+        _selectionBusyKey = null;
       });
     }
   }
 
   void _toggleSelected(NodeRow row) {
+    HapticFeedback.selectionClick();
     setState(() {
       if (!_selected.add(row.id)) _selected.remove(row.id);
     });
   }
 
   void _toggleSelectAll() {
+    HapticFeedback.selectionClick();
     final visible = _displayRows();
     final allSelected = visible.isNotEmpty &&
         visible.every((row) => _selected.contains(row.id));
@@ -1889,9 +2110,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ),
     );
     if (!mounted || outcome == null) return;
-    _messenger.removeCurrentSnackBar();
-    _messenger.showSnackBar(SnackBar(content: Text(outcome.message)));
-    if (outcome.success) _endSelection();
+    if (outcome.success) {
+      _endSelection();
+      _toast(outcome.message);
+    } else {
+      _toast(outcome.message, bottomOffset: OrbitToast.barClearance);
+    }
   }
 
   Future<void> _renameSelection() async {
@@ -1906,24 +2130,47 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         onRenamed: () {
           if (mounted) _endSelection();
         },
+        onBusy: _selectionBusy('selection-rename'),
+        bottomOffset: OrbitToast.barClearance,
       );
       return;
     }
-    final ok = await batchRenameNodes(context, ref, _messenger, rows);
+    final ok = await batchRenameNodes(
+      context,
+      ref,
+      _messenger,
+      rows,
+      onBusy: _selectionBusy('selection-rename'),
+      bottomOffset: OrbitToast.barClearance,
+    );
     if (ok && mounted) _endSelection();
   }
 
   Future<void> _shareSelection() async {
     final rows = _selectedRows();
     if (rows.isEmpty) return;
-    final ok = await shareNodes(context, ref, _messenger, rows);
+    final ok = await shareNodes(
+      context,
+      ref,
+      _messenger,
+      rows,
+      onBusy: _selectionBusy('selection-share'),
+      bottomOffset: OrbitToast.barClearance,
+    );
     if (ok && mounted) _endSelection();
   }
 
   Future<void> _saveSelectionCopy() async {
     final rows = _selectedRows();
     if (rows.length != 1) return;
-    await saveCopyNode(context, ref, _messenger, rows.single);
+    await saveCopyNode(
+      context,
+      ref,
+      _messenger,
+      rows.single,
+      onBusy: _selectionBusy('selection-save-copy'),
+      bottomOffset: OrbitToast.barClearance,
+    );
   }
 
   Future<void> _showSelectionDetails() async {
@@ -1938,6 +2185,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       size: _sizes[row.id],
       itemCount: _counts[row.id],
       location: location,
+      loadThumbnail: _loadThumbnail,
     );
   }
 
@@ -1950,6 +2198,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       [for (final row in rows) row.id],
       !allFavorite,
       context.l10n,
+      onBusy: _selectionBusy('selection-favorite'),
+      bottomOffset: OrbitToast.barClearance,
     );
     if (mounted) _endSelection();
   }
@@ -1957,7 +2207,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Future<void> _hideSelection() async {
     final rows = _selectedRows();
     if (rows.isEmpty) return;
-    final ok = await hideNodes(ref, _messenger, rows, context.l10n);
+    final ok = await hideNodes(
+      ref,
+      _messenger,
+      rows,
+      context.l10n,
+      onBusy: _selectionBusy('selection-hide'),
+      bottomOffset: OrbitToast.barClearance,
+    );
     if (ok && mounted) _endSelection();
   }
 
@@ -1970,6 +2227,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       rows,
       context.l10n,
       parentId: _folderParentId,
+      onBusy: _selectionBusy('selection-compress'),
+      bottomOffset: OrbitToast.barClearance,
     );
     if (ok && mounted) _endSelection();
   }
@@ -1977,7 +2236,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Future<void> _deleteSelection() async {
     final rows = _selectedRows();
     if (rows.isEmpty) return;
-    final ok = await deleteNodes(context, ref, _messenger, rows);
+    final ok = await deleteNodes(
+      context,
+      ref,
+      _messenger,
+      rows,
+      onBusy: _selectionBusy('selection-delete'),
+      bottomOffset: OrbitToast.barClearance,
+    );
     if (ok && mounted) _endSelection();
   }
 
@@ -1999,11 +2265,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   void _openRow(NodeRow row) {
-    HapticFeedback.selectionClick();
     if (_selecting) {
       _toggleSelected(row);
       return;
     }
+    HapticFeedback.selectionClick();
     if (row.kind == NodeKind.folder.index) {
       final path = ref.read(libraryPathProvider);
       ref.read(libraryPathProvider.notifier).state = [
@@ -2026,9 +2292,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final entries = await liveFolderPath(ref.read(databaseProvider), folderId);
     if (!mounted) return;
     if (entries.isEmpty) {
-      _messenger.showSnackBar(
-        SnackBar(content: Text(context.l10n.libraryFolderUnavailable)),
-      );
+      _toast(context.l10n.libraryFolderUnavailable);
       return;
     }
     ref.read(libraryPathProvider.notifier).state = [
@@ -2129,11 +2393,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       } on MissingPluginException {
         native = null;
       } on PlatformException {
-        if (mounted) {
-          _messenger.showSnackBar(
-            SnackBar(content: Text(l10n.libraryFilePickerFailed)),
-          );
-        }
+        if (mounted) _toast(l10n.libraryFilePickerFailed);
         return;
       }
       if (!mounted) return;
@@ -2148,11 +2408,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           allowMultiple: true,
         );
       } on Object {
-        if (mounted) {
-          _messenger.showSnackBar(
-            SnackBar(content: Text(l10n.libraryFilePickerFailed)),
-          );
-        }
+        if (mounted) _toast(l10n.libraryFilePickerFailed);
         return;
       }
       if (!mounted) return;
@@ -2169,7 +2425,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     if (documents.isEmpty) return;
     final path = ref.read(libraryPathProvider);
     final parentId = path.isEmpty ? null : path.last.id;
-    final messenger = _messenger;
     final queue = ref.read(transferQueueProvider);
     var added = 0;
     String? firstFailure;
@@ -2201,7 +2456,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         firstFailure ??= l10n.shareAddFailed;
       }
     }
-    _finishImport(added, documents.length, firstFailure, messenger, l10n);
+    _finishImport(added, documents.length, firstFailure, l10n);
   }
 
   Future<void> _enqueuePickedFiles(
@@ -2214,15 +2469,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     ];
     if (picked.isEmpty) {
       if (result != null && result.files.isNotEmpty) {
-        _messenger.showSnackBar(
-          SnackBar(content: Text(l10n.libraryCouldNotReadFile)),
-        );
+        _toast(l10n.libraryCouldNotReadFile);
       }
       return;
     }
     final path = ref.read(libraryPathProvider);
     final parentId = path.isEmpty ? null : path.last.id;
-    final messenger = _messenger;
     final queue = ref.read(transferQueueProvider);
     var added = 0;
     String? firstFailure;
@@ -2244,20 +2496,21 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         firstFailure ??= l10n.shareAddFailed;
       }
     }
-    _finishImport(added, picked.length, firstFailure, messenger, l10n);
+    _finishImport(added, picked.length, firstFailure, l10n);
   }
 
   void _finishImport(
     int added,
     int total,
     String? firstFailure,
-    ScaffoldMessengerState messenger,
     AppLocalizations l10n,
   ) {
     if (!mounted) return;
     if (added == 0) {
-      messenger.showSnackBar(
-        _importFailed(firstFailure ?? l10n.shareAddFailed, l10n),
+      _toast(
+        firstFailure == null || firstFailure.isEmpty
+            ? l10n.shareAddFailed
+            : firstFailure,
       );
       return;
     }
@@ -2267,72 +2520,30 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         : added == total
             ? l10n.libraryAddedFiles(added)
             : l10n.libraryAddedSomeFiles(added, total);
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(message),
-        action: SnackBarAction(
-          label: l10n.actionView,
-          onPressed: () {
-            ref.read(transfersOpenProvider.notifier).state = true;
-          },
-        ),
-      ),
+    _toast(
+      message,
+      actionLabel: l10n.actionView,
+      onAction: () {
+        ref.read(transfersOpenProvider.notifier).state = true;
+      },
     );
-    if (firstFailure != null && mounted) {
-      messenger.showSnackBar(_importFailed(firstFailure, l10n));
+    if (firstFailure != null) {
+      _toast(
+        firstFailure.isEmpty ? l10n.shareAddFailed : firstFailure,
+      );
     }
-  }
-
-  SnackBar _importFailed(String message, AppLocalizations l10n) {
-    return SnackBar(
-      content: Text(message.isEmpty ? l10n.shareAddFailed : message),
-      action: SnackBarAction(label: l10n.actionOk, onPressed: () {}),
-    );
   }
 
   Future<void> _newFolder() async {
     final l10n = context.l10n;
-    var name = '';
-    final entered = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.libraryNewFolder),
-        content: TextField(
-          key: const ValueKey('new-folder-field'),
-          autofocus: true,
-          textInputAction: TextInputAction.done,
-          decoration: InputDecoration(labelText: l10n.libraryFolderNameLabel),
-          onChanged: (value) => name = value,
-          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(l10n.actionCancel),
-          ),
-          FilledButton(
-            key: const ValueKey('new-folder-create'),
-            onPressed: () => Navigator.of(dialogContext).pop(name),
-            child: Text(l10n.actionCreate),
-          ),
-        ],
-      ),
-    );
-    if (entered == null || entered.trim().isEmpty || !mounted) return;
     final path = ref.read(libraryPathProvider);
-    final messenger = _messenger;
-    try {
-      await ref.read(vaultServiceProvider).createFolder(
-            path.isEmpty ? null : path.last.id,
-            entered,
-          );
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.libraryFolderCreated)),
-      );
-    } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.libraryFolderCreateFailed)),
-      );
-    }
+    final parentId = path.isEmpty ? null : path.last.id;
+    final created = await showNewFolderDialog(
+      context: context,
+      onCreate: (name) =>
+          ref.read(vaultServiceProvider).createFolder(parentId, name),
+    );
+    if (!created || !mounted) return;
+    _toast(l10n.libraryFolderCreated);
   }
 }

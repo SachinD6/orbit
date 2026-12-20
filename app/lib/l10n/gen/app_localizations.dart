@@ -1825,6 +1825,72 @@ abstract class AppLocalizations {
   /// **'Delete permanently?'**
   String get trashDeleteConfirmTitle;
 
+  /// No description provided for @deleteConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to Trash?'**
+  String get deleteConfirmTitle;
+
+  /// No description provided for @deleteConfirmAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to Trash'**
+  String get deleteConfirmAction;
+
+  /// No description provided for @deleteConfirmSingleBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} will be moved to Trash. You can restore it later.'**
+  String deleteConfirmSingleBody(String name);
+
+  /// No description provided for @deleteConfirmManyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 item will be moved to Trash. You can restore it later.} other{{count} items will be moved to Trash. You can restore them later.}}'**
+  String deleteConfirmManyBody(int count);
+
+  /// No description provided for @exportConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Export decrypted files?'**
+  String get exportConfirmTitle;
+
+  /// No description provided for @exportConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Every file will be written as plaintext into the folder you pick. That decrypted copy stays outside the vault until you delete it.'**
+  String get exportConfirmBody;
+
+  /// No description provided for @exportConfirmAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose folder'**
+  String get exportConfirmAction;
+
+  /// No description provided for @cameraFolderRemoveConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove camera folder?'**
+  String get cameraFolderRemoveConfirmTitle;
+
+  /// No description provided for @cameraFolderRemoveConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{path} will stop importing automatically.'**
+  String cameraFolderRemoveConfirmBody(String path);
+
+  /// No description provided for @cancelUploadConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel upload?'**
+  String get cancelUploadConfirmTitle;
+
+  /// No description provided for @cancelUploadConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} will stop uploading and unfinished transfer data will be discarded.'**
+  String cancelUploadConfirmBody(String name);
+
   /// No description provided for @trashDeleteConfirmBody.
   ///
   /// In en, this message translates to:

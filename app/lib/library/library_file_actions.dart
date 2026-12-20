@@ -12,8 +12,8 @@ import '../main.dart';
 import '../sharing/share_service.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
-import '../vault/thumbnail_cache.dart';
 import '../vault/vault_service.dart';
 import 'archive_screen.dart';
 import 'archive_service.dart';
@@ -42,15 +42,21 @@ enum FileAction {
   archive,
 }
 
-SnackBar failureSnack(String message, AppLocalizations l10n) => SnackBar(
-      content: Text(message.isEmpty ? l10n.libraryDeleteFailed : message),
-      action: SnackBarAction(label: l10n.actionOk, onPressed: () {}),
-    );
-
-void _showMessage(ScaffoldMessengerState messenger, String message) {
-  if (!messenger.mounted) return;
-  messenger.removeCurrentSnackBar();
-  messenger.showSnackBar(SnackBar(content: Text(message)));
+void _toast(
+  ScaffoldMessengerState? messenger,
+  String message, {
+  String? actionLabel,
+  VoidCallback? onAction,
+  double bottomOffset = 0,
+}) {
+  if (messenger == null || !messenger.mounted) return;
+  OrbitToast.showOn(
+    messenger,
+    message,
+    actionLabel: actionLabel,
+    onAction: onAction,
+    bottomOffset: bottomOffset,
+  );
 }
 
 Future<String> locationForParent(
@@ -83,12 +89,23 @@ Future<void> openNodeActionSheet({
   String? location,
   String? archiveParentId,
   ThumbnailLoader? loadThumbnail,
+  ValueChanged<bool>? onBusy,
 }) async {
   final l10n = context.l10n;
   final db = ref.read(databaseProvider);
-  final favorite = await FavoritesStore(db).isFavorite(row.id);
-  final resolvedLocation =
-      location ?? await locationForParent(ref, row.parentId, l10n);
+  onBusy?.call(true);
+  final bool favorite;
+  final String resolvedLocation;
+  try {
+    final favoriteFuture = FavoritesStore(db).isFavorite(row.id);
+    final locationFuture = location != null
+        ? Future<String>.value(location)
+        : locationForParent(ref, row.parentId, l10n);
+    favorite = await favoriteFuture;
+    resolvedLocation = await locationFuture;
+  } finally {
+    onBusy?.call(false);
+  }
   if (!context.mounted) return;
   final action = await showModalBottomSheet<FileAction>(
     context: context,
@@ -113,6 +130,7 @@ Future<void> openNodeActionSheet({
         size: size,
         itemCount: itemCount,
         location: resolvedLocation,
+        loadThumbnail: loadThumbnail,
       );
     case FileAction.saveCopy:
       await saveCopyNode(context, ref, messenger, row);
@@ -195,15 +213,15 @@ class _FileActionSheet extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  if (!folder && isThumbnailImageName(row.name))
-                    ThumbnailImage(
+                  if (folder)
+                    TypeTile(name: row.name, folder: true, size: 52)
+                  else
+                    FileTile(
                       nodeId: row.id,
                       name: row.name,
                       size: 52,
                       loadThumbnail: loadThumbnail,
-                    )
-                  else
-                    TypeTile(name: row.name, folder: folder, size: 52),
+                    ),
                   const SizedBox(width: OrbitSpacing.three),
                   Expanded(
                     child: Column(
@@ -345,6 +363,8 @@ Future<void> renameNodeWithDialog(
   ScaffoldMessengerState messenger,
   NodeRow row, {
   VoidCallback? onRenamed,
+  ValueChanged<bool>? onBusy,
+  double bottomOffset = 0,
 }) async {
   final l10n = context.l10n;
   var edited = row.name;
@@ -375,16 +395,21 @@ Future<void> renameNodeWithDialog(
     ),
   );
   if (name == null || name.trim().isEmpty || !context.mounted) return;
+  onBusy?.call(true);
   try {
     await ref.read(vaultServiceProvider).rename(row.id, name);
-    _showMessage(messenger, l10n.libraryRenamed);
+    _toast(messenger, l10n.libraryRenamed, bottomOffset: bottomOffset);
     onRenamed?.call();
   } on VaultServiceException catch (error) {
-    if (messenger.mounted) {
-      messenger.showSnackBar(failureSnack(error.message, l10n));
-    }
+    _toast(
+      messenger,
+      error.message.isEmpty ? l10n.libraryRenameFailed : error.message,
+      bottomOffset: bottomOffset,
+    );
   } on Object {
-    _showMessage(messenger, l10n.libraryRenameFailed);
+    _toast(messenger, l10n.libraryRenameFailed, bottomOffset: bottomOffset);
+  } finally {
+    onBusy?.call(false);
   }
 }
 
@@ -492,8 +517,10 @@ Future<bool> batchRenameNodes(
   BuildContext context,
   WidgetRef ref,
   ScaffoldMessengerState messenger,
-  List<NodeRow> rows,
-) async {
+  List<NodeRow> rows, {
+  ValueChanged<bool>? onBusy,
+  double bottomOffset = 0,
+}) async {
   if (rows.isEmpty) return false;
   final l10n = context.l10n;
   final values = await showDialog<_BatchRenameValues>(
@@ -511,21 +538,27 @@ Future<bool> batchRenameNodes(
     names[row.id] = '${values.prefix}$body${values.suffix}$ext';
     number++;
   }
+  onBusy?.call(true);
   try {
     await ref.read(vaultServiceProvider).renameMany(names);
-    _showMessage(
+    _toast(
       messenger,
       rows.length == 1
           ? l10n.libraryRenamed
           : l10n.batchRenamedMany(rows.length),
+      bottomOffset: bottomOffset,
     );
     return true;
   } on VaultServiceException catch (error) {
-    if (messenger.mounted) {
-      messenger.showSnackBar(failureSnack(error.message, l10n));
-    }
+    _toast(
+      messenger,
+      error.message.isEmpty ? l10n.batchRenameFailed : error.message,
+      bottomOffset: bottomOffset,
+    );
   } on Object {
-    _showMessage(messenger, l10n.batchRenameFailed);
+    _toast(messenger, l10n.batchRenameFailed, bottomOffset: bottomOffset);
+  } finally {
+    onBusy?.call(false);
   }
   return false;
 }
@@ -536,6 +569,7 @@ void showDetailsSheet(
   required String location,
   int? size,
   int? itemCount,
+  ThumbnailLoader? loadThumbnail,
 }) {
   showModalBottomSheet<void>(
     context: context,
@@ -545,6 +579,7 @@ void showDetailsSheet(
       size: size,
       itemCount: itemCount,
       location: location,
+      loadThumbnail: loadThumbnail,
     ),
   );
 }
@@ -561,12 +596,14 @@ class _DetailsSheet extends StatelessWidget {
     required this.size,
     required this.itemCount,
     required this.location,
+    this.loadThumbnail,
   });
 
   final NodeRow row;
   final int? size;
   final int? itemCount;
   final String location;
+  final ThumbnailLoader? loadThumbnail;
 
   @override
   Widget build(BuildContext context) {
@@ -621,7 +658,15 @@ class _DetailsSheet extends StatelessWidget {
             const SizedBox(height: OrbitSpacing.four),
             Row(
               children: [
-                TypeTile(name: row.name, folder: folder, size: 48),
+                if (folder)
+                  TypeTile(name: row.name, folder: true, size: 48)
+                else
+                  FileTile(
+                    nodeId: row.id,
+                    name: row.name,
+                    size: 48,
+                    loadThumbnail: loadThumbnail,
+                  ),
                 const SizedBox(width: OrbitSpacing.three),
                 Expanded(
                   child: Text(
@@ -641,8 +686,10 @@ class _DetailsSheet extends StatelessWidget {
               ),
               decoration: BoxDecoration(
                 color: OrbitColors.surface,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: OrbitColors.hairline),
+                borderRadius: BorderRadius.circular(OrbitRadii.large),
+                border: Border.all(
+                  color: OrbitColors.hairline.withOpacity(0.6),
+                ),
               ),
               child: Column(
                 children: [
@@ -693,8 +740,10 @@ Future<bool> saveCopyNode(
   BuildContext context,
   WidgetRef ref,
   ScaffoldMessengerState messenger,
-  NodeRow row,
-) async {
+  NodeRow row, {
+  ValueChanged<bool>? onBusy,
+  double bottomOffset = 0,
+}) async {
   final l10n = context.l10n;
   String? target;
   try {
@@ -702,10 +751,11 @@ Future<bool> saveCopyNode(
       dialogTitle: l10n.librarySaveCopyDialogTitle,
     );
   } on Object {
-    _showMessage(messenger, l10n.folderPickerFailed);
+    _toast(messenger, l10n.folderPickerFailed, bottomOffset: bottomOffset);
     return false;
   }
   if (target == null || target.isEmpty) return false;
+  onBusy?.call(true);
   try {
     final safeName = p.basename(row.name);
     var destination = File(p.join(target, safeName));
@@ -720,31 +770,66 @@ Future<bool> saveCopyNode(
           row.id,
           destination,
         );
-    _showMessage(messenger, l10n.librarySaved(p.basename(destination.path)));
+    _toast(
+      messenger,
+      l10n.librarySaved(p.basename(destination.path)),
+      bottomOffset: bottomOffset,
+    );
     return true;
   } on VaultServiceException catch (error) {
-    if (messenger.mounted) {
-      messenger.showSnackBar(failureSnack(error.message, l10n));
-    }
+    _toast(
+      messenger,
+      error.message.isEmpty ? l10n.librarySaveFailed : error.message,
+      bottomOffset: bottomOffset,
+    );
   } on Object {
-    _showMessage(messenger, l10n.librarySaveFailed);
+    _toast(messenger, l10n.librarySaveFailed, bottomOffset: bottomOffset);
+  } finally {
+    onBusy?.call(false);
   }
   return false;
+}
+
+/// Shared move-to-trash confirmation used by every library delete path.
+Future<bool> confirmDeleteNodes(
+  BuildContext context,
+  List<NodeRow> rows,
+) async {
+  if (rows.isEmpty) return false;
+  final l10n = context.l10n;
+  return OrbitConfirmDialog.show(
+    context,
+    key: const ValueKey('delete-confirm-dialog'),
+    confirmKey: const ValueKey('delete-confirm'),
+    cancelKey: const ValueKey('delete-cancel'),
+    title: l10n.deleteConfirmTitle,
+    body: rows.length == 1
+        ? l10n.deleteConfirmSingleBody(rows.first.name)
+        : l10n.deleteConfirmManyBody(rows.length),
+    confirmLabel: l10n.deleteConfirmAction,
+    destructive: true,
+  );
 }
 
 Future<bool> deleteNodes(
   BuildContext context,
   WidgetRef ref,
   ScaffoldMessengerState messenger,
-  List<NodeRow> rows,
-) async {
+  List<NodeRow> rows, {
+  ValueChanged<bool>? onBusy,
+  double bottomOffset = 0,
+}) async {
+  if (rows.isEmpty) return false;
+  if (!await confirmDeleteNodes(context, rows)) return false;
+  if (!context.mounted) return false;
   final l10n = context.l10n;
   final service = ref.read(vaultServiceProvider);
   final ids = [for (final row in rows) row.id];
+  onBusy?.call(true);
   try {
     final processed = await service.deleteMany(ids);
     if (processed.isEmpty) {
-      _showMessage(messenger, l10n.libraryDeleteFailed);
+      _toast(messenger, l10n.libraryDeleteFailed, bottomOffset: bottomOffset);
       return false;
     }
     if (processed.length == 1) {
@@ -752,45 +837,36 @@ Future<bool> deleteNodes(
         (candidate) => candidate.id == processed.first,
         orElse: () => rows.first,
       );
-      messenger.removeCurrentSnackBar();
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(l10n.movedToTrash),
-          action: SnackBarAction(
-            label: l10n.actionUndo,
-            onPressed: () => _undoRestore(
-              service,
-              messenger,
-              [row],
-              l10n,
-            ),
-          ),
-        ),
+      _toast(
+        messenger,
+        l10n.movedToTrash,
+        actionLabel: l10n.actionUndo,
+        onAction: () => _undoRestore(service, messenger, [row], l10n),
+        bottomOffset: bottomOffset,
       );
     } else {
-      messenger.removeCurrentSnackBar();
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(l10n.movedCountToTrash(processed.length)),
-          action: SnackBarAction(
-            label: l10n.actionUndo,
-            onPressed: () => _undoRestore(
-              service,
-              messenger,
-              [
-                for (final row in rows)
-                  if (processed.contains(row.id)) row,
-              ],
-              l10n,
-            ),
-          ),
+      _toast(
+        messenger,
+        l10n.movedCountToTrash(processed.length),
+        actionLabel: l10n.actionUndo,
+        onAction: () => _undoRestore(
+          service,
+          messenger,
+          [
+            for (final row in rows)
+              if (processed.contains(row.id)) row,
+          ],
+          l10n,
         ),
+        bottomOffset: bottomOffset,
       );
     }
     return true;
   } on Object {
-    _showMessage(messenger, l10n.libraryDeleteFailed);
+    _toast(messenger, l10n.libraryDeleteFailed, bottomOffset: bottomOffset);
     return false;
+  } finally {
+    onBusy?.call(false);
   }
 }
 
@@ -808,20 +884,17 @@ Future<void> _undoRestore(
         (candidate) => candidate.id == restored.first,
         orElse: () => rows.first,
       );
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.libraryRestored(row.name))),
-      );
+      _toast(messenger, l10n.libraryRestored(row.name));
     } else {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.restoredCountItems(restored.length))),
-      );
+      _toast(messenger, l10n.restoredCountItems(restored.length));
     }
   } on VaultServiceException catch (error) {
-    if (messenger.mounted) {
-      messenger.showSnackBar(SnackBar(content: Text(error.message)));
-    }
+    _toast(
+      messenger,
+      error.message.isEmpty ? l10n.libraryRestoreFailed : error.message,
+    );
   } on Object {
-    _showMessage(messenger, l10n.libraryRestoreFailed);
+    _toast(messenger, l10n.libraryRestoreFailed);
   }
 }
 
@@ -829,38 +902,36 @@ Future<bool> hideNodes(
   WidgetRef ref,
   ScaffoldMessengerState messenger,
   List<NodeRow> rows,
-  AppLocalizations l10n,
-) async {
+  AppLocalizations l10n, {
+  ValueChanged<bool>? onBusy,
+  double bottomOffset = 0,
+}) async {
   if (rows.isEmpty) return false;
   final store = HiddenStore(ref.read(databaseProvider));
+  onBusy?.call(true);
   try {
     for (final row in rows) {
       await store.hide(row.id);
     }
-    if (messenger.mounted) {
-      messenger.removeCurrentSnackBar();
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            rows.length == 1
-                ? l10n.hiddenFromLibrary
-                : l10n.hiddenCountItems(rows.length),
-          ),
-          action: SnackBarAction(
-            label: l10n.actionUndo,
-            onPressed: () async {
-              for (final row in rows) {
-                await store.show(row.id);
-              }
-            },
-          ),
-        ),
-      );
-    }
+    _toast(
+      messenger,
+      rows.length == 1
+          ? l10n.hiddenFromLibrary
+          : l10n.hiddenCountItems(rows.length),
+      actionLabel: l10n.actionUndo,
+      onAction: () async {
+        for (final row in rows) {
+          await store.show(row.id);
+        }
+      },
+      bottomOffset: bottomOffset,
+    );
     return true;
   } on Object {
-    _showMessage(messenger, l10n.libraryHideFailed);
+    _toast(messenger, l10n.libraryHideFailed, bottomOffset: bottomOffset);
     return false;
+  } finally {
+    onBusy?.call(false);
   }
 }
 
@@ -868,18 +939,20 @@ Future<bool> toggleFavoriteNode(
   WidgetRef ref,
   ScaffoldMessengerState messenger,
   String nodeId,
-  AppLocalizations l10n,
-) async {
+  AppLocalizations l10n, {
+  double bottomOffset = 0,
+}) async {
   final store = FavoritesStore(ref.read(databaseProvider));
   try {
     final favorite = await store.toggleFavorite(nodeId);
-    _showMessage(
+    _toast(
       messenger,
       favorite ? l10n.favoriteAdded : l10n.favoriteRemoved,
+      bottomOffset: bottomOffset,
     );
     return favorite;
   } on Object {
-    _showMessage(messenger, l10n.favoriteUpdateFailed);
+    _toast(messenger, l10n.favoriteUpdateFailed, bottomOffset: bottomOffset);
     return false;
   }
 }
@@ -889,19 +962,25 @@ Future<void> setFavoriteNodes(
   ScaffoldMessengerState messenger,
   Iterable<String> nodeIds,
   bool favorite,
-  AppLocalizations l10n,
-) async {
+  AppLocalizations l10n, {
+  ValueChanged<bool>? onBusy,
+  double bottomOffset = 0,
+}) async {
   final store = FavoritesStore(ref.read(databaseProvider));
+  onBusy?.call(true);
   try {
     for (final id in nodeIds) {
       await store.setFavorite(id, favorite);
     }
-    _showMessage(
+    _toast(
       messenger,
       favorite ? l10n.favoriteAdded : l10n.favoriteRemoved,
+      bottomOffset: bottomOffset,
     );
   } on Object {
-    _showMessage(messenger, l10n.favoriteUpdateFailed);
+    _toast(messenger, l10n.favoriteUpdateFailed, bottomOffset: bottomOffset);
+  } finally {
+    onBusy?.call(false);
   }
 }
 
@@ -911,33 +990,17 @@ Future<bool> _confirmOutbound(
   required int count,
 }) async {
   final l10n = context.l10n;
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      key: const ValueKey('outbound-dialog'),
-      title: Text(
-        share
-            ? (count == 1
-                ? l10n.shareOutsideTitle
-                : l10n.shareCountTitle(count))
-            : l10n.openOutsideTitle,
-      ),
-      content: Text(l10n.outboundConfirmBody),
-      actions: [
-        TextButton(
-          key: const ValueKey('outbound-cancel'),
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: Text(l10n.actionCancel),
-        ),
-        FilledButton(
-          key: const ValueKey('outbound-confirm'),
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: Text(share ? l10n.actionShare : l10n.actionOpen),
-        ),
-      ],
-    ),
+  return OrbitConfirmDialog.show(
+    context,
+    key: const ValueKey('outbound-dialog'),
+    confirmKey: const ValueKey('outbound-confirm'),
+    cancelKey: const ValueKey('outbound-cancel'),
+    title: share
+        ? (count == 1 ? l10n.shareOutsideTitle : l10n.shareCountTitle(count))
+        : l10n.openOutsideTitle,
+    body: l10n.outboundConfirmBody,
+    confirmLabel: share ? l10n.actionShare : l10n.actionOpen,
   );
-  return confirmed == true;
 }
 
 Future<Directory> _prepareShareDirectory(
@@ -963,30 +1026,37 @@ Future<Directory> _prepareShareDirectory(
 Future<void> _showOutboundError(
   ScaffoldMessengerState messenger,
   Object error,
-  String fallback,
-) async {
+  String fallback, {
+  double bottomOffset = 0,
+}) async {
   String message = fallback;
   if (error is ShareException) {
     message = error.message;
   } else if (error is VaultServiceException) {
     message = error.message;
   }
-  _showMessage(messenger, message.isEmpty ? fallback : message);
+  _toast(
+    messenger,
+    message.isEmpty ? fallback : message,
+    bottomOffset: bottomOffset,
+  );
 }
 
 Future<bool> shareNodes(
   BuildContext context,
   WidgetRef ref,
   ScaffoldMessengerState messenger,
-  List<NodeRow> rows,
-) async {
+  List<NodeRow> rows, {
+  ValueChanged<bool>? onBusy,
+  double bottomOffset = 0,
+}) async {
   final l10n = context.l10n;
   final files = [
     for (final row in rows)
       if (row.kind == NodeKind.fileNode.index) row,
   ];
   if (files.isEmpty) {
-    _showMessage(messenger, l10n.shareSelectFiles);
+    _toast(messenger, l10n.shareSelectFiles, bottomOffset: bottomOffset);
     return false;
   }
   if (!await _confirmOutbound(
@@ -998,6 +1068,7 @@ Future<bool> shareNodes(
   }
   final share = ref.read(shareServiceProvider);
   final vault = ref.read(vaultServiceProvider);
+  onBusy?.call(true);
   try {
     final tempDir = await _prepareShareDirectory(ref, share);
     final out = <ShareFile>[];
@@ -1013,7 +1084,7 @@ Future<bool> shareNodes(
     }
     final shared = await share.shareFiles(out);
     if (!shared) {
-      _showMessage(messenger, l10n.shareUnavailable);
+      _toast(messenger, l10n.shareUnavailable, bottomOffset: bottomOffset);
       return false;
     }
     return true;
@@ -1022,8 +1093,11 @@ Future<bool> shareNodes(
       messenger,
       error,
       l10n.shareFilesFailed,
+      bottomOffset: bottomOffset,
     );
     return false;
+  } finally {
+    onBusy?.call(false);
   }
 }
 
@@ -1031,13 +1105,16 @@ Future<bool> openWithNode(
   BuildContext context,
   WidgetRef ref,
   ScaffoldMessengerState messenger,
-  NodeRow row,
-) async {
+  NodeRow row, {
+  ValueChanged<bool>? onBusy,
+  double bottomOffset = 0,
+}) async {
   if (row.kind != NodeKind.fileNode.index) return false;
   final l10n = context.l10n;
   if (!await _confirmOutbound(context, share: false, count: 1)) return false;
   final share = ref.read(shareServiceProvider);
   final vault = ref.read(vaultServiceProvider);
+  onBusy?.call(true);
   try {
     final tempDir = await _prepareShareDirectory(ref, share);
     final file = await vault.decryptToTempFile(
@@ -1049,7 +1126,7 @@ Future<bool> openWithNode(
       ShareFile(path: file.path, mimeType: mimeTypeForName(row.name)),
     );
     if (!opened) {
-      _showMessage(messenger, l10n.openFileNoApp);
+      _toast(messenger, l10n.openFileNoApp, bottomOffset: bottomOffset);
       return false;
     }
     return true;
@@ -1058,8 +1135,108 @@ Future<bool> openWithNode(
       messenger,
       error,
       l10n.openFileFailed,
+      bottomOffset: bottomOffset,
     );
     return false;
+  } finally {
+    onBusy?.call(false);
+  }
+}
+
+/// Shared new-folder dialog with an inline busy spinner on Create.
+Future<bool> showNewFolderDialog({
+  required BuildContext context,
+  required Future<void> Function(String name) onCreate,
+}) async {
+  final created = await showDialog<bool>(
+    context: context,
+    builder: (_) => _NewFolderDialog(onCreate: onCreate),
+  );
+  return created ?? false;
+}
+
+class _NewFolderDialog extends StatefulWidget {
+  const _NewFolderDialog({required this.onCreate});
+
+  final Future<void> Function(String name) onCreate;
+
+  @override
+  State<_NewFolderDialog> createState() => _NewFolderDialogState();
+}
+
+class _NewFolderDialogState extends State<_NewFolderDialog> {
+  final _controller = TextEditingController();
+  var _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    final name = _controller.text.trim();
+    if (name.isEmpty) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.onCreate(name);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } on VaultServiceException catch (error) {
+      if (!mounted) return;
+      final fallback = context.l10n.libraryFolderCreateFailed;
+      setState(() {
+        _busy = false;
+        _error = error.message.isEmpty ? fallback : error.message;
+      });
+    } on Object {
+      if (!mounted) return;
+      final fallback = context.l10n.libraryFolderCreateFailed;
+      setState(() {
+        _busy = false;
+        _error = fallback;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return PopScope(
+      canPop: !_busy,
+      child: AlertDialog(
+        title: Text(l10n.libraryNewFolder),
+        content: TextField(
+          key: const ValueKey('new-folder-field'),
+          controller: _controller,
+          autofocus: true,
+          enabled: !_busy,
+          textInputAction: TextInputAction.done,
+          decoration: InputDecoration(
+            labelText: l10n.libraryFolderNameLabel,
+            errorText: _error,
+          ),
+          onSubmitted: (_) => _submit(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+            child: Text(l10n.actionCancel),
+          ),
+          OrbitBusyButton(
+            key: const ValueKey('new-folder-create'),
+            busy: _busy,
+            onPressed: _submit,
+            child: Text(l10n.actionCreate),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -1069,21 +1246,11 @@ Future<bool> compressNodes(
   List<NodeRow> rows,
   AppLocalizations l10n, {
   required String? parentId,
+  ValueChanged<bool>? onBusy,
+  double bottomOffset = 0,
 }) async {
   if (rows.isEmpty) return false;
-  if (messenger.mounted) {
-    messenger.removeCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 30),
-        content: Text(
-          rows.length == 1
-              ? l10n.compressProgressSingle
-              : l10n.compressProgressMany(rows.length),
-        ),
-      ),
-    );
-  }
+  onBusy?.call(true);
   try {
     final service = ref.read(archiveServiceProvider);
     final newId = await service.createZipFromNodes(
@@ -1091,17 +1258,24 @@ Future<bool> compressNodes(
       parentId: parentId,
     );
     final created = await ref.read(databaseProvider).nodeById(newId);
-    _showMessage(
+    _toast(
       messenger,
       l10n.compressCreated(created?.name ?? 'archive.zip'),
+      bottomOffset: bottomOffset,
     );
     return true;
   } on FormatException catch (error) {
-    _showMessage(messenger, error.message);
+    _toast(messenger, error.message, bottomOffset: bottomOffset);
   } on VaultServiceException catch (error) {
-    _showMessage(messenger, error.message);
+    _toast(
+      messenger,
+      error.message.isEmpty ? l10n.compressFailed : error.message,
+      bottomOffset: bottomOffset,
+    );
   } on Object {
-    _showMessage(messenger, l10n.compressFailed);
+    _toast(messenger, l10n.compressFailed, bottomOffset: bottomOffset);
+  } finally {
+    onBusy?.call(false);
   }
   return false;
 }

@@ -7,8 +7,11 @@ import '../core_models/models.dart';
 import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
+import '../ui/components.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
+import 'library_file_actions.dart';
 
 class MoveCopyOutcome {
   const MoveCopyOutcome({required this.success, required this.message});
@@ -96,46 +99,11 @@ class _MoveCopyPickerState extends ConsumerState<MoveCopyPicker> {
   }
 
   Future<void> _newFolder() async {
-    final l10n = context.l10n;
-    var name = '';
-    final entered = await showDialog<String>(
+    await showNewFolderDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.libraryNewFolder),
-        content: TextField(
-          key: const ValueKey('new-folder-field'),
-          autofocus: true,
-          textInputAction: TextInputAction.done,
-          decoration: InputDecoration(
-            labelText: l10n.libraryFolderNameLabel,
-          ),
-          onChanged: (value) => name = value,
-          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(l10n.actionCancel),
-          ),
-          FilledButton(
-            key: const ValueKey('new-folder-create'),
-            onPressed: () => Navigator.of(dialogContext).pop(name),
-            child: Text(l10n.actionCreate),
-          ),
-        ],
-      ),
+      onCreate: (name) =>
+          ref.read(vaultServiceProvider).createFolder(_destinationId, name),
     );
-    if (entered == null || entered.trim().isEmpty || !mounted) return;
-    try {
-      await ref
-          .read(vaultServiceProvider)
-          .createFolder(_destinationId, entered.trim());
-    } on Object {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.libraryFolderCreateFailed)),
-      );
-    }
   }
 
   Future<void> _confirm() async {
@@ -277,13 +245,14 @@ class _MoveCopyPickerState extends ConsumerState<MoveCopyPicker> {
                       builder: (context, snapshot) {
                         if (snapshot.hasError) {
                           return Center(
-                            child: Text(l10n.pickerLoadFailed),
+                            child: Text(
+                              l10n.pickerLoadFailed,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
                           );
                         }
                         if (!snapshot.hasData) {
-                          return const Center(
-                            child: CircularProgressIndicator(),
-                          );
+                          return const Center(child: OrbitLoadingBlock());
                         }
                         final folders = [
                           for (final row in snapshot.data!)
@@ -315,9 +284,10 @@ class _MoveCopyPickerState extends ConsumerState<MoveCopyPicker> {
                             final folder = folders[index];
                             return ListTile(
                               key: ValueKey('picker-folder-${folder.id}'),
-                              leading: Icon(
-                                Icons.folder_outlined,
-                                color: OrbitColors.accent,
+                              leading: TypeTile(
+                                name: folder.name,
+                                folder: true,
+                                size: 36,
                               ),
                               title: Text(
                                 folder.name,
@@ -333,7 +303,7 @@ class _MoveCopyPickerState extends ConsumerState<MoveCopyPicker> {
                         );
                       },
                     )
-                  : const Center(child: CircularProgressIndicator()),
+                  : const Center(child: OrbitLoadingBlock()),
             ),
             const Divider(height: 1),
             Padding(
@@ -345,9 +315,11 @@ class _MoveCopyPickerState extends ConsumerState<MoveCopyPicker> {
               ),
               child: SizedBox(
                 width: double.infinity,
-                child: FilledButton(
+                child: OrbitBusyButton(
                   key: const ValueKey('picker-confirm'),
-                  onPressed: _busy ? null : _confirm,
+                  busy: _busy,
+                  onPressed: _confirm,
+                  expanded: true,
                   child: Text(
                     moving ? l10n.pickerMoveHere : l10n.pickerCopyHere,
                   ),

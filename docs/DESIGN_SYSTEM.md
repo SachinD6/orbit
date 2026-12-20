@@ -1,22 +1,22 @@
-# Orbit design system v3.1
+# Orbit design system v3.2
 
-Quiet, tactile, fast. Flat neutral surfaces on a gray background, one blue accent for action and selected state, and liquid glass only on small floating controls. Content stays flat so photos and documents carry the color. Low-end phones first: blur is confined to floating chrome, images decode at bounded sizes, and motion is short and finite.
+Quiet, compact, fast. Telegram-like deep navy surfaces in dark mode, a compact light palette, one blue accent for action and selected state, and flat opaque cards. Content stays flat so photos and documents carry the color. Low-end phones first: no scrolling backdrop blur, images decode at bounded sizes, and motion is short and finite.
 
 ## Tokens
 
-Spacing follows a 4 point grid. `space1=4, space2=8, space3=12, space4=16, space6=24, space8=32, space12=48`.
+Spacing follows a 4 point grid. `space1=4, space2=8, space3=12, space4=16, space6=24, space8=32, space12=48`. Shared page and row values: `OrbitSpacing.page=16`, `row=12`, `section=20`.
 
-Radii. `rSmall=10, rMedium=14, rLarge=22, rDialog=24, rXL=26, rSheet=28, rFull=999`.
+Radii. `rSmall=10, rMedium=12, rLarge=16, rDialog=16, rXL=22, rSheet=20, rTile=12, rToast=14, rNav=24, rFull=999`.
 
 Type. Platform variable font. Sizes `label 11/12, body 12.5/14/15, title 14/16/20, headline 24, display 34`. Headings use weight 700 with tight tracking; row titles use weight 600. Line heights 1.08 to 1.45. Dynamic type must work to 200 percent.
 
-Colour light. Background `#F3F4F6`. Surface `#EAECF0`. Surface raised `#FFFFFF`. Hairline `#D8DDE5`. Text primary `#14171C`. Text secondary `#5F6B7B`. Accent `#1F5AE0` with white content. Soft accent `#E6EEFF`. Alt accent `#3B82F6`. Accent edge `#60A5FA`. Danger `#C81E1E`. Success `#0E7352`. Warning `#A14A07`.
+Colour light. Background `#F5F6F8`. Surface `#ECEEF2`. Surface raised `#FFFFFF`. Hairline `#DCE1E8`. Text primary `#111820`. Text secondary `#5C6B7B`. Accent `#1F5AE0` with white content. Soft accent `#E6EEFF`. Alt accent `#3B82F6`. Accent edge `#60A5FA`. Danger `#C81E1E`. Success `#0E7352`. Warning `#A14A07`.
 
-Colour dark. Background `#111317`. Surface `#1A1D22`. Surface raised `#20242A`. Hairline `#2C313A`. Text primary `#F3F5F8`. Text secondary `#9AA3B2`. Accent `#4C8DFF` with deep navy content `#0A1220`. Soft accent `#16243D`. Alt accent `#6AA5FF`. Accent edge `#8BB8FF`. Danger `#FF6B6B`. Success `#4CD08A`. Warning `#F5B84B`. Settings > Appearance switches System, Light, and Dark and persists the choice in the local database.
+Colour dark. Background `#0E1621`. Surface `#17212B`. Surface raised `#1E2A38`. Hairline `#2B3948`. Text primary `#F5F7FA`. Text secondary `#9AA6B4`. Accent `#4C9AFF` with deep navy content `#07131F`. Soft accent `#122A44`. Alt accent `#6AB2FF`. Accent edge `#8CC7FF`. Danger `#FF6B6B`. Success `#4CD08A`. Warning `#F5B84B`. Settings > Appearance switches System, Light, and Dark and persists the choice in the local database.
 
-Gradients. `accentGradient` runs accent to alt accent and is kept for progress fills and small accents. `heroGradient` and `cardGradient` are flat: hero panels and cards paint a single raised surface color. No aurora washes or glow shadows.
+Gradients. `accentGradient` runs accent to alt accent and is kept for progress fills and small accents. `heroGradient` and `cardGradient` stay quiet neutral surfaces. No aurora washes or glow shadows.
 
-Glass tokens. `glassTint` is white in light mode and `#171A20` in dark mode. `glassBorder` and `glassHighlight` give floating surfaces their rim and top-left sheen.
+Glass tokens. `glassTint` is white in light mode and `#1E2A38` in dark mode. `glassBorder` and `glassHighlight` give floating surfaces their rim and sheen. `GlassSurface` still supports blur clamped to sigma 18 for viewer controls and onboarding, but navigation, update banner, scrub preview, and other persistent chrome set `blur: 0` with an opaque raised fill so scrolling never composites a backdrop blur.
 
 Contrast. Every text and semantic color pair on background, surface, and raised surface clears WCAG AA (4.5:1) in both themes, checked by `test/ux_polish_test.dart`. Accent is never the only carrier of meaning. High contrast mode turns glass opaque with a strong contrasting border and no blur.
 
@@ -24,29 +24,35 @@ Contrast. Every text and semantic color pair on background, surface, and raised 
 
 Backdrop. `OrbitBackdrop` is one flat background color. No glows, no gradients, no looping animation. Tabs, Recent, Settings, and Transfers use transparent scaffolds so the flat background shows through. Wide layouts center Settings, Health, and Transfers to 720 px.
 
-Cards. `OrbitCard` is a flat raised surface with a hairline border and 22 radius, no shadow. List rows sit inside grouped cards with `OrbitRowDivider` separators inset to the row text. Shadows belong only to floating glass chrome (bottom navigation, rail, transfers control).
+Cards. `OrbitCard` is a flat raised surface with a 16 radius and no shadow. List rows sit inside grouped cards with `OrbitRowDivider` separators inset to the row text. Shadows belong only to floating chrome (bottom navigation, rail, transfers pill).
 
 Hero. The Library summary card is one press-scale target on a flat raised surface with a hairline border, a solid accent lock badge, the files and folders line, and a quiet zero-knowledge line. It opens Health.
 
 Category tiles. Five tiles in three columns on phones and five on wide layouts. Each has a flat surface tile, an icon badge, a large count, and a label. File type tiles are neutral gray with a secondary icon; folders keep the accent icon. Tapping a tile filters the list; tapping the active tile returns to All.
 
-Liquid glass. `GlassSurface` is a translucent surface with a backdrop blur clamped to sigma 18, a top-left sheen, a thin outer rim, and a subtle inner highlight. `GlassPill` and `GlassIconButton` wrap it for floating controls with a 48dp minimum hit target, selection haptic, and press scale that respects disabled animations. Glass is for chrome that floats over content: bottom navigation capsule, rail, transfers pill, viewer controls, onboarding sheets. Content cards stay flat and opaque.
+Liquid glass. `GlassSurface` is a translucent surface with a backdrop blur clamped to sigma 18, a top-left sheen, a thin outer rim, and a subtle inner highlight. `GlassPill` and `GlassIconButton` wrap it for floating controls with a 48dp minimum hit target, selection haptic, and press scale that respects disabled animations. Persistent navigation and banners use the same rim and shadow with `blur: 0` and an opaque raised fill.
 
 ## Components
 
-Buttons. Primary filled, secondary outlined, tertiary text. Height 52. Stadium shape. Solid accent fill with no elevation or glow shadow. Pressed state on cards scales to 0.975 over 120 ms with selection haptic feedback.
+Buttons. Primary filled, secondary outlined, tertiary text. Primary and outlined height 48 with a stadium shape and no elevation or glow shadow. Pressed state on cards scales to 0.975 over 120 ms with selection haptic feedback. Destructive confirmations use a danger-filled button.
 
 Titles and headings. `PageTitle` uses the 34 display style and takes optional `subtitle`, `trailing`, and a circular `onBack` affordance. `SectionHeading` is a quiet uppercase 11 px label in secondary text, aligned to the card edge. Settings expects `APPEARANCE` as its appearance heading.
 
-List rows. Grouped rows use 70 to 76 minimum height, 52 dp leading tile or thumbnail, 14 dp inner horizontal padding, title weight 600, subtitle secondary. Recent groups rows by Today, Yesterday, and Earlier with a count beside each heading. Settings rows use tinted 40 dp `IconBadge` tiles and inset separators at 68 px. Keys sit on the row so element state survives list changes.
+List rows. Grouped rows use compact 56 to 68 minimum heights, a 44 dp leading `FileTile` or thumbnail, 12 to 16 dp inner horizontal padding, title weight 600, subtitle secondary. Recent groups rows by Today, Yesterday, and Earlier with a count beside each heading. Settings rows use tinted 40 dp `IconBadge` tiles and inset separators. Keys sit on the row so element state survives list changes.
 
-Inputs and chips. Inputs are filled, rounded 14, with an accent focus border. Search uses a 48 dp rounded 16 field with a focused accent border and icon. Filter chips are stadium pills with weight 600 labels. Unselected chips sit on raised surface with hairline border; selected chips use accent and on-accent content.
+Thumbnails. `FileTile` renders a `ThumbnailImage` for every non-folder file when a loader is available, falling back to a neutral type tile only when no thumbnail exists. The encrypted thumbnail generator produces 256 px thumbnails for images, video and audio via the Android `MediaMetadataRetriever` bridge, PDF first page via pdfrx, extracted document and ZIP content, and generated covers for other types. Generation is bounded, single-flight per node, negatively cached on failure, and invalidated on rename or version change. Raster sources over 16 MiB and files with no readable content fall back to generated covers.
 
-Bottom sheets and dialogs. Sheet surfaces are raised with 28 top corners, zero elevation, and a visible 36x4 drag handle. Dialogs use 24 corners, zero elevation, and a hairline border. Snackbars float with a 16 radius, zero elevation, and 16 dp side and bottom insets.
+Inputs and chips. Inputs are filled, rounded 12, with an accent focus border. Search uses a 48 dp rounded 16 field with a focused accent border and icon. Filter chips are stadium pills with weight 600 labels. Unselected chips sit on raised surface with hairline border; selected chips use accent and on-accent content.
 
-Bottom navigation. The navigation bar floats in a `GlassSurface` capsule with 26 radius, 16 side padding, a two-layer soft shadow, and a soft accent pill behind the selected destination. Wide layouts use a matching glass rail. The transfers progress pill floats above it in the same glass. Tab switches use a 180 ms fade and 6 dp rise while each tab stays mounted.
+Bottom sheets and dialogs. Sheet surfaces are raised with 20 top corners, zero elevation, and a visible 36x4 drag handle. Dialogs use 16 corners, zero elevation, and a hairline border. `OrbitConfirmDialog` is the shared destructive confirmation with a danger-filled confirm button; delete-to-trash, export decrypted, camera folder removal, cancel upload, and trash purge use it.
 
-Update banner and sheet. An available update shows an app-wide glass banner above the current tab with an update badge, version line, Update action, and dismiss icon. Tapping opens a bottom sheet with the version change, plain-text release notes, a thin progress bar during download, and one clear action: Update, Install, or Retry. It fits at 200 percent text and stacks the banner on narrow screens.
+Toasts. `OrbitToast` is the one fixed floating snackbar helper. It removes the current toast before showing the next so messages never stack, uses 12 dp side and bottom insets plus a 76 dp clearance offset on screens with a bottom bar or media controls, and keeps a 14 radius with zero elevation. Raw `SnackBar` calls are not added in owned screens.
+
+Loading and busy states. `OrbitBusyButton` shows an inline 16 px spinner and disables itself while an async action runs. `OrbitLoadingBlock` covers first loads and `OrbitSkeleton` paints static neutral row placeholders. Import, move, copy, rename, save, export, selection actions, settings saves, lock, recovery, health repair, favorites, hidden, trash, tags, rewind, transfers, viewer actions, PDF, OCR, and update actions all expose a busy state.
+
+Bottom navigation. The navigation bar floats in a flat raised capsule with 24 radius, 16 side padding, a soft shadow, and a soft accent pill behind the selected destination. Wide layouts use a matching rail. The transfers progress pill floats above it. Tab switches use a 180 ms fade and 4 dp rise while each tab stays mounted, with no full-stack opacity wrapper.
+
+Update banner and sheet. An available update shows an app-wide flat raised banner above the current tab with an update badge, version line, Update action, and dismiss icon. Tapping opens a bottom sheet with the version change, plain-text release notes, a thin progress bar during download, and one clear action: Update, Install, or Retry. It fits at 200 percent text and stacks the banner on narrow screens.
 
 Transfers pill and cards. The pill floats above navigation with live progress. Transfer cards are flat with a thin accent progress track, part map, byte counts, live speed and ETA, and icon actions. Opening Transfers slides and fades over the live tab stack.
 
@@ -56,14 +62,16 @@ Onboarding. Stacked glass sheets behind a solid accent logo mark, oversized Orbi
 
 Loading. `OrbitRoot` paints a branded loading screen on the first frame: solid accent lock mark, Orbit wordmark, accent spinner, and "Unlocking your vault".
 
-Motion and haptics. Finite motion only. Page pushes use `OrbitPageTransitionsBuilder`: 260 ms fade and 3.5 percent horizontal slide in, 200 ms reverse, and the page underneath shifts 1.2 percent. `OrbitPageRoute` also drops its duration to zero when animations are disabled. Glass pill press scale 0.94 over 140 ms. Onboarding step switch 220 ms fade and 2.5 percent rise. Transfers overlay 240 ms slide and fade. Tab switch 180 ms fade and rise. Health ring draws in over 480 ms. Haptics: selection click on tabs, category filters, rows, press targets, search clear, and primary actions; medium impact when an import is queued. `MediaQuery.disableAnimations` drops durations to zero and removes scale effects.
+Motion and haptics. Finite motion only. Page pushes use `OrbitPageTransitionsBuilder`: 260 ms fade and 3.5 percent horizontal slide in, 200 ms reverse, and the page underneath shifts 1.2 percent. `OrbitPageRoute` also drops its duration to zero when animations are disabled. Glass pill press scale 0.94 over 140 ms. Onboarding step switch 220 ms fade and 2.5 percent rise. Transfers overlay 240 ms slide and fade. Tab switch 180 ms fade and rise. Health ring draws in over 480 ms. Media controls fade in and out over short durations with a scoped `ValueNotifier` so playback ticks do not rebuild the whole player. Haptics: selection click on tabs, category filters, rows, press targets, search clear, and primary actions; medium impact when an import is queued. `MediaQuery.disableAnimations` drops durations to zero and removes scale effects.
 
 ## Rules
 
-- Blur only on small floating glass surfaces, clamped to sigma 18. No full-screen blur, no infinite animations. Every animation must settle for tests and low-end devices.
-- No loading spinner while browsing. The UI reads only the local database.
-- Images use a cached encrypted thumbnail at 256 px decode width and an average-color placeholder while decoding. Other files use neutral type tiles.
+- No backdrop blur on scrolling chrome. Blur is limited to small floating viewer and onboarding surfaces, clamped to sigma 18. No full-screen blur, no infinite animations. Every animation must settle for tests and low-end devices.
+- No loading spinner while browsing. The UI reads only the local database; skeletons and busy spinners appear only while an explicit action or first load is pending.
+- Every non-folder file row uses `FileTile` with an encrypted thumbnail when available, including video, audio, PDF, documents, archives, and unknown files. Swipe image galleries remain image-only.
 - Recent and Search pass image rows to the viewer as `GalleryEntry` data with the tapped index so swiping stays in sync.
+- Destructive actions confirm first. Actions with wait time show a busy state and prevent double taps.
+- Document previews sniff magic bytes, handle DOCX, XLSX, PPTX, ODT, ODS, ODP, RTF, EPUB, SVG, PDF, and text, and use a real OLE2/CFB reader plus PowerPoint record parser for legacy DOC, PPT, and best-effort XLS recovery.
 - Focus rings stay visible for keyboard use.
 - Every icon has a semantic label or a nearby text label.
 - Errors say what happened and one next action.
@@ -78,4 +86,4 @@ Motion and haptics. Finite motion only. Page pushes use `OrbitPageTransitionsBui
 5. Transfers. Active cards with progress, part map, speed, ETA, and actions; completed cards below.
 6. Health. One animated verified ring, inset count rows, and honest issues.
 7. Settings. Appearance, security, backup rules, data, and about, including App updates with current version and status.
-8. Design gallery. Every token and component, including grouped rows, large title, liquid glass surfaces, and empty state, covered by the light golden test and dark 200 percent test.
+8. Design gallery. Every token and component, including grouped rows, large title, glass surfaces, and empty state, covered by the light golden test and dark 200 percent test.

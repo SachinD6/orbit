@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
 import '../vault/recovery_phrase.dart';
 
@@ -21,6 +22,7 @@ class RecoveryPhraseScreen extends ConsumerStatefulWidget {
 class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
   String? _phrase;
   var _revealing = false;
+  var _copying = false;
   var _copied = false;
   String? _error;
 
@@ -64,16 +66,26 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
     setState(() {
       _phrase = null;
       _copied = false;
+      _error = null;
     });
   }
 
   Future<void> _copy() async {
     final phrase = _phrase;
-    if (phrase == null) return;
-    await Clipboard.setData(ClipboardData(text: phrase));
-    if (!mounted) return;
-    HapticFeedback.selectionClick();
-    setState(() => _copied = true);
+    if (phrase == null || _copying) return;
+    final l10n = context.l10n;
+    setState(() => _copying = true);
+    try {
+      await Clipboard.setData(ClipboardData(text: phrase));
+      if (!mounted) return;
+      HapticFeedback.selectionClick();
+      setState(() => _copied = true);
+    } on Object {
+      if (!mounted) return;
+      OrbitToast.show(context, l10n.recoveryReadFailed);
+    } finally {
+      if (mounted) setState(() => _copying = false);
+    }
   }
 
   @override
@@ -83,76 +95,106 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
     final phrase = _phrase;
     return Scaffold(
       backgroundColor: OrbitColors.background,
-      appBar: AppBar(title: Text(l10n.recoveryPhraseTitle)),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
-          children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 520),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const _RevealWarning(),
-                    const SizedBox(height: 24),
-                    if (phrase == null) ...[
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton(
-                          key: const ValueKey('show-recovery-phrase'),
-                          onPressed: _revealing ? null : _reveal,
-                          child: Text(
-                            _revealing
-                                ? l10n.recoveryReading
-                                : l10n.recoveryShowButton,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        l10n.recoveryNeedWords,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ] else ...[
-                      _PhraseGrid(words: phrase.split(' ')),
-                      const SizedBox(height: 16),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          key: const ValueKey('copy-recovery-phrase'),
-                          onPressed: _copy,
-                          icon: Icon(
-                            _copied
-                                ? Icons.check_circle_outline
-                                : Icons.copy_all_outlined,
-                            size: 20,
-                          ),
-                          label: Text(
-                            _copied ? l10n.recoveryCopied : l10n.recoveryCopy,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextButton(
-                        key: const ValueKey('hide-recovery-phrase'),
-                        onPressed: _hide,
-                        child: Text(l10n.recoveryHide),
-                      ),
-                    ],
-                    if (_error != null) ...[
-                      const SizedBox(height: 12),
-                      _InlineError(
-                        key: const ValueKey('recovery-error'),
-                        text: _error!,
-                      ),
-                    ],
-                  ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final inset = constraints.maxWidth > 720
+                ? (constraints.maxWidth - 720) / 2
+                : 0.0;
+            return ListView(
+              padding: EdgeInsets.fromLTRB(inset, 0, inset, OrbitSpacing.eight),
+              children: [
+                PageTitle(
+                  l10n.recoveryPhraseTitle,
+                  onBack: () => Navigator.of(context).maybePop(),
                 ),
-              ),
-            ),
-          ],
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: OrbitSpacing.page,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const _RevealWarning(),
+                          const SizedBox(height: OrbitSpacing.four),
+                          if (phrase == null) ...[
+                            SizedBox(
+                              width: double.infinity,
+                              child: OrbitBusyButton(
+                                key: const ValueKey('show-recovery-phrase'),
+                                busy: _revealing,
+                                onPressed: _revealing ? null : _reveal,
+                                child: Text(
+                                  _revealing
+                                      ? l10n.recoveryReading
+                                      : l10n.recoveryShowButton,
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: OrbitSpacing.three),
+                            Text(
+                              l10n.recoveryNeedWords,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ] else ...[
+                            _PhraseGrid(words: phrase.split(' ')),
+                            const SizedBox(height: OrbitSpacing.four),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OrbitBusyButton(
+                                key: const ValueKey('copy-recovery-phrase'),
+                                outlined: true,
+                                busy: _copying,
+                                onPressed: _copying ? null : _copy,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      _copied
+                                          ? Icons.check_circle_outline
+                                          : Icons.copy_all_outlined,
+                                      size: 18,
+                                    ),
+                                    const SizedBox(width: OrbitSpacing.two),
+                                    Flexible(
+                                      child: Text(
+                                        _copied
+                                            ? l10n.recoveryCopied
+                                            : l10n.recoveryCopy,
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: OrbitSpacing.two),
+                            TextButton(
+                              key: const ValueKey('hide-recovery-phrase'),
+                              onPressed: _copying ? null : _hide,
+                              child: Text(l10n.recoveryHide),
+                            ),
+                          ],
+                          if (_error != null) ...[
+                            const SizedBox(height: OrbitSpacing.three),
+                            _InlineError(
+                              key: const ValueKey('recovery-error'),
+                              text: _error!,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -166,16 +208,14 @@ class _RevealWarning extends StatelessWidget {
   Widget build(BuildContext context) {
     return OrbitCard(
       child: Padding(
-        padding: const EdgeInsets.all(OrbitSpacing.four),
+        padding: const EdgeInsets.all(OrbitSpacing.three),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ExcludeSemantics(
-              child: Icon(
-                Icons.warning_amber_rounded,
-                size: 20,
-                color: OrbitColors.warning,
-              ),
+            IconBadge(
+              icon: Icons.warning_amber_rounded,
+              color: OrbitColors.warning,
+              size: 34,
             ),
             const SizedBox(width: OrbitSpacing.three),
             Expanded(
@@ -211,13 +251,13 @@ class _PhraseGrid extends StatelessWidget {
         return Column(
           children: [
             for (var row = 0; row < rows; row++) ...[
-              if (row > 0) const SizedBox(height: 8),
+              if (row > 0) const SizedBox(height: OrbitSpacing.two),
               IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (var column = 0; column < columns; column++) ...[
-                      if (column > 0) const SizedBox(width: 8),
+                      if (column > 0) const SizedBox(width: OrbitSpacing.two),
                       Expanded(
                         child: row * columns + column < words.length
                             ? _PhraseCell(
@@ -248,8 +288,8 @@ class _PhraseCell extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     return Container(
-      constraints: const BoxConstraints(minHeight: 44),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      constraints: const BoxConstraints(minHeight: 40),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
       decoration: BoxDecoration(
         color: OrbitColors.surfaceRaised,
         borderRadius: BorderRadius.circular(OrbitRadii.small),
@@ -259,14 +299,14 @@ class _PhraseCell extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 32,
+            width: 30,
             child: Text(
               '${index + 1}',
               textAlign: TextAlign.end,
               style: textTheme.labelMedium,
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: OrbitSpacing.two),
           Expanded(
             child: Text(
               word,
@@ -290,27 +330,35 @@ class _InlineError extends StatelessWidget {
     return Semantics(
       container: true,
       liveRegion: true,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ExcludeSemantics(
-            child: Icon(
-              Icons.error_outline,
-              size: 18,
-              color: OrbitColors.danger,
+      child: Container(
+        padding: const EdgeInsets.all(OrbitSpacing.three),
+        decoration: BoxDecoration(
+          color: OrbitColors.danger.withOpacity(0.09),
+          borderRadius: BorderRadius.circular(OrbitRadii.medium),
+          border: Border.all(color: OrbitColors.danger.withOpacity(0.28)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(
+              child: Icon(
+                Icons.error_outline,
+                size: 18,
+                color: OrbitColors.danger,
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodyMedium
-                  ?.copyWith(color: OrbitColors.danger),
+            const SizedBox(width: OrbitSpacing.two),
+            Expanded(
+              child: Text(
+                text,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodyMedium
+                    ?.copyWith(color: OrbitColors.danger),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

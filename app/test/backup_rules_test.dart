@@ -493,6 +493,22 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('backup-camera-remove')));
     await tester.pumpAndSettle();
+    expect(find.text('Remove camera folder?'), findsOneWidget);
+    expect(
+      find.text('/photos/camera will stop importing automatically.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect((await store.load()).cameraFolderPath, '/photos/camera');
+
+    await tester.tap(find.byKey(const ValueKey('backup-camera-remove')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('backup-camera-remove-confirm')),
+    );
+    await tester.pumpAndSettle();
     expect((await store.load()).cameraFolderPath, isNull);
     expect(find.text('Not set'), findsOneWidget);
     expect(find.byKey(const ValueKey('backup-camera-remove')), findsNothing);

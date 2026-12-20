@@ -106,6 +106,31 @@ void main() {
     expect(await OcrSettingsStore(app.db).load(), isFalse);
     await stopUi(tester);
   });
+  testWidgets('export asks for confirmation before choosing a folder',
+      (tester) async {
+    await startUi(tester);
+    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pumpAndSettle();
+
+    final export = find.byKey(const ValueKey('settings-export'));
+    await tester.scrollUntilVisible(
+      export,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(export);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('export-confirm-dialog')), findsOneWidget);
+    expect(find.text('Export decrypted files?'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('export-confirm-dialog')), findsNothing);
+    await stopUi(tester);
+  });
+
   testWidgets('Resilient mode toggle defaults off and persists opt-in',
       (tester) async {
     final app = await startUi(tester);

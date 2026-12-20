@@ -29,10 +29,13 @@ class _RecordingShareService extends ShareService {
   final List<ShareFile> opened = [];
   Object? failure;
   bool result = true;
+  Future<void>? gate;
 
   @override
   Future<bool> shareFiles(List<ShareFile> files, {String? title}) async {
     if (failure != null) throw failure!;
+    final wait = gate;
+    if (wait != null) await wait;
     shared.add(files);
     return result;
   }
@@ -112,12 +115,16 @@ Future<void> _waitFor(
 
 Future<void> _openAction(WidgetTester tester, String key) async {
   await tester.tap(find.byKey(const ValueKey('viewer-more')));
-  await tester.pumpAndSettle();
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 350));
   expect(find.byKey(const ValueKey('viewer-actions-sheet')), findsOneWidget);
   final action = find.byKey(ValueKey(key));
   await tester.ensureVisible(action);
   await tester.tap(action);
-  await tester.pumpAndSettle();
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 350));
 }
 
 void main() {
@@ -341,6 +348,7 @@ void main() {
     await _openAction(tester, 'viewer-action-share');
     await tester.tap(find.byKey(const ValueKey('viewer-share-confirm')));
     await _waitFor(tester, () => shares.shared.isNotEmpty);
+    await tester.pumpAndSettle();
     expect(stale.existsSync(), isFalse);
     final shared = shares.shared.single.single;
     expect(shared.path, p.join(tempDir.path, 'secret.txt'));
@@ -357,9 +365,56 @@ void main() {
     await _openAction(tester, 'viewer-action-open');
     await tester.tap(find.byKey(const ValueKey('viewer-open-confirm')));
     await _waitFor(tester, () => shares.opened.isNotEmpty);
+    await tester.pumpAndSettle();
     final opened = shares.opened.single;
     expect(opened.path, p.join(tempDir.path, 'secret.txt'));
     expect(File(opened.path).readAsStringSync(), 'top secret');
+    await stopUi(tester);
+  });
+
+  testWidgets('share confirm shows a spinner and disables cancel while running',
+      (tester) async {
+    final app = await startUi(tester);
+    final id = await app.service.importFile(
+      null,
+      'secret.txt',
+      utf8.encode('top secret'),
+    );
+    final shares = _RecordingShareService();
+    final gate = Completer<void>();
+    shares.gate = gate.future;
+    await tester.pumpAndSettle();
+    await _openViewer(
+      tester,
+      ViewerScreen(
+        nodeId: id,
+        name: 'secret.txt',
+        shareService: shares,
+      ),
+    );
+
+    await _openAction(tester, 'viewer-action-share');
+    await tester.tap(find.byKey(const ValueKey('viewer-share-confirm')));
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('viewer-share-confirm')),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<TextButton>(find.byKey(const ValueKey('viewer-share-cancel')))
+          .onPressed,
+      isNull,
+    );
+    expect(shares.shared, isEmpty);
+
+    gate.complete();
+    await _waitFor(tester, () => shares.shared.isNotEmpty);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('viewer-share-confirm')), findsNothing);
     await stopUi(tester);
   });
 
@@ -390,6 +445,7 @@ void main() {
       () => find.text('Sharing failed.').evaluate().isNotEmpty,
     );
     expect(find.text('Sharing failed.'), findsOneWidget);
+    await tester.pumpAndSettle();
     await stopUi(tester);
   });
 

@@ -5,8 +5,12 @@ import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
+import 'legacy_office.dart';
+
 const int maxTextPreviewBytes = 1024 * 1024;
-const int maxArchiveBytes = 32 * 1024 * 1024;
+// Compressed container size limit. Decompression remains capped per part by
+// maxArchiveEntryBytes and in total by maxExtractedChars.
+const int maxArchiveBytes = 256 * 1024 * 1024;
 const int maxArchiveEntries = 4000;
 const int maxArchiveEntryBytes = 8 * 1024 * 1024;
 const int maxExtractedChars = 200000;
@@ -100,18 +104,53 @@ const Set<String> _proseExtensions = {
   '.adoc',
 };
 
-const Set<String> _richDocumentExtensions = {
-  '.docx',
-  '.xlsx',
-  '.pptx',
-  '.odt',
-  '.ods',
-  '.odp',
-  '.rtf',
-  '.epub',
+const Map<String, String> _documentKindsByExtension = {
+  '.docx': 'docx',
+  '.docm': 'docx',
+  '.dotx': 'docx',
+  '.dotm': 'docx',
+  '.xlsx': 'xlsx',
+  '.xlsm': 'xlsx',
+  '.xltx': 'xlsx',
+  '.xlsb': 'xlsb',
+  '.pptx': 'pptx',
+  '.pptm': 'pptx',
+  '.ppsx': 'pptx',
+  '.potx': 'pptx',
+  '.doc': 'doc',
+  '.xls': 'xls',
+  '.ppt': 'ppt',
+  '.pps': 'ppt',
+  '.pot': 'ppt',
+  '.odt': 'odt',
+  '.ods': 'ods',
+  '.odp': 'odp',
+  '.odg': 'odg',
+  '.ott': 'odt',
+  '.ots': 'ods',
+  '.otp': 'odp',
+  '.fodt': 'fodt',
+  '.fods': 'fods',
+  '.fodp': 'fodp',
+  '.fodg': 'fodg',
+  '.rtf': 'rtf',
+  '.epub': 'epub',
 };
 
-const Set<String> _legacyDocumentExtensions = {'.doc', '.xls', '.ppt'};
+const Set<String> _odfKinds = {
+  'odt',
+  'ods',
+  'odp',
+  'odg',
+  'fodt',
+  'fods',
+  'fodp',
+  'fodg',
+};
+
+const Set<String> _flatOdfKinds = {'fodt', 'fods', 'fodp', 'fodg'};
+const Set<String> _spreadsheetOdfKinds = {'ods', 'fods'};
+const Set<String> _legacyKinds = {'doc', 'xls', 'ppt'};
 
 class DocumentPreview {
   const DocumentPreview({
@@ -176,36 +215,357 @@ bool isTextPreviewName(String name) {
   if (_dotfileTextNames.contains(base) || base.startsWith('.env.')) {
     return true;
   }
-  return textPreviewExtensions.contains(p.extension(base));
+  final extension = p.extension(base);
+  if (textPreviewExtensions.contains(extension)) return true;
+  if (extension.isEmpty) return true;
+  if (base.startsWith('.') && !base.substring(1).contains('.')) return true;
+  return false;
+}
+
+class _SniffResult {
+  const _SniffResult(this.kind);
+
+  final String kind;
 }
 
 DocumentPreview buildDocumentPreview(String fileName, Uint8List bytes) {
   final extension = p.extension(fileName).toLowerCase();
-  final badge = _badgeFor(fileName, extension);
+  final originalBadge = _badgeFor(fileName, extension);
+  final base = p.basename(fileName).toLowerCase();
   try {
-    if (_richDocumentExtensions.contains(extension)) {
-      return _extractRichDocument(extension, badge, bytes);
+    final extensionKind = _documentKindsByExtension[extension];
+    final sniffed = _sniffBytes(bytes, extensionKind);
+    String? kind = extensionKind;
+    var badge = originalBadge;
+    String? sniffNotice;
+    if (sniffed != null) {
+      if (sniffed.kind == 'encrypted') {
+        return DocumentPreview(
+          badge: originalBadge,
+          message: 'This document is password-protected',
+          detail: 'Remove the password to preview it.',
+        );
+      }
+      if (extensionKind == null ||
+          !_sameKindFamily(extensionKind, sniffed.kind)) {
+        kind = sniffed.kind;
+        badge = _badgeForKind(sniffed.kind);
+        sniffNotice =
+            'Detected ${_displayNameForKind(sniffed.kind)} from file contents.';
+      } else {
+        kind = extensionKind;
+      }
     }
-    if (_legacyDocumentExtensions.contains(extension)) {
-      return _extractLegacy(extension, badge, bytes);
+    if (kind == null) {
+      final knownTextExtension = extension.isNotEmpty &&
+          (textPreviewExtensions.contains(extension) ||
+              _dotfileTextNames.contains(base) ||
+              base.startsWith('.env.'));
+      if (isTextPreviewName(fileName) &&
+          (knownTextExtension || _looksLikeTextBytes(bytes))) {
+        kind = 'text';
+      } else {
+        kind = 'unknown';
+      }
     }
-    if (isTextPreviewName(fileName)) {
-      return _extractText(fileName, extension, badge, bytes);
-    }
-    return _extractUnknown(extension, badge, bytes);
+    final preview = _extractByKind(kind, extension, fileName, badge, bytes);
+    return _attachNotice(preview, sniffNotice);
   } on _PreviewFailure catch (error) {
     return DocumentPreview(
-      badge: badge,
+      badge: originalBadge,
       message: error.message,
       detail: 'The file is still safe in your vault.',
     );
   } on Object {
     return DocumentPreview(
-      badge: badge,
+      badge: originalBadge,
       message: 'Could not read this file.',
       detail: 'The file is still safe in your vault.',
     );
   }
+}
+
+DocumentPreview _attachNotice(DocumentPreview preview, String? extra) {
+  if (extra == null) return preview;
+  final notice = preview.notice == null || preview.notice!.isEmpty
+      ? extra
+      : '$extra ${preview.notice}';
+  return DocumentPreview(
+    badge: preview.badge,
+    text: preview.text,
+    message: preview.message,
+    detail: preview.detail,
+    notice: notice,
+    monospace: preview.monospace,
+  );
+}
+
+DocumentPreview _extractByKind(
+  String kind,
+  String extension,
+  String fileName,
+  String badge,
+  Uint8List bytes,
+) {
+  if (_legacyKinds.contains(kind)) {
+    final result = readLegacyOffice(kind, bytes);
+    if (result.text == null) {
+      return DocumentPreview(
+        badge: badge,
+        message: result.message ?? 'No readable text was found.',
+        detail: result.detail,
+        notice: result.notice,
+      );
+    }
+    return DocumentPreview(
+      badge: badge,
+      text: result.text,
+      notice: result.notice,
+    );
+  }
+  switch (kind) {
+    case 'docx':
+      return _extractDocx(badge, bytes);
+    case 'xlsx':
+      return _extractXlsx(badge, bytes);
+    case 'xlsb':
+      return _extractXlsb(badge, bytes);
+    case 'pptx':
+      return _extractPptx(badge, bytes);
+    case 'rtf':
+      return _extractRtf(badge, bytes);
+    case 'epub':
+      return _extractEpub(badge, bytes);
+    case 'text':
+      return _extractText(fileName, extension, badge, bytes);
+  }
+  if (_flatOdfKinds.contains(kind)) {
+    return _extractOdf(kind, badge, bytes, flat: true);
+  }
+  if (_odfKinds.contains(kind)) {
+    return _extractOdf(kind, badge, bytes, flat: false);
+  }
+  return _extractUnknown(extension, badge, bytes);
+}
+
+_SniffResult? _sniffBytes(Uint8List bytes, String? extensionKind) {
+  if (hasCompoundFileSignature(bytes)) {
+    final format = sniffCompoundFileFormat(bytes);
+    if (format != null) return _SniffResult(format);
+    return null;
+  }
+  if (_hasZipSignature(bytes)) {
+    final kind = _classifyZipBytes(bytes);
+    if (kind != null) return _SniffResult(kind);
+    return null;
+  }
+  if (_hasRtfSignature(bytes)) return const _SniffResult('rtf');
+  if (extensionKind != null && _flatOdfKinds.contains(extensionKind)) {
+    return _SniffResult(extensionKind);
+  }
+  final flat = _detectFlatOdf(bytes);
+  if (flat != null) return _SniffResult(flat);
+  return null;
+}
+
+String? _classifyZipBytes(Uint8List bytes) {
+  final Archive archive;
+  try {
+    archive = _openArchive(bytes);
+  } on _PreviewFailure {
+    return null;
+  }
+  try {
+    return _classifyArchive(archive);
+  } on Object {
+    return null;
+  }
+}
+
+String? _classifyArchive(Archive archive) {
+  if (_findEntry(archive, 'META-INF/container.xml') != null) {
+    return 'epub';
+  }
+  final mimeEntry = _findEntry(archive, 'mimetype');
+  if (mimeEntry != null && mimeEntry.size <= 512) {
+    try {
+      final mime = utf8
+          .decode(_readEntry(mimeEntry, maxBytes: 512), allowMalformed: true)
+          .trim()
+          .toLowerCase();
+      if (mime == 'application/epub+zip') return 'epub';
+      final odf = _odfKindForMime(mime);
+      if (odf != null) return odf;
+    } on Object {
+      // Fall through to folder and relationship detection.
+    }
+  }
+  final names = [
+    for (final file in archive.files)
+      if (file.isFile) _normalizeZipPath(file.name).toLowerCase(),
+  ];
+  if (names.any((name) => name == 'xl/workbook.bin' ||
+      (name.startsWith('xl/') && name.endsWith('/workbook.bin')))) {
+    return 'xlsb';
+  }
+  final contentTypes = _findEntry(archive, '[Content_Types].xml');
+  if (contentTypes != null) {
+    try {
+      final raw = _decodeTextBytes(
+        _readEntry(contentTypes, maxBytes: 512 * 1024),
+      ).toLowerCase();
+      if (raw.contains('wordprocessingml') ||
+          raw.contains('application/vnd.ms-word')) {
+        return 'docx';
+      }
+      if (raw.contains('spreadsheetml') ||
+          raw.contains('application/vnd.ms-excel')) {
+        return 'xlsx';
+      }
+      if (raw.contains('presentationml') ||
+          raw.contains('application/vnd.ms-powerpoint')) {
+        return 'pptx';
+      }
+    } on Object {
+      // Fall through to relationship and folder detection.
+    }
+  }
+  final rootRels = _parseRelationshipEntries(archive, '_rels/.rels', '');
+  for (final rel in rootRels.values) {
+    if (!_relTypeIs(rel.type, 'officeDocument')) continue;
+    final target = rel.target.toLowerCase();
+    if (target.startsWith('word/')) return 'docx';
+    if (target.startsWith('xl/')) {
+      return target.endsWith('.bin') ? 'xlsb' : 'xlsx';
+    }
+    if (target.startsWith('ppt/')) return 'pptx';
+  }
+  for (final name in names) {
+    if (name.startsWith('word/')) return 'docx';
+    if (name.startsWith('xl/')) return 'xlsx';
+    if (name.startsWith('ppt/')) return 'pptx';
+  }
+  if (_findEntry(archive, 'content.xml') != null) return 'odt';
+  return null;
+}
+
+String? _odfKindForMime(String mime) {
+  if (mime.contains('opendocument.text')) return 'odt';
+  if (mime.contains('opendocument.spreadsheet')) return 'ods';
+  if (mime.contains('opendocument.presentation')) return 'odp';
+  if (mime.contains('opendocument.graphics')) return 'odg';
+  return null;
+}
+
+String? _detectFlatOdf(Uint8List bytes) {
+  if (bytes.isEmpty) return null;
+  final sampleBytes = bytes.length > 8192
+      ? Uint8List.sublistView(bytes, 0, 8192)
+      : bytes;
+  final String sample;
+  try {
+    sample = _decodeTextBytes(sampleBytes);
+  } on Object {
+    return null;
+  }
+  if (!sample.contains('urn:oasis:names:tc:opendocument')) return null;
+  if (!sample.contains('<office:document')) return null;
+  final lower = sample.toLowerCase();
+  if (lower.contains('<office:spreadsheet')) return 'fods';
+  if (lower.contains('<office:presentation')) return 'fodp';
+  if (lower.contains('<office:drawing')) return 'fodg';
+  if (lower.contains('<office:text')) return 'fodt';
+  return null;
+}
+
+bool _sameKindFamily(String left, String right) {
+  if (left == right) return true;
+  if (_odfKinds.contains(left) && _odfKinds.contains(right)) {
+    return _flatOdfKinds.contains(left) == _flatOdfKinds.contains(right);
+  }
+  return false;
+}
+
+String _badgeForKind(String kind) => switch (kind) {
+      'docx' => 'DOCX',
+      'xlsx' => 'XLSX',
+      'xlsb' => 'XLSB',
+      'pptx' => 'PPTX',
+      'odt' => 'ODT',
+      'ods' => 'ODS',
+      'odp' => 'ODP',
+      'odg' => 'ODG',
+      'fodt' => 'FODT',
+      'fods' => 'FODS',
+      'fodp' => 'FODP',
+      'fodg' => 'FODG',
+      'rtf' => 'RTF',
+      'epub' => 'EPUB',
+      'ppt' => 'PPT',
+      'doc' => 'DOC',
+      'xls' => 'XLS',
+      _ => 'FILE',
+    };
+
+String _displayNameForKind(String kind) => _badgeForKind(kind);
+
+bool _hasZipSignature(Uint8List bytes) {
+  if (bytes.length < 4 || bytes[0] != 0x50 || bytes[1] != 0x4B) {
+    return false;
+  }
+  return (bytes[2] == 0x03 && bytes[3] == 0x04) ||
+      (bytes[2] == 0x05 && bytes[3] == 0x06) ||
+      (bytes[2] == 0x07 && bytes[3] == 0x08);
+}
+
+bool _hasRtfSignature(Uint8List bytes) {
+  var index = 0;
+  if (bytes.length >= 3 &&
+      bytes[0] == 0xEF &&
+      bytes[1] == 0xBB &&
+      bytes[2] == 0xBF) {
+    index = 3;
+  }
+  while (index < bytes.length &&
+      (bytes[index] == 0x20 ||
+          bytes[index] == 0x09 ||
+          bytes[index] == 0x0A ||
+          bytes[index] == 0x0D)) {
+    index++;
+  }
+  if (index + 5 > bytes.length) return false;
+  return bytes[index] == 0x7B &&
+      bytes[index + 1] == 0x5C &&
+      (bytes[index + 2] == 0x72 || bytes[index + 2] == 0x52) &&
+      (bytes[index + 3] == 0x74 || bytes[index + 3] == 0x54) &&
+      (bytes[index + 4] == 0x66 || bytes[index + 4] == 0x46);
+}
+
+bool _looksLikeTextBytes(Uint8List bytes) {
+  if (bytes.isEmpty) return true;
+  if (bytes.length >= 2 &&
+      ((bytes[0] == 0xFF && bytes[1] == 0xFE) ||
+          (bytes[0] == 0xFE && bytes[1] == 0xFF))) {
+    return true;
+  }
+  if (bytes.length >= 3 &&
+      bytes[0] == 0xEF &&
+      bytes[1] == 0xBB &&
+      bytes[2] == 0xBF) {
+    return true;
+  }
+  final sample = bytes.length > 4096 ? 4096 : bytes.length;
+  var printable = 0;
+  for (var i = 0; i < sample; i++) {
+    final byte = bytes[i];
+    if (byte == 0) return false;
+    if (byte == 0x09 || byte == 0x0A || byte == 0x0D) {
+      printable++;
+    } else if (byte >= 0x20 && byte != 0x7F) {
+      printable++;
+    }
+  }
+  return printable * 10 >= sample * 8;
 }
 
 String _badgeFor(String fileName, String extension) {
@@ -225,28 +585,150 @@ String _formatSize(int bytes) {
   return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }
 
-DocumentPreview _extractRichDocument(
-  String extension,
-  String badge,
-  Uint8List bytes,
-) {
-  switch (extension) {
-    case '.docx':
-      return _extractDocx(badge, bytes);
-    case '.xlsx':
-      return _extractXlsx(badge, bytes);
-    case '.pptx':
-      return _extractPptx(badge, bytes);
-    case '.odt':
-    case '.ods':
-    case '.odp':
-      return _extractOdf(extension, badge, bytes);
-    case '.rtf':
-      return _extractRtf(badge, bytes);
-    case '.epub':
-      return _extractEpub(badge, bytes);
+String _decodeTextBytes(Uint8List bytes) {
+  if (bytes.isEmpty) return '';
+  if (bytes.length >= 2) {
+    if (bytes[0] == 0xFF && bytes[1] == 0xFE) {
+      return _decodeUtf16(bytes, 2, littleEndian: true);
+    }
+    if (bytes[0] == 0xFE && bytes[1] == 0xFF) {
+      return _decodeUtf16(bytes, 2, littleEndian: false);
+    }
   }
-  throw const _PreviewFailure('Could not read this document.');
+  if (bytes.length >= 3 &&
+      bytes[0] == 0xEF &&
+      bytes[1] == 0xBB &&
+      bytes[2] == 0xBF) {
+    final content = Uint8List.sublistView(bytes, 3);
+    try {
+      return utf8.decode(content);
+    } on FormatException {
+      return decodeCp1252(content);
+    }
+  }
+  final heuristic = _detectUtf16Endianness(bytes);
+  if (heuristic == 1) return _decodeUtf16(bytes, 0, littleEndian: true);
+  if (heuristic == 2) return _decodeUtf16(bytes, 0, littleEndian: false);
+  try {
+    return utf8.decode(bytes);
+  } on FormatException {
+    return decodeCp1252(bytes);
+  }
+}
+
+// 1 = little endian, 2 = big endian, 0 = not UTF-16.
+int _detectUtf16Endianness(Uint8List bytes) {
+  if (bytes.length < 4) return 0;
+  final sample = bytes.length > 512 ? 512 : bytes.length;
+  var evenZeros = 0;
+  var oddZeros = 0;
+  for (var i = 0; i < sample; i++) {
+    if (bytes[i] == 0) {
+      if (i.isEven) {
+        evenZeros++;
+      } else {
+        oddZeros++;
+      }
+    }
+  }
+  final threshold = sample ~/ 4;
+  if (oddZeros > threshold && oddZeros > evenZeros * 2) return 1;
+  if (evenZeros > threshold && evenZeros > oddZeros * 2) return 2;
+  return 0;
+}
+
+String _decodeUtf16(
+  Uint8List bytes,
+  int start, {
+  required bool littleEndian,
+}) {
+  final out = StringBuffer();
+  var index = start;
+  while (index + 1 < bytes.length) {
+    final code = littleEndian
+        ? bytes[index] | (bytes[index + 1] << 8)
+        : (bytes[index] << 8) | bytes[index + 1];
+    if (code >= 0xD800 &&
+        code <= 0xDBFF &&
+        index + 3 < bytes.length) {
+      final low = littleEndian
+          ? bytes[index + 2] | (bytes[index + 3] << 8)
+          : (bytes[index + 2] << 8) | bytes[index + 3];
+      if (low >= 0xDC00 && low <= 0xDFFF) {
+        out.writeCharCode(
+          0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00),
+        );
+        index += 4;
+        continue;
+      }
+    }
+    if (code != 0xFEFF) out.writeCharCode(code);
+    index += 2;
+  }
+  return out.toString();
+}
+
+String _decodeXmlText(Uint8List bytes) {
+  if (bytes.isEmpty) return '';
+  if (bytes.length >= 2 &&
+      ((bytes[0] == 0xFF && bytes[1] == 0xFE) ||
+          (bytes[0] == 0xFE && bytes[1] == 0xFF))) {
+    return _decodeTextBytes(bytes);
+  }
+  final endianness = _detectUtf16Endianness(bytes);
+  if (endianness != 0) return _decodeTextBytes(bytes);
+  final headerLength = bytes.length < 256 ? bytes.length : 256;
+  final header = latin1.decode(
+    Uint8List.sublistView(bytes, 0, headerLength),
+    allowInvalid: true,
+  );
+  final match = RegExp(
+    r'''encoding\s*=\s*["']([^"']+)["']''',
+    caseSensitive: false,
+  ).firstMatch(header);
+  final encoding = match?.group(1)?.toLowerCase().trim();
+  if (encoding == 'iso-8859-1' ||
+      encoding == 'windows-1252' ||
+      encoding == 'cp1252' ||
+      encoding == 'latin1') {
+    return decodeCp1252(bytes);
+  }
+  if (encoding == 'utf-16le' || encoding == 'utf-16be' || encoding == 'utf-16') {
+    if (bytes.length >= 2 &&
+        ((bytes[0] == 0xFF && bytes[1] == 0xFE) ||
+            (bytes[0] == 0xFE && bytes[1] == 0xFF))) {
+      return _decodeTextBytes(bytes);
+    }
+    final little = encoding != 'utf-16be';
+    return _decodeUtf16(bytes, 0, littleEndian: little);
+  }
+  final decoded = _decodeTextBytes(bytes);
+  return decoded.startsWith('\uFEFF') ? decoded.substring(1) : decoded;
+}
+
+Uint8List _trimIncompleteUtf8(Uint8List bytes) {
+  if (bytes.isEmpty) return bytes;
+  bool isContinuation(int byte) => (byte & 0xC0) == 0x80;
+  var index = bytes.length - 1;
+  var continuations = 0;
+  while (index >= 0 && continuations < 3 && isContinuation(bytes[index])) {
+    index--;
+    continuations++;
+  }
+  if (index < 0) return bytes;
+  final lead = bytes[index];
+  var needed = 0;
+  if ((lead & 0xE0) == 0xC0) {
+    needed = 2;
+  } else if ((lead & 0xF0) == 0xE0) {
+    needed = 3;
+  } else if ((lead & 0xF8) == 0xF0) {
+    needed = 4;
+  }
+  if (needed > 0 && continuations + 1 < needed) {
+    return Uint8List.sublistView(bytes, 0, index);
+  }
+  return bytes;
 }
 
 DocumentPreview _extractText(
@@ -255,15 +737,12 @@ DocumentPreview _extractText(
   String badge,
   Uint8List bytes,
 ) {
-  if (bytes.length >= maxTextPreviewBytes) {
-    return DocumentPreview(
-      badge: badge,
-      message: 'File is too large to preview as text',
-      detail: '${_formatSize(bytes.length)} · Limit is '
-          '${_formatSize(maxTextPreviewBytes)}',
-    );
-  }
-  final text = utf8.decode(bytes, allowMalformed: true);
+  final truncated = bytes.length >= maxTextPreviewBytes;
+  var source = truncated
+      ? Uint8List.sublistView(bytes, 0, maxTextPreviewBytes)
+      : bytes;
+  if (truncated) source = _trimIncompleteUtf8(source);
+  var text = _decodeTextBytes(source);
   if (text.trim().isEmpty) {
     return DocumentPreview(
       badge: badge,
@@ -273,10 +752,20 @@ DocumentPreview _extractText(
   }
   final isSvg = extension == '.svg';
   final monospace = isSvg || !_proseExtensions.contains(extension);
+  final notices = <String>[
+    if (isSvg) 'Showing SVG source.',
+    if (truncated)
+      'Showing the first ${_formatSize(maxTextPreviewBytes)} of '
+          '${_formatSize(bytes.length)}.',
+  ];
+  if (text.length > maxExtractedChars) {
+    text = text.substring(0, maxExtractedChars);
+    notices.add('Preview truncated at $maxExtractedChars characters.');
+  }
   return DocumentPreview(
     badge: badge,
     text: text,
-    notice: isSvg ? 'Showing SVG source.' : null,
+    notice: notices.isEmpty ? null : notices.join(' '),
     monospace: monospace,
   );
 }
@@ -338,7 +827,7 @@ Archive _openArchive(Uint8List bytes) {
   }
   final Archive archive;
   try {
-    archive = ZipDecoder().decodeBytes(bytes);
+    archive = ZipDecoder().decodeBytes(bytes, verify: true);
   } on Object {
     throw const _PreviewFailure(
       'Could not read this document. It may be damaged.',
@@ -350,11 +839,24 @@ Archive _openArchive(Uint8List bytes) {
   return archive;
 }
 
+String _normalizeZipPath(String raw) {
+  final parts = <String>[];
+  for (final part in raw.replaceAll('\\', '/').split('/')) {
+    if (part.isEmpty || part == '.') continue;
+    if (part == '..') {
+      if (parts.isNotEmpty) parts.removeLast();
+    } else {
+      parts.add(part);
+    }
+  }
+  return parts.join('/');
+}
+
 ArchiveFile? _findEntry(Archive archive, String path) {
-  final wanted = path.replaceAll('\\', '/').toLowerCase();
+  final wanted = _normalizeZipPath(path).toLowerCase();
   for (final file in archive.files) {
     if (file.isFile &&
-        file.name.replaceAll('\\', '/').toLowerCase() == wanted) {
+        _normalizeZipPath(file.name).toLowerCase() == wanted) {
       return file;
     }
   }
@@ -390,19 +892,11 @@ String _resolveZipPath(String baseDir, String href) {
   } on Object {
     // Keep the raw path when percent escapes are malformed.
   }
+  final base = _normalizeZipPath(baseDir);
   final joined = ref.startsWith('/')
       ? ref.substring(1)
-      : (baseDir.isEmpty || baseDir == '.' ? ref : '$baseDir/$ref');
-  final parts = <String>[];
-  for (final part in joined.split('/')) {
-    if (part.isEmpty || part == '.') continue;
-    if (part == '..') {
-      if (parts.isNotEmpty) parts.removeLast();
-    } else {
-      parts.add(part);
-    }
-  }
-  return parts.join('/');
+      : (base.isEmpty ? ref : '$base/$ref');
+  return _normalizeZipPath(joined);
 }
 
 DocumentPreview _finish(
@@ -428,11 +922,13 @@ DocumentPreview _finish(
 
 // XML helpers
 
-XmlDocument _parseXml(Uint8List bytes) {
-  final text = utf8.decode(bytes, allowMalformed: true);
+XmlDocument _parseXml(Uint8List bytes, {bool htmlEntities = false}) {
+  final text = _decodeXmlText(bytes);
   try {
     return XmlDocument.parse(
       text.startsWith('\uFEFF') ? text.substring(1) : text,
+      entityMapping:
+          htmlEntities ? const XmlDefaultEntityMapping.html5() : null,
     );
   } on Object {
     throw const _PreviewFailure(
@@ -490,7 +986,15 @@ String? _relIdAttr(XmlElement element) {
   return null;
 }
 
-Map<String, String> _parseRelationships(
+class _ZipRelationship {
+  const _ZipRelationship(this.id, this.type, this.target);
+
+  final String id;
+  final String type;
+  final String target;
+}
+
+Map<String, _ZipRelationship> _parseRelationshipEntries(
   Archive archive,
   String entryPath,
   String baseDir,
@@ -498,22 +1002,65 @@ Map<String, String> _parseRelationships(
   final entry = _findEntry(archive, entryPath);
   if (entry == null) return const {};
   try {
-    final document = _parseXml(_readEntry(entry));
-    final map = <String, String>{};
+    final document = _parseXml(_readEntry(entry, maxBytes: 2 * 1024 * 1024));
+    final map = <String, _ZipRelationship>{};
     for (final rel
         in _descendantsByLocal(document.rootElement, 'Relationship')) {
       final id =
           _attrLocalIgnoreCase(rel, 'Id') ?? _attrLocalIgnoreCase(rel, 'id');
       final target = _attrLocalIgnoreCase(rel, 'Target') ??
           _attrLocalIgnoreCase(rel, 'target');
-      if (id != null && target != null) {
-        map[id] = _resolveZipPath(baseDir, target);
-      }
+      final mode = _attrLocalIgnoreCase(rel, 'TargetMode');
+      final type = _attrLocalIgnoreCase(rel, 'Type') ?? '';
+      if (id == null || target == null) continue;
+      if (mode != null && mode.toLowerCase() == 'external') continue;
+      if (target.contains('://')) continue;
+      map[id] = _ZipRelationship(
+        id,
+        type,
+        _resolveZipPath(baseDir, target),
+      );
     }
     return map;
   } on _PreviewFailure {
     return const {};
   }
+}
+
+bool _relTypeIs(String type, String suffix) =>
+    type.toLowerCase().endsWith(suffix.toLowerCase());
+
+String _partDir(String partPath) {
+  final normalized = _normalizeZipPath(partPath);
+  final dir = p.posix.dirname(normalized);
+  return dir == '.' ? '' : dir;
+}
+
+String _relsPathFor(String partPath) {
+  final normalized = _normalizeZipPath(partPath);
+  final dir = _partDir(normalized);
+  final base = p.posix.basename(normalized);
+  return dir.isEmpty ? '_rels/$base.rels' : '$dir/_rels/$base.rels';
+}
+
+Map<String, _ZipRelationship> _relationshipsForPart(
+  Archive archive,
+  String partPath,
+) =>
+    _parseRelationshipEntries(
+      archive,
+      _relsPathFor(partPath),
+      _partDir(partPath),
+    );
+
+String? _findMainPart(Archive archive, String fallbackPath) {
+  final rootRels = _parseRelationshipEntries(archive, '_rels/.rels', '');
+  for (final rel in rootRels.values) {
+    if (!_relTypeIs(rel.type, 'officeDocument')) continue;
+    if (_findEntry(archive, rel.target) != null) return rel.target;
+  }
+  final fallback = _normalizeZipPath(fallbackPath);
+  return _findEntry(archive, fallback) == null ? null : fallback;
 }
 
 String _cleanInlineText(String text) {
@@ -529,8 +1076,9 @@ String _cleanInlineText(String text) {
 
 DocumentPreview _extractDocx(String badge, Uint8List bytes) {
   final archive = _openArchive(bytes);
-  final entry = _findEntry(archive, 'word/document.xml');
-  if (entry == null) {
+  final mainPath = _findMainPart(archive, 'word/document.xml');
+  final entry = mainPath == null ? null : _findEntry(archive, mainPath);
+  if (mainPath == null || entry == null) {
     throw const _PreviewFailure('Could not read this Word document.');
   }
   final document = _parseXml(_readEntry(entry));
@@ -538,7 +1086,36 @@ DocumentPreview _extractDocx(String badge, Uint8List bytes) {
       _firstDescendant(document.rootElement, 'body') ?? document.rootElement;
   final sink = _TextSink();
   _appendDocxBlocks(body, sink);
+  _appendDocxRelatedParts(archive, mainPath, sink);
   return _finish(badge, sink);
+}
+
+void _appendDocxRelatedParts(
+  Archive archive,
+  String mainPath,
+  _TextSink sink,
+) {
+  final rels = _relationshipsForPart(archive, mainPath);
+  final seen = <String>{};
+  for (final rel in rels.values) {
+    final type = rel.type.toLowerCase();
+    final wanted = type.endsWith('/header') ||
+        type.endsWith('/footer') ||
+        type.endsWith('/footnotes') ||
+        type.endsWith('/endnotes');
+    if (!wanted) continue;
+    if (!seen.add(rel.target.toLowerCase())) continue;
+    final entry = _findEntry(archive, rel.target);
+    if (entry == null) continue;
+    try {
+      final document = _parseXml(_readEntry(entry));
+      final before = sink.isEmpty;
+      _appendDocxBlocks(document.rootElement, sink);
+      if (!sink.isEmpty && !before) sink.line();
+    } on _PreviewFailure {
+      // Skip a damaged related part and keep the main document.
+    }
+  }
 }
 
 void _appendDocxBlocks(XmlElement container, _TextSink sink) {
@@ -552,7 +1129,12 @@ void _appendDocxBlocks(XmlElement container, _TextSink sink) {
     } else if (local == 'sdt') {
       final content = _firstOf(_childrenByLocal(child, 'sdtContent'));
       if (content != null) _appendDocxBlocks(content, sink);
-    } else if (local == 'customXml') {
+    } else if (local == 'customXml' ||
+        local == 'footnote' ||
+        local == 'endnote' ||
+        local == 'hdr' ||
+        local == 'ftr' ||
+        local == 'body') {
       _appendDocxBlocks(child, sink);
     }
   }
@@ -561,10 +1143,6 @@ void _appendDocxBlocks(XmlElement container, _TextSink sink) {
 String _docxParagraphText(XmlElement paragraph) {
   final out = StringBuffer();
   void visit(XmlNode node) {
-    if (node is XmlText) {
-      out.write(node.value);
-      return;
-    }
     if (node is! XmlElement) return;
     final local = node.name.local;
     if (local == 't') {
@@ -637,8 +1215,9 @@ class _SheetRef {
 
 DocumentPreview _extractXlsx(String badge, Uint8List bytes) {
   final archive = _openArchive(bytes);
-  final shared = _xlsxSharedStrings(archive);
-  final sheets = _xlsxSheetRefs(archive);
+  final workbookPath = _findMainPart(archive, 'xl/workbook.xml');
+  final shared = _xlsxSharedStrings(archive, workbookPath);
+  final sheets = _xlsxSheetRefs(archive, workbookPath);
   if (sheets.isEmpty) {
     throw const _PreviewFailure('Could not read this spreadsheet.');
   }
@@ -653,7 +1232,13 @@ DocumentPreview _extractXlsx(String badge, Uint8List bytes) {
     final sheet = sheets[sheetIndex];
     final entry = _findEntry(archive, sheet.path);
     if (entry == null) continue;
-    final document = _parseXml(_readEntry(entry));
+    final XmlDocument document;
+    try {
+      document = _parseXml(_readEntry(entry));
+    } on _PreviewFailure {
+      omitted = true;
+      continue;
+    }
     if (!sink.isEmpty) sink.line();
     sink.line('## ${sheet.name}');
     var rowsWritten = 0;
@@ -680,30 +1265,50 @@ DocumentPreview _extractXlsx(String badge, Uint8List bytes) {
   );
 }
 
-List<String> _xlsxSharedStrings(Archive archive) {
-  final entry = _findEntry(archive, 'xl/sharedStrings.xml');
-  if (entry == null) return const [];
-  final document = _parseXml(_readEntry(entry));
-  final strings = <String>[];
-  for (final item in _descendantsByLocal(document.rootElement, 'si')) {
-    strings.add(_xmlRunsText(item));
+List<String> _xlsxSharedStrings(Archive archive, String? workbookPath) {
+  String? sharedPath;
+  if (workbookPath != null) {
+    final rels = _relationshipsForPart(archive, workbookPath);
+    for (final rel in rels.values) {
+      if (!_relTypeIs(rel.type, 'sharedStrings')) continue;
+      if (_findEntry(archive, rel.target) != null) {
+        sharedPath = rel.target;
+        break;
+      }
+    }
+    if (sharedPath == null) {
+      final candidate = _resolveZipPath(
+        _partDir(workbookPath),
+        'sharedStrings.xml',
+      );
+      if (_findEntry(archive, candidate) != null) sharedPath = candidate;
+    }
   }
-  return strings;
+  sharedPath ??= 'xl/sharedStrings.xml';
+  final entry = _findEntry(archive, sharedPath);
+  if (entry == null) return const [];
+  try {
+    final document = _parseXml(_readEntry(entry));
+    final strings = <String>[];
+    for (final item in _descendantsByLocal(document.rootElement, 'si')) {
+      strings.add(_xmlRunsText(item));
+    }
+    return strings;
+  } on _PreviewFailure {
+    return const [];
+  }
 }
 
 String _xmlRunsText(XmlElement element) {
   final out = StringBuffer();
   void visit(XmlNode node) {
-    if (node is XmlText) {
-      out.write(node.value);
-      return;
-    }
     if (node is! XmlElement) return;
-    if (node.name.local == 't') {
+    final local = node.name.local;
+    if (local == 't') {
       out.write(node.innerText);
       return;
     }
-    if (node.name.local == 'rPh') return;
+    if (local == 'rPh') return;
     for (final child in node.children) {
       visit(child);
     }
@@ -715,13 +1320,10 @@ String _xmlRunsText(XmlElement element) {
   return out.toString();
 }
 
-List<_SheetRef> _xlsxSheetRefs(Archive archive) {
-  final rels = _parseRelationships(
-    archive,
-    'xl/_rels/workbook.xml.rels',
-    'xl',
-  );
-  final workbook = _findEntry(archive, 'xl/workbook.xml');
+List<_SheetRef> _xlsxSheetRefs(Archive archive, String? workbookPath) {
+  final path = workbookPath ?? 'xl/workbook.xml';
+  final rels = _relationshipsForPart(archive, path);
+  final workbook = _findEntry(archive, path);
   final refs = <_SheetRef>[];
   if (workbook != null) {
     try {
@@ -729,9 +1331,9 @@ List<_SheetRef> _xlsxSheetRefs(Archive archive) {
       for (final sheet in _descendantsByLocal(document.rootElement, 'sheet')) {
         final name = _attrLocal(sheet, 'name') ?? 'Sheet ${refs.length + 1}';
         final id = _relIdAttr(sheet) ?? _attrLocal(sheet, 'id');
-        final target = id == null ? null : rels[id];
-        if (target != null && _findEntry(archive, target) != null) {
-          refs.add(_SheetRef(name, target));
+        final rel = id == null ? null : rels[id];
+        if (rel != null && _findEntry(archive, rel.target) != null) {
+          refs.add(_SheetRef(name, rel.target));
         }
       }
     } on _PreviewFailure {
@@ -739,23 +1341,37 @@ List<_SheetRef> _xlsxSheetRefs(Archive archive) {
     }
   }
   if (refs.isNotEmpty) return refs;
-  final pattern = RegExp(
-    r'^xl/worksheets/sheet(\d+)\.xml$',
+  return _xlsxFallbackSheetRefs(archive, path);
+}
+
+List<_SheetRef> _xlsxFallbackSheetRefs(Archive archive, String workbookPath) {
+  final dir = _partDir(workbookPath);
+  final prefix = dir.isEmpty ? '' : '$dir/';
+  final relative = RegExp(
+    '^${RegExp.escape(prefix)}worksheets/sheet(\\d+)\\.xml\$',
     caseSensitive: false,
   );
-  final candidates = <(int, String)>[];
+  final generic = RegExp(
+    r'(?:^|/)worksheets/sheet(\d+)\.xml$',
+    caseSensitive: false,
+  );
+  final candidates = <String, (int, String)>{};
   for (final file in archive.files) {
     if (!file.isFile) continue;
-    final name = file.name.replaceAll('\\', '/');
-    final match = pattern.firstMatch(name);
-    if (match != null) {
-      final number = int.tryParse(match.group(1)!) ?? 0;
-      candidates.add((number, name));
+    final name = _normalizeZipPath(file.name);
+    final match = relative.firstMatch(name) ?? generic.firstMatch(name);
+    if (match == null) continue;
+    final number = int.tryParse(match.group(1)!) ?? 0;
+    final key = name.toLowerCase();
+    final existing = candidates[key];
+    if (existing == null || number < existing.$1) {
+      candidates[key] = (number, name);
     }
   }
-  candidates.sort((a, b) => a.$1.compareTo(b.$1));
+  final ordered = candidates.values.toList()
+    ..sort((a, b) => a.$1.compareTo(b.$1));
   return [
-    for (final candidate in candidates)
+    for (final candidate in ordered)
       _SheetRef('Sheet ${candidate.$1}', candidate.$2),
   ];
 }
@@ -826,49 +1442,156 @@ String _xlsxCellValue(XmlElement cell, List<String> shared) {
 String _cleanCellText(String text) =>
     text.replaceAll(RegExp(r'[\r\n\t]+'), ' ').trim();
 
+DocumentPreview _extractXlsb(String badge, Uint8List bytes) {
+  final archive = _openArchive(bytes);
+  final candidates = <String>[];
+  for (final file in archive.files) {
+    if (!file.isFile) continue;
+    final name = _normalizeZipPath(file.name);
+    final lower = name.toLowerCase();
+    if (lower == 'xl/sharedstrings.bin' ||
+        (lower.startsWith('xl/worksheets/') && lower.endsWith('.bin'))) {
+      candidates.add(name);
+    }
+  }
+  if (candidates.isEmpty) {
+    throw const _PreviewFailure('Could not read this spreadsheet.');
+  }
+  candidates.sort(_naturalCompare);
+  final sink = _TextSink();
+  var found = false;
+  for (final path in candidates.take(maxSpreadsheetSheets)) {
+    final entry = _findEntry(archive, path);
+    if (entry == null) continue;
+    try {
+      final lines = recoverLegacyTextLines(_readEntry(entry));
+      for (final line in lines) {
+        sink.line(line);
+        found = true;
+      }
+    } on _PreviewFailure {
+      continue;
+    }
+  }
+  if (!found) {
+    throw const _PreviewFailure('Could not read this spreadsheet.');
+  }
+  return _finish(
+    badge,
+    sink,
+    extraNotice: 'Binary workbook text extraction. Some content may be missing.',
+  );
+}
+
 // PPTX
 
 DocumentPreview _extractPptx(String badge, Uint8List bytes) {
   final archive = _openArchive(bytes);
-  final slides = _pptxSlidePaths(archive);
+  final presentationPath = _findMainPart(archive, 'ppt/presentation.xml');
+  final slides = _pptxSlidePaths(archive, presentationPath);
   if (slides.isEmpty) {
     throw const _PreviewFailure('Could not read this presentation.');
   }
   final sink = _TextSink();
   var omitted = false;
+  var skipped = 0;
   for (var index = 0; index < slides.length; index++) {
     if (index >= maxSlides) {
       omitted = true;
       break;
     }
     final entry = _findEntry(archive, slides[index]);
-    if (entry == null) continue;
-    final document = _parseXml(_readEntry(entry));
-    if (!sink.isEmpty) sink.line();
-    sink.line('--- Slide ${index + 1} ---');
-    for (final paragraph in _descendantsByLocal(
-      document.rootElement,
-      'p',
-    )) {
-      final text = _pptxParagraphText(paragraph).trim();
-      if (text.isNotEmpty) sink.line(text);
+    if (entry == null) {
+      skipped++;
+      continue;
+    }
+    try {
+      final document = _parseXml(_readEntry(entry));
+      final lines = _pptxDocumentLines(document);
+      lines.addAll(_pptxRelatedLines(archive, slides[index]));
+      if (!sink.isEmpty) sink.line();
+      sink.line('--- Slide ${index + 1} ---');
+      for (final line in lines) {
+        if (line.isNotEmpty) sink.line(line);
+      }
+    } on Object {
+      skipped++;
     }
   }
+  final notices = <String>[
+    if (omitted) 'Only the first $maxSlides slides were extracted.',
+    if (skipped > 0)
+      '$skipped slide${skipped == 1 ? '' : 's'} could not be read.',
+  ];
   return _finish(
     badge,
     sink,
-    extraNotice:
-        omitted ? 'Only the first $maxSlides slides were extracted.' : null,
+    extraNotice: notices.isEmpty ? null : notices.join(' '),
   );
+}
+
+List<String> _pptxDocumentLines(
+  XmlDocument document, {
+  bool includeChartValues = false,
+}) {
+  final lines = <String>[];
+  for (final paragraph in _descendantsByLocal(
+    document.rootElement,
+    'p',
+  )) {
+    final text = _pptxParagraphText(paragraph).trim();
+    if (text.isNotEmpty) lines.add(text);
+  }
+  if (includeChartValues) {
+    for (final value in _descendantsByLocal(document.rootElement, 'v')) {
+      final text = value.innerText.trim();
+      if (text.isNotEmpty) lines.add(text);
+    }
+  }
+  if (lines.isEmpty) {
+    for (final element in _descendantsByLocal(document.rootElement, 't')) {
+      final text = element.innerText.trim();
+      if (text.isNotEmpty) lines.add(text);
+    }
+  }
+  return lines;
+}
+
+List<String> _pptxRelatedLines(Archive archive, String slidePath) {
+  final rels = _relationshipsForPart(archive, slidePath);
+  final lines = <String>[];
+  final notes = <String>[];
+  final seen = <String>{};
+  for (final rel in rels.values) {
+    final type = rel.type.toLowerCase();
+    final isChart = type.endsWith('/chart');
+    final isDiagram = type.endsWith('/diagramdata');
+    final isNotes = type.endsWith('/notesslide');
+    if (!isChart && !isDiagram && !isNotes) continue;
+    if (!seen.add(rel.target.toLowerCase())) continue;
+    final entry = _findEntry(archive, rel.target);
+    if (entry == null) continue;
+    try {
+      final document = _parseXml(_readEntry(entry));
+      final partLines = _pptxDocumentLines(
+        document,
+        includeChartValues: isChart,
+      );
+      if (isNotes) {
+        notes.addAll(partLines);
+      } else {
+        lines.addAll(partLines);
+      }
+    } on Object {
+      // Skip a damaged related part and keep the slide.
+    }
+  }
+  return [...lines, ...notes];
 }
 
 String _pptxParagraphText(XmlElement paragraph) {
   final out = StringBuffer();
   void visit(XmlNode node) {
-    if (node is XmlText) {
-      out.write(node.value);
-      return;
-    }
     if (node is! XmlElement) return;
     final local = node.name.local;
     if (local == 't') {
@@ -891,46 +1614,62 @@ String _pptxParagraphText(XmlElement paragraph) {
   return out.toString();
 }
 
-List<String> _pptxSlidePaths(Archive archive) {
-  final rels = _parseRelationships(
-    archive,
-    'ppt/_rels/presentation.xml.rels',
-    'ppt',
-  );
-  final presentation = _findEntry(archive, 'ppt/presentation.xml');
+List<String> _pptxSlidePaths(Archive archive, String? presentationPath) {
   final ordered = <String>[];
-  if (presentation != null && rels.isNotEmpty) {
-    try {
-      final document = _parseXml(_readEntry(presentation));
-      for (final slide in _descendantsByLocal(document.rootElement, 'sldId')) {
-        final relId = _relIdAttr(slide);
-        final target = relId == null ? null : rels[relId];
-        if (target != null &&
-            !ordered.contains(target) &&
-            _findEntry(archive, target) != null) {
-          ordered.add(target);
+  final presentation =
+      presentationPath == null ? null : _findEntry(archive, presentationPath);
+  if (presentation != null && presentationPath != null) {
+    final rels = _relationshipsForPart(archive, presentationPath);
+    if (rels.isNotEmpty) {
+      try {
+        final document = _parseXml(_readEntry(presentation));
+        for (final slide
+            in _descendantsByLocal(document.rootElement, 'sldId')) {
+          final relId = _relIdAttr(slide);
+          final rel = relId == null ? null : rels[relId];
+          if (rel == null) continue;
+          final target = rel.target;
+          if (!ordered.contains(target) &&
+              _findEntry(archive, target) != null) {
+            ordered.add(target);
+          }
         }
+      } on _PreviewFailure {
+        ordered.clear();
       }
-    } on _PreviewFailure {
-      ordered.clear();
     }
   }
   if (ordered.isNotEmpty) return ordered;
-  final pattern = RegExp(
-    r'^ppt/slides/slide(\d+)\.xml$',
+  final dir = presentationPath == null ? 'ppt' : _partDir(presentationPath);
+  final prefix = dir.isEmpty ? '' : '$dir/';
+  final relative = RegExp(
+    '^${RegExp.escape(prefix)}slides/slide(\\d+)\\.xml\$',
     caseSensitive: false,
   );
-  final candidates = <(int, String)>[];
+  final generic = RegExp(
+    r'(?:^|/)slides/slide(\d+)\.xml$',
+    caseSensitive: false,
+  );
+  final candidates = <String, (int, String)>{};
   for (final file in archive.files) {
     if (!file.isFile) continue;
-    final name = file.name.replaceAll('\\', '/');
-    final match = pattern.firstMatch(name);
-    if (match != null) {
-      candidates.add((int.tryParse(match.group(1)!) ?? 0, name));
+    final name = _normalizeZipPath(file.name);
+    final match = relative.firstMatch(name) ?? generic.firstMatch(name);
+    if (match == null) continue;
+    final number = int.tryParse(match.group(1)!) ?? 0;
+    final key = name.toLowerCase();
+    final existing = candidates[key];
+    if (existing == null || number < existing.$1) {
+      candidates[key] = (number, name);
     }
   }
-  candidates.sort((a, b) => a.$1.compareTo(b.$1));
-  return [for (final candidate in candidates) candidate.$2];
+  final sorted = candidates.values.toList()
+    ..sort((a, b) {
+      final byNumber = a.$1.compareTo(b.$1);
+      if (byNumber != 0) return byNumber;
+      return a.$2.compareTo(b.$2);
+    });
+  return [for (final candidate in sorted) candidate.$2];
 }
 
 // ODF (ODT, ODS, ODP)
@@ -945,17 +1684,30 @@ class _OdfState {
   bool omitted = false;
 }
 
-DocumentPreview _extractOdf(String extension, String badge, Uint8List bytes) {
-  final archive = _openArchive(bytes);
-  final entry = _findEntry(archive, 'content.xml');
-  if (entry == null) {
-    throw const _PreviewFailure('Could not read this document.');
+DocumentPreview _extractOdf(
+  String kind,
+  String badge,
+  Uint8List bytes, {
+  required bool flat,
+}) {
+  final XmlDocument document;
+  if (flat) {
+    document = _parseXml(bytes);
+  } else {
+    final archive = _openArchive(bytes);
+    final entry = _findEntry(archive, 'content.xml');
+    if (entry == null) {
+      throw const _PreviewFailure('Could not read this document.');
+    }
+    document = _parseXml(_readEntry(entry));
   }
-  final document = _parseXml(_readEntry(entry));
   final body =
       _firstDescendant(document.rootElement, 'body') ?? document.rootElement;
   final sink = _TextSink();
-  final state = _OdfState(sink, showTableNames: extension == '.ods');
+  final state = _OdfState(
+    sink,
+    showTableNames: _spreadsheetOdfKinds.contains(kind),
+  );
   for (final child in body.children.whereType<XmlElement>()) {
     _walkOdf(child, state);
   }
@@ -1157,7 +1909,7 @@ String _odfCellText(XmlElement cell) {
 // RTF
 
 DocumentPreview _extractRtf(String badge, Uint8List bytes) {
-  final source = utf8.decode(bytes, allowMalformed: true);
+  final source = _decodeTextBytes(bytes);
   final sink = _TextSink();
   _RtfParser(source, sink).run();
   return _finish(badge, sink);
@@ -1170,8 +1922,10 @@ class _RtfParser {
   final _TextSink sink;
   final StringBuffer _out = StringBuffer();
   final List<bool> _skipStack = [false];
+  final List<int> _hexBytes = [];
   int _ucSkip = 1;
   int _fallbackSkip = 0;
+  int _codePage = 1252;
   int _index = 0;
 
   bool get _skipping => _skipStack.last;
@@ -1182,9 +1936,11 @@ class _RtfParser {
     while (!_isDone) {
       final code = input.codeUnitAt(_index);
       if (code == 0x7b) {
+        _flushHexBytes();
         _index++;
         _skipStack.add(_skipping);
       } else if (code == 0x7d) {
+        _flushHexBytes();
         _index++;
         if (_skipStack.length > 1) _skipStack.removeLast();
       } else if (code == 0x5c) {
@@ -1206,11 +1962,25 @@ class _RtfParser {
       _fallbackSkip--;
       return;
     }
+    _flushHexBytes();
     _out.write(char);
   }
 
   void _emit(String text) {
-    if (!_skipping) _out.write(text);
+    if (_skipping) return;
+    _flushHexBytes();
+    _out.write(text);
+  }
+
+  void _flushHexBytes() {
+    if (_hexBytes.isEmpty) return;
+    final bytes = Uint8List.fromList(_hexBytes);
+    _hexBytes.clear();
+    if (_skipping) return;
+    final text = _codePage == 65001
+        ? utf8.decode(bytes, allowMalformed: true)
+        : decodeCp1252(bytes);
+    _out.write(text);
   }
 
   void _control() {
@@ -1268,6 +2038,7 @@ class _RtfParser {
       return;
     }
     if (_skipping) return;
+    _flushHexBytes();
     switch (word) {
       case 'par':
       case 'line':
@@ -1276,6 +2047,8 @@ class _RtfParser {
         _out.write('\n');
       case 'tab':
         _out.write('\t');
+      case 'ansicpg':
+        if (param != null) _codePage = param;
       case 'uc':
         _ucSkip = param == null || param < 0 ? 1 : param;
       case 'u':
@@ -1310,10 +2083,11 @@ class _RtfParser {
       _fallbackSkip--;
       return;
     }
-    _out.writeCharCode(value & 0xff);
+    _hexBytes.add(value & 0xff);
   }
 
   void _flush() {
+    _flushHexBytes();
     final text =
         _out.toString().replaceAll('\r\n', '\n').replaceAll('\r', '\n');
     var blanks = 0;
@@ -1341,6 +2115,9 @@ const Set<String> _rtfSkipDestinations = {
   'stylesheet',
   'info',
   'pict',
+  'shppict',
+  'nonshppict',
+  'fldinst',
   'object',
   'header',
   'footer',
@@ -1395,6 +2172,14 @@ DocumentPreview _extractEpub(String badge, Uint8List bytes) {
   );
 }
 
+class _EpubItem {
+  const _EpubItem(this.href, this.mediaType, this.properties);
+
+  final String href;
+  final String mediaType;
+  final String properties;
+}
+
 List<String> _epubChapterPaths(Archive archive) {
   final container = _findEntry(archive, 'META-INF/container.xml');
   String? opfPath;
@@ -1411,43 +2196,76 @@ List<String> _epubChapterPaths(Archive archive) {
       opfPath = null;
     }
   }
+  if (opfPath == null || _findEntry(archive, opfPath) == null) {
+    final candidates = <String>[];
+    for (final file in archive.files) {
+      if (!file.isFile) continue;
+      final name = _normalizeZipPath(file.name);
+      if (name.toLowerCase().endsWith('.opf')) candidates.add(name);
+    }
+    if (candidates.isNotEmpty) {
+      candidates.sort(_naturalCompare);
+      opfPath = candidates.first;
+    }
+  }
   if (opfPath != null) {
     final opfEntry = _findEntry(archive, opfPath);
     if (opfEntry != null) {
-      final spine = _epubSpinePaths(archive, opfEntry, opfPath);
-      if (spine.isNotEmpty) return spine;
+      final paths = _epubPathsFromOpf(archive, opfEntry, opfPath);
+      if (paths.isNotEmpty) return paths;
     }
   }
   return _epubFallbackPaths(archive);
 }
 
-List<String> _epubSpinePaths(
+List<String> _epubPathsFromOpf(
   Archive archive,
   ArchiveFile opfEntry,
   String opfPath,
 ) {
   try {
     final document = _parseXml(_readEntry(opfEntry));
-    final manifest = <String, String>{};
+    final dir = _partDir(opfPath);
+    final manifest = <String, _EpubItem>{};
+    final manifestOrder = <String>[];
     for (final item in _descendantsByLocal(document.rootElement, 'item')) {
       final id = _attrLocal(item, 'id');
       final href = _attrLocal(item, 'href');
-      if (id != null && href != null) manifest[id] = href;
+      if (id == null || href == null) continue;
+      manifest[id] = _EpubItem(
+        href,
+        _attrLocal(item, 'media-type') ?? '',
+        _attrLocal(item, 'properties') ?? '',
+      );
+      manifestOrder.add(id);
     }
-    final dir = p.posix.dirname(opfPath);
-    final baseDir = dir == '.' ? '' : dir;
     final paths = <String>[];
-    for (final ref in _descendantsByLocal(
-      document.rootElement,
-      'itemref',
-    )) {
-      final idRef = _attrLocal(ref, 'idref');
-      final href = idRef == null ? null : manifest[idRef];
-      if (href == null) continue;
-      final resolved = _resolveZipPath(baseDir, href);
+    void addHref(String href) {
+      final resolved = _resolveZipPath(dir, href);
       if (_findEntry(archive, resolved) != null && !paths.contains(resolved)) {
         paths.add(resolved);
       }
+    }
+
+    for (final ref in _descendantsByLocal(document.rootElement, 'itemref')) {
+      final idRef = _attrLocal(ref, 'idref');
+      final item = idRef == null ? null : manifest[idRef];
+      if (item != null) addHref(item.href);
+    }
+    if (paths.isNotEmpty) return paths;
+    final regular = <String>[];
+    final navigation = <String>[];
+    for (final id in manifestOrder) {
+      final item = manifest[id]!;
+      if (!_isEpubHtmlItem(item)) continue;
+      if (_isEpubNavItem(item)) {
+        navigation.add(item.href);
+      } else {
+        regular.add(item.href);
+      }
+    }
+    for (final href in [...regular, ...navigation]) {
+      addHref(href);
     }
     return paths;
   } on _PreviewFailure {
@@ -1455,11 +2273,28 @@ List<String> _epubSpinePaths(
   }
 }
 
+bool _isEpubHtmlItem(_EpubItem item) {
+  final lower = item.href.toLowerCase();
+  return item.mediaType.toLowerCase() == 'application/xhtml+xml' ||
+      lower.endsWith('.xhtml') ||
+      lower.endsWith('.html') ||
+      lower.endsWith('.htm');
+}
+
+bool _isEpubNavItem(_EpubItem item) {
+  final lower = item.href.toLowerCase();
+  final props = item.properties.toLowerCase().split(' ');
+  return props.contains('nav') ||
+      lower == 'nav.xhtml' ||
+      lower.endsWith('/nav.xhtml') ||
+      lower.endsWith('toc.xhtml');
+}
+
 List<String> _epubFallbackPaths(Archive archive) {
   final paths = <String>[];
   for (final file in archive.files) {
     if (!file.isFile) continue;
-    final name = file.name.replaceAll('\\', '/');
+    final name = _normalizeZipPath(file.name);
     final lower = name.toLowerCase();
     if (!(lower.endsWith('.xhtml') ||
         lower.endsWith('.html') ||
@@ -1508,10 +2343,15 @@ int _naturalCompare(String a, String b) {
 bool _isDigitCode(int code) => code >= 0x30 && code <= 0x39;
 
 String _epubEntryText(Uint8List raw) {
-  final source = utf8.decode(raw, allowMalformed: true);
+  final decoded = _decodeTextBytes(raw);
+  final source =
+      decoded.startsWith('\uFEFF') ? decoded.substring(1) : decoded;
   final out = StringBuffer();
   try {
-    final document = XmlDocument.parse(source);
+    final document = XmlDocument.parse(
+      source,
+      entityMapping: const XmlDefaultEntityMapping.html5(),
+    );
     final body =
         _firstDescendant(document.rootElement, 'body') ?? document.rootElement;
     _collectHtmlText(body, out);
@@ -1626,23 +2466,21 @@ String _decodeHtmlEntities(String text) {
         }
         return String.fromCharCode(code);
       }
-      return switch (entity) {
-        'nbsp' => ' ',
-        'amp' => '&',
-        'lt' => '<',
-        'gt' => '>',
-        'quot' => '"',
-        'apos' => "'",
-        _ => match.group(0)!,
-      };
+      final decoded =
+          const XmlDefaultEntityMapping.html5().decodeEntity(entity);
+      return decoded ?? match.group(0)!;
     },
   );
 }
 
 String _normalizeProse(String text) {
+  final normalized = text
+      .replaceAll('\u00A0', ' ')
+      .replaceAll('\u200B', '')
+      .replaceAll('\r\n', '\n')
+      .replaceAll('\r', '\n');
   final lines = <String>[];
-  for (final raw
-      in text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n')) {
+  for (final raw in normalized.split('\n')) {
     final line = raw.replaceAll(RegExp(r'[ \t]+'), ' ').trim();
     if (line.isEmpty) {
       if (lines.isNotEmpty && lines.last.isNotEmpty) lines.add('');
@@ -1654,112 +2492,4 @@ String _normalizeProse(String text) {
     lines.removeLast();
   }
   return lines.join('\n');
-}
-
-// Legacy binary .doc/.xls/.ppt
-
-DocumentPreview _extractLegacy(
-  String extension,
-  String badge,
-  Uint8List bytes,
-) {
-  final sink = _TextSink();
-  var index = 0;
-  while (index < bytes.length) {
-    final run = _legacyRunAt(bytes, index);
-    if (run == null) {
-      index++;
-      continue;
-    }
-    if (_looksLikeText(run.text)) {
-      sink.line(run.text.trim());
-    }
-    index = run.end;
-  }
-  const notice =
-      'Legacy format. Showing recovered text. Formatting and some content may be missing.';
-  final text = sink.take();
-  if (text.isEmpty) {
-    return DocumentPreview(
-      badge: badge,
-      message: 'No readable text was found in this legacy file.',
-      detail: 'Legacy formats can only be partially previewed.',
-    );
-  }
-  return DocumentPreview(
-    badge: badge,
-    text: text,
-    notice: notice,
-  );
-}
-
-({String text, int end})? _legacyRunAt(Uint8List bytes, int start) {
-  final little = _utf16RunAt(bytes, start, littleEndian: true);
-  if (little != null) return little;
-  final big = _utf16RunAt(bytes, start, littleEndian: false);
-  if (big != null) return big;
-  final asciiEnd = _asciiRunEnd(bytes, start);
-  if (asciiEnd == start) return null;
-  return (
-    text: String.fromCharCodes(bytes, start, asciiEnd),
-    end: asciiEnd,
-  );
-}
-
-({String text, int end})? _utf16RunAt(
-  Uint8List bytes,
-  int start, {
-  required bool littleEndian,
-}) {
-  if (start + 1 >= bytes.length) return null;
-  var index = start;
-  var pairs = 0;
-  final out = StringBuffer();
-  bool printable(int code) =>
-      (code >= 0x20 && code <= 0x7e) ||
-      code == 0x09 ||
-      code == 0x0a ||
-      code == 0x0d;
-  while (index + 1 < bytes.length) {
-    final code = littleEndian
-        ? bytes[index] | (bytes[index + 1] << 8)
-        : (bytes[index] << 8) | bytes[index + 1];
-    if (!printable(code)) break;
-    out.writeCharCode(code);
-    index += 2;
-    pairs++;
-  }
-  // A lone zero byte next to ASCII must not swallow the start of that run.
-  if (pairs < 2) return null;
-  return (text: out.toString(), end: index);
-}
-
-int _asciiRunEnd(Uint8List bytes, int start) {
-  var index = start;
-  while (index < bytes.length) {
-    final byte = bytes[index];
-    if ((byte >= 0x20 && byte <= 0x7e) || byte == 0x09) {
-      index++;
-    } else {
-      break;
-    }
-  }
-  return index;
-}
-
-bool _looksLikeText(String text) {
-  final trimmed = text.trim();
-  if (trimmed.length < 4) return false;
-  var letters = 0;
-  var alphanumeric = 0;
-  var nonSpace = 0;
-  for (final code in trimmed.codeUnits) {
-    final isLetter =
-        (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a);
-    final isDigit = code >= 0x30 && code <= 0x39;
-    if (isLetter) letters++;
-    if (isLetter || isDigit) alphanumeric++;
-    if (code != 0x20 && code != 0x09) nonSpace++;
-  }
-  return letters >= 2 && alphanumeric * 2 >= nonSpace;
 }

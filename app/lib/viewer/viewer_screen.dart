@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -15,6 +16,7 @@ import '../main.dart';
 import '../sharing/share_service.dart';
 import '../ui/format.dart';
 import '../ui/liquid_glass.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 import 'document_preview.dart';
@@ -284,7 +286,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     GalleryEntry entry,
     Uint8List bytes,
   ) {
-    final l10n = context.l10n;
     final transform = _transformFor(entry.nodeId);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -302,17 +303,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
             child: RotatedBox(
               key: const ValueKey('viewer-image-rotation'),
               quarterTurns: _quarterTurns,
-              child: Image.memory(
-                bytes,
-                semanticLabel: entry.name,
-                fit: BoxFit.contain,
-                errorBuilder: (context, error, stack) => _previewMessage(
-                  context,
-                  Icons.broken_image_outlined,
-                  l10n.viewerShowImageFailed,
-                  dark: true,
-                ),
-              ),
+              child: _previewImage(context, bytes, entry.name),
             ),
           ),
         ),
@@ -408,8 +399,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       VoidCallback? onPressed,
     ) {
       return Material(
-        color: Colors.black.withOpacity(0.45),
-        shape: const CircleBorder(),
+        color: Colors.black.withOpacity(0.42),
+        shape: CircleBorder(
+          side: BorderSide(color: Colors.white.withOpacity(0.16)),
+        ),
         clipBehavior: Clip.antiAlias,
         child: IconButton(
           key: key,
@@ -577,6 +570,21 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                       : null,
                 ),
         ),
+        if (_deleting)
+          const Positioned.fill(
+            child: IgnorePointer(
+              child: Center(
+                child: SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.4,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ),
         _topScrim(context, null, canOcr),
       ],
     );
@@ -626,6 +634,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
         name: entry.name,
         metadata: metadata,
         byteCount: byteCount,
+        nodeId: entry.nodeId,
+        loadThumbnail: ref.read(vaultServiceProvider).thumbnailEntryFor,
       ),
     );
     if (!mounted || action == null) return;
@@ -652,65 +662,58 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     setState(() => _quarterTurns = (_quarterTurns + 1) % 4);
   }
 
+  void _showToast(
+    String message, {
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    if (!mounted) return;
+    OrbitToast.show(
+      context,
+      message,
+      actionLabel: actionLabel,
+      onAction: onAction,
+      bottomOffset: _isImage ? 84 : 0,
+    );
+  }
+
+  Future<String?> _renameEntry(GalleryEntry entry, String newName) async {
+    final fallback = context.l10n.libraryRenameFailed;
+    try {
+      await ref.read(vaultServiceProvider).rename(entry.nodeId, newName);
+      return null;
+    } on VaultServiceException catch (error) {
+      return error.message;
+    } on Object {
+      return fallback;
+    }
+  }
+
   Future<void> _renameCurrent(GalleryEntry entry) async {
     final l10n = context.l10n;
     final name = await showDialog<String>(
       context: context,
-      builder: (dialogContext) {
-        var edited = entry.name;
-        return AlertDialog(
-          title: Text(l10n.actionRename),
-          content: TextFormField(
-            key: const ValueKey('rename-field'),
-            initialValue: entry.name,
-            autofocus: true,
-            textInputAction: TextInputAction.done,
-            decoration: InputDecoration(labelText: l10n.libraryRenameNameLabel),
-            onChanged: (value) => edited = value,
-            onFieldSubmitted: (value) => Navigator.of(dialogContext).pop(value),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(l10n.actionCancel),
-            ),
-            FilledButton(
-              key: const ValueKey('rename-save'),
-              onPressed: () => Navigator.of(dialogContext).pop(edited),
-              child: Text(l10n.actionRename),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _RenameDialog(
+        initialName: entry.name,
+        onRename: (newName) => _renameEntry(entry, newName),
+      ),
     );
-    final newName = name?.trim() ?? '';
-    if (newName.isEmpty || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await ref.read(vaultServiceProvider).rename(entry.nodeId, newName);
-      if (!mounted) return;
-      setState(() {
-        if (_galleryActive) {
-          final index =
-              _entries.indexWhere((item) => item.nodeId == entry.nodeId);
-          if (index >= 0) {
-            _entries[index] = GalleryEntry(
-              nodeId: entry.nodeId,
-              name: newName,
-            );
-          }
-        } else {
-          _name = newName;
+    if (name == null || !mounted) return;
+    setState(() {
+      if (_galleryActive) {
+        final index =
+            _entries.indexWhere((item) => item.nodeId == entry.nodeId);
+        if (index >= 0) {
+          _entries[index] = GalleryEntry(
+            nodeId: entry.nodeId,
+            name: name,
+          );
         }
-      });
-      messenger.showSnackBar(SnackBar(content: Text(l10n.libraryRenamed)));
-    } on VaultServiceException catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(error.message)));
-    } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.libraryRenameFailed)),
-      );
-    }
+      } else {
+        _name = name;
+      }
+    });
+    _showToast(l10n.libraryRenamed);
   }
 
   Future<ImageDimensions?> _dimensionsFor(GalleryEntry entry) async {
@@ -741,8 +744,37 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
         metadata: metadata,
         isImage: _isImage,
         dimensions: dimensions,
+        nodeId: entry.nodeId,
+        loadThumbnail: ref.read(vaultServiceProvider).thumbnailEntryFor,
       ),
     );
+  }
+
+  Future<T> _withBusyDialog<T>(
+    String label,
+    Future<T> Function() action,
+  ) async {
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            key: const ValueKey('viewer-busy-dialog'),
+            content: OrbitLoadingBlock(
+              label: label,
+              padding: const EdgeInsets.symmetric(vertical: OrbitSpacing.two),
+            ),
+          ),
+        ),
+      ),
+    );
+    try {
+      return await action();
+    } finally {
+      if (mounted) Navigator.of(context, rootNavigator: true).pop();
+    }
   }
 
   Future<void> _saveCopy(GalleryEntry entry) async {
@@ -753,73 +785,42 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
         dialogTitle: l10n.librarySaveCopyDialogTitle,
       );
     } on Object {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.folderPickerFailed)),
-        );
-      }
+      _showToast(l10n.folderPickerFailed);
       return;
     }
     if (target == null || target.trim().isEmpty || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
+    final directory = target;
     try {
-      final service = ref.read(vaultServiceProvider);
-      final safeName = p.basename(entry.name);
-      var destination = File(p.join(target, safeName));
-      var suffix = 1;
-      while (await destination.exists()) {
-        final stem = p.basenameWithoutExtension(safeName);
-        final ext = p.extension(safeName);
-        destination = File(p.join(target, '$stem ($suffix)$ext'));
-        suffix++;
-      }
-      await service.exportNodeToFile(entry.nodeId, destination);
-      if (!mounted) return;
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(l10n.librarySaved(p.basename(destination.path))),
-        ),
-      );
+      String? savedName;
+      await _withBusyDialog<void>(l10n.librarySaveCopy, () async {
+        final service = ref.read(vaultServiceProvider);
+        final safeName = p.basename(entry.name);
+        var destination = File(p.join(directory, safeName));
+        var suffix = 1;
+        while (await destination.exists()) {
+          final stem = p.basenameWithoutExtension(safeName);
+          final ext = p.extension(safeName);
+          destination = File(p.join(directory, '$stem ($suffix)$ext'));
+          suffix++;
+        }
+        await service.exportNodeToFile(entry.nodeId, destination);
+        savedName = p.basename(destination.path);
+      });
+      if (!mounted || savedName == null) return;
+      _showToast(l10n.librarySaved(savedName!));
     } on VaultServiceException catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+      if (mounted) _showToast(error.message);
     } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.librarySaveFailed)),
-      );
+      if (mounted) _showToast(l10n.librarySaveFailed);
     }
   }
 
-  Future<void> _shareOrOpen(
+  Future<String?> _runPlaintextAction(
     GalleryEntry entry, {
     required bool open,
   }) async {
     final l10n = context.l10n;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(
-          open
-              ? l10n.viewerOpenAsPlaintextTitle
-              : l10n.viewerShareAsPlaintextTitle,
-        ),
-        content: Text(l10n.viewerPlaintextDialogBody(entry.name)),
-        actions: [
-          TextButton(
-            key: ValueKey(open ? 'viewer-open-cancel' : 'viewer-share-cancel'),
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.actionCancel),
-          ),
-          FilledButton(
-            key:
-                ValueKey(open ? 'viewer-open-confirm' : 'viewer-share-confirm'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(open ? l10n.actionOpen : l10n.actionShare),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
+    final failure = open ? l10n.openFileFailed : l10n.shareFileFailed;
     File? decrypted;
     try {
       final appDir = ref.read(appDirectoryProvider);
@@ -839,32 +840,43 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
           : await _shareService.shareFiles([file], title: entry.name);
       if (!ok) {
         await _cleanupTempFile(decrypted);
-        if (mounted) {
-          messenger.showSnackBar(
-            SnackBar(
-              content: Text(
-                open ? l10n.openFileFailed : l10n.shareFileFailed,
-              ),
-            ),
-          );
-        }
+        return failure;
       }
+      return null;
     } on VaultServiceException catch (error) {
       await _cleanupTempFile(decrypted);
-      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+      return error.message;
     } on ShareException catch (error) {
       await _cleanupTempFile(decrypted);
-      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+      return error.message;
     } on Object {
       await _cleanupTempFile(decrypted);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            open ? l10n.openFileFailed : l10n.shareFileFailed,
-          ),
-        ),
-      );
+      return failure;
     }
+  }
+
+  Future<void> _shareOrOpen(
+    GalleryEntry entry, {
+    required bool open,
+  }) async {
+    final l10n = context.l10n;
+    final result = await showDialog<Object>(
+      context: context,
+      builder: (dialogContext) => _PlaintextActionDialog(
+        title: open
+            ? l10n.viewerOpenAsPlaintextTitle
+            : l10n.viewerShareAsPlaintextTitle,
+        body: l10n.viewerPlaintextDialogBody(entry.name),
+        confirmLabel: open ? l10n.actionOpen : l10n.actionShare,
+        cancelKey:
+            ValueKey(open ? 'viewer-open-cancel' : 'viewer-share-cancel'),
+        confirmKey:
+            ValueKey(open ? 'viewer-open-confirm' : 'viewer-share-confirm'),
+        run: () => _runPlaintextAction(entry, open: open),
+      ),
+    );
+    if (!mounted || result == null || result == false) return;
+    if (result is String) _showToast(result);
   }
 
   Future<void> _clearShareTempDirectory(Directory directory) async {
@@ -910,8 +922,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     final chromeVisible = _isVideo ? _mediaChromeVisible : _controlsVisible;
     final compact =
         _isVideo && MediaQuery.orientationOf(context) == Orientation.landscape;
-    final buttonConstraints =
-        compact ? const BoxConstraints.tightFor(width: 40, height: 40) : null;
     final titleStyle = (compact
             ? Theme.of(context).textTheme.titleSmall
             : Theme.of(context).textTheme.titleMedium)
@@ -945,23 +955,20 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                 padding: compact
                     ? const EdgeInsets.fromLTRB(4, 0, 4, OrbitSpacing.two)
                     : const EdgeInsets.fromLTRB(
-                        4,
-                        4,
-                        4,
+                        OrbitSpacing.four,
+                        OrbitSpacing.one,
+                        OrbitSpacing.four,
                         OrbitSpacing.six,
                       ),
                 child: Row(
                   children: [
-                    IconButton(
+                    _topBarButton(
                       tooltip: l10n.actionBack,
+                      chrome: chrome,
+                      darkChrome: darkChrome,
+                      compact: compact,
                       onPressed: () => Navigator.of(context).maybePop(),
-                      constraints: buttonConstraints,
-                      padding: compact ? EdgeInsets.zero : null,
-                      icon: Icon(
-                        Icons.arrow_back_ios_new_rounded,
-                        color: chrome,
-                        size: compact ? 18 : 22,
-                      ),
+                      icon: Icons.arrow_back_ios_new_rounded,
                     ),
                     const SizedBox(width: 2),
                     Expanded(
@@ -1000,45 +1007,34 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                       ),
                     ),
                     if (!_isImage && canOcr)
-                      IconButton(
+                      _topBarButton(
                         key: const ValueKey('viewer-ocr'),
                         tooltip: l10n.viewerOcrTooltip,
+                        chrome: chrome,
+                        darkChrome: darkChrome,
+                        compact: compact,
                         onPressed: _deleting ? null : _openOcr,
-                        constraints: buttonConstraints,
-                        padding: compact ? EdgeInsets.zero : null,
-                        iconSize: compact ? 20 : null,
-                        icon: Icon(
-                          Icons.document_scanner_outlined,
-                          color: chrome,
-                        ),
+                        icon: Icons.document_scanner_outlined,
                       ),
                     if (!_isImage && !_isVideo && !_isAudio)
-                      IconButton(
+                      _topBarButton(
                         tooltip: l10n.actionDelete,
+                        chrome: chrome,
+                        darkChrome: darkChrome,
+                        compact: compact,
                         onPressed: _deleting ? null : _delete,
-                        constraints: buttonConstraints,
-                        padding: compact ? EdgeInsets.zero : null,
-                        iconSize: compact ? 20 : null,
-                        icon: _deleting
-                            ? SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: chrome,
-                                ),
-                              )
-                            : Icon(Icons.delete_outline_rounded, color: chrome),
+                        icon: _deleting ? null : Icons.delete_outline_rounded,
+                        busy: _deleting,
                       ),
-                    IconButton(
+                    _topBarButton(
                       key: const ValueKey('viewer-more'),
                       tooltip: l10n.viewerMoreTooltip,
+                      chrome: chrome,
+                      darkChrome: darkChrome,
+                      compact: compact,
                       onPressed:
                           _deleting ? null : () => _openActions(byteCount),
-                      constraints: buttonConstraints,
-                      padding: compact ? EdgeInsets.zero : null,
-                      iconSize: compact ? 20 : null,
-                      icon: Icon(Icons.more_horiz_rounded, color: chrome),
+                      icon: Icons.more_horiz_rounded,
                     ),
                   ],
                 ),
@@ -1050,6 +1046,46 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     );
   }
 
+  Widget _topBarButton({
+    Key? key,
+    required String tooltip,
+    required Color chrome,
+    required bool darkChrome,
+    required bool compact,
+    required VoidCallback? onPressed,
+    IconData? icon,
+    bool busy = false,
+  }) {
+    return IconButton(
+      key: key,
+      tooltip: tooltip,
+      onPressed: onPressed,
+      constraints:
+          compact ? const BoxConstraints.tightFor(width: 40, height: 40) : null,
+      padding: EdgeInsets.zero,
+      style: IconButton.styleFrom(
+        foregroundColor: chrome,
+        disabledForegroundColor: chrome.withOpacity(0.60),
+        backgroundColor: darkChrome
+            ? Colors.black.withOpacity(0.32)
+            : OrbitColors.surfaceRaised,
+        side: darkChrome
+            ? BorderSide(color: Colors.white.withOpacity(0.12))
+            : null,
+        shape: const CircleBorder(),
+        padding: EdgeInsets.zero,
+      ),
+      iconSize: compact ? 20 : 21,
+      icon: busy
+          ? SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2, color: chrome),
+            )
+          : Icon(icon, color: chrome),
+    );
+  }
+
   Widget _imageActionBar(BuildContext context, bool canOcr) {
     final l10n = context.l10n;
     Widget action({
@@ -1057,19 +1093,33 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       required IconData icon,
       required String tooltip,
       required VoidCallback onPressed,
+      bool busy = false,
     }) {
       return IconButton(
         key: key,
         tooltip: tooltip,
         onPressed: _deleting ? null : onPressed,
-        iconSize: 25,
+        iconSize: 21,
         style: IconButton.styleFrom(
           foregroundColor: Colors.white,
-          fixedSize: const Size(48, 48),
+          disabledForegroundColor: Colors.white,
+          backgroundColor: Colors.black.withOpacity(0.38),
+          disabledBackgroundColor: Colors.black.withOpacity(0.38),
+          side: BorderSide(color: Colors.white.withOpacity(0.14)),
+          fixedSize: const Size.square(44),
           padding: EdgeInsets.zero,
           shape: const CircleBorder(),
         ),
-        icon: Icon(icon),
+        icon: busy && _deleting
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : Icon(icon),
       );
     }
 
@@ -1096,7 +1146,12 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
             child: SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 36, 12, 8),
+                padding: const EdgeInsets.fromLTRB(
+                  OrbitSpacing.four,
+                  28,
+                  OrbitSpacing.four,
+                  OrbitSpacing.three,
+                ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
@@ -1129,6 +1184,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                       icon: Icons.delete_outline_rounded,
                       tooltip: l10n.actionDelete,
                       onPressed: _delete,
+                      busy: true,
                     ),
                   ],
                 ),
@@ -1229,6 +1285,35 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     return _DocumentBody(name: _currentName, bytes: bytes);
   }
 
+  Widget _previewImage(
+    BuildContext context,
+    Uint8List bytes,
+    String semanticLabel,
+  ) {
+    final size = MediaQuery.sizeOf(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    // Two device pixels per logical pixel keeps pinch zoom sharp without
+    // decoding full camera resolution into memory.
+    final maxWidth = (size.width * dpr * 2).round().clamp(1, 4096);
+    final maxHeight = (size.height * dpr * 2).round().clamp(1, 4096);
+    return Image(
+      image: ResizeImage(
+        MemoryImage(bytes),
+        width: maxWidth,
+        height: maxHeight,
+        policy: ResizeImagePolicy.fit,
+      ),
+      semanticLabel: semanticLabel,
+      fit: BoxFit.contain,
+      errorBuilder: (context, error, stack) => _previewMessage(
+        context,
+        Icons.broken_image_outlined,
+        context.l10n.viewerShowImageFailed,
+        dark: true,
+      ),
+    );
+  }
+
   Widget _svgPreview(BuildContext context, Uint8List bytes) {
     final fallback = buildDocumentPreview(widget.name, bytes);
     if (bytes.length >= maxTextPreviewBytes) {
@@ -1256,7 +1341,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   }
 
   Widget _image(BuildContext context, Uint8List bytes) {
-    final l10n = context.l10n;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => setState(() => _controlsVisible = !_controlsVisible),
@@ -1273,17 +1357,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
             child: RotatedBox(
               key: const ValueKey('viewer-image-rotation'),
               quarterTurns: _quarterTurns,
-              child: Image.memory(
-                bytes,
-                semanticLabel: _currentName,
-                fit: BoxFit.contain,
-                errorBuilder: (context, error, stack) => _previewMessage(
-                  context,
-                  Icons.broken_image_outlined,
-                  l10n.viewerShowImageFailed,
-                  dark: true,
-                ),
-              ),
+              child: _previewImage(context, bytes, _currentName),
             ),
           ),
         ),
@@ -1339,30 +1413,38 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   }
 
   Future<void> _delete() async {
+    if (_deleting) return;
     final gallery = _galleryActive;
     final entry = _currentEntry;
     final l10n = context.l10n;
+    final confirmed = await OrbitConfirmDialog.show(
+      context,
+      key: const ValueKey('viewer-delete-confirm'),
+      confirmKey: const ValueKey('viewer-delete-confirm-action'),
+      cancelKey: const ValueKey('viewer-delete-confirm-cancel'),
+      title: l10n.deleteConfirmTitle,
+      body: l10n.deleteConfirmSingleBody(entry.name),
+      confirmLabel: l10n.deleteConfirmAction,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
     setState(() => _deleting = true);
     final messenger = ScaffoldMessenger.of(context);
     final service = ref.read(vaultServiceProvider);
     try {
       await service.delete(entry.nodeId);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(l10n.movedToTrash),
-          action: SnackBarAction(
-            label: l10n.actionUndo,
-            onPressed: () => _undoDelete(
-              service,
-              messenger,
-              entry.nodeId,
-              entry.name,
-              l10n,
-            ),
-          ),
+      if (!mounted) return;
+      _showToast(
+        l10n.movedToTrash,
+        actionLabel: l10n.actionUndo,
+        onAction: () => _undoDelete(
+          service,
+          messenger,
+          entry.nodeId,
+          entry.name,
+          l10n,
         ),
       );
-      if (!mounted) return;
       if (!gallery) {
         Navigator.of(context).pop(true);
         return;
@@ -1376,9 +1458,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     } on Object {
       if (!mounted) return;
       setState(() => _deleting = false);
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.viewerDeleteFailed)),
-      );
+      _showToast(l10n.viewerDeleteFailed);
     }
   }
 
@@ -1422,18 +1502,188 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     String name,
     AppLocalizations l10n,
   ) async {
+    messenger.removeCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(minutes: 1),
+        content: Semantics(
+          label: l10n.actionRestore,
+          child: const SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      ),
+    );
     try {
       await service.restoreNode(nodeId);
+      messenger.removeCurrentSnackBar();
       messenger.showSnackBar(
         SnackBar(content: Text(l10n.libraryRestored(name))),
       );
     } on VaultServiceException catch (error) {
+      messenger.removeCurrentSnackBar();
       messenger.showSnackBar(SnackBar(content: Text(error.message)));
     } on Object {
+      messenger.removeCurrentSnackBar();
       messenger.showSnackBar(
         SnackBar(content: Text(l10n.viewerRestoreFailed)),
       );
     }
+  }
+}
+
+class _RenameDialog extends StatefulWidget {
+  const _RenameDialog({required this.initialName, required this.onRename});
+
+  final String initialName;
+  final Future<String?> Function(String name) onRename;
+
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
+  late final TextEditingController _controller;
+  var _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    final name = _controller.text.trim();
+    if (name.isEmpty) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final error = await widget.onRename(name);
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.of(context).pop(name);
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: Text(l10n.actionRename),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextFormField(
+            key: const ValueKey('rename-field'),
+            controller: _controller,
+            autofocus: true,
+            enabled: !_busy,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(labelText: l10n.libraryRenameNameLabel),
+            onFieldSubmitted: (_) => unawaited(_submit()),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: OrbitSpacing.two),
+            Text(
+              _error!,
+              key: const ValueKey('rename-error'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: OrbitColors.danger,
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('rename-cancel'),
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: Text(l10n.actionCancel),
+        ),
+        OrbitBusyButton(
+          key: const ValueKey('rename-save'),
+          busy: _busy,
+          onPressed: _submit,
+          child: Text(l10n.actionRename),
+        ),
+      ],
+    );
+  }
+}
+
+class _PlaintextActionDialog extends StatefulWidget {
+  const _PlaintextActionDialog({
+    required this.title,
+    required this.body,
+    required this.confirmLabel,
+    required this.cancelKey,
+    required this.confirmKey,
+    required this.run,
+  });
+
+  final String title;
+  final String body;
+  final String confirmLabel;
+  final Key cancelKey;
+  final Key confirmKey;
+  final Future<String?> Function() run;
+
+  @override
+  State<_PlaintextActionDialog> createState() => _PlaintextActionDialogState();
+}
+
+class _PlaintextActionDialogState extends State<_PlaintextActionDialog> {
+  var _busy = false;
+
+  Future<void> _confirm() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final error = await widget.run();
+    if (!mounted) return;
+    Navigator.of(context).pop(error ?? true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AlertDialog(
+      title: Text(widget.title),
+      content: Text(widget.body),
+      actions: [
+        TextButton(
+          key: widget.cancelKey,
+          onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+          child: Text(l10n.actionCancel),
+        ),
+        OrbitBusyButton(
+          key: widget.confirmKey,
+          busy: _busy,
+          onPressed: _confirm,
+          child: Text(widget.confirmLabel),
+        ),
+      ],
+    );
   }
 }
 

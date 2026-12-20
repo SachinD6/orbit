@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
 import 'favorites_store.dart';
 
@@ -19,21 +21,33 @@ class HiddenItemsScreen extends ConsumerStatefulWidget {
 }
 
 class _HiddenItemsScreenState extends ConsumerState<HiddenItemsScreen> {
-  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   StreamSubscription<Set<String>>? _hiddenSub;
   StreamSubscription<List<NodeRow>>? _nodesSub;
   Set<String> _hiddenIds = const {};
   List<NodeRow> _nodes = const [];
+  var _hiddenLoaded = false;
+  var _nodesLoaded = false;
+  final Set<String> _unhiding = <String>{};
+
+  bool get _loaded => _hiddenLoaded && _nodesLoaded;
 
   @override
   void initState() {
     super.initState();
     final db = ref.read(databaseProvider);
     _hiddenSub = db.watchHiddenIds().listen((ids) {
-      if (mounted) setState(() => _hiddenIds = ids);
+      if (!mounted) return;
+      setState(() {
+        _hiddenIds = ids;
+        _hiddenLoaded = true;
+      });
     });
     _nodesSub = db.select(db.nodes).watch().listen((rows) {
-      if (mounted) setState(() => _nodes = rows);
+      if (!mounted) return;
+      setState(() {
+        _nodes = rows;
+        _nodesLoaded = true;
+      });
     });
   }
 
@@ -45,23 +59,25 @@ class _HiddenItemsScreenState extends ConsumerState<HiddenItemsScreen> {
   }
 
   Future<void> _unhide(NodeRow row) async {
+    if (_unhiding.contains(row.id)) return;
+    HapticFeedback.selectionClick();
     final l10n = context.l10n;
-    final messenger = _messengerKey.currentState!;
+    setState(() => _unhiding.add(row.id));
     try {
       await HiddenStore(ref.read(databaseProvider)).show(row.id);
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.hiddenItemShown(row.name))),
-      );
+      if (!mounted) return;
+      OrbitToast.show(context, l10n.hiddenItemShown(row.name));
     } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.hiddenUnhideFailed)),
-      );
+      if (mounted) OrbitToast.show(context, l10n.hiddenUnhideFailed);
+    } finally {
+      if (mounted) setState(() => _unhiding.remove(row.id));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
     final items = [
       for (final node in _nodes)
         if (_hiddenIds.contains(node.id) && node.deletedPhysical == null) node,
@@ -69,55 +85,113 @@ class _HiddenItemsScreenState extends ConsumerState<HiddenItemsScreen> {
         final byKind = a.kind.compareTo(b.kind);
         return byKind != 0 ? byKind : a.name.compareTo(b.name);
       });
-    return ScaffoldMessenger(
-      key: _messengerKey,
-      child: Scaffold(
-        key: const ValueKey('hidden-items-screen'),
-        backgroundColor: OrbitColors.background,
-        appBar: AppBar(
-          leading: IconButton(
-            tooltip: l10n.actionBack,
-            icon: const Icon(Icons.arrow_back_rounded),
-            onPressed: () => Navigator.of(context).maybePop(),
-          ),
-          title: Text(l10n.hiddenItemsTitle),
+    return Scaffold(
+      key: const ValueKey('hidden-items-screen'),
+      backgroundColor: OrbitColors.background,
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: l10n.actionBack,
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () {
+            HapticFeedback.selectionClick();
+            Navigator.of(context).maybePop();
+          },
         ),
-        body: SafeArea(
-          top: false,
-          child: items.isEmpty
-              ? OrbitEmptyState(
-                  icon: Icons.visibility_off_outlined,
-                  title: l10n.hiddenEmptyTitle,
-                  body: l10n.hiddenEmptyBody,
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: OrbitSpacing.two,
+        title: Text(l10n.hiddenItemsTitle),
+      ),
+      body: SafeArea(
+        top: false,
+        child: !_loaded
+            ? const Center(child: OrbitLoadingBlock())
+            : items.isEmpty
+                ? OrbitEmptyState(
+                    icon: Icons.visibility_off_outlined,
+                    title: l10n.hiddenEmptyTitle,
+                    body: l10n.hiddenEmptyBody,
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(
+                      OrbitSpacing.two,
+                      OrbitSpacing.two,
+                      OrbitSpacing.two,
+                      OrbitSpacing.six,
+                    ),
+                    itemCount: items.length,
+                    itemBuilder: (context, index) {
+                      final row = items[index];
+                      final folder = row.kind == 0;
+                      final unhiding = _unhiding.contains(row.id);
+                      return ConstrainedBox(
+                        key: ValueKey('hidden-item-${row.id}'),
+                        constraints: const BoxConstraints(minHeight: 60),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: OrbitSpacing.two,
+                            vertical: OrbitSpacing.two,
+                          ),
+                          child: Row(
+                            children: [
+                              if (folder)
+                                TypeTile(
+                                  name: row.name,
+                                  folder: true,
+                                  size: 44,
+                                )
+                              else
+                                FileTile(
+                                  nodeId: row.id,
+                                  name: row.name,
+                                  size: 44,
+                                  loadThumbnail: loadThumbnail,
+                                ),
+                              const SizedBox(width: OrbitSpacing.three),
+                              Expanded(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      row.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyLarge
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      folder
+                                          ? l10n.commonFolder
+                                          : l10n.hiddenItemSubtitle,
+                                      style:
+                                          Theme.of(context).textTheme.bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: OrbitSpacing.two),
+                              TextButton(
+                                key: ValueKey('unhide-${row.id}'),
+                                onPressed: unhiding ? null : () => _unhide(row),
+                                child: unhiding
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : Text(l10n.hiddenUnhideButton),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                  itemCount: items.length,
-                  itemBuilder: (context, index) {
-                    final row = items[index];
-                    final folder = row.kind == 0;
-                    return ListTile(
-                      key: ValueKey('hidden-item-${row.id}'),
-                      leading: TypeTile(name: row.name, folder: folder),
-                      title: Text(
-                        row.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        folder ? l10n.commonFolder : l10n.hiddenItemSubtitle,
-                      ),
-                      trailing: TextButton(
-                        key: ValueKey('unhide-${row.id}'),
-                        onPressed: () => _unhide(row),
-                        child: Text(l10n.hiddenUnhideButton),
-                      ),
-                    );
-                  },
-                ),
-        ),
       ),
     );
   }

@@ -121,8 +121,7 @@ void main() {
   testWidgets('start with app lock enabled stays locked until auth succeeds',
       (tester) async {
     final db = await _seededDb(const AppLockSettings(enabled: true));
-    final fake = FakeAppLockService();
-    fake.pendingAuth = Completer<bool>();
+    final fake = FakeAppLockService(authenticateResults: [false]);
     await _startUi(tester, fake, db: db);
 
     expect(find.byKey(const ValueKey('app-lock-screen')), findsOneWidget);
@@ -130,6 +129,13 @@ void main() {
     expect(find.text('Unlock'), findsOneWidget);
     expect(find.byType(AppShell), findsNothing);
     expect(fake.authenticateCalls, 1);
+
+    fake.pendingAuth = Completer<bool>();
+    await tester.tap(find.byKey(const ValueKey('app-lock-unlock')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('app-lock-screen')), findsOneWidget);
+    expect(find.byType(AppShell), findsNothing);
+    expect(fake.authenticateCalls, 2);
 
     fake.pendingAuth!.complete(true);
     fake.pendingAuth = null;

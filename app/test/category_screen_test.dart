@@ -1,12 +1,13 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_models/models.dart';
 import 'package:orbit/db/database.dart';
 import 'package:orbit/library/category_screen.dart';
 import 'package:orbit/ui/format.dart';
+import 'package:orbit/vault/media_thumbnail_bridge.dart';
 import 'package:orbit/viewer/gallery_entry.dart';
 import 'package:orbit/viewer/viewer_screen.dart';
 
@@ -80,7 +81,23 @@ NodeRow _row(
     );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   ensureHostSqlCipherForTests();
+
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel(thumbnailChannelName),
+      (call) async => null,
+    );
+  });
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel(thumbnailChannelName),
+      null,
+    );
+  });
 
   test('category entries group into Today, Yesterday and dated headings', () {
     final now = DateTime(2026, 12, 18, 12);

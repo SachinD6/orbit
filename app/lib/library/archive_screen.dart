@@ -5,6 +5,7 @@ import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 import 'archive_service.dart';
@@ -64,7 +65,6 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    Theme.of(context);
     return Scaffold(
       key: const ValueKey('archive-screen'),
       backgroundColor: OrbitColors.background,
@@ -87,7 +87,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
           future: _entriesFuture,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
+              return const Center(child: OrbitLoadingBlock());
             }
             if (snapshot.hasError) {
               return _errorView(snapshot.error!);
@@ -237,8 +237,8 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
       color: OrbitColors.surfaceRaised,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: OrbitColors.hairline),
+        borderRadius: BorderRadius.circular(OrbitRadii.large),
+        side: BorderSide(color: OrbitColors.hairline.withOpacity(0.7)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(OrbitSpacing.three),
@@ -425,7 +425,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
               key: const ValueKey('archive-extract-all'),
               onPressed: enabled ? _extractAll : null,
               style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
+                minimumSize: const Size.fromHeight(48),
                 padding: const EdgeInsets.symmetric(
                   horizontal: OrbitSpacing.four,
                   vertical: OrbitSpacing.three,
@@ -491,16 +491,20 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
         _extracting = false;
         _result = result;
       });
-      messenger.showSnackBar(
-        SnackBar(content: Text(_extractSummary(result, l10n))),
+      OrbitToast.showOn(
+        messenger,
+        _extractSummary(result, l10n),
+        bottomOffset: OrbitToast.barClearance,
       );
     } on Object catch (error) {
       if (!mounted) return;
       setState(() {
         _extracting = false;
       });
-      messenger.showSnackBar(
-        SnackBar(content: Text(_describeError(error, l10n))),
+      OrbitToast.showOn(
+        messenger,
+        _describeError(error, l10n),
+        bottomOffset: OrbitToast.barClearance,
       );
     }
   }

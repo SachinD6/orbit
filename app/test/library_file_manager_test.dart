@@ -352,6 +352,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('selection-delete')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('delete-confirm-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('delete-confirm')));
+    await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('row-$b')), findsNothing);
     expect(find.byKey(ValueKey('row-$c')), findsNothing);
     await tester.tap(find.text('Undo'));
@@ -854,6 +857,9 @@ void main() {
       '2 selected',
     );
     await tester.tap(find.byKey(const ValueKey('selection-delete')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('delete-confirm-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('delete-confirm')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-empty')), findsOneWidget);
     await tester.tap(find.text('Undo'));

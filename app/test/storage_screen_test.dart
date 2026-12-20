@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/library/storage_screen.dart';
 import 'package:orbit/ui/format.dart';
+import 'package:orbit/vault/media_thumbnail_bridge.dart';
 
 import 'ui_harness.dart';
 
@@ -18,6 +20,22 @@ Finder get _storageScrollable => find.descendant(
     );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel(thumbnailChannelName),
+      (call) async => null,
+    );
+  });
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel(thumbnailChannelName),
+      null,
+    );
+  });
+
   testWidgets(
       'storage screen renders summary, categories, folders, and duplicates',
       (tester) async {

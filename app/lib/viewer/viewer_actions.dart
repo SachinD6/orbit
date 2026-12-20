@@ -7,6 +7,7 @@ import '../l10n/l10n.dart';
 import '../sharing/share_service.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
 import 'image_details.dart';
 
@@ -74,11 +75,15 @@ class ViewerActionsSheet extends StatelessWidget {
     required this.name,
     required this.metadata,
     this.byteCount,
+    this.nodeId,
+    this.loadThumbnail,
   });
 
   final String name;
   final Future<ViewerItemMetadata> metadata;
   final int? byteCount;
+  final String? nodeId;
+  final ThumbnailLoader? loadThumbnail;
 
   @override
   Widget build(BuildContext context) {
@@ -98,19 +103,13 @@ class ViewerActionsSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: OrbitColors.hairline,
-                  borderRadius: BorderRadius.circular(OrbitRadii.full),
-                ),
-              ),
-            ),
-            const SizedBox(height: OrbitSpacing.four),
             _ActionsHeader(
-                name: name, metadata: metadata, byteCount: byteCount),
+              name: name,
+              metadata: metadata,
+              byteCount: byteCount,
+              nodeId: nodeId,
+              loadThumbnail: loadThumbnail,
+            ),
             const SizedBox(height: OrbitSpacing.four),
             _ActionTile(
               tileKey: const ValueKey('viewer-action-rename'),
@@ -173,11 +172,15 @@ class _ActionsHeader extends StatelessWidget {
     required this.name,
     required this.metadata,
     required this.byteCount,
+    this.nodeId,
+    this.loadThumbnail,
   });
 
   final String name;
   final Future<ViewerItemMetadata> metadata;
   final int? byteCount;
+  final String? nodeId;
+  final ThumbnailLoader? loadThumbnail;
 
   @override
   Widget build(BuildContext context) {
@@ -197,7 +200,12 @@ class _ActionsHeader extends StatelessWidget {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TypeTile(name: name, size: 52),
+            _itemTile(
+              nodeId: nodeId,
+              name: name,
+              size: 52,
+              loadThumbnail: loadThumbnail,
+            ),
             const SizedBox(width: OrbitSpacing.three),
             Expanded(
               child: Column(
@@ -256,6 +264,21 @@ class _ActionsHeader extends StatelessWidget {
   }
 }
 
+Widget _itemTile({
+  required String? nodeId,
+  required String name,
+  required double size,
+  ThumbnailLoader? loadThumbnail,
+}) {
+  if (nodeId == null) return TypeTile(name: name, size: size);
+  return FileTile(
+    nodeId: nodeId,
+    name: name,
+    size: size,
+    loadThumbnail: loadThumbnail,
+  );
+}
+
 class _ActionTile extends StatelessWidget {
   const _ActionTile({
     required this.tileKey,
@@ -300,12 +323,16 @@ class ViewerDetailsSheet extends StatelessWidget {
     required this.metadata,
     required this.isImage,
     this.dimensions,
+    this.nodeId,
+    this.loadThumbnail,
   });
 
   final String name;
   final Future<ViewerItemMetadata> metadata;
   final bool isImage;
   final Future<ImageDimensions?>? dimensions;
+  final String? nodeId;
+  final ThumbnailLoader? loadThumbnail;
 
   @override
   Widget build(BuildContext context) {
@@ -325,22 +352,16 @@ class ViewerDetailsSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: OrbitColors.hairline,
-                  borderRadius: BorderRadius.circular(OrbitRadii.full),
-                ),
-              ),
-            ),
-            const SizedBox(height: OrbitSpacing.four),
             Text(l10n.actionDetails, style: theme.textTheme.titleLarge),
             const SizedBox(height: OrbitSpacing.four),
             Row(
               children: [
-                TypeTile(name: name, size: 48),
+                _itemTile(
+                  nodeId: nodeId,
+                  name: name,
+                  size: 48,
+                  loadThumbnail: loadThumbnail,
+                ),
                 const SizedBox(width: OrbitSpacing.three),
                 Expanded(
                   child: Text(
@@ -536,17 +557,6 @@ class ViewerHistorySheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: OrbitColors.hairline,
-                  borderRadius: BorderRadius.circular(OrbitRadii.full),
-                ),
-              ),
-            ),
-            const SizedBox(height: OrbitSpacing.four),
             Text(l10n.actionHistory, style: theme.textTheme.titleLarge),
             const SizedBox(height: OrbitSpacing.one),
             Text(
@@ -567,10 +577,7 @@ class ViewerHistorySheet extends StatelessWidget {
                 }
                 final ops = snapshot.data;
                 if (ops == null) {
-                  return const Padding(
-                    padding: EdgeInsets.all(OrbitSpacing.four),
-                    child: Center(child: CircularProgressIndicator()),
-                  );
+                  return const OrbitLoadingBlock();
                 }
                 if (ops.isEmpty) {
                   return Text(

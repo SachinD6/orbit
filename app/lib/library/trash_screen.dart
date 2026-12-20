@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core_models/models.dart';
@@ -6,8 +7,8 @@ import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
-import '../vault/thumbnail_cache.dart';
 import '../vault/vault_service.dart';
 
 class TrashScreen extends ConsumerStatefulWidget {
@@ -53,11 +54,25 @@ String _trashLocationFor(
 }
 
 class _TrashScreenState extends ConsumerState<TrashScreen> {
+  static const _emptyBusyKey = '__empty__';
+  static const _batchConfirmKey = '__batch__';
+
   List<_TrashEntry>? _entries;
   Object? _loadError;
   var _loading = true;
   var _generation = 0;
   final Set<String> _selected = <String>{};
+  final Map<String, String> _busy = <String, String>{};
+  final Set<String> _confirming = <String>{};
+  String? _batchBusy;
+
+  void _toast(String message) {
+    OrbitToast.showOn(
+      ScaffoldMessenger.of(context),
+      message,
+      bottomOffset: _selected.isNotEmpty ? OrbitToast.barClearance : 0,
+    );
+  }
 
   @override
   void initState() {
@@ -114,6 +129,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
   }
 
   void _toggleSelected(String id) {
+    HapticFeedback.selectionClick();
     setState(() {
       if (!_selected.add(id)) _selected.remove(id);
     });
@@ -153,6 +169,8 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
     final l10n = context.l10n;
     final entries = _entries;
     final selecting = _selected.isNotEmpty;
+    final emptyBusy = _busy.containsKey(_emptyBusyKey);
+    final batchBusy = _batchBusy != null;
     return PopScope(
       canPop: !selecting,
       onPopInvokedWithResult: (didPop, _) {
@@ -169,7 +187,14 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                   onPressed: _clearSelection,
                   icon: const Icon(Icons.close_rounded),
                 )
-              : null,
+              : IconButton(
+                  tooltip: l10n.actionBack,
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    Navigator.of(context).maybePop();
+                  },
+                  icon: const Icon(Icons.arrow_back_rounded),
+                ),
           title: Text(
             selecting
                 ? l10n.selectionCount(_selected.length)
@@ -199,8 +224,14 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
               IconButton(
                 key: const ValueKey('trash-empty'),
                 tooltip: l10n.trashEmptyAction,
-                onPressed: _emptyTrash,
-                icon: const Icon(Icons.delete_sweep_outlined),
+                onPressed: emptyBusy || batchBusy ? null : _emptyTrash,
+                icon: emptyBusy
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.delete_sweep_outlined),
               ),
             const SizedBox(width: OrbitSpacing.two),
           ],
@@ -208,7 +239,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
         body: SafeArea(
           top: false,
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: OrbitLoadingBlock())
               : _loadError != null
                   ? _errorBody(context)
                   : entries == null || entries.isEmpty
@@ -296,11 +327,14 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
 
   Widget _batchBar(BuildContext context) {
     final l10n = context.l10n;
+    final busy = _batchBusy != null;
     return Container(
       key: const ValueKey('selection-bar'),
       decoration: BoxDecoration(
         color: OrbitColors.surfaceRaised,
-        border: Border(top: BorderSide(color: OrbitColors.hairline)),
+        border: Border(
+          top: BorderSide(color: OrbitColors.hairline.withOpacity(0.7)),
+        ),
       ),
       child: SafeArea(
         top: false,
@@ -314,17 +348,29 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
             children: [
               TextButton.icon(
                 key: const ValueKey('trash-batch-restore'),
-                onPressed: _restoreSelected,
-                icon: const Icon(Icons.restore_rounded),
+                onPressed: busy ? null : _restoreSelected,
+                icon: _batchBusy == 'restore'
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.restore_rounded),
                 label: Text(l10n.actionRestore),
               ),
               TextButton.icon(
                 key: const ValueKey('trash-batch-purge'),
-                onPressed: _purgeSelected,
+                onPressed: busy ? null : _purgeSelected,
                 style: TextButton.styleFrom(
                   foregroundColor: OrbitColors.danger,
                 ),
-                icon: const Icon(Icons.delete_outline_rounded),
+                icon: _batchBusy == 'purge'
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.delete_outline_rounded),
                 label: Text(l10n.trashPurge),
               ),
             ],
@@ -340,8 +386,9 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
     final node = entry.node;
     final folder = node.kind == NodeKind.folder;
     final selected = _selected.contains(node.id);
-    final isImage = !folder && isThumbnailImageName(node.name);
     final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
+    final busyAction = _busy[node.id];
+    final busy = busyAction != null || _batchBusy != null;
     final sizeLabel = folder
         ? l10n.commonFolder
         : (entry.size == null ? '—' : formatBytes(entry.size!));
@@ -349,11 +396,11 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
       color: selected ? OrbitColors.accentSoft : OrbitColors.surfaceRaised,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(OrbitRadii.large),
         side: BorderSide(
           color: selected
               ? OrbitColors.accent.withOpacity(0.55)
-              : OrbitColors.hairline,
+              : OrbitColors.hairline.withOpacity(0.7),
         ),
       ),
       child: InkWell(
@@ -377,15 +424,15 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                     onChanged: (_) => _toggleSelected(node.id),
                   ),
                   const SizedBox(width: OrbitSpacing.one),
-                  if (isImage)
-                    ThumbnailImage(
+                  if (folder)
+                    TypeTile(name: node.name, folder: true, size: 44)
+                  else
+                    FileTile(
                       nodeId: node.id,
                       name: node.name,
-                      size: 46,
+                      size: 44,
                       loadThumbnail: loadThumbnail,
-                    )
-                  else
-                    TypeTile(name: node.name, folder: folder, size: 46),
+                    ),
                   const SizedBox(width: OrbitSpacing.three),
                   Expanded(
                     child: Column(
@@ -396,13 +443,12 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodyLarge
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                              ?.copyWith(fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 3),
                         Text(
                           '$sizeLabel · ${l10n.trashDeletedOn(formatFullDate(entry.deletedMillis, l10n: l10n))}',
-                          style: theme.textTheme.bodySmall
-                              ?.copyWith(fontSize: 12.5),
+                          style: theme.textTheme.bodySmall,
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -410,7 +456,6 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            fontSize: 12.5,
                             color: OrbitColors.textSecondary,
                           ),
                         ),
@@ -426,17 +471,29 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                 children: [
                   TextButton.icon(
                     key: ValueKey('trash-restore-${node.id}'),
-                    onPressed: () => _restore(entry),
-                    icon: const Icon(Icons.restore_rounded, size: 18),
+                    onPressed: busy ? null : () => _restore(entry),
+                    icon: busyAction == 'restore'
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.restore_rounded, size: 18),
                     label: Text(l10n.actionRestore),
                   ),
                   TextButton.icon(
                     key: ValueKey('trash-purge-${node.id}'),
-                    onPressed: () => _purge(entry),
+                    onPressed: busy ? null : () => _purge(entry),
                     style: TextButton.styleFrom(
                       foregroundColor: OrbitColors.danger,
                     ),
-                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                    icon: busyAction == 'purge'
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.delete_outline_rounded, size: 18),
                     label: Text(l10n.trashPurge),
                   ),
                 ],
@@ -449,182 +506,172 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
   }
 
   Future<void> _restore(_TrashEntry entry) async {
-    final messenger = ScaffoldMessenger.of(context);
+    if (_busy.containsKey(entry.id) || _batchBusy != null) return;
     final l10n = context.l10n;
+    setState(() => _busy[entry.id] = 'restore');
     try {
       await ref.read(vaultServiceProvider).restoreNode(entry.id);
       if (!mounted) return;
       setState(() => _selected.remove(entry.id));
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.libraryRestored(entry.name))),
-      );
+      _toast(l10n.libraryRestored(entry.name));
     } on VaultServiceException catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+      if (mounted) _toast(error.message);
     } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.libraryRestoreFailed)),
-      );
+      if (mounted) _toast(l10n.libraryRestoreFailed);
+    } finally {
+      if (mounted) {
+        setState(() => _busy.remove(entry.id));
+        await _reload();
+      }
     }
-    if (mounted) await _reload();
   }
 
   Future<void> _purge(_TrashEntry entry) async {
+    if (_busy.containsKey(entry.id) ||
+        _confirming.contains(entry.id) ||
+        _batchBusy != null) {
+      return;
+    }
     final l10n = context.l10n;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.trashDeleteConfirmTitle),
-        content: Text(l10n.trashDeleteConfirmBody(entry.name)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.actionCancel),
-          ),
-          FilledButton(
-            key: const ValueKey('trash-purge-confirm'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.actionDelete),
-          ),
-        ],
-      ),
+    _confirming.add(entry.id);
+    final confirmed = await OrbitConfirmDialog.show(
+      context,
+      key: const ValueKey('trash-purge-dialog'),
+      confirmKey: const ValueKey('trash-purge-confirm'),
+      cancelKey: const ValueKey('trash-purge-cancel'),
+      title: l10n.trashDeleteConfirmTitle,
+      body: l10n.trashDeleteConfirmBody(entry.name),
+      confirmLabel: l10n.actionDelete,
+      destructive: true,
     );
-    if (confirmed != true || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
+    _confirming.remove(entry.id);
+    if (!confirmed || !mounted) return;
+    setState(() => _busy[entry.id] = 'purge');
     try {
       await ref.read(vaultServiceProvider).purge(entry.id);
-      if (mounted) setState(() => _selected.remove(entry.id));
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.trashDeleted(entry.name))),
-      );
+      if (!mounted) return;
+      setState(() => _selected.remove(entry.id));
+      _toast(l10n.trashDeleted(entry.name));
     } on VaultServiceException catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+      if (mounted) _toast(error.message);
     } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.trashPurgeFailed)),
-      );
+      if (mounted) _toast(l10n.trashPurgeFailed);
+    } finally {
+      if (mounted) {
+        setState(() => _busy.remove(entry.id));
+        await _reload();
+      }
     }
-    if (mounted) await _reload();
   }
 
   Future<void> _emptyTrash() async {
+    if (_busy.containsKey(_emptyBusyKey) ||
+        _confirming.contains(_emptyBusyKey)) {
+      return;
+    }
     final l10n = context.l10n;
     final count = _entries?.length ?? 0;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.trashEmptyConfirmTitle),
-        content: Text(
-          l10n.trashEmptyConfirmBody(l10n.itemsCount(count)),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.actionCancel),
-          ),
-          FilledButton(
-            key: const ValueKey('trash-empty-confirm'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.trashEmptyAction),
-          ),
-        ],
-      ),
+    _confirming.add(_emptyBusyKey);
+    final confirmed = await OrbitConfirmDialog.show(
+      context,
+      key: const ValueKey('trash-empty-dialog'),
+      confirmKey: const ValueKey('trash-empty-confirm'),
+      cancelKey: const ValueKey('trash-empty-cancel'),
+      title: l10n.trashEmptyConfirmTitle,
+      body: l10n.trashEmptyConfirmBody(l10n.itemsCount(count)),
+      confirmLabel: l10n.trashEmptyAction,
+      destructive: true,
     );
-    if (confirmed != true || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
+    _confirming.remove(_emptyBusyKey);
+    if (!confirmed || !mounted) return;
+    setState(() => _busy[_emptyBusyKey] = 'empty');
     try {
       await ref.read(vaultServiceProvider).emptyTrash();
-      if (mounted) setState(_selected.clear);
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.trashEmptied)),
-      );
+      if (!mounted) return;
+      setState(_selected.clear);
+      _toast(l10n.trashEmptied);
     } on VaultServiceException catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+      if (mounted) _toast(error.message);
     } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.trashEmptyFailed)),
-      );
+      if (mounted) _toast(l10n.trashEmptyFailed);
+    } finally {
+      if (mounted) {
+        setState(() => _busy.remove(_emptyBusyKey));
+        await _reload();
+      }
     }
-    if (mounted) await _reload();
   }
 
   Future<void> _restoreSelected() async {
+    if (_batchBusy != null) return;
     final entries = _selectedEntries();
     if (entries.isEmpty) return;
-    final messenger = ScaffoldMessenger.of(context);
     final l10n = context.l10n;
-    setState(_selected.clear);
+    setState(() => _batchBusy = 'restore');
     try {
       await ref.read(vaultServiceProvider).restoreMany([
         for (final entry in entries) entry.id,
       ]);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            entries.length == 1
-                ? l10n.libraryRestored(entries.single.name)
-                : l10n.restoredCountItems(entries.length),
-          ),
-        ),
+      if (!mounted) return;
+      _toast(
+        entries.length == 1
+            ? l10n.libraryRestored(entries.single.name)
+            : l10n.restoredCountItems(entries.length),
       );
+      setState(_selected.clear);
     } on VaultServiceException catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+      if (mounted) _toast(error.message);
     } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.libraryRestoreFailed)),
-      );
+      if (mounted) _toast(l10n.libraryRestoreFailed);
+    } finally {
+      if (mounted) {
+        setState(() => _batchBusy = null);
+        await _reload();
+      }
     }
-    if (mounted) await _reload();
   }
 
   Future<void> _purgeSelected() async {
+    if (_batchBusy != null || _confirming.contains(_batchConfirmKey)) return;
     final entries = _selectedEntries();
     if (entries.isEmpty) return;
     final l10n = context.l10n;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.trashDeleteConfirmTitle),
-        content: Text(
-          entries.length == 1
-              ? l10n.trashDeleteConfirmBody(entries.single.name)
-              : l10n.trashPurgeSelectedBody(entries.length),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.actionCancel),
-          ),
-          FilledButton(
-            key: const ValueKey('trash-batch-purge-confirm'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.actionDelete),
-          ),
-        ],
-      ),
+    _confirming.add(_batchConfirmKey);
+    final confirmed = await OrbitConfirmDialog.show(
+      context,
+      key: const ValueKey('trash-batch-purge-dialog'),
+      confirmKey: const ValueKey('trash-batch-purge-confirm'),
+      cancelKey: const ValueKey('trash-batch-purge-cancel'),
+      title: l10n.trashDeleteConfirmTitle,
+      body: entries.length == 1
+          ? l10n.trashDeleteConfirmBody(entries.single.name)
+          : l10n.trashPurgeSelectedBody(entries.length),
+      confirmLabel: l10n.actionDelete,
+      destructive: true,
     );
-    if (confirmed != true || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    setState(_selected.clear);
+    _confirming.remove(_batchConfirmKey);
+    if (!confirmed || !mounted) return;
+    setState(() => _batchBusy = 'purge');
     try {
       await ref.read(vaultServiceProvider).purgeMany([
         for (final entry in entries) entry.id,
       ]);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            entries.length == 1
-                ? l10n.trashDeleted(entries.single.name)
-                : l10n.trashDeletedCount(entries.length),
-          ),
-        ),
+      if (!mounted) return;
+      _toast(
+        entries.length == 1
+            ? l10n.trashDeleted(entries.single.name)
+            : l10n.trashDeletedCount(entries.length),
       );
+      setState(_selected.clear);
     } on VaultServiceException catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+      if (mounted) _toast(error.message);
     } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.trashPurgeFailed)),
-      );
+      if (mounted) _toast(l10n.trashPurgeFailed);
+    } finally {
+      if (mounted) {
+        setState(() => _batchBusy = null);
+        await _reload();
+      }
     }
-    if (mounted) await _reload();
   }
 }

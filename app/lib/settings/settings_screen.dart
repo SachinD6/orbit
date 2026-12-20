@@ -13,6 +13,7 @@ import '../security/app_lock_store.dart';
 import '../ui/components.dart';
 import '../ui/gallery.dart';
 import '../ui/locale_store.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../updates/update_controller.dart';
@@ -32,10 +33,13 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   var _exporting = false;
+  var _savingTheme = false;
+  var _savingLocale = false;
+  var _savingOcr = false;
+  var _savingResilient = false;
 
   @override
   Widget build(BuildContext context) {
-    Theme.of(context);
     final l10n = context.l10n;
     final mode = ref.watch(themeModeProvider).valueOrNull ?? ThemeMode.system;
     final localePreference =
@@ -71,6 +75,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       subtitle: l10n.settingsOcrSubtitle,
                       semanticsLabel: l10n.settingsOcrSemantics,
                       value: ocrEnabled,
+                      busy: _savingOcr,
                       onChanged: _setOcrEnabled,
                     ),
                     _SettingsTile(
@@ -98,6 +103,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       subtitle: _exporting
                           ? l10n.settingsExportSubtitleProgress
                           : l10n.settingsExportSubtitle,
+                      busy: _exporting,
                       onTap: _exporting ? null : _exportAll,
                     ),
                   ],
@@ -190,6 +196,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       subtitle: l10n.settingsResilientSubtitle,
                       semanticsLabel: l10n.settingsResilientSemantics,
                       value: resilientEnabled,
+                      busy: _savingResilient,
                       onChanged: _setResilientEnabled,
                     ),
                   ],
@@ -208,54 +215,41 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       l10n.settingsAppearanceSection,
       children: [
         Padding(
-          padding: const EdgeInsets.all(OrbitSpacing.four),
+          padding: const EdgeInsets.symmetric(
+            horizontal: OrbitSpacing.four,
+            vertical: OrbitSpacing.three,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Wrap(
-                spacing: OrbitSpacing.two,
-                runSpacing: OrbitSpacing.two,
-                children: [
-                  for (final option in [
-                    (
-                      ThemeMode.system,
-                      l10n.themeSystem,
-                      Icons.brightness_auto_rounded,
-                    ),
-                    (
-                      ThemeMode.light,
-                      l10n.themeLight,
-                      Icons.light_mode_outlined,
-                    ),
-                    (
-                      ThemeMode.dark,
-                      l10n.themeDark,
-                      Icons.dark_mode_outlined,
-                    ),
-                  ])
-                    ChoiceChip(
-                      key: ValueKey('theme-${option.$1.name}'),
-                      avatar: Icon(
-                        option.$3,
-                        size: 18,
-                        color: mode == option.$1
-                            ? OrbitColors.onAccent
-                            : OrbitColors.textSecondary,
-                      ),
-                      label: Text(option.$2),
-                      selected: mode == option.$1,
-                      onSelected: (_) {
-                        HapticFeedback.selectionClick();
-                        _setThemeMode(option.$1);
-                      },
-                    ),
+              _SegmentedPills<ThemeMode>(
+                value: mode,
+                busy: _savingTheme,
+                onSelected: _setThemeMode,
+                options: [
+                  _PillOption(
+                    value: ThemeMode.system,
+                    label: l10n.themeSystem,
+                    icon: Icons.brightness_auto_rounded,
+                    key: const ValueKey('theme-system'),
+                  ),
+                  _PillOption(
+                    value: ThemeMode.light,
+                    label: l10n.themeLight,
+                    icon: Icons.light_mode_outlined,
+                    key: const ValueKey('theme-light'),
+                  ),
+                  _PillOption(
+                    value: ThemeMode.dark,
+                    label: l10n.themeDark,
+                    icon: Icons.dark_mode_outlined,
+                    key: const ValueKey('theme-dark'),
+                  ),
                 ],
               ),
-              const SizedBox(height: OrbitSpacing.three),
+              const SizedBox(height: OrbitSpacing.two),
               AnimatedSwitcher(
-                duration: MediaQuery.of(context).disableAnimations
-                    ? Duration.zero
-                    : const Duration(milliseconds: 160),
+                duration: orbitFade(context),
                 child: Text(
                   mode == ThemeMode.system
                       ? l10n.themeFollowingPhone
@@ -279,33 +273,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       l10n.settingsLanguageSection,
       children: [
         Padding(
-          padding: const EdgeInsets.all(OrbitSpacing.four),
-          child: Wrap(
-            spacing: OrbitSpacing.two,
-            runSpacing: OrbitSpacing.two,
-            children: [
-              for (final option in [
-                (localeSystem, l10n.languageSystem),
-                ('en', l10n.languageEnglish),
-                ('es', l10n.languageSpanish),
-                ('hi', l10n.languageHindi),
-              ])
-                ChoiceChip(
-                  key: ValueKey('language-${option.$1}'),
-                  avatar: Icon(
-                    Icons.language_rounded,
-                    size: 18,
-                    color: preference == option.$1
-                        ? OrbitColors.onAccent
-                        : OrbitColors.textSecondary,
-                  ),
-                  label: Text(option.$2),
-                  selected: preference == option.$1,
-                  onSelected: (_) {
-                    HapticFeedback.selectionClick();
-                    _setLocale(option.$1);
-                  },
-                ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: OrbitSpacing.four,
+            vertical: OrbitSpacing.three,
+          ),
+          child: _SegmentedPills<String>(
+            value: preference,
+            busy: _savingLocale,
+            onSelected: _setLocale,
+            options: [
+              _PillOption(
+                value: localeSystem,
+                label: l10n.languageSystem,
+                key: const ValueKey('language-system'),
+              ),
+              _PillOption(
+                value: 'en',
+                label: l10n.languageEnglish,
+                key: const ValueKey('language-en'),
+              ),
+              _PillOption(
+                value: 'es',
+                label: l10n.languageSpanish,
+                key: const ValueKey('language-es'),
+              ),
+              _PillOption(
+                value: 'hi',
+                label: l10n.languageHindi,
+                key: const ValueKey('language-hi'),
+              ),
             ],
           ),
         ),
@@ -314,71 +310,86 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _setThemeMode(ThemeMode mode) async {
+    if (_savingTheme) return;
+    if ((ref.read(themeModeProvider).valueOrNull ?? ThemeMode.system) == mode) {
+      return;
+    }
+    final l10n = context.l10n;
+    setState(() => _savingTheme = true);
     try {
       await ref.read(themeModeStoreProvider).save(mode);
     } on Object {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.themeSaveFailed)),
-      );
+      OrbitToast.show(context, l10n.themeSaveFailed);
+    } finally {
+      if (mounted) setState(() => _savingTheme = false);
     }
   }
 
   Future<void> _setLocale(String preference) async {
+    if (_savingLocale) return;
+    if ((ref.read(localeProvider).valueOrNull ?? localeSystem) == preference) {
+      return;
+    }
+    final l10n = context.l10n;
+    setState(() => _savingLocale = true);
     try {
       await ref.read(localeStoreProvider).save(preference);
     } on Object {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.languageSaveFailed)),
-      );
+      OrbitToast.show(context, l10n.languageSaveFailed);
+    } finally {
+      if (mounted) setState(() => _savingLocale = false);
     }
   }
 
   Future<void> _setOcrEnabled(bool enabled) async {
+    if (_savingOcr) return;
+    final l10n = context.l10n;
+    setState(() => _savingOcr = true);
     try {
       await ref.read(ocrSettingsStoreProvider).save(enabled);
     } on Object {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.settingsOcrSaveFailed)),
-      );
+      OrbitToast.show(context, l10n.settingsOcrSaveFailed);
+    } finally {
+      if (mounted) setState(() => _savingOcr = false);
     }
   }
 
   Future<void> _setResilientEnabled(bool enabled) async {
+    if (_savingResilient) return;
+    final l10n = context.l10n;
+    setState(() => _savingResilient = true);
     try {
       await ref.read(resilientModeStoreProvider).save(enabled);
     } on Object {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.settingsResilientSaveFailed)),
-      );
+      OrbitToast.show(context, l10n.settingsResilientSaveFailed);
+    } finally {
+      if (mounted) setState(() => _savingResilient = false);
     }
   }
 
   Widget _section(String title, {required List<Widget> children}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionHeading(title),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
-            child: OrbitCard(
-              child: Column(
-                children: [
-                  for (var i = 0; i < children.length; i++) ...[
-                    if (i > 0) const OrbitRowDivider(indent: 68),
-                    children[i],
-                  ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionLabel(title),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.page),
+          child: OrbitCard(
+            child: Column(
+              children: [
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0) const OrbitRowDivider(indent: 64),
+                  children[i],
                 ],
-              ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -406,50 +417,48 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _copySource() async {
     await Clipboard.setData(const ClipboardData(text: orbitSourceUrl));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.settingsSourceCopied)),
-    );
+    OrbitToast.show(context, context.l10n.settingsSourceCopied);
   }
 
   Future<void> _exportAll() async {
     if (_exporting) return;
     final l10n = context.l10n;
-    String? target;
-    try {
-      target = await FilePicker.platform.getDirectoryPath();
-    } on Object {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.folderPickerFailed)),
-        );
-      }
-      return;
-    }
-    if (target == null || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await OrbitConfirmDialog.show(
+      context,
+      key: const ValueKey('export-confirm-dialog'),
+      confirmKey: const ValueKey('export-confirm'),
+      title: l10n.exportConfirmTitle,
+      body: l10n.exportConfirmBody,
+      confirmLabel: l10n.exportConfirmAction,
+    );
+    if (!confirmed || !mounted) return;
     setState(() => _exporting = true);
     try {
+      String? target;
+      try {
+        target = await FilePicker.platform.getDirectoryPath();
+      } on Object {
+        if (!mounted) return;
+        OrbitToast.show(context, l10n.folderPickerFailed);
+        return;
+      }
+      if (target == null || !mounted) return;
       final manifest =
           await ref.read(vaultServiceProvider).exportAll(Directory(target));
+      if (!mounted) return;
       final failed = manifest.failed.length;
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            failed == 0
-                ? l10n.exportFailedCount(manifest.exported.length, target)
-                : l10n.exportFailedPartial(
-                    manifest.exported.length,
-                    failed,
-                  ),
-          ),
-        ),
+      OrbitToast.show(
+        context,
+        failed == 0
+            ? l10n.exportFailedCount(manifest.exported.length, target)
+            : l10n.exportFailedPartial(manifest.exported.length, failed),
       );
     } on VaultServiceException catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+      if (!mounted) return;
+      OrbitToast.show(context, error.message);
     } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.exportVaultFailed)),
-      );
+      if (!mounted) return;
+      OrbitToast.show(context, l10n.exportVaultFailed);
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -464,36 +473,29 @@ class _SecuritySection extends ConsumerStatefulWidget {
 }
 
 class _SecuritySectionState extends ConsumerState<_SecuritySection> {
-  var _busy = false;
+  var _appLockBusy = false;
+  var _screenshotBusy = false;
+  var _timeoutBusy = false;
 
-  void _showMessage(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
-  }
+  bool get _busy => _appLockBusy || _screenshotBusy || _timeoutBusy;
 
   Future<void> _setAppLock(bool enabled) async {
     if (_busy) return;
     final l10n = context.l10n;
     final store = ref.read(appLockStoreProvider);
     final service = ref.read(appLockServiceProvider);
-    if (!enabled) {
-      try {
+    setState(() => _appLockBusy = true);
+    try {
+      if (!enabled) {
         final current = await store.load();
         await store.save(current.copyWith(enabled: false));
         await service.setSecureFlag(false);
-      } on Object {
-        _showMessage(l10n.settingsAppLockSaveFailed);
+        return;
       }
-      return;
-    }
-    setState(() => _busy = true);
-    try {
       final secure = await service.isDeviceSecure();
       if (!mounted) return;
       if (!secure) {
-        _showMessage(l10n.settingsAppLockNoScreenLock);
+        OrbitToast.show(context, l10n.settingsAppLockNoScreenLock);
         return;
       }
       final ok = await service.authenticate(
@@ -503,40 +505,51 @@ class _SecuritySectionState extends ConsumerState<_SecuritySection> {
       );
       if (!mounted) return;
       if (!ok) {
-        _showMessage(l10n.settingsAppLockVerifyFailed);
+        OrbitToast.show(context, l10n.settingsAppLockVerifyFailed);
         return;
       }
       final current = await store.load();
       await store.save(current.copyWith(enabled: true));
     } on Object {
-      if (mounted) _showMessage(l10n.settingsAppLockSaveFailed);
+      if (!mounted) return;
+      OrbitToast.show(context, l10n.settingsAppLockSaveFailed);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _appLockBusy = false);
     }
   }
 
   Future<void> _setScreenshot(bool enabled) async {
+    if (_busy) return;
     final l10n = context.l10n;
     final store = ref.read(appLockStoreProvider);
     final service = ref.read(appLockServiceProvider);
+    setState(() => _screenshotBusy = true);
     try {
       final current = await store.load();
       if (!current.enabled) return;
       await store.save(current.copyWith(screenshotProtection: enabled));
       await service.setSecureFlag(enabled);
     } on Object {
-      _showMessage(l10n.settingsAppLockSaveFailed);
+      if (!mounted) return;
+      OrbitToast.show(context, l10n.settingsAppLockSaveFailed);
+    } finally {
+      if (mounted) setState(() => _screenshotBusy = false);
     }
   }
 
   Future<void> _setTimeout(int seconds) async {
+    if (_busy) return;
     final l10n = context.l10n;
     final store = ref.read(appLockStoreProvider);
+    setState(() => _timeoutBusy = true);
     try {
       final current = await store.load();
       await store.save(current.copyWith(timeoutSeconds: seconds));
     } on Object {
-      _showMessage(l10n.settingsAppLockSaveFailed);
+      if (!mounted) return;
+      OrbitToast.show(context, l10n.settingsAppLockSaveFailed);
+    } finally {
+      if (mounted) setState(() => _timeoutBusy = false);
     }
   }
 
@@ -547,231 +560,425 @@ class _SecuritySectionState extends ConsumerState<_SecuritySection> {
         const AppLockSettings();
     final appLockEnabled = settings.enabled;
     final screenshotEnabled = appLockEnabled && settings.screenshotProtection;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionHeading(l10n.settingsSecuritySection),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
-            child: OrbitCard(
-              child: Column(
-                children: [
-                  _SettingsTile(
-                    key: const ValueKey('settings-recovery-phrase'),
-                    icon: Icons.key_outlined,
-                    tint: OrbitColors.accent,
-                    title: l10n.recoveryPhraseTitle,
-                    subtitle: l10n.settingsRecoveryPhraseSubtitle,
-                    onTap: () => Navigator.of(context).push(
-                      OrbitPageRoute<void>(
-                        builder: (context) => const RecoveryPhraseScreen(),
-                      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionLabel(l10n.settingsSecuritySection),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.page),
+          child: OrbitCard(
+            child: Column(
+              children: [
+                _SettingsTile(
+                  key: const ValueKey('settings-recovery-phrase'),
+                  icon: Icons.key_outlined,
+                  tint: OrbitColors.accent,
+                  title: l10n.recoveryPhraseTitle,
+                  subtitle: l10n.settingsRecoveryPhraseSubtitle,
+                  onTap: () => Navigator.of(context).push(
+                    OrbitPageRoute<void>(
+                      builder: (context) => const RecoveryPhraseScreen(),
                     ),
                   ),
-                  const OrbitRowDivider(indent: 68),
-                  _SettingsTile(
-                    icon: Icons.lock_outline,
-                    tint: OrbitColors.success,
-                    title: l10n.settingsLocalIndexTitle,
-                    subtitle: l10n.settingsLocalIndexSubtitle,
-                  ),
-                  const OrbitRowDivider(indent: 68),
-                  _BackupSwitchTile(
-                    switchKey: const ValueKey('settings-app-lock-toggle'),
-                    icon: Icons.fingerprint_rounded,
-                    tint: OrbitColors.accent,
-                    title: l10n.settingsAppLockTitle,
-                    subtitle: l10n.settingsAppLockSubtitle,
-                    semanticsLabel: l10n.settingsAppLockTitle,
-                    value: appLockEnabled,
-                    enabled: !_busy,
-                    onChanged: _setAppLock,
-                  ),
-                  const OrbitRowDivider(indent: 68),
-                  _BackupSwitchTile(
-                    switchKey: const ValueKey('settings-screenshot-toggle'),
-                    icon: Icons.screenshot_monitor_outlined,
-                    tint: OrbitColors.accent,
-                    title: l10n.settingsBlockScreenshotsTitle,
-                    subtitle: l10n.settingsBlockScreenshotsSubtitle,
-                    semanticsLabel: l10n.settingsBlockScreenshotsTitle,
-                    value: screenshotEnabled,
-                    enabled: appLockEnabled,
-                    onChanged: _setScreenshot,
-                  ),
-                  if (appLockEnabled) ...[
-                    const OrbitRowDivider(indent: 68),
-                    Padding(
-                      padding: const EdgeInsets.all(OrbitSpacing.four),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.settingsLockAfter,
-                            style: Theme.of(context).textTheme.labelLarge,
-                          ),
-                          const SizedBox(height: OrbitSpacing.two),
-                          Wrap(
-                            spacing: OrbitSpacing.two,
-                            runSpacing: OrbitSpacing.two,
-                            children: [
-                              for (final (seconds, label) in [
-                                (0, l10n.settingsLockImmediately),
-                                (60, l10n.settingsLockOneMinute),
-                                (300, l10n.settingsLockFiveMinutes),
-                              ])
-                                ChoiceChip(
-                                  key: ValueKey(
-                                    'app-lock-timeout-$seconds',
-                                  ),
-                                  label: Text(label),
-                                  selected: settings.timeoutSeconds == seconds,
-                                  onSelected: (_) {
-                                    HapticFeedback.selectionClick();
-                                    _setTimeout(seconds);
-                                  },
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
+                ),
+                const OrbitRowDivider(indent: 64),
+                _SettingsTile(
+                  icon: Icons.lock_outline,
+                  tint: OrbitColors.success,
+                  title: l10n.settingsLocalIndexTitle,
+                  subtitle: l10n.settingsLocalIndexSubtitle,
+                ),
+                const OrbitRowDivider(indent: 64),
+                _BackupSwitchTile(
+                  switchKey: const ValueKey('settings-app-lock-toggle'),
+                  icon: Icons.fingerprint_rounded,
+                  tint: OrbitColors.accent,
+                  title: l10n.settingsAppLockTitle,
+                  subtitle: l10n.settingsAppLockSubtitle,
+                  semanticsLabel: l10n.settingsAppLockTitle,
+                  value: appLockEnabled,
+                  enabled: !_busy,
+                  busy: _appLockBusy,
+                  onChanged: _setAppLock,
+                ),
+                const OrbitRowDivider(indent: 64),
+                _BackupSwitchTile(
+                  switchKey: const ValueKey('settings-screenshot-toggle'),
+                  icon: Icons.screenshot_monitor_outlined,
+                  tint: OrbitColors.accent,
+                  title: l10n.settingsBlockScreenshotsTitle,
+                  subtitle: l10n.settingsBlockScreenshotsSubtitle,
+                  semanticsLabel: l10n.settingsBlockScreenshotsTitle,
+                  value: screenshotEnabled,
+                  enabled: appLockEnabled && !_busy,
+                  busy: _screenshotBusy,
+                  onChanged: _setScreenshot,
+                ),
+                if (appLockEnabled) ...[
+                  const OrbitRowDivider(indent: 64),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: OrbitSpacing.four,
+                      vertical: OrbitSpacing.three,
                     ),
-                  ],
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.settingsLockAfter,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: OrbitSpacing.two),
+                        _SegmentedPills<int>(
+                          value: settings.timeoutSeconds,
+                          busy: _busy,
+                          onSelected: _setTimeout,
+                          options: [
+                            for (final (seconds, label) in [
+                              (0, l10n.settingsLockImmediately),
+                              (60, l10n.settingsLockOneMinute),
+                              (300, l10n.settingsLockFiveMinutes),
+                            ])
+                              _PillOption(
+                                value: seconds,
+                                label: label,
+                                key: ValueKey('app-lock-timeout-$seconds'),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-class _BackupSection extends ConsumerWidget {
+class _BackupSection extends ConsumerStatefulWidget {
   const _BackupSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.l10n;
-    final rules =
-        ref.watch(backupRulesProvider).valueOrNull ?? const BackupRules();
-    final cameraPath = rules.cameraFolderPath;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionHeading(l10n.settingsBackupSection),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
-            child: OrbitCard(
-              child: Column(
-                children: [
-                  _BackupSwitchTile(
-                    switchKey: const ValueKey('backup-wifi-only'),
-                    icon: Icons.wifi_outlined,
-                    tint: OrbitColors.accent,
-                    title: l10n.settingsBackupWifiTitle,
-                    subtitle: l10n.settingsBackupWifiSubtitle,
-                    semanticsLabel: l10n.settingsBackupWifiSemantics,
-                    value: rules.wifiOnly,
-                    onChanged: (value) => _saveWifi(ref, value),
-                  ),
-                  const OrbitRowDivider(indent: 68),
-                  _BackupSwitchTile(
-                    switchKey: const ValueKey('backup-charging-only'),
-                    icon: Icons.battery_charging_full_outlined,
-                    tint: OrbitColors.success,
-                    title: l10n.settingsBackupChargingTitle,
-                    subtitle: l10n.settingsBackupChargingSubtitle,
-                    semanticsLabel: l10n.settingsBackupChargingSemantics,
-                    value: rules.chargingOnly,
-                    onChanged: (value) => _saveCharging(ref, value),
-                  ),
-                  const OrbitRowDivider(indent: 68),
-                  _SettingsTile(
-                    key: const ValueKey('backup-camera-folder'),
-                    icon: Icons.photo_library_outlined,
-                    tint: OrbitColors.accent,
-                    title: l10n.settingsBackupCameraTitle,
-                    subtitle: cameraPath ?? l10n.settingsBackupCameraNotSet,
-                    trailingIcon:
-                        cameraPath == null ? Icons.chevron_right : null,
-                    trailing: cameraPath == null
-                        ? null
-                        : SizedBox(
-                            height: 48,
-                            child: TextButton(
-                              key: const ValueKey('backup-camera-remove'),
-                              onPressed: () => _removeCameraFolder(ref),
-                              child: Text(l10n.settingsBackupCameraRemove),
-                            ),
-                          ),
-                    onTap: () => _pickCameraFolder(context, ref),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  ConsumerState<_BackupSection> createState() => _BackupSectionState();
+}
 
-  Future<void> _saveWifi(WidgetRef ref, bool value) async {
+class _BackupSectionState extends ConsumerState<_BackupSection> {
+  var _wifiBusy = false;
+  var _chargingBusy = false;
+  var _cameraBusy = false;
+
+  bool get _busy => _wifiBusy || _chargingBusy || _cameraBusy;
+
+  Future<void> _saveWifi(bool value) async {
+    if (_busy) return;
+    final l10n = context.l10n;
     final store = ref.read(backupRulesStoreProvider);
+    setState(() => _wifiBusy = true);
     try {
       final current = await store.load();
       await store.save(current.copyWith(wifiOnly: value));
     } on Object {
-      return;
+      if (!mounted) return;
+      OrbitToast.show(context, l10n.cameraFolderSaveFailed);
+    } finally {
+      if (mounted) setState(() => _wifiBusy = false);
     }
   }
 
-  Future<void> _saveCharging(WidgetRef ref, bool value) async {
+  Future<void> _saveCharging(bool value) async {
+    if (_busy) return;
+    final l10n = context.l10n;
     final store = ref.read(backupRulesStoreProvider);
+    setState(() => _chargingBusy = true);
     try {
       final current = await store.load();
       await store.save(current.copyWith(chargingOnly: value));
     } on Object {
-      return;
+      if (!mounted) return;
+      OrbitToast.show(context, l10n.cameraFolderSaveFailed);
+    } finally {
+      if (mounted) setState(() => _chargingBusy = false);
     }
   }
 
-  Future<void> _removeCameraFolder(WidgetRef ref) async {
+  Future<void> _removeCameraFolder(String path) async {
+    if (_busy) return;
+    final l10n = context.l10n;
+    final confirmed = await OrbitConfirmDialog.show(
+      context,
+      key: const ValueKey('backup-camera-remove-dialog'),
+      confirmKey: const ValueKey('backup-camera-remove-confirm'),
+      title: l10n.cameraFolderRemoveConfirmTitle,
+      body: l10n.cameraFolderRemoveConfirmBody(path),
+      confirmLabel: l10n.settingsBackupCameraRemove,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _cameraBusy = true);
     final store = ref.read(backupRulesStoreProvider);
     try {
       final current = await store.load();
       await store.save(current.copyWith(cameraFolderPath: null));
     } on Object {
-      return;
+      if (!mounted) return;
+      OrbitToast.show(context, l10n.cameraFolderSaveFailed);
+    } finally {
+      if (mounted) setState(() => _cameraBusy = false);
     }
   }
 
-  Future<void> _pickCameraFolder(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.of(context);
+  Future<void> _pickCameraFolder() async {
+    if (_busy) return;
     final l10n = context.l10n;
     final store = ref.read(backupRulesStoreProvider);
-    String? target;
+    setState(() => _cameraBusy = true);
     try {
-      target = await FilePicker.platform.getDirectoryPath();
-    } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.folderPickerFailed)),
-      );
-      return;
-    }
-    if (target == null || !context.mounted) return;
-    try {
+      String? target;
+      try {
+        target = await FilePicker.platform.getDirectoryPath();
+      } on Object {
+        if (!mounted) return;
+        OrbitToast.show(context, l10n.folderPickerFailed);
+        return;
+      }
+      if (target == null || !mounted) return;
       final current = await store.load();
       await store.save(current.copyWith(cameraFolderPath: target));
     } on Object {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.cameraFolderSaveFailed)),
-      );
+      if (!mounted) return;
+      OrbitToast.show(context, l10n.cameraFolderSaveFailed);
+    } finally {
+      if (mounted) setState(() => _cameraBusy = false);
     }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final rules =
+        ref.watch(backupRulesProvider).valueOrNull ?? const BackupRules();
+    final cameraPath = rules.cameraFolderPath;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionLabel(l10n.settingsBackupSection),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.page),
+          child: OrbitCard(
+            child: Column(
+              children: [
+                _BackupSwitchTile(
+                  switchKey: const ValueKey('backup-wifi-only'),
+                  icon: Icons.wifi_outlined,
+                  tint: OrbitColors.accent,
+                  title: l10n.settingsBackupWifiTitle,
+                  subtitle: l10n.settingsBackupWifiSubtitle,
+                  semanticsLabel: l10n.settingsBackupWifiSemantics,
+                  value: rules.wifiOnly,
+                  enabled: !_busy,
+                  busy: _wifiBusy,
+                  onChanged: _saveWifi,
+                ),
+                const OrbitRowDivider(indent: 64),
+                _BackupSwitchTile(
+                  switchKey: const ValueKey('backup-charging-only'),
+                  icon: Icons.battery_charging_full_outlined,
+                  tint: OrbitColors.success,
+                  title: l10n.settingsBackupChargingTitle,
+                  subtitle: l10n.settingsBackupChargingSubtitle,
+                  semanticsLabel: l10n.settingsBackupChargingSemantics,
+                  value: rules.chargingOnly,
+                  enabled: !_busy,
+                  busy: _chargingBusy,
+                  onChanged: _saveCharging,
+                ),
+                const OrbitRowDivider(indent: 64),
+                _SettingsTile(
+                  key: const ValueKey('backup-camera-folder'),
+                  icon: Icons.photo_library_outlined,
+                  tint: OrbitColors.accent,
+                  title: l10n.settingsBackupCameraTitle,
+                  subtitle: cameraPath ?? l10n.settingsBackupCameraNotSet,
+                  trailingIcon: cameraPath == null ? Icons.chevron_right : null,
+                  trailing: cameraPath == null
+                      ? null
+                      : SizedBox(
+                          height: 36,
+                          child: TextButton(
+                            key: const ValueKey('backup-camera-remove'),
+                            onPressed: _busy
+                                ? null
+                                : () => _removeCameraFolder(cameraPath),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(0, 36),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              textStyle: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            child: Text(l10n.settingsBackupCameraRemove),
+                          ),
+                        ),
+                  busy: _cameraBusy,
+                  onTap: _busy ? null : _pickCameraFolder,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        OrbitSpacing.page,
+        OrbitSpacing.three,
+        OrbitSpacing.page,
+        6,
+      ),
+      child: Text(
+        label.toUpperCase(),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              letterSpacing: 0.7,
+              fontWeight: FontWeight.w700,
+              color: OrbitColors.textSecondary,
+            ),
+      ),
+    );
+  }
+}
+
+class _PillOption<T> {
+  const _PillOption({
+    required this.value,
+    required this.label,
+    required this.key,
+    this.icon,
+  });
+
+  final T value;
+  final String label;
+  final Key key;
+  final IconData? icon;
+}
+
+class _SegmentedPills<T> extends StatelessWidget {
+  const _SegmentedPills({
+    required this.options,
+    required this.value,
+    required this.onSelected,
+    this.busy = false,
+  });
+
+  final List<_PillOption<T>> options;
+  final T value;
+  final ValueChanged<T> onSelected;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: OrbitColors.surface,
+              borderRadius: BorderRadius.circular(OrbitRadii.full),
+            ),
+            child: Wrap(
+              spacing: OrbitSpacing.one,
+              runSpacing: OrbitSpacing.one,
+              children: [
+                for (final option in options) _pill(context, option),
+              ],
+            ),
+          ),
+        ),
+        if (busy) ...[
+          const SizedBox(width: OrbitSpacing.two),
+          const SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _pill(BuildContext context, _PillOption<T> option) {
+    final selected = option.value == value;
+    final enabled = !busy;
+    final icon = option.icon;
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: enabled,
+      inMutuallyExclusiveGroup: true,
+      child: InkWell(
+        key: option.key,
+        borderRadius: BorderRadius.circular(OrbitRadii.full),
+        onTap: enabled
+            ? () {
+                HapticFeedback.selectionClick();
+                onSelected(option.value);
+              }
+            : null,
+        child: AnimatedContainer(
+          duration: orbitFade(context),
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected ? OrbitColors.accent : Colors.transparent,
+            borderRadius: BorderRadius.circular(OrbitRadii.full),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 15,
+                  color: selected
+                      ? OrbitColors.onAccent
+                      : OrbitColors.textSecondary,
+                ),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                option.label,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.2,
+                  fontWeight: FontWeight.w600,
+                  color:
+                      selected ? OrbitColors.onAccent : OrbitColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -786,6 +993,7 @@ class _BackupSwitchTile extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.enabled = true,
+    this.busy = false,
   });
 
   final Key switchKey;
@@ -797,22 +1005,24 @@ class _BackupSwitchTile extends StatelessWidget {
   final bool value;
   final ValueChanged<bool> onChanged;
   final bool enabled;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final interactive = enabled && !busy;
     return InkWell(
-      onTap: enabled ? () => onChanged(!value) : null,
+      onTap: interactive ? () => onChanged(!value) : null,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 64),
+        constraints: const BoxConstraints(minHeight: 56),
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: OrbitSpacing.four,
-            vertical: OrbitSpacing.three,
+            vertical: OrbitSpacing.two + 2,
           ),
           child: Row(
             children: [
-              IconBadge(icon: icon, color: tint, size: 40),
+              IconBadge(icon: icon, color: tint, size: 36),
               const SizedBox(width: OrbitSpacing.three),
               Expanded(
                 child: Column(
@@ -831,14 +1041,25 @@ class _BackupSwitchTile extends StatelessWidget {
                 label: semanticsLabel,
                 toggled: value,
                 child: SizedBox(
-                  width: 48,
-                  height: 48,
+                  width: 44,
+                  height: 40,
                   child: Center(
-                    child: Switch(
-                      key: switchKey,
-                      value: value,
-                      onChanged: enabled ? onChanged : null,
-                    ),
+                    child: busy
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Transform.scale(
+                            scale: 0.86,
+                            child: Switch(
+                              key: switchKey,
+                              value: value,
+                              onChanged: interactive ? onChanged : null,
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          ),
                   ),
                 ),
               ),
@@ -859,6 +1080,7 @@ class _SettingsTile extends StatelessWidget {
     required this.subtitle,
     this.trailingIcon = Icons.chevron_right_rounded,
     this.trailing,
+    this.busy = false,
     this.onTap,
   });
 
@@ -868,21 +1090,22 @@ class _SettingsTile extends StatelessWidget {
   final String subtitle;
   final IconData? trailingIcon;
   final Widget? trailing;
+  final bool busy;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final content = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 64),
+      constraints: const BoxConstraints(minHeight: 56),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: OrbitSpacing.four,
-          vertical: OrbitSpacing.three,
+          vertical: OrbitSpacing.two + 2,
         ),
         child: Row(
           children: [
-            IconBadge(icon: icon, color: tint ?? OrbitColors.accent, size: 40),
+            IconBadge(icon: icon, color: tint ?? OrbitColors.accent, size: 36),
             const SizedBox(width: OrbitSpacing.three),
             Expanded(
               child: Column(
@@ -895,23 +1118,34 @@ class _SettingsTile extends StatelessWidget {
                 ],
               ),
             ),
-            if (trailing != null) ...[
-              const SizedBox(width: OrbitSpacing.two),
-              trailing!,
-            ],
-            if (onTap != null && trailingIcon != null) ...[
-              const SizedBox(width: OrbitSpacing.one),
-              Icon(
-                trailingIcon,
-                size: 20,
-                color: OrbitColors.textSecondary,
-              ),
+            if (busy)
+              const Padding(
+                padding: EdgeInsets.only(left: OrbitSpacing.two),
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            else ...[
+              if (trailing != null) ...[
+                const SizedBox(width: OrbitSpacing.two),
+                trailing!,
+              ],
+              if (onTap != null && trailingIcon != null) ...[
+                const SizedBox(width: 2),
+                Icon(
+                  trailingIcon,
+                  size: 18,
+                  color: OrbitColors.textSecondary,
+                ),
+              ],
             ],
           ],
         ),
       ),
     );
-    if (onTap == null) return content;
+    if (onTap == null || busy) return content;
     return InkWell(
       onTap: () {
         HapticFeedback.selectionClick();

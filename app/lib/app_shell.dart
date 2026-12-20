@@ -99,20 +99,16 @@ class _AppShellState extends ConsumerState<AppShell> {
       ),
     ];
     final railGlass = GlassSurface(
-      borderRadius: const BorderRadius.all(Radius.circular(OrbitRadii.xl)),
-      blur: 18,
-      tint: OrbitColors.glassTint,
-      opacity: OrbitColors.isDark ? 0.78 : 0.80,
+      borderRadius: const BorderRadius.all(Radius.circular(OrbitRadii.nav)),
+      blur: 0,
+      tint: OrbitColors.surfaceRaised,
+      opacity: 0.97,
+      border: Border.all(color: OrbitColors.hairline),
       boxShadow: [
         BoxShadow(
-          color: Colors.black.withOpacity(OrbitColors.isDark ? 0.32 : 0.08),
-          blurRadius: 24,
-          offset: const Offset(0, 10),
-        ),
-        BoxShadow(
-          color: Colors.black.withOpacity(OrbitColors.isDark ? 0.20 : 0.04),
-          blurRadius: 4,
-          offset: const Offset(0, 1),
+          color: Colors.black.withOpacity(OrbitColors.isDark ? 0.24 : 0.06),
+          blurRadius: 18,
+          offset: const Offset(0, 8),
         ),
       ],
       child: NavigationRail(
@@ -157,7 +153,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               SafeArea(
                 right: false,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
+                  padding: const EdgeInsets.fromLTRB(8, 8, 4, 8),
                   child: railGlass,
                 ),
               ),
@@ -172,26 +168,22 @@ class _AppShellState extends ConsumerState<AppShell> {
             ],
           )
         : _TabTransition(index: index, child: screen);
-    final navRadius = BorderRadius.circular(OrbitRadii.xl);
+    final navRadius = BorderRadius.circular(OrbitRadii.nav);
     final navGlass = GlassSurface(
       borderRadius: navRadius,
-      blur: 18,
-      tint: OrbitColors.glassTint,
-      opacity: OrbitColors.isDark ? 0.78 : 0.80,
+      blur: 0,
+      tint: OrbitColors.surfaceRaised,
+      opacity: 0.97,
+      border: Border.all(color: OrbitColors.hairline),
       boxShadow: [
         BoxShadow(
-          color: Colors.black.withOpacity(OrbitColors.isDark ? 0.34 : 0.10),
-          blurRadius: 24,
-          offset: const Offset(0, 10),
-        ),
-        BoxShadow(
-          color: Colors.black.withOpacity(OrbitColors.isDark ? 0.20 : 0.04),
-          blurRadius: 4,
-          offset: const Offset(0, 1),
+          color: Colors.black.withOpacity(OrbitColors.isDark ? 0.26 : 0.08),
+          blurRadius: 18,
+          offset: const Offset(0, 8),
         ),
       ],
       child: NavigationBar(
-        height: 72,
+        height: 64,
         selectedIndex: index,
         onDestinationSelected: _select,
         destinations: destinations,
@@ -236,14 +228,15 @@ class _AppShellState extends ConsumerState<AppShell> {
         bottomNavigationBar: wide
             ? null
             : Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                 child: SafeArea(
                   top: false,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (!transfersOpen) const _TransferPill(),
-                      const SizedBox(height: OrbitSpacing.two),
+                      if (!transfersOpen)
+                        const SizedBox(height: OrbitSpacing.one),
                       navGlass,
                     ],
                   ),
@@ -285,9 +278,9 @@ class _UpdateBanner extends ConsumerWidget {
       bottom: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
-          OrbitSpacing.four,
+          OrbitSpacing.page,
           OrbitSpacing.two,
-          OrbitSpacing.four,
+          OrbitSpacing.page,
           OrbitSpacing.two,
         ),
         child: Center(
@@ -295,9 +288,9 @@ class _UpdateBanner extends ConsumerWidget {
             constraints: const BoxConstraints(maxWidth: 960),
             child: GlassSurface(
               borderRadius: radius,
-              blur: 18,
-              tint: OrbitColors.glassTint,
-              opacity: OrbitColors.isDark ? 0.78 : 0.80,
+              blur: 0,
+              tint: OrbitColors.surfaceRaised,
+              opacity: 0.96,
               border: Border.all(color: OrbitColors.hairline),
               child: Material(
                 type: MaterialType.transparency,
@@ -405,7 +398,7 @@ class _TabTransitionState extends State<_TabTransition>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 180),
+    duration: const Duration(milliseconds: 150),
     value: 1,
   );
 
@@ -434,12 +427,9 @@ class _TabTransitionState extends State<_TabTransition>
       child: widget.child,
       builder: (context, child) {
         final t = Curves.easeOutCubic.transform(_controller.value);
-        return Opacity(
-          opacity: 0.55 + 0.45 * t,
-          child: Transform.translate(
-            offset: Offset(0, 6 * (1 - t)),
-            child: child,
-          ),
+        return Transform.translate(
+          offset: Offset(0, 4 * (1 - t)),
+          child: child,
         );
       },
     );

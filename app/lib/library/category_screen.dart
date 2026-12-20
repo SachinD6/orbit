@@ -9,9 +9,8 @@ import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
-import '../ui/liquid_glass.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
-import '../vault/thumbnail_cache.dart';
 import '../viewer/gallery_entry.dart';
 import '../viewer/viewer_screen.dart';
 import 'library_file_actions.dart';
@@ -136,6 +135,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   }
 
   void _toggleSelected(NodeRow row) {
+    HapticFeedback.selectionClick();
     setState(() {
       if (!_selected.add(row.id)) _selected.remove(row.id);
     });
@@ -143,7 +143,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    Theme.of(context);
+    final theme = Theme.of(context);
     final l10n = context.l10n;
     final files = ref.watch(_categoryFilesProvider(widget.filter));
     final settings = ref.watch(libraryViewProvider);
@@ -194,17 +194,16 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                   SliverAppBar(
                     pinned: true,
                     toolbarHeight: toolbarHeight,
-                    backgroundColor: Colors.transparent,
+                    backgroundColor: OrbitColors.background,
                     surfaceTintColor: Colors.transparent,
                     scrolledUnderElevation: 0,
-                    flexibleSpace: GlassSurface(
-                      borderRadius: BorderRadius.zero,
-                      blur: 16,
-                      tint: OrbitColors.glassTint,
-                      opacity: OrbitColors.isDark ? 0.80 : 0.82,
-                      border: Border(
-                        bottom: BorderSide(
-                          color: OrbitColors.hairline.withOpacity(0.7),
+                    flexibleSpace: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: OrbitColors.background,
+                        border: Border(
+                          bottom: BorderSide(
+                            color: OrbitColors.hairline.withOpacity(0.7),
+                          ),
                         ),
                       ),
                       child: const SizedBox.expand(),
@@ -218,11 +217,11 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                           )
                         : IconButton(
                             tooltip: l10n.actionBack,
-                            onPressed: () => Navigator.of(context).maybePop(),
-                            icon: Icon(
-                              Icons.arrow_back_rounded,
-                              color: OrbitColors.textPrimary,
-                            ),
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              Navigator.of(context).maybePop();
+                            },
+                            icon: const Icon(Icons.arrow_back_rounded),
                           ),
                     titleSpacing: 0,
                     title: Column(
@@ -238,13 +237,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                             key: const ValueKey('category-title'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.4,
-                              height: 1.15,
-                              color: OrbitColors.textPrimary,
-                            ),
+                            style: theme.textTheme.headlineSmall,
                           ),
                         ),
                         if (countLabel != null && !_selecting)
@@ -409,8 +402,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       ),
     );
     if (!mounted || outcome == null) return;
-    _messenger.removeCurrentSnackBar();
-    _messenger.showSnackBar(SnackBar(content: Text(outcome.message)));
+    OrbitToast.showOn(_messenger, outcome.message);
     if (outcome.success) _endSelection();
   }
 
@@ -557,17 +549,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     if (entries == null) {
       return const [
         SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.symmetric(vertical: OrbitSpacing.six),
-            child: Center(
-              child: SizedBox(
-                key: ValueKey('category-loading'),
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
-          ),
+          child: OrbitLoadingBlock(key: ValueKey('category-loading')),
         ),
       ];
     }
@@ -588,7 +570,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     }
     return switch (widget.filter) {
       FileFilter.images => _imageSlivers(context, entries, loadThumbnail),
-      FileFilter.videos => _videoSlivers(context, entries),
+      FileFilter.videos => _videoSlivers(context, entries, loadThumbnail),
       FileFilter.audio => _listSlivers(
           context,
           entries,
@@ -641,12 +623,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     ThumbnailLoader loadThumbnail,
   ) {
     if (!_grid) {
-      return _listSlivers(
-        context,
-        entries,
-        loadThumbnail,
-        thumbnails: true,
-      );
+      return _listSlivers(context, entries, loadThumbnail);
     }
     final width = MediaQuery.sizeOf(context).width;
     final columns = width >= 900
@@ -656,8 +633,8 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             : width >= 520
                 ? 4
                 : 3;
-    const outer = OrbitSpacing.three;
-    const gap = 3.0;
+    const outer = OrbitSpacing.four;
+    const gap = 4.0;
     final cell =
         ((width - outer * 2 - gap * (columns - 1)) / columns).floorToDouble();
     return [
@@ -724,6 +701,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   List<Widget> _videoSlivers(
     BuildContext context,
     List<CategoryFileEntry> entries,
+    ThumbnailLoader loadThumbnail,
   ) {
     return [
       for (final group in groupCategoryEntriesByDate(
@@ -732,11 +710,14 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       )) ...[
         _sectionHeader(context, group.label),
         SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
+          padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
           sliver: SliverList(
             delegate: SliverChildBuilderDelegate(
-              (context, index) =>
-                  _videoRow(context, entries, group.entries[index]),
+              (context, index) => _videoRow(
+                context,
+                group.entries[index],
+                loadThumbnail,
+              ),
               childCount: group.entries.length,
             ),
           ),
@@ -747,75 +728,82 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
 
   Widget _videoRow(
     BuildContext context,
-    List<CategoryFileEntry> entries,
     CategoryFileEntry entry,
+    ThumbnailLoader loadThumbnail,
   ) {
     final row = entry.row;
     final selected = _selected.contains(row.id);
     return Padding(
-      padding: const EdgeInsets.only(bottom: OrbitSpacing.three),
+      key: ValueKey('category-item-${row.id}'),
+      padding: const EdgeInsets.fromLTRB(
+        OrbitSpacing.two,
+        0,
+        OrbitSpacing.two,
+        OrbitSpacing.one,
+      ),
       child: Material(
-        key: ValueKey('category-item-${row.id}'),
-        color: selected ? OrbitColors.accentSoft : OrbitColors.surfaceRaised,
-        borderRadius: BorderRadius.circular(16),
+        color: selected ? OrbitColors.accentSoft : Colors.transparent,
+        borderRadius: BorderRadius.circular(OrbitRadii.medium),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => _onEntryTap(entry),
           onLongPress: () => _enterSelection(row),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: selected ? OrbitColors.accent : OrbitColors.hairline,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 84),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: OrbitSpacing.two,
+                vertical: OrbitSpacing.two,
               ),
-            ),
-            padding: const EdgeInsets.all(OrbitSpacing.three),
-            child: Row(
-              children: [
-                if (_selecting) ...[
-                  Icon(
-                    selected
-                        ? Icons.check_circle_rounded
-                        : Icons.radio_button_unchecked_rounded,
-                    key: ValueKey('select-check-${row.id}'),
-                    size: 22,
-                    color: selected
-                        ? OrbitColors.accent
-                        : OrbitColors.textSecondary,
+              child: Row(
+                children: [
+                  if (_selecting) ...[
+                    Icon(
+                      selected
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      key: ValueKey('select-check-${row.id}'),
+                      size: 22,
+                      color: selected
+                          ? OrbitColors.accent
+                          : OrbitColors.textSecondary,
+                    ),
+                    const SizedBox(width: OrbitSpacing.two),
+                  ],
+                  _VideoThumb(
+                    nodeId: row.id,
+                    name: row.name,
+                    loadThumbnail: loadThumbnail,
                   ),
-                  const SizedBox(width: OrbitSpacing.two),
+                  const SizedBox(width: OrbitSpacing.three),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          row.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.bodyLarge?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.3,
+                                  ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          _meta(entry),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!_selecting) _rowMenuButton(entry),
                 ],
-                const _VideoTile(),
-                const SizedBox(width: OrbitSpacing.three),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        row.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              height: 1.3,
-                            ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        _meta(entry),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              fontSize: 13.5,
-                            ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (!_selecting) _rowMenuButton(entry),
-              ],
+              ),
             ),
           ),
         ),
@@ -836,7 +824,6 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     BuildContext context,
     List<CategoryFileEntry> entries,
     ThumbnailLoader loadThumbnail, {
-    bool thumbnails = false,
     bool playGlyph = false,
   }) {
     return [
@@ -851,10 +838,8 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             delegate: SliverChildBuilderDelegate(
               (context, index) => _listRow(
                 context,
-                entries,
                 group.entries[index],
                 loadThumbnail,
-                showThumbnail: thumbnails,
                 playGlyph: playGlyph,
               ),
               childCount: group.entries.length,
@@ -867,21 +852,19 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
 
   Widget _listRow(
     BuildContext context,
-    List<CategoryFileEntry> entries,
     CategoryFileEntry entry,
     ThumbnailLoader loadThumbnail, {
-    required bool showThumbnail,
     required bool playGlyph,
   }) {
     final row = entry.row;
-    final radius = BorderRadius.circular(16);
+    final radius = BorderRadius.circular(OrbitRadii.medium);
     final selected = _selected.contains(row.id);
     return Padding(
       key: ValueKey('category-item-${row.id}'),
       padding: const EdgeInsets.fromLTRB(
-        OrbitSpacing.three,
+        OrbitSpacing.two,
         0,
-        OrbitSpacing.three,
+        OrbitSpacing.two,
         OrbitSpacing.one,
       ),
       child: Material(
@@ -892,11 +875,11 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
           onTap: () => _onEntryTap(entry),
           onLongPress: () => _enterSelection(row),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 72),
+            constraints: const BoxConstraints(minHeight: 60),
             child: Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: OrbitSpacing.three,
-                vertical: OrbitSpacing.two + 2,
+                horizontal: OrbitSpacing.two,
+                vertical: OrbitSpacing.two,
               ),
               child: Row(
                 children: [
@@ -913,16 +896,13 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                     ),
                     const SizedBox(width: OrbitSpacing.two),
                   ],
-                  if (showThumbnail)
-                    ThumbnailImage(
-                      nodeId: row.id,
-                      name: row.name,
-                      size: 52,
-                      loadThumbnail: loadThumbnail,
-                    )
-                  else
-                    TypeTile(name: row.name, size: 52),
-                  const SizedBox(width: OrbitSpacing.three + 2),
+                  FileTile(
+                    nodeId: row.id,
+                    name: row.name,
+                    size: 44,
+                    loadThumbnail: loadThumbnail,
+                  ),
+                  const SizedBox(width: OrbitSpacing.three),
                   Expanded(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -934,20 +914,16 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                           overflow: TextOverflow.ellipsis,
                           style:
                               Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                    fontSize: 16,
                                     fontWeight: FontWeight.w600,
                                     height: 1.3,
                                   ),
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 2),
                         Text(
                           _meta(entry),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    fontSize: 13.5,
-                                  ),
+                          style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
                     ),
@@ -956,8 +932,8 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                     const SizedBox(width: OrbitSpacing.two),
                     ExcludeSemantics(
                       child: Container(
-                        width: 34,
-                        height: 34,
+                        width: 32,
+                        height: 32,
                         decoration: BoxDecoration(
                           color: OrbitColors.accentSoft,
                           shape: BoxShape.circle,
@@ -994,17 +970,15 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     HapticFeedback.selectionClick();
     List<GalleryEntry>? gallery;
     var initialIndex = 0;
-    if (widget.filter == FileFilter.images) {
-      final images = [
-        for (final item in entries)
-          if (isThumbnailImageName(item.row.name))
-            GalleryEntry(nodeId: item.row.id, name: item.row.name),
-      ];
-      final tapped = images.indexWhere((item) => item.nodeId == row.id);
-      if (tapped >= 0) {
-        gallery = images;
-        initialIndex = tapped;
-      }
+    final images = [
+      for (final item in entries)
+        if (matchesFileFilter(item.row.name, FileFilter.images))
+          GalleryEntry(nodeId: item.row.id, name: item.row.name),
+    ];
+    final tapped = images.indexWhere((item) => item.nodeId == row.id);
+    if (tapped >= 0) {
+      gallery = images;
+      initialIndex = tapped;
     }
     Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -1043,7 +1017,7 @@ class _PhotoTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(10);
+    final radius = BorderRadius.circular(OrbitRadii.tile);
     return Stack(
       children: [
         GestureDetector(
@@ -1060,7 +1034,7 @@ class _PhotoTile extends StatelessWidget {
                 width: size,
                 height: size,
                 child: ExcludeSemantics(
-                  child: ThumbnailImage(
+                  child: FileTile(
                     nodeId: entry.row.id,
                     name: entry.row.name,
                     size: size,
@@ -1131,33 +1105,52 @@ class _PhotoTile extends StatelessWidget {
   }
 }
 
-class _VideoTile extends StatelessWidget {
-  const _VideoTile();
+class _VideoThumb extends StatelessWidget {
+  const _VideoThumb({
+    required this.nodeId,
+    required this.name,
+    required this.loadThumbnail,
+  });
+
+  final String nodeId;
+  final String name;
+  final ThumbnailLoader loadThumbnail;
 
   @override
   Widget build(BuildContext context) {
     return ExcludeSemantics(
-      child: Container(
+      child: SizedBox(
         width: 120,
         height: 76,
-        decoration: BoxDecoration(
-          color: const Color(0xFF17191D),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: OrbitColors.hairline.withOpacity(0.6)),
-        ),
-        alignment: Alignment.center,
-        child: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: Colors.black.withOpacity(0.45),
-            shape: BoxShape.circle,
-          ),
-          child: const Icon(
-            Icons.play_arrow_rounded,
-            color: Colors.white,
-            size: 24,
-          ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(OrbitRadii.tile),
+              child: FileTile(
+                nodeId: nodeId,
+                name: name,
+                width: 120,
+                height: 76,
+                loadThumbnail: loadThumbnail,
+              ),
+            ),
+            Center(
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.45),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.play_arrow_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

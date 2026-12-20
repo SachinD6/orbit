@@ -55,16 +55,16 @@ FileVisual fileVisual(String name, {bool folder = false}) {
   }
   final extension = kinds.lowerExtensionOf(name);
   if (kinds.photoExtensions.contains(extension)) {
-    return FileVisual(Icons.image_outlined, OrbitColors.textSecondary);
+    return FileVisual(Icons.image_outlined, OrbitColors.accentAlt);
   }
   if (kinds.videoExtensions.contains(extension)) {
-    return FileVisual(Icons.movie_outlined, OrbitColors.textSecondary);
+    return FileVisual(Icons.movie_outlined, OrbitColors.accent);
   }
   if (kinds.audioExtensions.contains(extension)) {
-    return FileVisual(Icons.music_note_outlined, OrbitColors.textSecondary);
+    return FileVisual(Icons.music_note_outlined, OrbitColors.warning);
   }
   if (kinds.documentExtensions.contains(extension)) {
-    return FileVisual(Icons.description_outlined, OrbitColors.textSecondary);
+    return FileVisual(Icons.description_outlined, OrbitColors.success);
   }
   return FileVisual(
     Icons.insert_drive_file_outlined,

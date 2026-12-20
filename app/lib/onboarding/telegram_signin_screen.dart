@@ -507,7 +507,10 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
           body: SafeArea(
             child: SingleChildScrollView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+              padding: const EdgeInsets.symmetric(
+                horizontal: OrbitSpacing.five,
+                vertical: OrbitSpacing.five,
+              ),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 520),
@@ -575,30 +578,30 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
           child: OutlinedButton.icon(
             key: const ValueKey('telegram-open-api-page'),
             onPressed: _creatingAuth ? null : _openApiPage,
-            icon: const Icon(Icons.open_in_browser, size: 18),
+            icon: const Icon(Icons.open_in_browser, size: 17),
             label: Text(l10n.telegramOpenApiPage),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: OrbitSpacing.three),
         Text(
           l10n.telegramApiSteps,
           style: textTheme.bodySmall,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: OrbitSpacing.three),
         _field(
           key: const ValueKey('telegram-api-id'),
           controller: _apiIdController,
           label: l10n.telegramApiIdLabel,
           keyboardType: TextInputType.number,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: OrbitSpacing.three),
         _field(
           key: const ValueKey('telegram-api-hash'),
           controller: _apiHashController,
           label: l10n.telegramApiHashLabel,
           obscure: true,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: OrbitSpacing.two),
         Text(
           _autofillNote ?? l10n.telegramApiFreeNote,
           key: const ValueKey('telegram-autofill-note'),
@@ -647,7 +650,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
           label: l10n.telegramCodeLabel,
           keyboardType: TextInputType.number,
         ),
-        const SizedBox(height: OrbitSpacing.two),
+        const SizedBox(height: OrbitSpacing.one),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(
@@ -700,7 +703,13 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
       title: context.l10n.welcomeTelegramSignIn,
       subtitle: label,
       children: const [
-        Center(child: CircularProgressIndicator()),
+        Center(
+          child: SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2.4),
+          ),
+        ),
       ],
       primaryKey: null,
       primaryLabel: null,
@@ -729,13 +738,13 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
             style: textTheme.headlineSmall,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: OrbitSpacing.two),
         Text(
           subtitle,
           style:
               textTheme.bodyLarge?.copyWith(color: OrbitColors.textSecondary),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: OrbitSpacing.four),
         ...children,
         if (_info != null) ...[
           const SizedBox(height: OrbitSpacing.two),
@@ -752,18 +761,43 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
           ),
         ],
         if (_error != null) ...[
-          const SizedBox(height: 12),
-          Semantics(
-            container: true,
-            liveRegion: true,
-            child: Text(
-              _error!,
-              key: const ValueKey('telegram-error'),
-              style: textTheme.bodyMedium?.copyWith(color: OrbitColors.danger),
+          const SizedBox(height: OrbitSpacing.three),
+          Container(
+            padding: const EdgeInsets.all(OrbitSpacing.three),
+            decoration: BoxDecoration(
+              color: OrbitColors.danger.withOpacity(0.09),
+              borderRadius: BorderRadius.circular(OrbitRadii.medium),
+              border: Border.all(color: OrbitColors.danger.withOpacity(0.28)),
+            ),
+            child: Semantics(
+              container: true,
+              liveRegion: true,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ExcludeSemantics(
+                    child: Icon(
+                      Icons.error_outline_rounded,
+                      size: 18,
+                      color: OrbitColors.danger,
+                    ),
+                  ),
+                  const SizedBox(width: OrbitSpacing.two),
+                  Expanded(
+                    child: Text(
+                      _error!,
+                      key: const ValueKey('telegram-error'),
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: OrbitColors.danger,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
-        const SizedBox(height: 24),
+        const SizedBox(height: OrbitSpacing.four),
         if (primaryLabel != null)
           SizedBox(
             width: double.infinity,
@@ -779,14 +813,14 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
                           height: 16,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: OrbitSpacing.two),
                         Flexible(child: Text(l10n.telegramConnectingButton)),
                       ],
                     )
                   : Text(primaryLabel, textAlign: TextAlign.center),
             ),
           ),
-        const SizedBox(height: 8),
+        const SizedBox(height: OrbitSpacing.one),
         TextButton(
           key: const ValueKey('telegram-back'),
           onPressed: _completing ? null : _goBack,

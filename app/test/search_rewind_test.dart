@@ -238,6 +238,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
+    expect(find.text('Move to Trash?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('delete-confirm')));
+    await _settle(tester);
     expect(find.text('Archive'), findsNothing);
     expect(find.text('Moved to Trash.'), findsOneWidget);
 
@@ -261,6 +264,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Delete'));
     await tester.pumpAndSettle();
+    expect(find.text('Move to Trash?'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('viewer-delete-confirm-action')),
+    );
+    await _settle(tester);
     expect(find.text('notes.txt'), findsNothing);
     expect(find.text('Moved to Trash.'), findsOneWidget);
 
@@ -613,6 +621,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2 selected'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('search-batch-delete')));
+    await tester.pumpAndSettle();
+    expect(find.text('Move to Trash?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('delete-confirm')));
     await _settle(tester);
     await _settle(tester);
     expect(find.text('Moved to Trash.'), findsOneWidget);

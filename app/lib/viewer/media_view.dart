@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,7 @@ import 'package:path/path.dart' as p;
 import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/liquid_glass.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
 import '../vault/playback_store.dart';
 import '../vault/vault_service.dart';
@@ -184,12 +186,15 @@ class _MediaViewState extends ConsumerState<MediaView>
   OrbitMedia3Player? _player;
   final ValueNotifier<OrbitPlayerState> _playerState =
       ValueNotifier(const OrbitPlayerState());
+  final ValueNotifier<({bool playing, bool buffering})> _transport =
+      ValueNotifier((playing: false, buffering: false));
+  final ValueNotifier<List<String>> _cues = ValueNotifier(const <String>[]);
   final ValueNotifier<Size> _videoDimensions = ValueNotifier(Size.zero);
   PlaybackPositionStore? _playbackStore;
   ScreenBrightnessService? _brightnessService;
   int _attempt = 0;
   var _controlsVisible = true;
-  var _muted = false;
+  final ValueNotifier<bool> _muted = ValueNotifier(false);
   var _locked = false;
   var _fullscreen = false;
   var _completed = false;
@@ -210,7 +215,7 @@ class _MediaViewState extends ConsumerState<MediaView>
   var _orientation = _VideoOrientation.auto;
   _VideoFit _fit = _VideoFit.contain;
   String? _errorDetail;
-  _GestureHud? _gestureHud;
+  final ValueNotifier<_GestureHud?> _hud = ValueNotifier<_GestureHud?>(null);
   Timer? _autoHideTimer;
   Timer? _hintTimer;
   Timer? _playbackSaveTimer;
@@ -309,6 +314,10 @@ class _MediaViewState extends ConsumerState<MediaView>
     _seekDraft.dispose();
     _videoDimensions.dispose();
     _playerState.dispose();
+    _transport.dispose();
+    _cues.dispose();
+    _muted.dispose();
+    _hud.dispose();
     super.dispose();
   }
 
@@ -431,6 +440,11 @@ class _MediaViewState extends ConsumerState<MediaView>
 
   void _syncPlayerState(OrbitPlayerState state) {
     _playerState.value = state;
+    final transport = (playing: state.playing, buffering: state.isBuffering);
+    if (_transport.value != transport) _transport.value = transport;
+    if (!listEquals(_cues.value, state.cues)) {
+      _cues.value = List<String>.unmodifiable(state.cues);
+    }
     final dimensions = Size(
       state.videoWidth.toDouble(),
       state.videoHeight.toDouble(),
@@ -442,6 +456,7 @@ class _MediaViewState extends ConsumerState<MediaView>
 
   void _resetForRetry() {
     _seekDraft.value = null;
+    _hud.value = null;
     _syncPlayerState(const OrbitPlayerState());
     _cancelAutoHide();
     _cancelHint();
@@ -450,7 +465,7 @@ class _MediaViewState extends ConsumerState<MediaView>
     setState(() {
       _stage = _MediaStage.loading;
       _controlsVisible = true;
-      _muted = false;
+      _muted.value = false;
       _locked = false;
       _fullscreen = false;
       _completed = false;
@@ -467,7 +482,6 @@ class _MediaViewState extends ConsumerState<MediaView>
       _lastAudibleVolume = 1.0;
       _fit = _VideoFit.contain;
       _errorDetail = null;
-      _gestureHud = null;
       _lastTapAt = null;
       _lastTapPosition = null;
     });
@@ -827,21 +841,21 @@ class _MediaViewState extends ConsumerState<MediaView>
   Future<void> _toggleMute() async {
     final player = _player;
     if (player == null) return;
-    final muted = !_muted;
+    final muted = !_muted.value;
     final target =
         muted ? 0.0 : (_lastAudibleVolume > 0 ? _lastAudibleVolume : 1.0);
-    setState(() => _muted = muted);
+    _muted.value = muted;
     final bool ok;
     try {
       ok = await player.setVolume(target);
     } on Object {
       if (!mounted) return;
-      setState(() => _muted = !muted);
+      _muted.value = !muted;
       return;
     }
     if (!ok) {
       if (!mounted) return;
-      setState(() => _muted = !muted);
+      _muted.value = !muted;
       return;
     }
     _volume = target;
@@ -942,15 +956,14 @@ class _MediaViewState extends ConsumerState<MediaView>
   }
 
   void _showSnack(String message) {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) return;
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 150),
-        duration: const Duration(seconds: 2),
-      ),
+    if (!mounted) return;
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    OrbitToast.show(
+      context,
+      message,
+      duration: const Duration(seconds: 2),
+      bottomOffset: landscape ? 96 : 208,
     );
   }
 
@@ -1181,12 +1194,10 @@ class _MediaViewState extends ConsumerState<MediaView>
   void _showHud(_GestureHud hud) {
     _hintTimer?.cancel();
     if (!mounted) return;
-    setState(() => _gestureHud = hud);
+    _hud.value = hud;
     _hintTimer = Timer(_hintDuration, () {
       _hintTimer = null;
-      if (mounted && _gestureHud != null) {
-        setState(() => _gestureHud = null);
-      }
+      if (mounted) _hud.value = null;
     });
   }
 
@@ -1197,9 +1208,7 @@ class _MediaViewState extends ConsumerState<MediaView>
 
   void _clearHud() {
     _cancelHint();
-    if (mounted && _gestureHud != null) {
-      setState(() => _gestureHud = null);
-    }
+    if (mounted) _hud.value = null;
   }
 
   void _handleVideoTap(Offset position, Size size) {
@@ -1325,7 +1334,7 @@ class _MediaViewState extends ConsumerState<MediaView>
     final l10n = context.l10n;
     _verticalGesture =
         left ? _VerticalGesture.brightness : _VerticalGesture.volume;
-    _verticalStartValue = left ? _brightness : (_muted ? 0 : _volume);
+    _verticalStartValue = left ? _brightness : (_muted.value ? 0 : _volume);
     _verticalStartY = position.dy;
     _verticalHeight = size.height;
     _lastTapAt = null;
@@ -1358,7 +1367,7 @@ class _MediaViewState extends ConsumerState<MediaView>
     final delta = (_verticalStartY - position.dy) / height;
     final value = (_verticalStartValue + delta).clamp(0.0, 1.0).toDouble();
     if (_verticalGesture == _VerticalGesture.brightness) {
-      setState(() => _brightness = value);
+      _brightness = value;
       _brightnessChanged = true;
       _showHud(
         _GestureHud(
@@ -1371,11 +1380,9 @@ class _MediaViewState extends ConsumerState<MediaView>
       return;
     }
     final muted = value <= 0.001;
-    setState(() {
-      _volume = value;
-      _muted = muted;
-      if (!muted) _lastAudibleVolume = value;
-    });
+    _volume = value;
+    _muted.value = muted;
+    if (!muted) _lastAudibleVolume = value;
     _showHud(
       _GestureHud(
         kind: _GestureHudKind.volume,
@@ -1686,11 +1693,14 @@ class _MediaViewState extends ConsumerState<MediaView>
                   right: 0,
                   bottom: 0,
                   child: RepaintBoundary(
-                    child: _videoControls(context),
+                    child: _OneShotTransition(
+                      offset: const Offset(0, 10),
+                      child: _videoControls(context),
+                    ),
                   ),
                 ),
               _scrubPreview(),
-              if (_gestureHud != null) _hudOverlay(context, _gestureHud!),
+              _hudLayer(context),
             ],
           );
         },
@@ -1754,10 +1764,10 @@ class _MediaViewState extends ConsumerState<MediaView>
   }
 
   Widget _bufferingOverlay() {
-    return ValueListenableBuilder<OrbitPlayerState>(
-      valueListenable: _playerState,
-      builder: (context, state, _) {
-        if (!state.isBuffering) return const SizedBox.shrink();
+    return ValueListenableBuilder<({bool playing, bool buffering})>(
+      valueListenable: _transport,
+      builder: (context, transport, _) {
+        if (!transport.buffering) return const SizedBox.shrink();
         return IgnorePointer(
           child: Center(
             child: Container(
@@ -1766,14 +1776,15 @@ class _MediaViewState extends ConsumerState<MediaView>
               decoration: BoxDecoration(
                 color: Colors.black.withOpacity(0.52),
                 shape: BoxShape.circle,
+                border: Border.all(color: Colors.white.withOpacity(0.14)),
               ),
               alignment: Alignment.center,
               child: const SizedBox(
                 key: ValueKey('media-buffering'),
-                width: 28,
-                height: 28,
+                width: 26,
+                height: 26,
                 child: CircularProgressIndicator(
-                  strokeWidth: 2.6,
+                  strokeWidth: 2.4,
                   color: Colors.white,
                 ),
               ),
@@ -1785,15 +1796,15 @@ class _MediaViewState extends ConsumerState<MediaView>
   }
 
   Widget _playDiscOverlay(BuildContext context) {
-    return ValueListenableBuilder<OrbitPlayerState>(
-      valueListenable: _playerState,
-      builder: (context, state, _) {
-        if (state.isBuffering) return const SizedBox.shrink();
+    return ValueListenableBuilder<({bool playing, bool buffering})>(
+      valueListenable: _transport,
+      builder: (context, transport, _) {
+        if (transport.buffering) return const SizedBox.shrink();
         return Positioned.fill(
           child: IgnorePointer(
             child: Center(
               child: AnimatedOpacity(
-                opacity: state.playing && !_completed ? 0 : 1,
+                opacity: transport.playing && !_completed ? 0 : 1,
                 duration: orbitFade(context),
                 child: _playDisc(replay: _completed),
               ),
@@ -1805,19 +1816,24 @@ class _MediaViewState extends ConsumerState<MediaView>
   }
 
   Widget _cueOverlay() {
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final bottom = _locked || !_controlsVisible
+        ? OrbitSpacing.six
+        : (landscape ? 104.0 : 196.0);
     return Positioned.fill(
       child: IgnorePointer(
-        child: ValueListenableBuilder<OrbitPlayerState>(
-          valueListenable: _playerState,
-          builder: (context, state, _) {
-            if (state.cues.isEmpty) return const SizedBox.shrink();
+        child: ValueListenableBuilder<List<String>>(
+          valueListenable: _cues,
+          builder: (context, cues, _) {
+            if (cues.isEmpty) return const SizedBox.shrink();
             return SafeArea(
               top: false,
               child: Padding(
                 padding: EdgeInsets.only(
                   left: OrbitSpacing.four,
                   right: OrbitSpacing.four,
-                  bottom: _locked || !_controlsVisible ? OrbitSpacing.six : 200,
+                  bottom: bottom,
                 ),
                 child: Align(
                   alignment: Alignment.bottomCenter,
@@ -1825,15 +1841,15 @@ class _MediaViewState extends ConsumerState<MediaView>
                     key: const ValueKey('media-cue'),
                     constraints: const BoxConstraints(maxWidth: 680),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
+                      horizontal: OrbitSpacing.three,
+                      vertical: OrbitSpacing.one + 2,
                     ),
                     decoration: BoxDecoration(
                       color: Colors.black.withOpacity(0.76),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(OrbitRadii.small),
                     ),
                     child: Text(
-                      state.cues.join('\n'),
+                      cues.join('\n'),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: Colors.white,
@@ -1886,23 +1902,27 @@ class _MediaViewState extends ConsumerState<MediaView>
           builder: (context, draft, _) {
             if (draft == null || !_scrubbing) return const SizedBox.shrink();
             return Center(
-              child: GlassSurface(
-                key: const ValueKey('media-scrub-preview'),
-                borderRadius: BorderRadius.circular(OrbitRadii.large),
-                blur: 0,
-                tint: const Color(0xFF0B0D18),
-                opacity: 0.8,
-                border: Border.all(color: Colors.white.withOpacity(0.18)),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: OrbitSpacing.four,
-                  vertical: OrbitSpacing.two,
-                ),
-                child: Text(
-                  _formatMediaTime(Duration(milliseconds: draft.round())),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
+              child: _OneShotTransition(
+                scale: 0.96,
+                child: GlassSurface(
+                  key: const ValueKey('media-scrub-preview'),
+                  borderRadius: BorderRadius.circular(OrbitRadii.large),
+                  blur: 0,
+                  tint: const Color(0xFF0B0D18),
+                  opacity: 0.8,
+                  border: Border.all(color: Colors.white.withOpacity(0.18)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: OrbitSpacing.four,
+                    vertical: OrbitSpacing.two,
+                  ),
+                  child: Text(
+                    _formatMediaTime(Duration(milliseconds: draft.round())),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
               ),
@@ -1929,6 +1949,20 @@ class _MediaViewState extends ConsumerState<MediaView>
     };
   }
 
+  Widget _hudLayer(BuildContext context) {
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: ValueListenableBuilder<_GestureHud?>(
+          valueListenable: _hud,
+          builder: (context, hud, _) {
+            if (hud == null) return const SizedBox.shrink();
+            return _hudOverlay(context, hud);
+          },
+        ),
+      ),
+    );
+  }
+
   Widget _hudOverlay(BuildContext context, _GestureHud hud) {
     final alignment = switch (hud.kind) {
       _GestureHudKind.seekBack ||
@@ -1940,67 +1974,66 @@ class _MediaViewState extends ConsumerState<MediaView>
       _ => Alignment.center,
     };
     final level = hud.level?.clamp(0.0, 1.0).toDouble();
-    return Positioned.fill(
-      child: IgnorePointer(
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Align(
-              alignment: alignment,
-              child: GlassSurface(
-                key: const ValueKey('media-gesture-hud'),
-                borderRadius: BorderRadius.circular(OrbitRadii.full),
-                blur: 0,
-                tint: const Color(0xFF0B0D18),
-                opacity: 0.78,
-                border: Border.all(color: Colors.white.withOpacity(0.18)),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: OrbitSpacing.four,
-                  vertical: OrbitSpacing.two,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(_hudIcon(hud), color: Colors.white, size: 22),
-                        const SizedBox(width: OrbitSpacing.two),
-                        Flexible(
-                          child: MediaQuery.withClampedTextScaling(
-                            maxScaleFactor: 1.25,
-                            child: Text(
-                              hud.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (level != null) ...[
-                      const SizedBox(height: OrbitSpacing.one),
-                      SizedBox(
-                        width: 96,
-                        height: 4,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(2),
-                          child: LinearProgressIndicator(
-                            value: level,
-                            backgroundColor: Colors.white.withOpacity(0.22),
-                            valueColor: const AlwaysStoppedAnimation<Color>(
-                              Colors.white,
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
+        child: Align(
+          alignment: alignment,
+          child: _OneShotTransition(
+            scale: 0.96,
+            child: GlassSurface(
+              key: const ValueKey('media-gesture-hud'),
+              borderRadius: BorderRadius.circular(OrbitRadii.full),
+              blur: 0,
+              tint: const Color(0xFF0B0D18),
+              opacity: 0.78,
+              border: Border.all(color: Colors.white.withOpacity(0.18)),
+              padding: const EdgeInsets.symmetric(
+                horizontal: OrbitSpacing.four,
+                vertical: OrbitSpacing.two,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(_hudIcon(hud), color: Colors.white, size: 22),
+                      const SizedBox(width: OrbitSpacing.two),
+                      Flexible(
+                        child: MediaQuery.withClampedTextScaling(
+                          maxScaleFactor: 1.25,
+                          child: Text(
+                            hud.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
                       ),
                     ],
+                  ),
+                  if (level != null) ...[
+                    const SizedBox(height: OrbitSpacing.one),
+                    SizedBox(
+                      width: 96,
+                      height: 4,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(2),
+                        child: LinearProgressIndicator(
+                          value: level,
+                          backgroundColor: Colors.white.withOpacity(0.22),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            OrbitColors.accent,
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
-                ),
+                ],
               ),
             ),
           ),
@@ -2087,125 +2120,127 @@ class _MediaViewState extends ConsumerState<MediaView>
           top: false,
           child: Padding(
             padding: padding,
-            child: ValueListenableBuilder<OrbitPlayerState>(
-              valueListenable: _playerState,
-              builder: (context, value, _) => ValueListenableBuilder<double?>(
-                valueListenable: _seekDraft,
-                builder: (context, draft, _) {
-                  if (landscape) {
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _landscapeSeekRow(context, value, draft),
-                        const SizedBox(height: 2),
-                        _landscapeControlsRow(context, value),
-                      ],
-                    );
-                  }
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _seekBlock(context, value, draft, onDark: true),
-                      const SizedBox(height: 2),
-                      _videoTransportRow(context, value),
-                      const SizedBox(height: 2),
-                      _videoUtilityDock(context),
-                    ],
-                  );
-                },
-              ),
-            ),
+            child: landscape
+                ? _landscapeControls(context)
+                : _portraitControls(context),
           ),
         ),
       ),
     );
   }
 
-  Widget _landscapeSeekRow(
-    BuildContext context,
-    OrbitPlayerState value,
-    double? draft,
-  ) {
-    final textStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
-      color: Colors.white.withOpacity(0.78),
+  Widget _portraitControls(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _seekBlock(context, onDark: true),
+        const SizedBox(height: OrbitSpacing.one),
+        _videoTransportRow(context),
+        const SizedBox(height: OrbitSpacing.one),
+        _videoUtilityDock(context),
+      ],
+    );
+  }
+
+  Widget _landscapeControls(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final utility = _videoUtilityButtons(context, compact: true);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _landscapeSeekRow(context),
+            const SizedBox(height: 2),
+            Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ..._videoTransportButtons(context, compact: true),
+                    const SizedBox(width: OrbitSpacing.two),
+                    Flexible(child: utility.first),
+                    ...utility.skip(1),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  TextStyle? _timeStyle(BuildContext context, {required bool onDark}) {
+    return Theme.of(context).textTheme.labelSmall?.copyWith(
+      color:
+          onDark ? Colors.white.withOpacity(0.78) : OrbitColors.textSecondary,
       fontWeight: FontWeight.w600,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    final position = _seekPosition(value, draft);
+  }
+
+  Widget _landscapeSeekRow(BuildContext context) {
+    final textStyle = _timeStyle(context, onDark: true);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Row(
         children: [
-          _clampedText(
-            context,
-            _formatMediaTime(position),
-            style: textStyle,
+          ValueListenableBuilder<OrbitPlayerState>(
+            valueListenable: _playerState,
+            builder: (context, state, _) => ValueListenableBuilder<double?>(
+              valueListenable: _seekDraft,
+              builder: (context, draft, _) => _clampedText(
+                context,
+                _formatMediaTime(_seekPosition(state, draft)),
+                style: textStyle,
+              ),
+            ),
           ),
-          Expanded(child: _seekBar(value, onDark: true, compact: true)),
-          _clampedText(
-            context,
-            _formatMediaTime(value.duration),
-            style: textStyle,
+          const SizedBox(width: OrbitSpacing.one),
+          Expanded(child: _liveSeekBar(context, onDark: true, compact: true)),
+          const SizedBox(width: OrbitSpacing.one),
+          ValueListenableBuilder<OrbitPlayerState>(
+            valueListenable: _playerState,
+            builder: (context, state, _) => _clampedText(
+              context,
+              _formatMediaTime(state.duration),
+              style: textStyle,
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _landscapeControlsRow(BuildContext context, OrbitPlayerState value) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final utility = _videoUtilityButtons(context, compact: true);
-        return Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ..._videoTransportButtons(context, value, compact: true),
-                const SizedBox(width: OrbitSpacing.two),
-                Flexible(child: utility.first),
-                ...utility.skip(1),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _seekBlock(
-    BuildContext context,
-    OrbitPlayerState value,
-    double? draft, {
-    required bool onDark,
-  }) {
-    final theme = Theme.of(context);
-    final textStyle = theme.textTheme.labelSmall?.copyWith(
-      color:
-          onDark ? Colors.white.withOpacity(0.78) : OrbitColors.textSecondary,
-      fontWeight: FontWeight.w600,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-    final position = _seekPosition(value, draft);
+  Widget _seekBlock(BuildContext context, {required bool onDark}) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _seekBar(value, onDark: onDark),
+        _liveSeekBar(context, onDark: onDark),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [
-              _clampedText(
-                context,
-                _formatMediaTime(position),
-                style: textStyle,
+              ValueListenableBuilder<OrbitPlayerState>(
+                valueListenable: _playerState,
+                builder: (context, state, _) => ValueListenableBuilder<double?>(
+                  valueListenable: _seekDraft,
+                  builder: (context, draft, _) => _clampedText(
+                    context,
+                    _formatMediaTime(_seekPosition(state, draft)),
+                    style: _timeStyle(context, onDark: onDark),
+                  ),
+                ),
               ),
               const Spacer(),
-              _clampedText(
-                context,
-                _formatMediaTime(value.duration),
-                style: textStyle,
+              ValueListenableBuilder<OrbitPlayerState>(
+                valueListenable: _playerState,
+                builder: (context, state, _) => _clampedText(
+                  context,
+                  _formatMediaTime(state.duration),
+                  style: _timeStyle(context, onDark: onDark),
+                ),
               ),
             ],
           ),
@@ -2214,30 +2249,47 @@ class _MediaViewState extends ConsumerState<MediaView>
     );
   }
 
-  Widget _videoTransportRow(BuildContext context, OrbitPlayerState value) {
+  Widget _liveSeekBar(
+    BuildContext context, {
+    bool onDark = false,
+    bool compact = false,
+  }) {
+    return ValueListenableBuilder<OrbitPlayerState>(
+      valueListenable: _playerState,
+      builder: (context, value, _) => ValueListenableBuilder<double?>(
+        valueListenable: _seekDraft,
+        builder: (context, draft, _) =>
+            _seekBar(context, value, draft, onDark: onDark, compact: compact),
+      ),
+    );
+  }
+
+  Widget _videoTransportRow(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: _videoTransportButtons(context, value, compact: false),
+      children: _videoTransportButtons(context, compact: false),
     );
   }
 
   List<Widget> _videoTransportButtons(
-    BuildContext context,
-    OrbitPlayerState value, {
+    BuildContext context, {
     required bool compact,
   }) {
     final l10n = context.l10n;
-    final size = compact ? 40.0 : 48.0;
-    final iconSize = compact ? 22.0 : 26.0;
-    final skipSize = compact ? 26.0 : 34.0;
+    final size = compact ? 40.0 : 44.0;
+    final iconSize = compact ? 20.0 : 22.0;
+    final skipSize = compact ? 24.0 : 26.0;
     return [
-      _overlayIconButton(
-        semanticsId: 'media-mute',
-        tooltip: _muted ? l10n.mediaUnmute : l10n.mediaMute,
-        icon: _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-        iconSize: iconSize,
-        size: size,
-        onPressed: _toggleMute,
+      ValueListenableBuilder<bool>(
+        valueListenable: _muted,
+        builder: (context, muted, _) => _overlayIconButton(
+          semanticsId: 'media-mute',
+          tooltip: muted ? l10n.mediaUnmute : l10n.mediaMute,
+          icon: muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+          iconSize: iconSize,
+          size: size,
+          onPressed: _toggleMute,
+        ),
       ),
       _overlayIconButton(
         semanticsId: 'media-back-10',
@@ -2247,7 +2299,7 @@ class _MediaViewState extends ConsumerState<MediaView>
         size: size,
         onPressed: () => _skipBy(const Duration(seconds: -10)),
       ),
-      _videoPlayButton(value, compact: compact),
+      _videoPlayButton(compact: compact),
       _overlayIconButton(
         semanticsId: 'media-forward-10',
         tooltip: l10n.mediaForward10Seconds,
@@ -2270,46 +2322,56 @@ class _MediaViewState extends ConsumerState<MediaView>
     ];
   }
 
-  Widget _videoPlayButton(OrbitPlayerState value, {bool compact = false}) {
+  Widget _videoPlayButton({bool compact = false}) {
     final l10n = context.l10n;
-    final tooltip = _completed
-        ? l10n.mediaReplay
-        : value.playing
-            ? l10n.transferPause
-            : l10n.mediaPlay;
-    final icon = _completed
-        ? Icons.replay_rounded
-        : value.playing
-            ? Icons.pause_rounded
-            : Icons.play_arrow_rounded;
-    return _semanticControl(
-      identifier: 'media-play',
-      label: tooltip,
-      child: IconButton(
-        key: const ValueKey('media-play'),
-        tooltip: tooltip,
-        onPressed: _completed ? _replay : _togglePlay,
-        style: IconButton.styleFrom(
-          backgroundColor: Colors.white,
-          foregroundColor: const Color(0xFF0A0C12),
-          fixedSize: Size.square(compact ? 44 : 56),
-          tapTargetSize: compact ? MaterialTapTargetSize.shrinkWrap : null,
-          shape: const CircleBorder(),
-        ),
-        iconSize: compact ? 28 : 36,
-        icon: Icon(icon),
-      ),
+    return ValueListenableBuilder<({bool playing, bool buffering})>(
+      valueListenable: _transport,
+      builder: (context, transport, _) {
+        final tooltip = _completed
+            ? l10n.mediaReplay
+            : transport.playing
+                ? l10n.transferPause
+                : l10n.mediaPlay;
+        final icon = _completed
+            ? Icons.replay_rounded
+            : transport.playing
+                ? Icons.pause_rounded
+                : Icons.play_arrow_rounded;
+        return _semanticControl(
+          identifier: 'media-play',
+          label: tooltip,
+          child: IconButton(
+            key: const ValueKey('media-play'),
+            tooltip: tooltip,
+            onPressed: _completed ? _replay : _togglePlay,
+            style: IconButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: const Color(0xFF0A0C12),
+              fixedSize: Size.square(compact ? 44 : 48),
+              tapTargetSize: compact ? MaterialTapTargetSize.shrinkWrap : null,
+              padding: EdgeInsets.zero,
+              shape: const CircleBorder(),
+            ),
+            iconSize: compact ? 26 : 30,
+            icon: Icon(icon),
+          ),
+        );
+      },
     );
   }
 
   Widget _videoUtilityDock(BuildContext context) {
-    final utility = _videoUtilityButtons(context, compact: false);
+    final utility = _videoUtilityButtons(context, compact: false, bare: true);
     return Center(
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        padding: const EdgeInsets.symmetric(
+          horizontal: OrbitSpacing.one,
+          vertical: 3,
+        ),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.09),
+          color: Colors.white.withOpacity(0.08),
           borderRadius: BorderRadius.circular(OrbitRadii.full),
+          border: Border.all(color: Colors.white.withOpacity(0.12)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -2325,10 +2387,11 @@ class _MediaViewState extends ConsumerState<MediaView>
   List<Widget> _videoUtilityButtons(
     BuildContext context, {
     required bool compact,
+    bool bare = false,
   }) {
     final l10n = context.l10n;
-    final size = compact ? 40.0 : 48.0;
-    final iconSize = compact ? 22.0 : 26.0;
+    final size = compact ? 40.0 : 44.0;
+    final iconSize = compact ? 20.0 : 22.0;
     return [
       _speedMenu(context, onDark: true, compact: compact),
       _overlayIconButton(
@@ -2338,6 +2401,7 @@ class _MediaViewState extends ConsumerState<MediaView>
         icon: Icons.subtitles_rounded,
         iconSize: iconSize,
         size: size,
+        glass: !bare,
         onPressed: () => unawaited(_showTracksSheet()),
       ),
       _overlayIconButton(
@@ -2347,6 +2411,7 @@ class _MediaViewState extends ConsumerState<MediaView>
         icon: Icons.aspect_ratio_rounded,
         iconSize: iconSize,
         size: size,
+        glass: !bare,
         onPressed: _cycleFit,
       ),
       _overlayIconButton(
@@ -2360,6 +2425,7 @@ class _MediaViewState extends ConsumerState<MediaView>
             : Icons.headphones_rounded,
         iconSize: iconSize,
         size: size,
+        glass: !bare,
         onPressed: () => unawaited(_toggleBackground()),
       ),
       if (_pipAvailable)
@@ -2370,9 +2436,10 @@ class _MediaViewState extends ConsumerState<MediaView>
           icon: Icons.picture_in_picture_alt_rounded,
           iconSize: iconSize,
           size: size,
+          glass: !bare,
           onPressed: () => unawaited(_enterPip()),
         ),
-      _orientationMenu(context, compact: compact),
+      _orientationMenu(context, compact: compact, bare: bare),
       _overlayIconButton(
         key: const ValueKey('media-lock'),
         semanticsId: 'media-lock',
@@ -2380,14 +2447,19 @@ class _MediaViewState extends ConsumerState<MediaView>
         icon: Icons.lock_rounded,
         iconSize: iconSize,
         size: size,
+        glass: !bare,
         onPressed: _lockControls,
       ),
     ];
   }
 
-  Widget _orientationMenu(BuildContext context, {required bool compact}) {
+  Widget _orientationMenu(
+    BuildContext context, {
+    required bool compact,
+    bool bare = false,
+  }) {
     final l10n = context.l10n;
-    final size = compact ? 40.0 : 48.0;
+    final size = compact ? 40.0 : 44.0;
     return _semanticControl(
       identifier: 'media-orientation',
       label: l10n.mediaOrientationTooltip,
@@ -2417,18 +2489,26 @@ class _MediaViewState extends ConsumerState<MediaView>
               ),
             ),
         ],
-        child: SizedBox(
+        child: Container(
           width: size,
           height: size,
-          child: Center(
-            child: Icon(
-              _orientation.icon,
-              color: Colors.white,
-              size: compact ? 22 : 26,
-            ),
+          decoration: bare ? null : _glassDecoration(),
+          alignment: Alignment.center,
+          child: Icon(
+            _orientation.icon,
+            color: Colors.white,
+            size: compact ? 20 : 22,
           ),
         ),
       ),
+    );
+  }
+
+  BoxDecoration _glassDecoration() {
+    return BoxDecoration(
+      color: Colors.white.withOpacity(0.12),
+      shape: BoxShape.circle,
+      border: Border.all(color: Colors.white.withOpacity(0.14)),
     );
   }
 
@@ -2453,9 +2533,9 @@ class _MediaViewState extends ConsumerState<MediaView>
     required String tooltip,
     required IconData icon,
     required VoidCallback onPressed,
-    double iconSize = 26,
-    double size = 48,
-    bool dock = false,
+    double iconSize = 22,
+    double size = 44,
+    bool glass = true,
   }) {
     return _semanticControl(
       identifier: semanticsId,
@@ -2468,7 +2548,10 @@ class _MediaViewState extends ConsumerState<MediaView>
         style: IconButton.styleFrom(
           foregroundColor: Colors.white,
           backgroundColor:
-              dock ? Colors.white.withOpacity(0.08) : Colors.transparent,
+              glass ? Colors.white.withOpacity(0.12) : Colors.transparent,
+          side: glass
+              ? BorderSide(color: Colors.white.withOpacity(0.14))
+              : BorderSide.none,
           fixedSize: Size.square(size),
           tapTargetSize: size < 48 ? MaterialTapTargetSize.shrinkWrap : null,
           padding: EdgeInsets.zero,
@@ -2505,9 +2588,9 @@ class _MediaViewState extends ConsumerState<MediaView>
   }) {
     final l10n = context.l10n;
     final foreground = onDark ? Colors.white : OrbitColors.textPrimary;
-    final height = compact ? 32.0 : 38.0;
-    final horizontal = compact ? 6.0 : 8.0;
-    final gap = compact ? 2.0 : 3.0;
+    const gap = 3.0;
+    final height = compact ? 30.0 : 34.0;
+    final horizontal = compact ? 8.0 : 10.0;
     return _semanticControl(
       identifier: 'media-speed',
       label: l10n.mediaPlaybackSpeed,
@@ -2539,18 +2622,19 @@ class _MediaViewState extends ConsumerState<MediaView>
           padding: EdgeInsets.symmetric(horizontal: horizontal),
           decoration: BoxDecoration(
             color:
-                onDark ? Colors.white.withOpacity(0.14) : OrbitColors.surface,
+                onDark ? Colors.white.withOpacity(0.12) : OrbitColors.surface,
             borderRadius: BorderRadius.circular(OrbitRadii.full),
+            border: Border.all(color: Colors.white.withOpacity(0.14)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 Icons.speed_rounded,
-                size: compact ? 16 : 18,
+                size: compact ? 15 : 17,
                 color: foreground,
               ),
-              SizedBox(width: gap),
+              const SizedBox(width: gap),
               Flexible(
                 child: _clampedText(
                   context,
@@ -2588,8 +2672,8 @@ class _MediaViewState extends ConsumerState<MediaView>
           end: Alignment.bottomCenter,
           stops: [0.0, 0.42, 1.0],
           colors: [
-            Color(0xFF1C315E),
-            Color(0xFF0B1220),
+            Color(0xFF1E2E40),
+            Color(0xFF0E1621),
             Colors.black,
           ],
         ),
@@ -2599,9 +2683,9 @@ class _MediaViewState extends ConsumerState<MediaView>
         child: Center(
           child: SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(
-              OrbitSpacing.six,
+              OrbitSpacing.four,
               topInset + 64,
-              OrbitSpacing.six,
+              OrbitSpacing.four,
               OrbitSpacing.six,
             ),
             child: ConstrainedBox(
@@ -2611,7 +2695,7 @@ class _MediaViewState extends ConsumerState<MediaView>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Center(child: _albumArt(artSize)),
-                  const SizedBox(height: OrbitSpacing.six),
+                  const SizedBox(height: OrbitSpacing.five),
                   Text(
                     widget.name,
                     maxLines: 2,
@@ -2622,7 +2706,7 @@ class _MediaViewState extends ConsumerState<MediaView>
                       letterSpacing: -0.3,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: OrbitSpacing.one),
                   _clampedText(
                     context,
                     subtitle,
@@ -2632,26 +2716,12 @@ class _MediaViewState extends ConsumerState<MediaView>
                       letterSpacing: 0.6,
                     ),
                   ),
-                  const SizedBox(height: OrbitSpacing.four),
-                  ValueListenableBuilder<OrbitPlayerState>(
-                    valueListenable: _playerState,
-                    builder: (context, value, _) =>
-                        ValueListenableBuilder<double?>(
-                      valueListenable: _seekDraft,
-                      builder: (context, draft, _) {
-                        return Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _seekBlock(context, value, draft, onDark: true),
-                            const SizedBox(height: OrbitSpacing.three),
-                            _audioTransportRow(value),
-                            const SizedBox(height: OrbitSpacing.three),
-                            _audioUtilityRow(context),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
+                  const SizedBox(height: OrbitSpacing.three),
+                  _seekBlock(context, onDark: true),
+                  const SizedBox(height: OrbitSpacing.three),
+                  _audioTransportRow(),
+                  const SizedBox(height: OrbitSpacing.three),
+                  _audioUtilityRow(context),
                 ],
               ),
             ),
@@ -2666,17 +2736,18 @@ class _MediaViewState extends ConsumerState<MediaView>
       width: size,
       height: size,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(OrbitRadii.xl),
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF4C8DFF), Color(0xFF243E78), Color(0xFF101B35)],
+          colors: [Color(0xFF2B4E86), Color(0xFF17212B), Color(0xFF0E1621)],
         ),
+        border: Border.all(color: Colors.white.withOpacity(0.10)),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF4C8DFF).withOpacity(0.28),
-            blurRadius: 42,
-            offset: const Offset(0, 18),
+            color: Colors.black.withOpacity(0.32),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
           ),
         ],
       ),
@@ -2709,7 +2780,7 @@ class _MediaViewState extends ConsumerState<MediaView>
     );
   }
 
-  Widget _audioTransportRow(OrbitPlayerState value) {
+  Widget _audioTransportRow() {
     final l10n = context.l10n;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -2717,46 +2788,52 @@ class _MediaViewState extends ConsumerState<MediaView>
         _overlayIconButton(
           tooltip: l10n.mediaBack10Seconds,
           icon: Icons.replay_10_rounded,
-          iconSize: 32,
+          iconSize: 26,
           onPressed: () => _skipBy(const Duration(seconds: -10)),
         ),
         const SizedBox(width: OrbitSpacing.six),
-        _audioPlayButton(value),
+        _audioPlayButton(),
         const SizedBox(width: OrbitSpacing.six),
         _overlayIconButton(
           tooltip: l10n.mediaForward10Seconds,
           icon: Icons.forward_10_rounded,
-          iconSize: 32,
+          iconSize: 26,
           onPressed: () => _skipBy(const Duration(seconds: 10)),
         ),
       ],
     );
   }
 
-  Widget _audioPlayButton(OrbitPlayerState value) {
+  Widget _audioPlayButton() {
     final l10n = context.l10n;
-    final tooltip = _completed
-        ? l10n.mediaReplay
-        : value.playing
-            ? l10n.transferPause
-            : l10n.mediaPlay;
-    final icon = _completed
-        ? Icons.replay_rounded
-        : value.playing
-            ? Icons.pause_rounded
-            : Icons.play_arrow_rounded;
-    return IconButton(
-      key: const ValueKey('media-play'),
-      tooltip: tooltip,
-      onPressed: _completed ? _replay : _togglePlay,
-      style: IconButton.styleFrom(
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF0A0C12),
-        fixedSize: const Size(72, 72),
-        shape: const CircleBorder(),
-      ),
-      iconSize: 38,
-      icon: Icon(icon),
+    return ValueListenableBuilder<({bool playing, bool buffering})>(
+      valueListenable: _transport,
+      builder: (context, transport, _) {
+        final tooltip = _completed
+            ? l10n.mediaReplay
+            : transport.playing
+                ? l10n.transferPause
+                : l10n.mediaPlay;
+        final icon = _completed
+            ? Icons.replay_rounded
+            : transport.playing
+                ? Icons.pause_rounded
+                : Icons.play_arrow_rounded;
+        return IconButton(
+          key: const ValueKey('media-play'),
+          tooltip: tooltip,
+          onPressed: _completed ? _replay : _togglePlay,
+          style: IconButton.styleFrom(
+            backgroundColor: Colors.white,
+            foregroundColor: const Color(0xFF0A0C12),
+            fixedSize: const Size.square(64),
+            padding: EdgeInsets.zero,
+            shape: const CircleBorder(),
+          ),
+          iconSize: 32,
+          icon: Icon(icon),
+        );
+      },
     );
   }
 
@@ -2772,7 +2849,6 @@ class _MediaViewState extends ConsumerState<MediaView>
           tooltip: l10n.mediaTracksTitle,
           icon: Icons.subtitles_rounded,
           onPressed: () => unawaited(_showTracksSheet()),
-          dock: true,
         ),
         const SizedBox(width: OrbitSpacing.two),
         _overlayIconButton(
@@ -2784,61 +2860,53 @@ class _MediaViewState extends ConsumerState<MediaView>
               ? Icons.stop_circle_rounded
               : Icons.headphones_rounded,
           onPressed: () => unawaited(_toggleBackground()),
-          dock: true,
         ),
       ],
     );
   }
 
   Widget _seekBar(
-    OrbitPlayerState value, {
+    BuildContext context,
+    OrbitPlayerState value,
+    double? draft, {
     bool onDark = false,
     bool compact = false,
   }) {
     final maxMs = math.max(1, value.duration.inMilliseconds).toDouble();
     final canSeek = value.duration.inMilliseconds > 0;
-    return ValueListenableBuilder<double?>(
-      valueListenable: _seekDraft,
-      builder: (context, draft, _) {
-        final position = _seekPosition(value, draft);
-        final positionMs = position.inMilliseconds.toDouble().clamp(0.0, maxMs);
-        final bufferedMs = math.max(
-          positionMs,
-          value.buffered.inMilliseconds.toDouble().clamp(0.0, maxMs),
-        );
-        final slider = Slider(
-          key: const ValueKey('media-seek'),
-          value: positionMs,
-          secondaryTrackValue: bufferedMs,
-          max: maxMs,
-          onChanged: canSeek ? _onSeekChanged : null,
-          onChangeEnd: canSeek ? _onSeekEnd : null,
-          semanticFormatterCallback: (millis) =>
-              _formatMediaTime(Duration(milliseconds: millis.round())),
-        );
-        return SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            trackHeight: compact ? 2 : 3,
-            activeTrackColor: onDark ? Colors.white : OrbitColors.accent,
-            inactiveTrackColor:
-                (onDark ? Colors.white : OrbitColors.textSecondary)
-                    .withOpacity(onDark ? 0.24 : 0.22),
-            secondaryActiveTrackColor: onDark
-                ? Colors.white.withOpacity(0.42)
-                : OrbitColors.accent.withOpacity(0.28),
-            thumbColor: onDark ? Colors.white : OrbitColors.accent,
-            thumbShape: RoundSliderThumbShape(
-              enabledThumbRadius: compact ? 5 : 6,
-            ),
-            overlayShape: RoundSliderOverlayShape(
-              overlayRadius: compact ? 14 : 18,
-            ),
-            overlayColor:
-                (onDark ? Colors.white : OrbitColors.accent).withOpacity(0.12),
-          ),
-          child: compact ? SizedBox(height: 32, child: slider) : slider,
-        );
-      },
+    final position = _seekPosition(value, draft);
+    final positionMs = position.inMilliseconds.toDouble().clamp(0.0, maxMs);
+    final bufferedMs = math.max(
+      positionMs,
+      value.buffered.inMilliseconds.toDouble().clamp(0.0, maxMs),
+    );
+    final slider = Slider(
+      key: const ValueKey('media-seek'),
+      value: positionMs,
+      secondaryTrackValue: bufferedMs,
+      max: maxMs,
+      onChanged: canSeek ? _onSeekChanged : null,
+      onChangeEnd: canSeek ? _onSeekEnd : null,
+      semanticFormatterCallback: (millis) =>
+          _formatMediaTime(Duration(milliseconds: millis.round())),
+    );
+    return SliderTheme(
+      data: SliderTheme.of(context).copyWith(
+        trackHeight: compact ? 2.5 : 3,
+        activeTrackColor: OrbitColors.accent,
+        inactiveTrackColor:
+            onDark ? Colors.white.withOpacity(0.22) : OrbitColors.hairline,
+        secondaryActiveTrackColor: OrbitColors.accent.withOpacity(0.38),
+        thumbColor: onDark ? Colors.white : OrbitColors.accent,
+        thumbShape: RoundSliderThumbShape(
+          enabledThumbRadius: compact ? 5 : 6,
+        ),
+        overlayShape: RoundSliderOverlayShape(
+          overlayRadius: compact ? 14 : 18,
+        ),
+        overlayColor: OrbitColors.accent.withOpacity(0.16),
+      ),
+      child: compact ? SizedBox(height: 32, child: slider) : slider,
     );
   }
 
@@ -2855,6 +2923,47 @@ class _MediaViewState extends ConsumerState<MediaView>
     if (position < Duration.zero) return Duration.zero;
     if (position > duration) return duration;
     return position;
+  }
+}
+
+/// Short one-shot fade/slide/scale for controls that appear on demand.
+class _OneShotTransition extends StatelessWidget {
+  const _OneShotTransition({
+    required this.child,
+    this.offset = Offset.zero,
+    this.scale = 1.0,
+  });
+
+  final Widget child;
+  final Offset offset;
+  final double scale;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = orbitFade(context);
+    if (duration == Duration.zero) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: duration,
+      curve: Curves.easeOutCubic,
+      child: child,
+      builder: (context, t, child) {
+        var animated = child!;
+        if (scale != 1.0) {
+          animated = Transform.scale(
+            scale: scale + (1 - scale) * t,
+            child: animated,
+          );
+        }
+        if (offset != Offset.zero) {
+          animated = Transform.translate(
+            offset: offset * (1 - t),
+            child: animated,
+          );
+        }
+        return Opacity(opacity: t, child: animated);
+      },
+    );
   }
 }
 

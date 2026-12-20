@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core_models/models.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
-import '../ui/liquid_glass.dart';
 import '../ui/tokens.dart';
 
 /// Top-bar entry to Transfers with a live count of unfinished jobs. Only
@@ -26,21 +25,15 @@ class TransfersButton extends ConsumerWidget {
                 row.state == JobState.paused.index ||
                 row.state == JobState.failed.index)
             .length;
-    return GlassSurface(
-      borderRadius: BorderRadius.circular(999),
-      blur: 14,
-      tint: OrbitColors.glassTint,
-      opacity: OrbitColors.isDark ? 0.68 : 0.72,
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withOpacity(OrbitColors.isDark ? 0.28 : 0.06),
-          blurRadius: 12,
-          offset: const Offset(0, 4),
-        ),
-      ],
+    return Material(
+      color: OrbitColors.surfaceRaised,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
       child: IconButton(
         key: const ValueKey('open-transfers'),
         tooltip: context.l10n.transfersTitle,
+        constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+        padding: EdgeInsets.zero,
         onPressed: () {
           HapticFeedback.selectionClick();
           ref.read(transfersOpenProvider.notifier).state = true;
@@ -50,7 +43,7 @@ class TransfersButton extends ConsumerWidget {
           backgroundColor: OrbitColors.accent,
           textColor: OrbitColors.onAccent,
           label: Text('$active'),
-          child: const Icon(Icons.swap_vert_rounded),
+          child: const Icon(Icons.swap_vert_rounded, size: 21),
         ),
       ),
     );

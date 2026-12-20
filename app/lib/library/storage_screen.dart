@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core_models/models.dart';
@@ -7,6 +8,7 @@ import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
 
 class StorageScreen extends ConsumerStatefulWidget {
@@ -81,7 +83,17 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     return Scaffold(
       key: const ValueKey('storage-screen'),
       backgroundColor: OrbitColors.background,
-      appBar: AppBar(title: Text(l10n.storageTitle)),
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: l10n.actionBack,
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () {
+            HapticFeedback.selectionClick();
+            Navigator.of(context).maybePop();
+          },
+        ),
+        title: Text(l10n.storageTitle),
+      ),
       body: SafeArea(
         top: false,
         child: FutureBuilder<_StorageData>(
@@ -91,7 +103,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
             final data = snapshot.data;
             if (data == null) {
               return const Center(
-                child: CircularProgressIndicator(
+                child: OrbitLoadingBlock(
                   key: ValueKey('storage-loading'),
                 ),
               );
@@ -405,6 +417,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
   Widget _largestCard(BuildContext context, _StorageData data) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
+    final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
     final entries = data.summary.largestFiles;
     return OrbitCard(
       key: const ValueKey('storage-largest'),
@@ -432,6 +445,13 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      FileTile(
+                        nodeId: entry.id,
+                        name: entry.name,
+                        size: 40,
+                        loadThumbnail: loadThumbnail,
+                      ),
+                      const SizedBox(width: OrbitSpacing.three),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -512,6 +532,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
   ) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
+    final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
     return Column(
       key: ValueKey('storage-duplicate-${group.dedupHash}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -543,6 +564,13 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                FileTile(
+                  nodeId: file.id,
+                  name: file.name,
+                  size: 40,
+                  loadThumbnail: loadThumbnail,
+                ),
+                const SizedBox(width: OrbitSpacing.three),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

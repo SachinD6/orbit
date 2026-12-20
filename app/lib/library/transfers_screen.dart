@@ -10,6 +10,7 @@ import '../transfers/transfer_queue.dart';
 import '../transfers/transfer_ui.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
 
 class TransfersScreen extends ConsumerStatefulWidget {
@@ -47,6 +48,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     final completed = completedTransferJobs(views);
     final theme = Theme.of(context);
     final l10n = context.l10n;
+    final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
     return LayoutBuilder(
       builder: (context, constraints) {
         final inset =
@@ -56,10 +58,10 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                OrbitSpacing.two,
-                OrbitSpacing.three,
                 OrbitSpacing.four,
                 OrbitSpacing.three,
+                OrbitSpacing.four,
+                OrbitSpacing.two,
               ),
               child: Row(
                 children: [
@@ -83,11 +85,9 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                   Expanded(
                     child: Text(
                       l10n.transfersTitle,
-                      style: theme.textTheme.displaySmall?.copyWith(
-                        fontSize: 30,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.7,
-                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.displaySmall,
                     ),
                   ),
                   if (active.isNotEmpty)
@@ -114,7 +114,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
             if (jobsAsync.hasError)
               _message(context, l10n.transfersLoadFailed)
             else if (rows == null)
-              const SizedBox.shrink()
+              const OrbitLoadingBlock()
             else if (active.isEmpty && completed.isEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: OrbitSpacing.eight),
@@ -139,6 +139,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                     child: _TransferJobCard(
                       key: ValueKey('transfer-job-${view.id}'),
                       view: view,
+                      loadThumbnail: loadThumbnail,
                       onPause: () => _act(() => _queue.pause(view.id)),
                       onResume: () => _act(() => _queue.resume(view.id)),
                       onCancel: () => _act(() => _queue.cancel(view.id)),
@@ -160,6 +161,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                     child: _TransferJobCard(
                       key: ValueKey('transfer-job-${view.id}'),
                       view: view,
+                      loadThumbnail: loadThumbnail,
                     ),
                   ),
               ],
@@ -195,12 +197,9 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     } on StateError catch (error) {
       if (!mounted) return;
       final message = error.message.toString();
-      _messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            message.isEmpty ? context.l10n.transfersActionUnavailable : message,
-          ),
-        ),
+      OrbitToast.showOn(
+        _messenger,
+        message.isEmpty ? context.l10n.transfersActionUnavailable : message,
       );
     }
   }
@@ -212,6 +211,7 @@ class _TransferJobCard extends StatefulWidget {
   const _TransferJobCard({
     super.key,
     required this.view,
+    this.loadThumbnail,
     this.onPause,
     this.onResume,
     this.onCancel,
@@ -220,6 +220,7 @@ class _TransferJobCard extends StatefulWidget {
   });
 
   final TransferJobView view;
+  final ThumbnailLoader? loadThumbnail;
   final Future<void> Function()? onPause;
   final Future<void> Function()? onResume;
   final Future<void> Function()? onCancel;
@@ -235,6 +236,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
   int? _sampleBytes;
   double? _bytesPerSecond;
   _PendingAction? _pending;
+  var _confirming = false;
 
   @override
   void initState() {
@@ -278,6 +280,27 @@ class _TransferJobCardState extends State<_TransferJobCard> {
     } finally {
       if (mounted) setState(() => _pending = null);
     }
+  }
+
+  Future<void> _confirmCancel(Future<void> Function() callback) async {
+    if (_pending != null || _confirming) return;
+    _confirming = true;
+    final l10n = context.l10n;
+    final view = widget.view;
+    final confirmed = await OrbitConfirmDialog.show(
+      context,
+      key: ValueKey('transfer-cancel-dialog-${view.id}'),
+      confirmKey: ValueKey('transfer-cancel-confirm-${view.id}'),
+      cancelKey: ValueKey('transfer-cancel-dismiss-${view.id}'),
+      title: l10n.cancelUploadConfirmTitle,
+      body: l10n.cancelUploadConfirmBody(view.job.name),
+      confirmLabel: l10n.actionCancel,
+      cancelLabel: l10n.actionClose,
+      destructive: true,
+    );
+    _confirming = false;
+    if (!confirmed || !mounted) return;
+    await _run(_PendingAction.cancel, callback);
   }
 
   String _label(_PendingAction action, String idle) {
@@ -345,13 +368,18 @@ class _TransferJobCardState extends State<_TransferJobCard> {
     final color = job.staging ? OrbitColors.accent : _stateColor(view.state);
     return OrbitCard(
       child: Padding(
-        padding: const EdgeInsets.all(OrbitSpacing.four + 2),
+        padding: const EdgeInsets.all(OrbitSpacing.three + 2),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                TypeTile(name: job.name, size: 46),
+                FileTile(
+                  nodeId: job.nodeId,
+                  name: job.name,
+                  size: 44,
+                  loadThumbnail: widget.loadThumbnail,
+                ),
                 const SizedBox(width: OrbitSpacing.three),
                 Expanded(
                   child: Column(
@@ -366,7 +394,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
                       const SizedBox(height: 4),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: OrbitSpacing.two + 2,
+                          horizontal: OrbitSpacing.two,
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
@@ -378,7 +406,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
                           _stateLabel(view.state, staging: job.staging),
                           style: theme.textTheme.labelMedium?.copyWith(
                             color: color,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
@@ -470,6 +498,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
     final id = view.id;
     final name = view.job.name;
     final busy = _pending != null;
+    final pending = _pending;
     if (view.job.staging) {
       return [
         _actionButton(
@@ -480,6 +509,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
           onPressed:
               busy ? null : _callback(_PendingAction.cancel, widget.onCancel),
           secondary: true,
+          pending: pending == _PendingAction.cancel,
         ),
       ];
     }
@@ -493,6 +523,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
             semanticLabel: l10n.transferPauseSemantics(name),
             onPressed:
                 busy ? null : _callback(_PendingAction.pause, widget.onPause),
+            pending: pending == _PendingAction.pause,
           ),
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
@@ -502,6 +533,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
             onPressed:
                 busy ? null : _callback(_PendingAction.cancel, widget.onCancel),
             secondary: true,
+            pending: pending == _PendingAction.cancel,
           ),
         ];
       case JobState.queued:
@@ -517,6 +549,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
             onPressed: busy
                 ? null
                 : _callback(_PendingAction.prioritize, widget.onPrioritize),
+            pending: pending == _PendingAction.prioritize,
           ),
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
@@ -526,6 +559,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
             onPressed:
                 busy ? null : _callback(_PendingAction.cancel, widget.onCancel),
             secondary: true,
+            pending: pending == _PendingAction.cancel,
           ),
         ];
       case JobState.paused:
@@ -537,6 +571,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
             semanticLabel: l10n.transferResumeSemantics(name),
             onPressed:
                 busy ? null : _callback(_PendingAction.resume, widget.onResume),
+            pending: pending == _PendingAction.resume,
           ),
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
@@ -546,6 +581,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
             onPressed:
                 busy ? null : _callback(_PendingAction.cancel, widget.onCancel),
             secondary: true,
+            pending: pending == _PendingAction.cancel,
           ),
         ];
       case JobState.failed:
@@ -557,6 +593,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
             semanticLabel: l10n.transferRetrySemantics(name),
             onPressed:
                 busy ? null : _callback(_PendingAction.retry, widget.onRetry),
+            pending: pending == _PendingAction.retry,
           ),
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
@@ -566,6 +603,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
             onPressed:
                 busy ? null : _callback(_PendingAction.cancel, widget.onCancel),
             secondary: true,
+            pending: pending == _PendingAction.cancel,
           ),
         ];
       case JobState.complete:
@@ -579,6 +617,9 @@ class _TransferJobCardState extends State<_TransferJobCard> {
     Future<void> Function()? callback,
   ) {
     if (callback == null) return null;
+    if (action == _PendingAction.cancel) {
+      return () => _confirmCancel(callback);
+    }
     return () => _run(action, callback);
   }
 
@@ -589,7 +630,18 @@ class _TransferJobCardState extends State<_TransferJobCard> {
     required String semanticLabel,
     required VoidCallback? onPressed,
     bool secondary = false,
+    bool pending = false,
   }) {
+    final Widget iconWidget = pending
+        ? SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: secondary ? OrbitColors.textSecondary : OrbitColors.accent,
+            ),
+          )
+        : Icon(icon, size: 18);
     final Widget button = secondary
         ? TextButton.icon(
             key: key,
@@ -597,7 +649,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
             style: TextButton.styleFrom(
               foregroundColor: OrbitColors.textSecondary,
             ),
-            icon: Icon(icon, size: 18),
+            icon: iconWidget,
             label: Text(label),
           )
         : OutlinedButton.icon(
@@ -610,7 +662,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
               disabledForegroundColor: OrbitColors.textSecondary,
               side: BorderSide(color: OrbitColors.accent.withOpacity(0.32)),
             ),
-            icon: Icon(icon, size: 18),
+            icon: iconWidget,
             label: Text(label),
           );
     return ConstrainedBox(

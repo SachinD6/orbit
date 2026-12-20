@@ -10,6 +10,7 @@ import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ocr/ocr_service.dart';
 import '../ocr/tagging.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
 
 const Set<String> _ocrImageExtensions = {
@@ -48,6 +49,7 @@ class _OcrSheetState extends ConsumerState<OcrSheet> {
   final _tagController = TextEditingController();
   var _loading = true;
   var _scanning = false;
+  var _saving = false;
   var _saveFailed = false;
   var _saved = false;
   _OcrFailure? _failure;
@@ -96,7 +98,7 @@ class _OcrSheetState extends ConsumerState<OcrSheet> {
   }
 
   Future<void> _runOcr() async {
-    if (_scanning) return;
+    if (_scanning || _saving) return;
     final service = ref.read(ocrServiceProvider);
     if (!service.available) {
       setState(() => _failure = _OcrFailure.unavailable);
@@ -173,7 +175,9 @@ class _OcrSheetState extends ConsumerState<OcrSheet> {
   }
 
   Future<bool> _persist({bool saveText = false}) async {
+    if (_saving) return false;
     final db = ref.read(databaseProvider);
+    if (mounted) setState(() => _saving = true);
     try {
       if (saveText || _text.trim().isNotEmpty) {
         await db.saveOcr(
@@ -199,14 +203,18 @@ class _OcrSheetState extends ConsumerState<OcrSheet> {
         });
       }
       return false;
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     await _persist(saveText: _text.trim().isNotEmpty);
   }
 
   Future<void> _addTag() async {
+    if (_saving) return;
     final tag = normalizeTag(_tagController.text);
     if (tag.isEmpty) return;
     _tagController.clear();
@@ -226,6 +234,7 @@ class _OcrSheetState extends ConsumerState<OcrSheet> {
   }
 
   Future<void> _removeTag(String tag) async {
+    if (_saving) return;
     if (!_tags.any((entry) => entry.tag == tag)) return;
     setState(() {
       _tags = [
@@ -278,7 +287,7 @@ class _OcrSheetState extends ConsumerState<OcrSheet> {
                 _notice(l10n, theme),
                 if (_loading) ...[
                   const SizedBox(height: OrbitSpacing.four),
-                  const Center(child: CircularProgressIndicator()),
+                  const OrbitLoadingBlock(),
                 ] else
                   Flexible(
                     child: SingleChildScrollView(
@@ -360,8 +369,10 @@ class _OcrSheetState extends ConsumerState<OcrSheet> {
         if (_failure == null && !_scanning && _text.isNotEmpty)
           Align(
             alignment: Alignment.centerLeft,
-            child: TextButton(
+            child: OrbitBusyButton(
               key: const ValueKey('ocr-scan-again'),
+              busy: _scanning || _saving,
+              outlined: true,
               onPressed: () => unawaited(_runOcr()),
               child: Text(l10n.ocrScanAgain),
             ),
@@ -419,9 +430,11 @@ class _OcrSheetState extends ConsumerState<OcrSheet> {
             const SizedBox(height: OrbitSpacing.two),
             Align(
               alignment: Alignment.centerLeft,
-              child: OutlinedButton(
+              child: OrbitBusyButton(
                 key: const ValueKey('ocr-retry'),
-                onPressed: _scanning ? null : () => unawaited(_runOcr()),
+                busy: _scanning || _saving,
+                outlined: true,
+                onPressed: () => unawaited(_runOcr()),
                 child: Text(retryLabel),
               ),
             ),
@@ -479,7 +492,8 @@ class _OcrSheetState extends ConsumerState<OcrSheet> {
                   deleteIcon: const Icon(Icons.close_rounded, size: 18),
                   deleteButtonTooltipMessage:
                       l10n.ocrRemoveTagSemantics(entry.tag),
-                  onDeleted: () => unawaited(_removeTag(entry.tag)),
+                  onDeleted:
+                      _saving ? null : () => unawaited(_removeTag(entry.tag)),
                 ),
             ],
           ),
@@ -491,6 +505,7 @@ class _OcrSheetState extends ConsumerState<OcrSheet> {
               child: TextField(
                 key: const ValueKey('ocr-tag-field'),
                 controller: _tagController,
+                enabled: !_saving,
                 maxLength: maxTagLength,
                 textInputAction: TextInputAction.done,
                 decoration: InputDecoration(
@@ -508,16 +523,27 @@ class _OcrSheetState extends ConsumerState<OcrSheet> {
             IconButton.filled(
               key: const ValueKey('ocr-tag-add'),
               tooltip: l10n.ocrTagAddTooltip,
-              onPressed: () => unawaited(_addTag()),
-              icon: const Icon(Icons.add_rounded),
+              onPressed: _saving ? null : () => unawaited(_addTag()),
+              icon: _saving
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: OrbitColors.onAccent,
+                      ),
+                    )
+                  : const Icon(Icons.add_rounded),
             ),
           ],
         ),
         const SizedBox(height: OrbitSpacing.three),
         SizedBox(
           width: double.infinity,
-          child: FilledButton(
+          child: OrbitBusyButton(
             key: const ValueKey('ocr-save'),
+            busy: _saving,
+            expanded: true,
             onPressed: () => unawaited(_save()),
             child: Text(l10n.ocrSave),
           ),

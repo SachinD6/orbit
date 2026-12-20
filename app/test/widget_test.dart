@@ -194,6 +194,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('delete-confirm-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('delete-confirm')));
+    await tester.pumpAndSettle();
     expect(find.text('Archive'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('tab-settings')));
@@ -233,6 +236,8 @@ void main() {
     expect(find.text('notes.txt'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('viewer-delete-confirm-action')));
     await tester.pumpAndSettle();
     expect(find.text('notes.txt'), findsNothing);
 

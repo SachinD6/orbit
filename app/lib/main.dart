@@ -33,6 +33,7 @@ import 'telegram_gateway/tdlib_transport.dart';
 import 'transfers/foreground_service.dart';
 import 'transfers/transfer_queue.dart';
 import 'ui/components.dart';
+import 'ui/orbit_feedback.dart';
 import 'updates/update_controller.dart';
 import 'ui/theme.dart';
 import 'ui/tokens.dart';
@@ -366,19 +367,14 @@ Future<void> _enqueueSharedFile(
     } on FileSystemException {
       // The native cache sweep removes a leftover share copy later.
     }
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.shareAddFailed)),
-    );
+    OrbitToast.showOn(messenger, l10n.shareAddFailed);
     return;
   }
-  messenger?.showSnackBar(
-    SnackBar(
-      content: Text(l10n.addedToTransfers),
-      action: SnackBarAction(
-        label: l10n.actionView,
-        onPressed: () => ref.read(transfersOpenProvider.notifier).state = true,
-      ),
-    ),
+  OrbitToast.showOn(
+    messenger,
+    l10n.addedToTransfers,
+    actionLabel: l10n.actionView,
+    onAction: () => ref.read(transfersOpenProvider.notifier).state = true,
   );
 }
 

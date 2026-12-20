@@ -9,6 +9,7 @@ import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
 import '../vault/health_scan.dart';
 
@@ -65,22 +66,17 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
       );
       await _scan();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            repaired == 0
-                ? l10n.healthRepairNone
-                : repaired == 1
-                    ? l10n.healthRepairedOne
-                    : l10n.healthRepairedMany(repaired),
-          ),
-        ),
+      OrbitToast.show(
+        context,
+        repaired == 0
+            ? l10n.healthRepairNone
+            : repaired == 1
+                ? l10n.healthRepairedOne
+                : l10n.healthRepairedMany(repaired),
       );
     } on Object {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.healthRepairFailed)),
-      );
+      OrbitToast.show(context, l10n.healthRepairFailed);
     } finally {
       if (mounted) setState(() => _repairing = false);
     }
@@ -123,7 +119,6 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
 
   @override
   Widget build(BuildContext context) {
-    Theme.of(context);
     final l10n = context.l10n;
     final report = _report;
     final total = report?.parts.length ?? 0;
@@ -138,9 +133,7 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
     final percent = total == 0 ? null : (fraction * 100).round();
     return Scaffold(
       backgroundColor: OrbitColors.background,
-      appBar: AppBar(),
       body: SafeArea(
-        top: false,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final inset = constraints.maxWidth > 720
@@ -149,10 +142,13 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
             return ListView(
               padding: EdgeInsets.fromLTRB(inset, 0, inset, OrbitSpacing.eight),
               children: [
-                PageTitle(l10n.settingsHealthTitle),
+                PageTitle(
+                  l10n.settingsHealthTitle,
+                  onBack: () => Navigator.of(context).maybePop(),
+                ),
                 Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: OrbitSpacing.four,
+                    horizontal: OrbitSpacing.page,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -160,10 +156,10 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                       OrbitCard(
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(
+                            OrbitSpacing.three,
                             OrbitSpacing.four,
-                            OrbitSpacing.six,
-                            OrbitSpacing.four,
-                            OrbitSpacing.four,
+                            OrbitSpacing.three,
+                            OrbitSpacing.three,
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -174,7 +170,7 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                                   percent: percent,
                                 ),
                               ),
-                              const SizedBox(height: OrbitSpacing.four),
+                              const SizedBox(height: OrbitSpacing.three),
                               Text(
                                 _status(report, l10n),
                                 textAlign: TextAlign.center,
@@ -187,7 +183,7 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                               if (_scanning) ...[
-                                const SizedBox(height: OrbitSpacing.four),
+                                const SizedBox(height: OrbitSpacing.three),
                                 ClipRRect(
                                   borderRadius:
                                       BorderRadius.circular(OrbitRadii.full),
@@ -196,19 +192,18 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                                   ),
                                 ),
                               ],
-                              const SizedBox(height: OrbitSpacing.four),
+                              const SizedBox(height: OrbitSpacing.three),
                               Center(
-                                child: OutlinedButton.icon(
+                                child: OrbitBusyButton(
                                   key: const ValueKey('health-scan'),
+                                  outlined: true,
+                                  busy: _scanning,
                                   onPressed: _scanning ? null : _scan,
-                                  icon: const Icon(
-                                    Icons.refresh_rounded,
-                                    size: 18,
-                                  ),
-                                  label: Text(
+                                  child: Text(
                                     _scanning
                                         ? l10n.healthScanningButton
                                         : l10n.healthScanAgain,
+                                    textAlign: TextAlign.center,
                                   ),
                                 ),
                               ),
@@ -216,7 +211,7 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: OrbitSpacing.four),
+                      const SizedBox(height: OrbitSpacing.three),
                       OrbitCard(
                         child: Column(
                           children: [
@@ -226,7 +221,7 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                               icon: Icons.fact_check_outlined,
                               tint: OrbitColors.accent,
                             ),
-                            const OrbitRowDivider(indent: 60),
+                            const OrbitRowDivider(indent: 64),
                             _CountRow(
                               label: l10n.healthMissing,
                               value: report?.missing ?? 0,
@@ -238,7 +233,7 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                                   ? OrbitColors.danger
                                   : null,
                             ),
-                            const OrbitRowDivider(indent: 60),
+                            const OrbitRowDivider(indent: 64),
                             _CountRow(
                               label: l10n.healthUnreadable,
                               value: report?.unreadable ?? 0,
@@ -260,13 +255,13 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                   SectionHeading(l10n.healthIssuesSection),
                   Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: OrbitSpacing.four,
+                      horizontal: OrbitSpacing.page,
                     ),
                     child: OrbitCard(
                       child: Column(
                         children: [
                           for (var i = 0; i < issues.length; i++) ...[
-                            if (i > 0) const OrbitRowDivider(indent: 60),
+                            if (i > 0) const OrbitRowDivider(indent: 64),
                             _IssueRow(
                               issue: issues[i],
                               fileName: _namesByVersion[issues[i].versionId] ??
@@ -279,13 +274,13 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
-                      OrbitSpacing.four,
+                      OrbitSpacing.page,
                       OrbitSpacing.three,
-                      OrbitSpacing.four,
+                      OrbitSpacing.page,
                       0,
                     ),
                     child: Container(
-                      padding: const EdgeInsets.all(OrbitSpacing.four),
+                      padding: const EdgeInsets.all(OrbitSpacing.three),
                       decoration: BoxDecoration(
                         color: OrbitColors.warning.withOpacity(0.09),
                         borderRadius: BorderRadius.circular(OrbitRadii.large),
@@ -301,14 +296,15 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                           const SizedBox(height: OrbitSpacing.three),
-                          FilledButton.icon(
+                          OrbitBusyButton(
                             key: const ValueKey('health-repair'),
+                            busy: _repairing,
                             onPressed: _scanning || _repairing ? null : _repair,
-                            icon: const Icon(Icons.build_outlined, size: 18),
-                            label: Text(
+                            child: Text(
                               _repairing
                                   ? l10n.healthRepairing
                                   : l10n.healthRepairButton,
+                              textAlign: TextAlign.center,
                             ),
                           ),
                         ],
@@ -363,15 +359,15 @@ class _HealthRing extends StatelessWidget {
     final l10n = context.l10n;
     final duration = MediaQuery.of(context).disableAnimations
         ? Duration.zero
-        : const Duration(milliseconds: 480);
+        : const Duration(milliseconds: 420);
     return Semantics(
       label: value == null
           ? l10n.healthRingSemanticsNoParts
           : l10n.healthRingSemanticsPercent(value),
       child: ExcludeSemantics(
         child: SizedBox(
-          width: 184,
-          height: 184,
+          width: 148,
+          height: 148,
           child: TweenAnimationBuilder<double>(
             tween: Tween<double>(begin: 0, end: fraction),
             duration: duration,
@@ -420,7 +416,7 @@ class _RingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const stroke = 11.0;
+    const stroke = 9.0;
     final center = Offset(size.width / 2, size.height / 2);
     final radius = min(size.width, size.height) / 2 - stroke / 2;
     final rect = Rect.fromCircle(center: center, radius: radius);
@@ -468,26 +464,30 @@ class _CountRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: OrbitSpacing.three + 4,
-        vertical: OrbitSpacing.three + 2,
-      ),
-      child: Row(
-        children: [
-          IconBadge(icon: icon, color: tint, size: 36),
-          const SizedBox(width: OrbitSpacing.three),
-          Expanded(
-            child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
-          ),
-          Text(
-            '$value',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: color ?? OrbitColors.textPrimary,
-                  fontWeight: FontWeight.w800,
-                ),
-          ),
-        ],
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 56),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: OrbitSpacing.page,
+          vertical: OrbitSpacing.two + 2,
+        ),
+        child: Row(
+          children: [
+            IconBadge(icon: icon, color: tint, size: 36),
+            const SizedBox(width: OrbitSpacing.three),
+            Expanded(
+              child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
+            ),
+            const SizedBox(width: OrbitSpacing.two),
+            Text(
+              '$value',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: color ?? OrbitColors.textPrimary,
+                    fontWeight: FontWeight.w800,
+                  ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -509,8 +509,8 @@ class _IssueRow extends StatelessWidget {
     final detail = issue.detail;
     return Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: OrbitSpacing.three + 4,
-        vertical: OrbitSpacing.three + 2,
+        horizontal: OrbitSpacing.page,
+        vertical: OrbitSpacing.two + 2,
       ),
       child: Row(
         children: [

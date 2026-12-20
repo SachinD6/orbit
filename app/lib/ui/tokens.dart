@@ -20,6 +20,9 @@ class _OrbitPalette {
     required this.heroMid,
     required this.heroEnd,
     required this.heroBorder,
+    required this.toastBackground,
+    required this.toastForeground,
+    required this.toastAction,
   });
 
   final Color background;
@@ -40,17 +43,20 @@ class _OrbitPalette {
   final Color heroMid;
   final Color heroEnd;
   final Color heroBorder;
+  final Color toastBackground;
+  final Color toastForeground;
+  final Color toastAction;
 }
 
 // Palette pairs are tuned so body, secondary, accent, danger, success and
 // warning text all clear WCAG AA (4.5:1) on every surface they sit on.
 const _lightPalette = _OrbitPalette(
-  background: Color(0xFFF3F4F6),
-  surface: Color(0xFFEAECF0),
+  background: Color(0xFFF5F6F8),
+  surface: Color(0xFFECEEF2),
   surfaceRaised: Color(0xFFFFFFFF),
-  hairline: Color(0xFFD8DDE5),
-  textPrimary: Color(0xFF14171C),
-  textSecondary: Color(0xFF5F6B7B),
+  hairline: Color(0xFFDCE1E8),
+  textPrimary: Color(0xFF111820),
+  textSecondary: Color(0xFF5C6B7B),
   accent: Color(0xFF1F5AE0),
   onAccent: Color(0xFFFFFFFF),
   accentSoft: Color(0xFFE6EEFF),
@@ -63,29 +69,36 @@ const _lightPalette = _OrbitPalette(
   heroMid: Color(0xFFF2F4F7),
   heroEnd: Color(0xFFEDF1F6),
   heroBorder: Color(0xFFD8DDE5),
+  toastBackground: Color(0xFF1F2933),
+  toastForeground: Color(0xFFFFFFFF),
+  toastAction: Color(0xFF8CC7FF),
 );
 
-// Dark accent is bright enough to read on charcoal surfaces, so content on
-// top of it switches to a deep navy instead of white.
+// Dark surfaces follow Telegram's deep navy palette. The accent is bright
+// enough to read on every dark surface, so content on top switches to a deep
+// navy instead of white.
 const _darkPalette = _OrbitPalette(
-  background: Color(0xFF111317),
-  surface: Color(0xFF1A1D22),
-  surfaceRaised: Color(0xFF20242A),
-  hairline: Color(0xFF2C313A),
-  textPrimary: Color(0xFFF3F5F8),
-  textSecondary: Color(0xFF9AA3B2),
-  accent: Color(0xFF4C8DFF),
-  onAccent: Color(0xFF0A1220),
-  accentSoft: Color(0xFF16243D),
-  accentAlt: Color(0xFF6AA5FF),
-  accentEdge: Color(0xFF8BB8FF),
+  background: Color(0xFF0E1621),
+  surface: Color(0xFF17212B),
+  surfaceRaised: Color(0xFF1E2A38),
+  hairline: Color(0xFF2B3948),
+  textPrimary: Color(0xFFF5F7FA),
+  textSecondary: Color(0xFF9AA6B4),
+  accent: Color(0xFF4C9AFF),
+  onAccent: Color(0xFF07131F),
+  accentSoft: Color(0xFF122A44),
+  accentAlt: Color(0xFF6AB2FF),
+  accentEdge: Color(0xFF8CC7FF),
   danger: Color(0xFFFF6B6B),
   success: Color(0xFF4CD08A),
   warning: Color(0xFFF5B84B),
-  heroStart: Color(0xFF1E242E),
-  heroMid: Color(0xFF1A1E25),
-  heroEnd: Color(0xFF171A20),
-  heroBorder: Color(0xFF2C313A),
+  heroStart: Color(0xFF1E2E40),
+  heroMid: Color(0xFF1B2938),
+  heroEnd: Color(0xFF172330),
+  heroBorder: Color(0xFF2B3948),
+  toastBackground: Color(0xFF263645),
+  toastForeground: Color(0xFFF5F7FA),
+  toastAction: Color(0xFF7CC0FF),
 );
 
 bool _orbitDark = false;
@@ -121,6 +134,9 @@ abstract final class OrbitColors {
   static Color get heroMid => _p.heroMid;
   static Color get heroEnd => _p.heroEnd;
   static Color get heroBorder => _p.heroBorder;
+  static Color get toastBackground => _p.toastBackground;
+  static Color get toastForeground => _p.toastForeground;
+  static Color get toastAction => _p.toastAction;
 
   /// Flat blue accent for controls and progress fills. Kept as a gradient
   /// type so older callers stay compatible without adding color noise.
@@ -144,21 +160,25 @@ abstract final class OrbitColors {
         colors: [surfaceRaised, surfaceRaised],
       );
 
-  static Color get glassTint => isDark ? const Color(0xFF171A20) : Colors.white;
+  static Color get glassTint =>
+      isDark ? const Color(0xFF1E2A38) : Colors.white;
   static Color get glassBorder => isDark
-      ? Colors.white.withOpacity(0.14)
-      : const Color(0xFF101828).withOpacity(0.10);
+      ? Colors.white.withOpacity(0.10)
+      : const Color(0xFF101828).withOpacity(0.08);
   static Color get glassHighlight =>
-      isDark ? Colors.white.withOpacity(0.20) : Colors.white.withOpacity(0.90);
+      isDark ? Colors.white.withOpacity(0.16) : Colors.white.withOpacity(0.90);
 }
 
 abstract final class OrbitRadii {
   static const small = 10.0;
-  static const medium = 14.0;
-  static const large = 22.0;
-  static const dialog = 24.0;
-  static const xl = 26.0;
-  static const sheet = 28.0;
+  static const medium = 12.0;
+  static const large = 16.0;
+  static const dialog = 16.0;
+  static const xl = 22.0;
+  static const sheet = 20.0;
+  static const tile = 12.0;
+  static const toast = 14.0;
+  static const nav = 24.0;
   static const full = 999.0;
 }
 
@@ -167,9 +187,13 @@ abstract final class OrbitSpacing {
   static const two = 8.0;
   static const three = 12.0;
   static const four = 16.0;
+  static const five = 20.0;
   static const six = 24.0;
   static const eight = 32.0;
   static const twelve = 48.0;
+  static const page = 16.0;
+  static const row = 12.0;
+  static const section = 20.0;
 }
 
 /// 180ms is the shared fade and press timing.

@@ -472,6 +472,45 @@
   "trashEmptyBody": "Deleted files wait here until you restore or remove them permanently.",
   "trashPurge": "Purge",
   "trashDeleteConfirmTitle": "Delete permanently?",
+  "deleteConfirmTitle": "Move to Trash?",
+  "deleteConfirmAction": "Move to Trash",
+  "deleteConfirmSingleBody": "{name} will be moved to Trash. You can restore it later.",
+  "@deleteConfirmSingleBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteConfirmManyBody": "{count, plural, =1{1 item will be moved to Trash. You can restore it later.} other{{count} items will be moved to Trash. You can restore them later.}}",
+  "@deleteConfirmManyBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exportConfirmTitle": "Export decrypted files?",
+  "exportConfirmBody": "Every file will be written as plaintext into the folder you pick. That decrypted copy stays outside the vault until you delete it.",
+  "exportConfirmAction": "Choose folder",
+  "cameraFolderRemoveConfirmTitle": "Remove camera folder?",
+  "cameraFolderRemoveConfirmBody": "{path} will stop importing automatically.",
+  "@cameraFolderRemoveConfirmBody": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "cancelUploadConfirmTitle": "Cancel upload?",
+  "cancelUploadConfirmBody": "{name} will stop uploading and unfinished transfer data will be discarded.",
+  "@cancelUploadConfirmBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "trashDeleteConfirmBody": "{name} and everything inside it will be removed. This cannot be undone.",
   "@trashDeleteConfirmBody": {
     "placeholders": {

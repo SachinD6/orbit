@@ -465,6 +465,13 @@ void main() {
     );
 
     await tester.tap(find.byKey(ValueKey('transfer-cancel-$jobId')));
+    await tester.pumpAndSettle();
+    expect(find.text('Cancel upload?'), findsOneWidget);
+    await tester.tap(
+      find.byKey(ValueKey('transfer-cancel-confirm-$jobId')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
     expect(find.text('Cancelling…'), findsOneWidget);
     expect(
@@ -563,6 +570,13 @@ void main() {
     expect(find.text('cancel.bin'), findsOneWidget);
 
     await tester.tap(find.byKey(ValueKey('transfer-cancel-$jobId')));
+    await tester.pumpAndSettle();
+    expect(find.text('Cancel upload?'), findsOneWidget);
+    await tester.tap(
+      find.byKey(ValueKey('transfer-cancel-confirm-$jobId')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
     gate.complete();
     await _pumpUntil(

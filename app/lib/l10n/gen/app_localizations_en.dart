@@ -941,6 +941,53 @@ class AppLocalizationsEn extends AppLocalizations {
   String get trashDeleteConfirmTitle => 'Delete permanently?';
 
   @override
+  String get deleteConfirmTitle => 'Move to Trash?';
+
+  @override
+  String get deleteConfirmAction => 'Move to Trash';
+
+  @override
+  String deleteConfirmSingleBody(String name) {
+    return '$name will be moved to Trash. You can restore it later.';
+  }
+
+  @override
+  String deleteConfirmManyBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items will be moved to Trash. You can restore them later.',
+      one: '1 item will be moved to Trash. You can restore it later.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get exportConfirmTitle => 'Export decrypted files?';
+
+  @override
+  String get exportConfirmBody => 'Every file will be written as plaintext into the folder you pick. That decrypted copy stays outside the vault until you delete it.';
+
+  @override
+  String get exportConfirmAction => 'Choose folder';
+
+  @override
+  String get cameraFolderRemoveConfirmTitle => 'Remove camera folder?';
+
+  @override
+  String cameraFolderRemoveConfirmBody(String path) {
+    return '$path will stop importing automatically.';
+  }
+
+  @override
+  String get cancelUploadConfirmTitle => 'Cancel upload?';
+
+  @override
+  String cancelUploadConfirmBody(String name) {
+    return '$name will stop uploading and unfinished transfer data will be discarded.';
+  }
+
+  @override
   String trashDeleteConfirmBody(String name) {
     return '$name and everything inside it will be removed. This cannot be undone.';
   }

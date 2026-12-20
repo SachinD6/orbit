@@ -8,6 +8,7 @@ import 'package:pdfrx/pdfrx.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
 import '../settings/backup_rules.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
 import 'pdf_helpers.dart';
 
@@ -109,6 +110,7 @@ class _PdfViewState extends ConsumerState<PdfView> {
 
   _PdfStage _stage = _PdfStage.loading;
   PdfDocument? _document;
+  PdfDocumentRefDirect? _documentRef;
   File? _tempFile;
   PdfTempFileDeleter? _deleter;
   int _attempt = 0;
@@ -186,6 +188,7 @@ class _PdfViewState extends ConsumerState<PdfView> {
       if (loaded == null || !mounted || attempt != _attempt) return;
       setState(() {
         _document = opened;
+        _documentRef = PdfDocumentRefDirect(opened, autoDispose: false);
         _tempFile = file;
         _viewerSession++;
         _pagesCount = loaded.pageCount;
@@ -261,7 +264,10 @@ class _PdfViewState extends ConsumerState<PdfView> {
     required PdfTempFileDeleter? deleter,
     required bool passwordError,
   }) async {
-    if (document != null && identical(_document, document)) _document = null;
+    if (document != null && identical(_document, document)) {
+      _document = null;
+      _documentRef = null;
+    }
     if (file != null && identical(_tempFile, file)) _tempFile = null;
     await _releaseResources(document, file, deleter);
     if (!mounted || attempt != _attempt) return;
@@ -277,6 +283,7 @@ class _PdfViewState extends ConsumerState<PdfView> {
     final file = _tempFile;
     final deleter = _deleter;
     _document = null;
+    _documentRef = null;
     _tempFile = null;
     if (document == null && file == null) return;
     unawaited(
@@ -394,36 +401,18 @@ class _PdfViewState extends ConsumerState<PdfView> {
       return;
     }
     if (!mounted) return;
-    final confirmed = await showDialog<bool>(
+    final opened = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        key: const ValueKey('pdf-link-dialog'),
-        title: Text(l10n.pdfOpenExternalLinkTitle),
-        content: SingleChildScrollView(child: SelectableText(url.toString())),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.actionCancel),
-          ),
-          FilledButton(
-            key: const ValueKey('pdf-link-open'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.actionOpen),
-          ),
-        ],
-      ),
+      builder: (dialogContext) => _PdfLinkDialog(url: url),
     );
-    if (confirmed != true || !mounted) return;
-    final opened = await openPdfLinkExternally(url);
+    if (!mounted || opened == null) return;
     if (!opened) _showSnack(l10n.pdfOpenLinkFailed);
   }
 
   void _showSnack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    OrbitToast.show(context, message);
   }
 
   Future<void> _handleDoubleTap() async {
@@ -435,16 +424,19 @@ class _PdfViewState extends ConsumerState<PdfView> {
 
   Future<void> _showPageJumpDialog() async {
     if (_pagesCount < 1) return;
-    final target = await showDialog<int>(
+    final pageCount = _pagesCount;
+    await showDialog<void>(
       context: context,
       builder: (context) => _PdfPageJumpDialog(
         page: _page,
-        pageCount: _pagesCount,
+        pageCount: pageCount,
+        onGoTo: (target) async {
+          if (!mounted || !_controller.isReady) return;
+          await _controller.goToPage(
+            pageNumber: clampPdfPage(target, pageCount),
+          );
+        },
       ),
-    );
-    if (target == null || !mounted || !_controller.isReady) return;
-    await _controller.goToPage(
-      pageNumber: clampPdfPage(target, _pagesCount),
     );
   }
 
@@ -620,7 +612,7 @@ class _PdfViewState extends ConsumerState<PdfView> {
     return Center(
       child: Semantics(
         label: context.l10n.pdfOpening,
-        child: const CircularProgressIndicator(),
+        child: const OrbitLoadingBlock(),
       ),
     );
   }
@@ -680,8 +672,8 @@ class _PdfViewState extends ConsumerState<PdfView> {
   }
 
   Widget _ready(BuildContext context) {
-    final document = _document;
-    if (document == null) return _loading();
+    final documentRef = _documentRef;
+    if (_document == null || documentRef == null) return _loading();
     return ColoredBox(
       color: OrbitColors.background,
       child: Stack(
@@ -692,14 +684,14 @@ class _PdfViewState extends ConsumerState<PdfView> {
               child: ColorFiltered(
                 colorFilter:
                     _nightMode ? _nightColorFilter : _identityColorFilter,
-                child: _viewer(document),
+                child: _viewer(documentRef),
               ),
             ),
           ),
           if (_searchOpen)
             Positioned(
-              left: OrbitSpacing.three,
-              right: OrbitSpacing.three,
+              left: OrbitSpacing.four,
+              right: OrbitSpacing.four,
               top: 108,
               child: _searchPanel(context),
             ),
@@ -714,14 +706,14 @@ class _PdfViewState extends ConsumerState<PdfView> {
     );
   }
 
-  Widget _viewer(PdfDocument document) {
+  Widget _viewer(PdfDocumentRef documentRef) {
     return PdfViewer(
-      PdfDocumentRefDirect(document, autoDispose: false),
+      documentRef,
       key: ValueKey('pdf-viewer-$_viewerSession'),
       controller: _controller,
       initialPageNumber: _rememberedPage,
       params: PdfViewerParams(
-        margin: 12,
+        margin: 16,
         backgroundColor: const Color(0xFFE4E6EA),
         maxScale: 8,
         enableTextSelection: true,
@@ -864,10 +856,10 @@ class _PdfViewState extends ConsumerState<PdfView> {
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
-          OrbitSpacing.three,
+          OrbitSpacing.four,
           0,
-          OrbitSpacing.three,
-          OrbitSpacing.three,
+          OrbitSpacing.four,
+          OrbitSpacing.four,
         ),
         child: Center(
           child: Container(
@@ -1064,10 +1056,15 @@ class _PdfPasswordDialogState extends State<_PdfPasswordDialog> {
 }
 
 class _PdfPageJumpDialog extends StatefulWidget {
-  const _PdfPageJumpDialog({required this.page, required this.pageCount});
+  const _PdfPageJumpDialog({
+    required this.page,
+    required this.pageCount,
+    required this.onGoTo,
+  });
 
   final int page;
   final int pageCount;
+  final Future<void> Function(int page) onGoTo;
 
   @override
   State<_PdfPageJumpDialog> createState() => _PdfPageJumpDialogState();
@@ -1076,6 +1073,7 @@ class _PdfPageJumpDialog extends StatefulWidget {
 class _PdfPageJumpDialogState extends State<_PdfPageJumpDialog> {
   late final TextEditingController _controller;
   String? _error;
+  var _busy = false;
 
   @override
   void initState() {
@@ -1089,7 +1087,8 @@ class _PdfPageJumpDialogState extends State<_PdfPageJumpDialog> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_busy) return;
     final parsed = parsePdfPageInput(_controller.text, widget.pageCount);
     if (parsed == null) {
       setState(() {
@@ -1097,7 +1096,15 @@ class _PdfPageJumpDialogState extends State<_PdfPageJumpDialog> {
       });
       return;
     }
-    Navigator.of(context).pop(parsed);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.onGoTo(parsed);
+    } finally {
+      if (mounted) Navigator.of(context).pop();
+    }
   }
 
   @override
@@ -1117,6 +1124,7 @@ class _PdfPageJumpDialogState extends State<_PdfPageJumpDialog> {
               key: const ValueKey('pdf-page-jump-field'),
               controller: _controller,
               autofocus: true,
+              enabled: !_busy,
               keyboardType: TextInputType.number,
               textInputAction: TextInputAction.go,
               onSubmitted: (_) => _submit(),
@@ -1130,13 +1138,59 @@ class _PdfPageJumpDialogState extends State<_PdfPageJumpDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
           child: Text(l10n.actionCancel),
         ),
-        FilledButton(
+        OrbitBusyButton(
           key: const ValueKey('pdf-page-jump-go'),
+          busy: _busy,
           onPressed: _submit,
           child: Text(l10n.actionGo),
+        ),
+      ],
+    );
+  }
+}
+
+class _PdfLinkDialog extends StatefulWidget {
+  const _PdfLinkDialog({required this.url});
+
+  final Uri url;
+
+  @override
+  State<_PdfLinkDialog> createState() => _PdfLinkDialogState();
+}
+
+class _PdfLinkDialogState extends State<_PdfLinkDialog> {
+  var _busy = false;
+
+  Future<void> _open() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final opened = await openPdfLinkExternally(widget.url);
+    if (!mounted) return;
+    Navigator.of(context).pop(opened);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AlertDialog(
+      key: const ValueKey('pdf-link-dialog'),
+      title: Text(l10n.pdfOpenExternalLinkTitle),
+      content: SingleChildScrollView(
+        child: SelectableText(widget.url.toString()),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: Text(l10n.actionCancel),
+        ),
+        OrbitBusyButton(
+          key: const ValueKey('pdf-link-open'),
+          busy: _busy,
+          onPressed: _open,
+          child: Text(l10n.actionOpen),
         ),
       ],
     );

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/l10n.dart';
 import '../ui/format.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
 import 'update_controller.dart';
 import 'update_service.dart';
@@ -101,10 +102,11 @@ class UpdateSheet extends ConsumerWidget {
                       key: const ValueKey('update-sheet-close'),
                       tooltip: l10n.actionClose,
                       onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const Icon(Icons.close_rounded, size: 21),
                     ),
                   ],
                 ),
+                const SizedBox(height: OrbitSpacing.two),
                 if (release == null)
                   _NoReleaseBody(state: state, controller: controller)
                 else ...[
@@ -181,17 +183,25 @@ class _NoReleaseBody extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(message, style: theme.textTheme.bodyMedium),
+        if (state.phase == UpdatePhase.checking)
+          OrbitLoadingBlock(
+            label: message,
+            padding: const EdgeInsets.symmetric(vertical: OrbitSpacing.three),
+          )
+        else
+          Text(message, style: theme.textTheme.bodyMedium),
         const SizedBox(height: OrbitSpacing.four),
         if (state.phase == UpdatePhase.error)
-          FilledButton(
+          OrbitBusyButton(
             key: const ValueKey('update-retry'),
+            busy: false,
             onPressed: () => controller.retry(),
             child: Text(l10n.actionRetry),
           )
         else if (state.phase != UpdatePhase.checking)
-          FilledButton(
+          OrbitBusyButton(
             key: const ValueKey('update-check'),
+            busy: false,
             onPressed: () => controller.checkForUpdate(),
             child: Text(l10n.updateStatusCheck),
           ),
@@ -214,11 +224,10 @@ class _UpdateActions extends StatelessWidget {
       case UpdatePhase.idle:
       case UpdatePhase.checking:
       case UpdatePhase.upToDate:
-        return FilledButton(
+        return OrbitBusyButton(
           key: const ValueKey('update-check'),
-          onPressed: state.phase == UpdatePhase.checking
-              ? null
-              : () => controller.checkForUpdate(),
+          busy: state.phase == UpdatePhase.checking,
+          onPressed: () => controller.checkForUpdate(),
           child: Text(
             state.phase == UpdatePhase.checking
                 ? l10n.updateStatusChecking
@@ -238,8 +247,9 @@ class _UpdateActions extends StatelessWidget {
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: OrbitSpacing.three),
-            FilledButton(
+            OrbitBusyButton(
               key: const ValueKey('update-install'),
+              busy: false,
               onPressed: () => controller.installDownloaded(),
               child: Text(l10n.updateInstall),
             ),
@@ -291,8 +301,9 @@ class _UpdateActions extends StatelessWidget {
                   ?.copyWith(color: OrbitColors.danger),
             ),
             const SizedBox(height: OrbitSpacing.three),
-            FilledButton(
+            OrbitBusyButton(
               key: const ValueKey('update-retry'),
+              busy: false,
               onPressed: () => controller.retry(),
               child: Text(l10n.actionRetry),
             ),
@@ -309,8 +320,9 @@ class _AvailableActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FilledButton(
+    return OrbitBusyButton(
       key: const ValueKey('update-download'),
+      busy: false,
       onPressed: () => controller.startUpdate(),
       child: Text(context.l10n.actionUpdate),
     );
@@ -347,7 +359,7 @@ class _DownloadProgress extends StatelessWidget {
           child: LinearProgressIndicator(
             key: const ValueKey('update-progress'),
             value: progress ?? 0,
-            minHeight: 6,
+            minHeight: 5,
           ),
         ),
         const SizedBox(height: OrbitSpacing.two),

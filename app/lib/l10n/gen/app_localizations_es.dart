@@ -941,6 +941,53 @@ class AppLocalizationsEs extends AppLocalizations {
   String get trashDeleteConfirmTitle => '¿Eliminar de forma permanente?';
 
   @override
+  String get deleteConfirmTitle => '¿Mover a la papelera?';
+
+  @override
+  String get deleteConfirmAction => 'Mover a la papelera';
+
+  @override
+  String deleteConfirmSingleBody(String name) {
+    return '$name se moverá a la papelera. Puedes restaurarlo más tarde.';
+  }
+
+  @override
+  String deleteConfirmManyBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count elementos se moverán a la papelera. Puedes restaurarlos más tarde.',
+      one: '1 elemento se moverá a la papelera. Puedes restaurarlo más tarde.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get exportConfirmTitle => '¿Exportar archivos descifrados?';
+
+  @override
+  String get exportConfirmBody => 'Cada archivo se escribirá como texto plano en la carpeta que elijas. Esa copia descifrada queda fuera de la bóveda hasta que la borres.';
+
+  @override
+  String get exportConfirmAction => 'Elegir carpeta';
+
+  @override
+  String get cameraFolderRemoveConfirmTitle => '¿Quitar carpeta de cámara?';
+
+  @override
+  String cameraFolderRemoveConfirmBody(String path) {
+    return '$path dejará de importarse automáticamente.';
+  }
+
+  @override
+  String get cancelUploadConfirmTitle => '¿Cancelar subida?';
+
+  @override
+  String cancelUploadConfirmBody(String name) {
+    return '$name dejará de subirse y los datos de transferencia sin terminar se descartarán.';
+  }
+
+  @override
   String trashDeleteConfirmBody(String name) {
     return 'Se eliminará $name y todo lo que contiene. Esta acción no se puede deshacer.';
   }

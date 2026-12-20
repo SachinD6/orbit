@@ -33,7 +33,7 @@
 </p>
 
 > [!NOTE]
-> Orbit is an early preview. Version 0.23.0 adds video brightness and volume gestures, double-tap seeking, compact landscape controls, orientation options, and a dedicated Favorites page. It keeps the file manager, encryption, Media3 playback, PDF and document viewers, OCR tags, localization, Resilient parity, and optional app lock from earlier releases. Local vaults stay on the device; Android backup is off, so reinstalling after uninstall needs the recovery phrase. Live Telegram proof still covers single-part upload and read-back on an emulator. Large Telegram transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Users on 0.20.0 or 0.21.0 should install 0.23.0 manually once because their in-app installer hangs; 0.21.2 and 0.22.0 users update in-app. Do not use this build as the only copy of anything important.
+> Orbit is an early preview. Version 0.24.0 is a UI/UX and format pass: compact Telegram-like light and dark themes, floating navigation, confirmations before destructive actions, busy and loading states, fixed toasts, scoped video player rebuilds, universal encrypted thumbnails for every file type, and fixed previews for PPT/PPTX, DOC/DOCX, XLS/XLSX, PDF, ODT/ODS/ODP, RTF, EPUB, SVG, and text. It keeps the file manager, encryption, Media3 playback, PDF and document viewers, OCR tags, localization, Resilient parity, and optional app lock from earlier releases. Local vaults stay on the device; Android backup is off, so reinstalling after uninstall needs the recovery phrase. Live Telegram proof still covers single-part upload and read-back on an emulator. Large Telegram transfers, resume after a process kill, FloodWait, and restore on a second device are not live-proven yet. Users on 0.20.0 or 0.21.0 should install 0.24.0 manually once because their in-app installer hangs; 0.21.2 and newer update in-app. Do not use this build as the only copy of anything important.
 
 ## Why Orbit
 
@@ -50,7 +50,7 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | --- | --- |
 | Encrypted vault, recovery phrase, keystore storage | Available |
 | One-tap onboarding with the recovery phrase hidden until opened in Settings | Available |
-| Flat neutral light and dark themes with liquid glass floating chrome, haptics, and press motion | Available |
+| Telegram-like compact light and dark themes with floating navigation, confirmations, busy states, and fixed toasts | Available |
 | Dedicated Images, Videos, Audio, Documents, and Other pages with date groups | Available |
 | Swipeable photo viewer with prev/next controls, page counter, and zoom-aware paging | Available |
 | English, Español, and हिन्दी localization with Settings > Language | Available |
@@ -77,9 +77,8 @@ Most cloud drives ask you to trust the server. Orbit is built the other way arou
 | Design gallery with a light golden baseline and dark 200 percent check | Available |
 | Import from the Android picker | Available |
 | Image, text, markdown, and code preview | Available |
-| DOCX, XLSX, PPTX, ODT, ODS, ODP, RTF, EPUB, SVG previews | Available |
-| Legacy DOC, XLS, PPT text and unknown-binary hex fallback | Available |
-| Encrypted image thumbnails with average-color placeholder | Available |
+| DOC, DOCX, XLS, XLSX, PPT, PPTX, PDF, ODT, ODS, ODP, RTF, EPUB, SVG, and text previews | Available. Legacy XLS is best-effort text recovery |
+| Universal encrypted thumbnails for images, video, audio, PDF, documents, archives, and other files with average-color placeholder | Available. Video extraction emulator-proven; PDF and HEIC paths fake-tested |
 | Encrypted local index with SQLCipher | Available |
 | Offline recovery CLI from phrase and data folder | Available |
 | Android share target | Available |

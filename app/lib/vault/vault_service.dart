@@ -1,9 +1,7 @@
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
-import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
 import '../core_crypto/block_crypto.dart';
@@ -21,6 +19,9 @@ import 'parity_collector.dart';
 import 'resilient_channel.dart';
 import 'secret_store.dart';
 import 'thumbnail_cache.dart';
+import 'thumbnail_generator.dart';
+
+export 'thumbnail_generator.dart' show maxThumbnailSourceBytes;
 
 /// One file version is grouped into parts of 16 blocks of 256 KiB.
 const int importBlockSize = 256 * 1024;
@@ -28,9 +29,6 @@ const int importPartBlockCount = 16;
 
 /// The demo imports the whole file into memory, so it caps the size.
 const int maxImportBytes = 32 * 1024 * 1024;
-
-/// Thumbnails decode the whole source image, so larger files keep the icon.
-const int maxThumbnailSourceBytes = 16 * 1024 * 1024;
 
 const Map<String, String> _mediaContentTypes = {
   '.mp4': 'video/mp4',
@@ -127,6 +125,7 @@ class VaultService {
     Directory? appDirectory,
     Directory? vaultRoot,
     TelegramGateway? parityGateway,
+    ThumbnailGenerator? thumbnailGenerator,
     int metadataCompactionThreshold = 64,
   })  : _db = db,
         _gateway = gateway,
@@ -137,6 +136,7 @@ class VaultService {
         _vaultRoot = vaultRoot ?? _vaultRootFor(session, appDirectory),
         _sync = _syncFor(session, metadataGateway),
         _thumbnailCache = _thumbnailCacheFor(session, appDirectory),
+        _thumbnailGenerator = thumbnailGenerator ?? ThumbnailGenerator(),
         _metadataCompactionThreshold = metadataCompactionThreshold {
     if (metadataCompactionThreshold < 0) {
       throw ArgumentError.value(
@@ -155,6 +155,7 @@ class VaultService {
   final Directory? _vaultRoot;
   final MetadataSync _sync;
   final ThumbnailCache? _thumbnailCache;
+  final ThumbnailGenerator _thumbnailGenerator;
   final Map<String, Future<ThumbnailEntry?>> _thumbnailLoads = {};
   final int _metadataCompactionThreshold;
   final Random _random = Random.secure();
@@ -893,6 +894,7 @@ class VaultService {
     await _db.saveNode(node);
     await _appendOp(clock, OpKind.rename, nodeId: nodeId, name: newName);
     await _saveSnapshot();
+    await _deleteThumbnail(nodeId);
   }
 
   /// Moves a live node under [newParentId] (null is vault root). Name
@@ -1034,7 +1036,7 @@ class VaultService {
   Future<List<String>> renameMany(Map<String, String> names) async {
     if (names.isEmpty) return const <String>[];
     final result = <String>[];
-    var changed = false;
+    final changedIds = <String>[];
     for (final entry in names.entries) {
       final node = await _nodeById(entry.key);
       if (node == null) {
@@ -1051,9 +1053,14 @@ class VaultService {
       await _db.saveNode(node);
       await _appendOp(clock, OpKind.rename, nodeId: node.id, name: newName);
       result.add(newName);
-      changed = true;
+      changedIds.add(node.id);
     }
-    if (changed) await _saveSnapshot();
+    if (changedIds.isNotEmpty) {
+      await _saveSnapshot();
+      for (final id in changedIds) {
+        await _deleteThumbnail(id);
+      }
+    }
     return result;
   }
 
@@ -1337,21 +1344,38 @@ class VaultService {
     String nodeId,
   ) async {
     try {
-      final hit = await cache.get(nodeId);
-      if (hit != null) return hit;
       final node = await _db.nodeById(nodeId);
       if (node == null || node.kind != NodeKind.fileNode.index) return null;
-      if (!isThumbnailImageName(node.name)) return null;
-      final current = await _db.currentVersionWithParts(nodeId);
-      if (current == null || current.version.size > maxThumbnailSourceBytes) {
-        return null;
-      }
-      final bytes = current.parts.isEmpty
-          ? await readFileBytes(nodeId)
-          : await _readVersionBytes(current);
-      final entry = await _decodeThumbnail(bytes);
+      final fingerprint = '${node.kind}:${node.name}';
+      final hit = await cache.get(nodeId, fingerprint: fingerprint);
+      if (hit != null) return hit;
+      final current = await _currentVersion(nodeId);
+      if (current == null) return null;
+      final request = ThumbnailRequest(
+        nodeId: nodeId,
+        name: node.name,
+        versionId: current.version.id,
+        size: current.version.size,
+        readBytes: () => current.parts.isEmpty
+            ? readFileBytes(nodeId)
+            : _readVersionBytes(current),
+        openStream: () async {
+          final handle = await openMediaStream(nodeId);
+          return ThumbnailMediaStream(url: handle.url, stop: handle.stop);
+        },
+      );
+      final entry = await _thumbnailGenerator.generate(request);
       if (entry == null) return null;
-      await cache.put(nodeId, entry.jpegBytes, entry.color);
+      try {
+        await cache.put(
+          nodeId,
+          entry.jpegBytes,
+          entry.color,
+          fingerprint: fingerprint,
+        );
+      } on Object {
+        // A cache write failure should still show the generated thumbnail.
+      }
       return entry;
     } on Object {
       return null;
@@ -1373,39 +1397,6 @@ class VaultService {
       fileKey: fileKey,
       gateway: _gateway,
     );
-  }
-
-  Future<ThumbnailEntry?> _decodeThumbnail(Uint8List bytes) async {
-    // Tiles render at 46 to 52 logical pixels; 256 px covers 3x displays
-    // without decoding and JPEG-encoding a 400 px bitmap on the UI isolate.
-    final codec = await ui.instantiateImageCodec(bytes, targetWidth: 256);
-    ui.Image? image;
-    try {
-      final frame = await codec.getNextFrame();
-      image = frame.image;
-      final rgba = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-      if (rgba == null) return null;
-      // dart:ui in this Flutter version encodes only PNG, so the JPEG
-      // bytes come from the image package at the requested quality.
-      final decoded = img.Image.fromBytes(
-        width: image.width,
-        height: image.height,
-        bytes: rgba.buffer,
-        bytesOffset: rgba.offsetInBytes,
-        numChannels: 4,
-      );
-      return ThumbnailEntry(
-        color: averageColorOf(
-          rgba.buffer.asUint8List(rgba.offsetInBytes, rgba.lengthInBytes),
-          image.width,
-          image.height,
-        ),
-        jpegBytes: img.encodeJpg(decoded, quality: 75),
-      );
-    } finally {
-      image?.dispose();
-      codec.dispose();
-    }
   }
 
   Future<void> _deleteParityFiles(Set<String> versionIds) async {
@@ -1467,6 +1458,7 @@ class VaultService {
   }
 
   Future<void> _deleteThumbnail(String nodeId) async {
+    _thumbnailGenerator.invalidateNode(nodeId);
     final cache = _thumbnailCache;
     if (cache == null) return;
     try {
@@ -1837,6 +1829,7 @@ class VaultService {
     await _appendOp(clock, OpKind.move, nodeId: nodeId, parentId: newParentId);
     if (finalName != oldName) {
       await _appendOp(clock, OpKind.rename, nodeId: nodeId, name: finalName);
+      await _deleteThumbnail(nodeId);
     }
     return finalName;
   }
@@ -2053,6 +2046,7 @@ class VaultService {
     await _appendOp(clock, OpKind.restore, nodeId: node.id);
     if (renamed) {
       await _appendOp(clock, OpKind.rename, nodeId: node.id, name: finalName);
+      await _deleteThumbnail(node.id);
     }
   }
 
