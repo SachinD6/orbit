@@ -25,8 +25,8 @@ Orbit 0.26.0 rebuilds the design system around Google Photos. Neutral surfaces r
 
 ## Verification
 
-- Release APK: 55,824,134 bytes (55.8 MB), versionCode 30, versionName 0.26.0, signed with the Orbit release key (`CN=Orbit`, certificate SHA-256 `16c7f9a8ea21653625cf56ebc8fd95e7b4ce0cb9a63b574cfb44f83164bece23`), arm64-v8a and x86_64, minSdk 26, compressed jniLibs.
-- SHA-256 of `Orbit.apk`: e752019dd68809f896d73d1addff51b20db08f1f8f993aa3fa057879b4ffdbcb
+- Release APK: 55,824,086 bytes (55.8 MB), versionCode 30, versionName 0.26.0, signed with the Orbit release key (`CN=Orbit`, certificate SHA-256 `16c7f9a8ea21653625cf56ebc8fd95e7b4ce0cb9a63b574cfb44f83164bece23`), arm64-v8a and x86_64, minSdk 26, compressed jniLibs.
+- SHA-256 of `Orbit.apk`: 7b597d73c509b87166217819fe921019e9308cc8f0bbbf3610fb0d4da8068601
 - App suite: 797 tests pass, 2 skipped by design. CLI: 6 tests pass. `flutter analyze` and `dart analyze` clean. Format gate clean.
 - Signed release APK smoke-checked on the Android 14 emulator. Light and dark Library screenshot-verified, including the fitted category grid, the pill top bar, and the segmented navigation with moving active pill.
 
