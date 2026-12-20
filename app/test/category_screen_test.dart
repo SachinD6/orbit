@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -315,7 +316,7 @@ void main() {
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-page')), findsNothing);
-    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
 
     await stopUi(tester);
   });
@@ -336,7 +337,7 @@ void main() {
     await tester.tap(find.text('Back to library'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-page')), findsNothing);
-    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
 
     await stopUi(tester);
   });
@@ -377,8 +378,7 @@ void main() {
     Future<void> backToLibrary() async {
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
-      expect(
-          find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
+      expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
     }
 
     await openCategory('videos');
@@ -387,7 +387,18 @@ void main() {
     expect(find.text('notes.txt'), findsNothing);
     await backToLibrary();
 
-    await openCategory('audio');
+    // The home strip has no Audio card anymore, so open the page directly.
+    final navigator =
+        tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      navigator.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => const CategoryScreen(filter: FileFilter.audio),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
     expect(find.byKey(ValueKey('category-item-$audio')), findsOneWidget);
     expect(find.text('song.mp3'), findsOneWidget);
     expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
@@ -512,7 +523,6 @@ void main() {
     for (final name in const [
       'images',
       'videos',
-      'audio',
       'documents',
       'other',
     ]) {

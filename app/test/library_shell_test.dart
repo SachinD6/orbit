@@ -117,8 +117,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
-    expect(find.byKey(const ValueKey('library-search')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-search')), findsNothing);
+    expect(find.byKey(const ValueKey('nav-search')), findsOneWidget);
     expect(find.byKey(const ValueKey('library-more')), findsOneWidget);
     expect(find.byType(FilterChip), findsNothing);
 
@@ -136,7 +137,7 @@ void main() {
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-page')), findsNothing);
-    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
     expect(find.byKey(ValueKey('row-$photo')), findsOneWidget);
     expect(find.byKey(ValueKey('row-$doc')), findsOneWidget);
     expect(find.byKey(ValueKey('row-$other')), findsOneWidget);
@@ -166,10 +167,13 @@ void main() {
     await app.service.importFile(null, 'clip.mp4', utf8.encode('video'));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
-    expect(find.text('3 files · 1 folder'), findsOneWidget);
-    expect(find.byTooltip('Search'), findsOneWidget);
     expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
+    expect(find.text('3 files · 1 folder'), findsNothing);
+    expect(find.byKey(const ValueKey('nav-search')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-apps')), findsOneWidget);
+    expect(find.byKey(const ValueKey('collection-favorites')), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('collection-safe-folder')), findsOneWidget);
     expect(find.byKey(const ValueKey('category-videos')), findsOneWidget);
     expect(find.byKey(const ValueKey('category-documents')), findsOneWidget);
     expect(
@@ -229,16 +233,16 @@ void main() {
     await stopUi(tester);
   });
 
-  testWidgets('empty folder offers import and new folder actions',
+  testWidgets('empty root shows home sections and new folder actions',
       (tester) async {
     final app = await startUi(tester);
 
-    expect(find.text('Nothing here yet'), findsOneWidget);
-    expect(find.textContaining('encrypted on this phone'), findsOneWidget);
-    expect(find.text('This folder is empty.'), findsNothing);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
+    expect(find.text('No recent files'), findsOneWidget);
+    expect(find.text('Nothing here yet'), findsNothing);
     expect(find.byKey(const ValueKey('import-fab')), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(OutlinedButton, 'New folder'));
+    await tester.tap(find.byKey(const ValueKey('new-folder-fab')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Receipts');
     await tester.tap(find.text('Create'));
@@ -385,7 +389,7 @@ void main() {
         find.byKey(const ValueKey('rename-field')), 'renamed.txt');
     await tester.tap(find.byKey(const ValueKey('rename-save')));
     await tester.pumpAndSettle();
-    expect(find.text('renamed.txt'), findsOneWidget);
+    expect(find.text('renamed.txt'), findsWidgets);
     expect(find.text('notes.txt'), findsNothing);
 
     await tester.tap(find.byKey(ValueKey('menu-$note')));

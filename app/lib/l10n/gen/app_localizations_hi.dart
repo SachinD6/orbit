@@ -720,6 +720,18 @@ class AppLocalizationsHi extends AppLocalizations {
   String get homeViewAll => 'सभी देखें';
 
   @override
+  String get homeCategoryApps => 'ऐप्स';
+
+  @override
+  String get homeCollectionsTitle => 'संग्रह';
+
+  @override
+  String get homeSafeFolder => 'सेफ़ फ़ोल्डर';
+
+  @override
+  String get homeSafeFolderSoon => 'सेफ़ फ़ोल्डर जल्द आ रहा है';
+
+  @override
   String get libraryShowListTooltip => 'सूची दिखाएँ';
 
   @override

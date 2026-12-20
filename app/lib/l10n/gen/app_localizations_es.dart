@@ -720,6 +720,18 @@ class AppLocalizationsEs extends AppLocalizations {
   String get homeViewAll => 'Ver todo';
 
   @override
+  String get homeCategoryApps => 'Aplicaciones';
+
+  @override
+  String get homeCollectionsTitle => 'Colecciones';
+
+  @override
+  String get homeSafeFolder => 'Carpeta segura';
+
+  @override
+  String get homeSafeFolderSoon => 'La carpeta segura llegará pronto';
+
+  @override
   String get libraryShowListTooltip => 'Mostrar lista';
 
   @override

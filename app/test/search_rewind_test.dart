@@ -125,7 +125,7 @@ Future<void> _search(WidgetTester tester, String text) async {
 }
 
 Future<void> _openSearch(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('Search'));
+  await tester.tap(find.byKey(const ValueKey('nav-search')));
   await tester.pumpAndSettle();
 }
 

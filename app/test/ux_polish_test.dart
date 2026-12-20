@@ -250,7 +250,7 @@ void main() {
     });
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Search'));
+    await tester.tap(find.byKey(const ValueKey('nav-search')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('search-field')), 'photo');
     await tester.pumpAndSettle();
@@ -273,7 +273,7 @@ void main() {
     final app = await startUi(tester);
     await app.service.importFile(null, 'notes.txt', utf8.encode('hello'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Search'));
+    await tester.tap(find.byKey(const ValueKey('nav-search')));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('search-field')),

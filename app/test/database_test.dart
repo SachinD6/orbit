@@ -215,6 +215,7 @@ void main() {
           parentId: 'trashed', physical: 8),
       node('deep', 'deep.pdf', NodeKind.fileNode,
           parentId: 'nested-folder', physical: 9),
+      node('apk', 'app.apk', NodeKind.fileNode, physical: 10),
     ]);
 
     await db.saveVersion(
@@ -231,14 +232,32 @@ void main() {
       ),
       const [],
     );
+    await db.saveVersion(
+      FileVersion(
+        id: 'v-apk',
+        nodeId: 'apk',
+        size: 456,
+        blockSize: 16,
+        partBlockCount: 1,
+        totalBlocks: 1,
+        wrappedFileKey: Uint8List(56),
+        dedupHash: 'h-apk',
+        createdClock: at(11),
+      ),
+      const [],
+    );
 
     final summary = await db.librarySummary();
-    expect(summary.files, 3);
+    expect(summary.files, 4);
     expect(summary.folders, 2);
     expect(summary.images, 1);
     expect(summary.videos, 1);
     expect(summary.documents, 1);
-    expect(summary.other, 0);
+    expect(summary.other, 1);
+    expect(summary.apps, 1);
+    expect(summary.videosBytes, 123);
+    expect(summary.appsBytes, 456);
+    expect(summary.otherBytes, 456);
 
     final children = await db.childrenPageWithMeta(
       null,

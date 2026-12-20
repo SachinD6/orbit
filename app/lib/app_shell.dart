@@ -32,6 +32,16 @@ class _AppShellState extends ConsumerState<AppShell> {
   // instant with its scroll position and loaded pages intact.
   final Set<int> _visitedTabs = {0};
 
+  @override
+  void initState() {
+    super.initState();
+    // Tabs selected from elsewhere (Recent View all, onboarding) bypass
+    // _select, so visited tracking has to follow the provider itself.
+    ref.listenManual<int>(selectedTabProvider, (_, next) {
+      if (_visitedTabs.add(next)) setState(() {});
+    });
+  }
+
   void _select(int index) {
     final transfersOpen = ref.read(transfersOpenProvider);
     if (!transfersOpen && ref.read(selectedTabProvider) == index) return;
@@ -82,14 +92,14 @@ class _AppShellState extends ConsumerState<AppShell> {
     final navSegments = [
       (
         key: 'library',
-        icon: Icons.folder_outlined,
-        selectedIcon: Icons.folder_rounded,
+        icon: Icons.photo_library_outlined,
+        selectedIcon: Icons.photo_library_rounded,
         label: l10n.tabLibrary,
       ),
       (
         key: 'recent',
-        icon: Icons.schedule_outlined,
-        selectedIcon: Icons.schedule_rounded,
+        icon: Icons.history_outlined,
+        selectedIcon: Icons.history_rounded,
         label: l10n.tabRecent,
       ),
       (
@@ -236,7 +246,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                                         .labelLarge
                                         ?.copyWith(
                                           color: OrbitColors.textPrimary,
+                                          fontSize: 14,
                                           fontWeight: FontWeight.w600,
+                                          letterSpacing: 0.1,
                                         ),
                                   ),
                                 ],
@@ -304,8 +316,10 @@ class _AppShellState extends ConsumerState<AppShell> {
                       Row(
                         children: [
                           Expanded(child: navGlass),
-                          const SizedBox(width: OrbitSpacing.two),
-                          const _NavSearchButton(),
+                          Transform.translate(
+                            offset: const Offset(-16, 0),
+                            child: const _NavSearchButton(),
+                          ),
                         ],
                       ),
                     ],

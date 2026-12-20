@@ -1411,6 +1411,30 @@ abstract class AppLocalizations {
   /// **'View all'**
   String get homeViewAll;
 
+  /// No description provided for @homeCategoryApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Apps'**
+  String get homeCategoryApps;
+
+  /// No description provided for @homeCollectionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Collections'**
+  String get homeCollectionsTitle;
+
+  /// No description provided for @homeSafeFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Safe folder'**
+  String get homeSafeFolder;
+
+  /// No description provided for @homeSafeFolderSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Safe folder is coming soon'**
+  String get homeSafeFolderSoon;
+
   /// No description provided for @libraryShowListTooltip.
   ///
   /// In en, this message translates to:

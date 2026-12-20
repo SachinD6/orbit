@@ -29,7 +29,7 @@ async function createVault(screen: Screen) {
   const create = screen.getByRole('button', 'Create vault');
   await expect(create).toBeVisible({ timeout: 30_000 });
   await create.tap();
-  await expect(screen.getByTestId('library-summary-card')).toBeVisible();
+  await expect(screen.getByTestId('category-images')).toBeVisible();
 }
 
 async function importVideo(app: App, screen: Screen) {
@@ -80,7 +80,7 @@ test('creates a vault, imports a video, and keeps it after relaunch', async ({
   await expect(screen.getByText(/Favorites/)).toBeHidden();
 
   await app.restart();
-  await expect(screen.getByTestId('library-summary-card')).toBeVisible();
+  await expect(screen.getByTestId('category-images')).toBeVisible();
   await expect(screen.getByText(/sample\.mp4/)).toBeVisible();
   await expect(screen.getByRole('button', 'Create vault')).toBeHidden();
 });
@@ -159,7 +159,7 @@ test('video gestures, orientation, fullscreen, and back work end to end', async 
     'Fullscreen',
   );
   await device.back();
-  await expect(screen.getByTestId('library-summary-card')).toBeVisible();
+  await expect(screen.getByTestId('category-images')).toBeVisible();
 });
 
 test('favorites live on a dedicated page and can be removed', async ({
@@ -186,5 +186,5 @@ test('favorites live on a dedicated page and can be removed', async ({
   await expect(screen.getByText(/sample\.mp4/)).toBeHidden();
 
   await device.back();
-  await expect(screen.getByTestId('library-summary-card')).toBeVisible();
+  await expect(screen.getByTestId('category-images')).toBeVisible();
 });

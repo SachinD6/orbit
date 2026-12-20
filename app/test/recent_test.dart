@@ -151,7 +151,7 @@ void main() {
     );
     expect(node.hasFlag(SemanticsFlag.isSelected), isTrue);
     semantics.dispose();
-    expect(find.text('Nothing here yet'), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
 
     await stopUi(tester);
   });
