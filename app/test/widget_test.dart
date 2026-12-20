@@ -237,7 +237,8 @@ void main() {
 
     await tester.tap(find.byTooltip('Delete'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('viewer-delete-confirm-action')));
+    await tester
+        .tap(find.byKey(const ValueKey('viewer-delete-confirm-action')));
     await tester.pumpAndSettle();
     expect(find.text('notes.txt'), findsNothing);
 

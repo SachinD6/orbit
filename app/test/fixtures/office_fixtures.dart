@@ -70,9 +70,8 @@ Uint8List buildCompoundFile(
     final ids = <int>[];
     for (var offset = 0; offset < data.length; offset += sectorSize) {
       final end = offset + sectorSize;
-      final chunk = end <= data.length
-          ? data.sublist(offset, end)
-          : data.sublist(offset);
+      final chunk =
+          end <= data.length ? data.sublist(offset, end) : data.sublist(offset);
       ids.add(addSector(chunk));
     }
     for (var i = 0; i < ids.length; i++) {
@@ -197,9 +196,7 @@ Uint8List buildCompoundFile(
     difatSectorCount = forceDifat
         ? (fatSectorCount + 126) ~/ 127
         : (fatSectorCount > 109 ? (fatSectorCount - 109 + 126) ~/ 127 : 0);
-    final needed = sectors.length +
-        fatSectorCount +
-        difatSectorCount;
+    final needed = sectors.length + fatSectorCount + difatSectorCount;
     if (fatSectorCount * (sectorSize ~/ 4) >= needed) break;
     fatSectorCount++;
   }
@@ -235,9 +232,7 @@ Uint8List buildCompoundFile(
 
   final remainingFatIds = forceDifat
       ? fatSectorIds
-      : (fatSectorIds.length > 109
-          ? fatSectorIds.sublist(109)
-          : <int>[]);
+      : (fatSectorIds.length > 109 ? fatSectorIds.sublist(109) : <int>[]);
   for (var i = 0; i < difatSectorIds.length; i++) {
     final sector = sectors[difatSectorIds[i]];
     final start = i * 127;
@@ -247,9 +242,8 @@ Uint8List buildCompoundFile(
           index < remainingFatIds.length ? remainingFatIds[index] : freeSector;
       putU32(sector, j * 4, value);
     }
-    final next = i + 1 < difatSectorIds.length
-        ? difatSectorIds[i + 1]
-        : endOfChain;
+    final next =
+        i + 1 < difatSectorIds.length ? difatSectorIds[i + 1] : endOfChain;
     putU32(sector, 127 * 4, next);
   }
 
@@ -280,9 +274,7 @@ Uint8List buildCompoundFile(
   for (var i = 0; i < 109; i++) {
     final value = forceDifat
         ? freeSector
-        : (i < fatSectorIds.length && i < 109
-            ? fatSectorIds[i]
-            : freeSector);
+        : (i < fatSectorIds.length && i < 109 ? fatSectorIds[i] : freeSector);
     putU32(header, 76 + i * 4, value);
   }
 
@@ -328,8 +320,7 @@ List<int> pptContainer(
   return pptRecord(type, body, version: 0xF, instance: instance);
 }
 
-List<int> pptTextChars(String text) =>
-    pptRecord(0x0FA0, utf16leBytes(text));
+List<int> pptTextChars(String text) => pptRecord(0x0FA0, utf16leBytes(text));
 
 List<int> pptTextBytes(List<int> bytes) => pptRecord(0x0FA8, bytes);
 
@@ -380,9 +371,30 @@ List<int> pptDocumentContainer({int slideCount = 2, List<List<int>>? outline}) {
 }
 
 const List<int> cp1252PriceLine = [
-  0x50, 0x72, 0x69, 0x63, 0x65, 0x20, 0x80, 0x35, 0x20, 0x97, 0x20,
-  0x93, 0x71, 0x75, 0x6F, 0x74, 0x65, 0x64, 0x94, 0x0B, 0x6E, 0x65,
-  0x78, 0x74,
+  0x50,
+  0x72,
+  0x69,
+  0x63,
+  0x65,
+  0x20,
+  0x80,
+  0x35,
+  0x20,
+  0x97,
+  0x20,
+  0x93,
+  0x71,
+  0x75,
+  0x6F,
+  0x74,
+  0x65,
+  0x64,
+  0x94,
+  0x0B,
+  0x6E,
+  0x65,
+  0x78,
+  0x74,
 ];
 
 Uint8List legacyPptFixture({
@@ -396,7 +408,20 @@ Uint8List legacyPptFixture({
         slideCount: 2,
         outline: [
           pptTextChars('Outline slide one'),
-          pptTextBytes([0x4F, 0x75, 0x74, 0x6C, 0x69, 0x6E, 0x65, 0x20, 0x64, 0x65, 0x63, 0x6B]),
+          pptTextBytes([
+            0x4F,
+            0x75,
+            0x74,
+            0x6C,
+            0x69,
+            0x6E,
+            0x65,
+            0x20,
+            0x64,
+            0x65,
+            0x63,
+            0x6B
+          ]),
         ],
       ),
     ];

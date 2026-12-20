@@ -294,9 +294,8 @@ Uint8List _pptxPackage(
           'relationships/slide" Target="slides/slide${i + 1}.xml"/>',
   ].join();
   final files = <String, List<int>>{
-    '[Content_Types].xml':
-        utf8.encode('<?xml version="1.0"?><Types '
-            'xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'),
+    '[Content_Types].xml': utf8.encode('<?xml version="1.0"?><Types '
+        'xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'),
     '_rels/.rels': utf8.encode(
       '<?xml version="1.0"?><Relationships '
       'xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
@@ -316,8 +315,7 @@ Uint8List _pptxPackage(
       'xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
       '$rels</Relationships>',
     ),
-    for (var i = 0; i < count; i++)
-      'ppt/slides/slide${i + 1}.xml': slides[i],
+    for (var i = 0; i < count; i++) 'ppt/slides/slide${i + 1}.xml': slides[i],
     ...extra,
   };
   return _zipBytes(files);
@@ -618,8 +616,7 @@ void main() {
 
   group('legacy office binary extraction', () {
     test('legacy PPT reads CFB mini-stream records in slide order', () {
-      final preview =
-          buildDocumentPreview('deck.ppt', legacyPptFixture());
+      final preview = buildDocumentPreview('deck.ppt', legacyPptFixture());
       expect(preview.badge, 'PPT');
       expect(preview.message, isNull);
       expect(preview.notice, contains('Legacy format'));
@@ -695,8 +692,7 @@ void main() {
   });
 
   group('modern office extraction edge cases', () {
-    test('PPTX extracts charts, SmartArt, notes and strips run whitespace',
-        () {
+    test('PPTX extracts charts, SmartArt, notes and strips run whitespace', () {
       final slide1 = _pptxSlide(
         '<a:p><a:r><a:t>Quarterly </a:t></a:r>\n'
         '    <a:r><a:t>Report</a:t></a:r></a:p>'
@@ -959,8 +955,7 @@ void main() {
   });
 
   group('text, rich document and format edge cases', () {
-    test('RTF handles ansicpg1252 escapes and skips field instructions',
-        () {
+    test('RTF handles ansicpg1252 escapes and skips field instructions', () {
       const rtf = r'''{\rtf1\ansi\ansicpg1252{\fonttbl{\f0 Arial;}}
 \f0\fs24 {\field{\*\fldinst{HYPERLINK "https://example.com"}}
 {\fldrslt Link label}}\par Caf\'e9 price 5\'80\par
@@ -995,13 +990,11 @@ void main() {
 <item id="c2" href="chapter2.xhtml" media-type="application/xhtml+xml"/>
 </manifest>
 </package>''',
-          'OEBPS/chapter1.xhtml':
-              '''<?xml version="1.0" encoding="UTF-8"?>
+          'OEBPS/chapter1.xhtml': '''<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Hidden</title></head>
 <body><h1>Chapter One &mdash; Start</h1>
 <p>Copy &copy; 2026&hellip; end&nbsp;here.</p></body></html>''',
-          'OEBPS/chapter2.xhtml':
-              '''<?xml version="1.0" encoding="UTF-8"?>
+          'OEBPS/chapter2.xhtml': '''<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"><body>
 <p>Second &rsquo;quote&rsquo;.</p></body></html>''',
         }),
@@ -1020,10 +1013,8 @@ void main() {
       final loose = buildDocumentPreview(
         'loose.epub',
         _zip({
-          'chapter1.xhtml':
-              '<html><body><p>Loose one</p></body></html>',
-          'chapter2.xhtml':
-              '<html><body><p>Loose two</p></body></html>',
+          'chapter1.xhtml': '<html><body><p>Loose one</p></body></html>',
+          'chapter2.xhtml': '<html><body><p>Loose two</p></body></html>',
         }),
       );
       expect(loose.message, isNull);
@@ -1076,8 +1067,8 @@ void main() {
         _zip({
           '[Content_Types].xml':
               '<Types><Override PartName="/custom/document.xml" '
-              'ContentType="application/vnd.openxmlformats-officedocument.'
-              'wordprocessingml.document.main+xml"/></Types>',
+                  'ContentType="application/vnd.openxmlformats-officedocument.'
+                  'wordprocessingml.document.main+xml"/></Types>',
           '_rels/.rels': '''<?xml version="1.0"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1"
@@ -1129,8 +1120,8 @@ void main() {
         _zip({
           '[Content_Types].xml':
               '<Types><Override PartName="/custom/workbook.xml" '
-              'ContentType="application/vnd.openxmlformats-officedocument.'
-              'spreadsheetml.sheet.main+xml"/></Types>',
+                  'ContentType="application/vnd.openxmlformats-officedocument.'
+                  'spreadsheetml.sheet.main+xml"/></Types>',
           '_rels/.rels': '''<?xml version="1.0"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1"
@@ -1213,7 +1204,8 @@ void main() {
 <p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
  xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 <p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>'''),
-          'custom/_rels/presentation.xml.rels': utf8.encode('''<?xml version="1.0"?>
+          'custom/_rels/presentation.xml.rels':
+              utf8.encode('''<?xml version="1.0"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1"
  Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide"

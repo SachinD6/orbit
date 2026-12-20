@@ -37,8 +37,7 @@ class HybridClock implements Comparable<HybridClock> {
   int get hashCode => Object.hash(physicalMillis, counter, deviceId);
 
   @override
-  String toString() =>
-      'HybridClock($physicalMillis, $counter, $deviceId)';
+  String toString() => 'HybridClock($physicalMillis, $counter, $deviceId)';
 }
 
 enum NodeKind { folder, fileNode }

@@ -48,6 +48,8 @@ jobs:
           echo "ea4ad61eb636a3b6b0a4d8a1b57b51af187ac8724fe853bd9ce58c7ee4054bd62c4e6d7d11788c8af9ff8e95c6a52eb36a41062172022bc1cbc0567de0aec8c1  build/sqlcipher_host/sqlcipher.c" | sha512sum -c -
           gcc -shared -fPIC -O2 -DSQLITE_HAS_CODEC -DSQLITE_EXTRA_INIT=sqlcipher_extra_init -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown -DHAVE_STDINT_H -DSQLITE_DQS=0 -DSQLITE_THREADSAFE=1 -DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_TEMP_STORE=2 -DSQLITE_MAX_EXPR_DEPTH=0 -DSQLITE_OMIT_AUTHORIZATION -DSQLITE_OMIT_DECLTYPE -DSQLITE_OMIT_DEPRECATED -DSQLITE_OMIT_PROGRESS_CALLBACK -DSQLITE_OMIT_SHARED_CACHE -DSQLITE_OMIT_TCL_VARIABLE -DSQLITE_UNTESTABLE -DSQLITE_ENABLE_DBSTAT_VTAB -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_JSON1 -DSQLITE_ENABLE_RTREE build/sqlcipher_host/sqlcipher.c -lcrypto -lpthread -lm -o build/sqlcipher_host/libsqlcipher.so
       - run: flutter pub get
+      - name: Check formatting
+        run: find lib test -name '*.dart' -not -path 'lib/l10n/gen/*' -print0 | xargs -0 dart format --output=none --set-exit-if-changed
       - run: flutter analyze
       - run: flutter test --concurrency=1
       - run: flutter build apk --debug
@@ -71,5 +73,7 @@ jobs:
           channel: stable
           cache: true
       - run: dart pub get
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed bin test
       - run: dart analyze
       - run: dart test

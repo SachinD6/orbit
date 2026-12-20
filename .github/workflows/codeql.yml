@@ -14,7 +14,7 @@ permissions:
 jobs:
   analyze:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -24,8 +24,32 @@ jobs:
       - uses: github/codeql-action/init@v3
         with:
           languages: ${{ matrix.language }}
-          build-mode: none
+          build-mode: ${{ matrix.language == 'java-kotlin' && 'manual' || 'none' }}
           queries: security-extended
+      # Java/Kotlin needs a real build for the extractor to see compiled
+      # Android sources; build the debug APK the same way CI does.
+      - if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - if: matrix.language == 'java-kotlin'
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+          cache: true
+      - if: matrix.language == 'java-kotlin'
+        name: Install Android NDK and CMake for pdfrx
+        run: |
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.1.12297006" "cmake;3.22.1"
+      - if: matrix.language == 'java-kotlin'
+        name: Build debug APK for CodeQL
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter build apk --debug
       - uses: github/codeql-action/analyze@v3
         with:
           category: '/language:${{ matrix.language }}'

@@ -50,9 +50,8 @@ int cp1252CodeUnit(int byte) {
 }
 
 String decodeCp1252(Uint8List bytes, {int start = 0, int? end}) {
-  final limit = end == null
-      ? bytes.length
-      : (end > bytes.length ? bytes.length : end);
+  final limit =
+      end == null ? bytes.length : (end > bytes.length ? bytes.length : end);
   final out = StringBuffer();
   for (var index = start; index < limit; index++) {
     out.writeCharCode(cp1252CodeUnit(bytes[index]));
@@ -197,7 +196,8 @@ LegacyOfficeResult _extractLegacyPpt(_CompoundFile cfb, Uint8List raw) {
     final formatted = _formatPptSlides(slides);
     final notices = <String>[
       legacyParsedNotice,
-      if (parsed.omitted) 'Only the first $maxLegacySlides slides were extracted.',
+      if (parsed.omitted)
+        'Only the first $maxLegacySlides slides were extracted.',
     ];
     return _resultFromText(
       formatted,
@@ -250,8 +250,7 @@ LegacyOfficeResult _extractLegacyDoc(_CompoundFile cfb, Uint8List raw) {
 }
 
 LegacyOfficeResult _extractLegacyXls(_CompoundFile cfb, Uint8List raw) {
-  final entry =
-      cfb.findStream('Workbook') ?? cfb.findStream('Book');
+  final entry = cfb.findStream('Workbook') ?? cfb.findStream('Book');
   if (entry == null) return _fallbackLegacy(raw, 'xls');
   final stream = cfb.readStream(entry);
   final lines = _recoverTextRuns(stream);
@@ -466,9 +465,7 @@ class _CompoundFile {
 
     final miniFat = <int>[];
     if (firstMiniFatSector <= 0xFFFFFFFA && numMiniFatSectors > 0) {
-      final limitSectors = numMiniFatSectors > 4096
-          ? 4096
-          : numMiniFatSectors;
+      final limitSectors = numMiniFatSectors > 4096 ? 4096 : numMiniFatSectors;
       final miniFatBytes = _readFatChain(
         bytes,
         fat,
@@ -645,8 +642,7 @@ class _CompoundFile {
         throw const _CfbException();
       }
       final end = offset + miniSectorSize;
-      final takeEnd =
-          end <= _miniStream.length ? end : _miniStream.length;
+      final takeEnd = end <= _miniStream.length ? end : _miniStream.length;
       var chunk = Uint8List.sublistView(_miniStream, offset, takeEnd);
       final remaining = limit - out.length;
       if (chunk.length > remaining) {
@@ -927,7 +923,8 @@ void _parseOutlineSlideList(
     } else if (header.type == _rtTextBytesAtom) {
       current ??= _startOutlineSlide(outlineSlides);
       current?.addAll(
-        _normalizeBinaryText(decodeCp1252(data, start: bodyStart, end: bodyEnd)),
+        _normalizeBinaryText(
+            decodeCp1252(data, start: bodyStart, end: bodyEnd)),
       );
     } else if (header.ver == 0xF &&
         header.type != _rtNotes &&
@@ -1055,7 +1052,8 @@ List<String>? _extractWordPieceLines(
   final clx = Uint8List.sublistView(table, fcClx, fcClx + lcbClx);
   final pcdt = _findPieceTable(clx);
   if (pcdt == null) return null;
-  final plc = Uint8List.sublistView(clx, pcdt.offset, pcdt.offset + pcdt.length);
+  final plc =
+      Uint8List.sublistView(clx, pcdt.offset, pcdt.offset + pcdt.length);
   if (plc.length < 4 || (plc.length - 4) % 12 != 0) return null;
   final count = (plc.length - 4) ~/ 12;
   if (count <= 0 || count > 100000) return null;
@@ -1114,8 +1112,7 @@ List<String>? _extractWordPieceLines(
 
 // Heuristic text recovery for malformed legacy files
 
-List<String> recoverLegacyTextLines(Uint8List bytes) =>
-    _recoverTextRuns(bytes);
+List<String> recoverLegacyTextLines(Uint8List bytes) => _recoverTextRuns(bytes);
 
 List<String> _recoverTextRuns(Uint8List bytes) {
   final lines = <String>[];
@@ -1164,9 +1161,7 @@ List<String> _recoverTextRuns(Uint8List bytes) {
   while (index + 1 < bytes.length) {
     final first = bytes[index];
     final second = bytes[index + 1];
-    final code = littleEndian
-        ? first | (second << 8)
-        : (first << 8) | second;
+    final code = littleEndian ? first | (second << 8) : (first << 8) | second;
     final allowed = _isPrintableUnit(code);
     if (!allowed) break;
     if (pairs == 0 && code > 0xFF) return null;

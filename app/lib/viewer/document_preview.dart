@@ -404,7 +404,8 @@ String? _classifyArchive(Archive archive) {
     for (final file in archive.files)
       if (file.isFile) _normalizeZipPath(file.name).toLowerCase(),
   ];
-  if (names.any((name) => name == 'xl/workbook.bin' ||
+  if (names.any((name) =>
+      name == 'xl/workbook.bin' ||
       (name.startsWith('xl/') && name.endsWith('/workbook.bin')))) {
     return 'xlsb';
   }
@@ -459,9 +460,8 @@ String? _odfKindForMime(String mime) {
 
 String? _detectFlatOdf(Uint8List bytes) {
   if (bytes.isEmpty) return null;
-  final sampleBytes = bytes.length > 8192
-      ? Uint8List.sublistView(bytes, 0, 8192)
-      : bytes;
+  final sampleBytes =
+      bytes.length > 8192 ? Uint8List.sublistView(bytes, 0, 8192) : bytes;
   final String sample;
   try {
     sample = _decodeTextBytes(sampleBytes);
@@ -648,9 +648,7 @@ String _decodeUtf16(
     final code = littleEndian
         ? bytes[index] | (bytes[index + 1] << 8)
         : (bytes[index] << 8) | bytes[index + 1];
-    if (code >= 0xD800 &&
-        code <= 0xDBFF &&
-        index + 3 < bytes.length) {
+    if (code >= 0xD800 && code <= 0xDBFF && index + 3 < bytes.length) {
       final low = littleEndian
           ? bytes[index + 2] | (bytes[index + 3] << 8)
           : (bytes[index + 2] << 8) | bytes[index + 3];
@@ -693,7 +691,9 @@ String _decodeXmlText(Uint8List bytes) {
       encoding == 'latin1') {
     return decodeCp1252(bytes);
   }
-  if (encoding == 'utf-16le' || encoding == 'utf-16be' || encoding == 'utf-16') {
+  if (encoding == 'utf-16le' ||
+      encoding == 'utf-16be' ||
+      encoding == 'utf-16') {
     if (bytes.length >= 2 &&
         ((bytes[0] == 0xFF && bytes[1] == 0xFE) ||
             (bytes[0] == 0xFE && bytes[1] == 0xFF))) {
@@ -738,9 +738,8 @@ DocumentPreview _extractText(
   Uint8List bytes,
 ) {
   final truncated = bytes.length >= maxTextPreviewBytes;
-  var source = truncated
-      ? Uint8List.sublistView(bytes, 0, maxTextPreviewBytes)
-      : bytes;
+  var source =
+      truncated ? Uint8List.sublistView(bytes, 0, maxTextPreviewBytes) : bytes;
   if (truncated) source = _trimIncompleteUtf8(source);
   var text = _decodeTextBytes(source);
   if (text.trim().isEmpty) {
@@ -855,8 +854,7 @@ String _normalizeZipPath(String raw) {
 ArchiveFile? _findEntry(Archive archive, String path) {
   final wanted = _normalizeZipPath(path).toLowerCase();
   for (final file in archive.files) {
-    if (file.isFile &&
-        _normalizeZipPath(file.name).toLowerCase() == wanted) {
+    if (file.isFile && _normalizeZipPath(file.name).toLowerCase() == wanted) {
       return file;
     }
   }
@@ -1479,7 +1477,8 @@ DocumentPreview _extractXlsb(String badge, Uint8List bytes) {
   return _finish(
     badge,
     sink,
-    extraNotice: 'Binary workbook text extraction. Some content may be missing.',
+    extraNotice:
+        'Binary workbook text extraction. Some content may be missing.',
   );
 }
 
@@ -2344,8 +2343,7 @@ bool _isDigitCode(int code) => code >= 0x30 && code <= 0x39;
 
 String _epubEntryText(Uint8List raw) {
   final decoded = _decodeTextBytes(raw);
-  final source =
-      decoded.startsWith('\uFEFF') ? decoded.substring(1) : decoded;
+  final source = decoded.startsWith('\uFEFF') ? decoded.substring(1) : decoded;
   final out = StringBuffer();
   try {
     final document = XmlDocument.parse(
