@@ -25,6 +25,17 @@ Research pass for the polish work on the shell, Recent, Search, Settings, Health
 - **Settings, Health, Transfers.** Content is centered to 720 px on wide layouts, sections use inset dividers, the health ring animates in unless motion is disabled, and navigation uses `OrbitPageRoute`. All existing keys, labels, and App updates behavior are unchanged.
 - **Onboarding.** The onboarding theme now shares sheet, dialog, and snackbar treatment; steps use a 220 ms fade and rise; wordmark and card radii match the updated type and radius scale.
 
+## Premium pass research (2026-12)
+
+Sources: Material Design 3 spacing and grids (m3.material.io), Android adaptive layout guidance (developer.android.com), phone-number input pattern research (UX Patterns for Developers, Incode, SAP design system), and mobile onboarding UX studies.
+
+- **Spacing rhythm.** Material 3 spaces on an 8 dp scale (4 dp for small elements like icons) with 16 dp window margins on compact screens. Consistent spacing between related elements creates rhythm; spacing inside a group should be tighter than spacing between groups. A denser layout feels focused and serious; generous space is reserved to frame the one focal element or primary action, not dumped at the bottom of the screen.
+- **Thumb zone.** On compact screens, primary actions belong near the bottom, close to the content they submit. Onboarding screens should distribute space so the brand block sits high-center and the action group anchors to the bottom instead of leaving a dead void below the buttons.
+- **Phone entry.** A premium phone step always pair a searchable country-code selector (name or dial code search, sensible default such as +91 for India-first users) with a numeric keypad, accepts pasted international numbers starting with +, strips a national trunk zero when prefixing, and validates with instant, specific feedback. The submit button shows a busy state immediately; silent no-op taps read as broken.
+- **OTP steps.** Show progress while waiting, keep the entered number visible, offer resend, and never clear input on error without saying why.
+- **Micro-interactions.** Short emphasized transitions (180 to 260 ms), press scale on cards, selection haptics on choices, and busy spinners inside the tapped button only. Motion must settle and respect reduced-motion settings.
+- **Density.** Cards group related rows with hairline borders and soft tinted icon badges; identical elements keep identical sizes so the eye scans rhythm, not noise. Empty space inside tiles reads as unfinished, so tile height should hug badge, label, and count.
+
 ## What was deferred
 
 - A true iOS Photos style Recents grid with zoom levels and pinch to change density. Orbit needs mixed file types and filenames in the same list, so the grouped row list stays.

@@ -1,0 +1,29 @@
+name: Bug report
+description: Something in Orbit is broken or behaves unexpectedly
+title: '[Bug]: '
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: Steps to reproduce, what you expected, what happened instead.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Orbit version
+      placeholder: e.g. 0.24.0 (Settings > App updates)
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Device and Android version
+      placeholder: e.g. Pixel 8, Android 15
+  - type: textarea
+    attributes:
+      label: Vault type
+      description: Local vault, or Telegram-backed? When did the problem start (create, import, restore, update)?
+  - type: textarea
+    attributes:
+      label: Screenshots or logs
+      description: Optional. Never paste your recovery phrase, API hash, or keys.

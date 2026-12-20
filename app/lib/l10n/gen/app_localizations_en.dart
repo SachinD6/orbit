@@ -495,6 +495,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get welcomeNoAccount => 'No account. No server.';
 
   @override
+  String get welcomeFeatureEncrypted => 'Encrypted on this phone';
+
+  @override
+  String get welcomeFeatureTelegram => 'Backs up to your own Telegram channel';
+
+  @override
+  String get welcomeFeatureOffline => 'Works fully offline';
+
+  @override
   String get welcomeCreateVault => 'Create vault';
 
   @override
@@ -622,6 +631,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get telegramPhoneLabel => 'Phone number';
+
+  @override
+  String get telegramCountryCode => 'Country code';
+
+  @override
+  String get telegramCountrySearch => 'Search country or code';
 
   @override
   String get telegramSendCode => 'Send code';

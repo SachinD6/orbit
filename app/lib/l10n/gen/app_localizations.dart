@@ -973,6 +973,24 @@ abstract class AppLocalizations {
   /// **'No account. No server.'**
   String get welcomeNoAccount;
 
+  /// No description provided for @welcomeFeatureEncrypted.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted on this phone'**
+  String get welcomeFeatureEncrypted;
+
+  /// No description provided for @welcomeFeatureTelegram.
+  ///
+  /// In en, this message translates to:
+  /// **'Backs up to your own Telegram channel'**
+  String get welcomeFeatureTelegram;
+
+  /// No description provided for @welcomeFeatureOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Works fully offline'**
+  String get welcomeFeatureOffline;
+
   /// No description provided for @welcomeCreateVault.
   ///
   /// In en, this message translates to:
@@ -1230,6 +1248,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Phone number'**
   String get telegramPhoneLabel;
+
+  /// No description provided for @telegramCountryCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Country code'**
+  String get telegramCountryCode;
+
+  /// No description provided for @telegramCountrySearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search country or code'**
+  String get telegramCountrySearch;
 
   /// No description provided for @telegramSendCode.
   ///

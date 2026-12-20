@@ -160,8 +160,7 @@ abstract final class OrbitColors {
         colors: [surfaceRaised, surfaceRaised],
       );
 
-  static Color get glassTint =>
-      isDark ? const Color(0xFF1E2A38) : Colors.white;
+  static Color get glassTint => isDark ? const Color(0xFF1E2A38) : Colors.white;
   static Color get glassBorder => isDark
       ? Colors.white.withOpacity(0.10)
       : const Color(0xFF101828).withOpacity(0.08);

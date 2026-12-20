@@ -83,8 +83,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (_saving) return;
     final result = await _pushTelegramSignIn();
     if (!mounted || result == null) return;
+    // Phone sign-in only proves the Telegram account; it cannot decrypt an
+    // existing vault. Send returning users to the phrase field (the
+    // restore step offers creating a new vault for first-time users)
+    // instead of silently creating a new empty vault.
     _pendingTelegram = result;
-    await _createVault();
+    _goTo(OnboardingStep.restore);
   }
 
   Future<void> _connectTelegramForRestore() async {
@@ -205,45 +209,50 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           child: Scaffold(
             backgroundColor: OrbitColors.background,
             body: SafeArea(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: OrbitSpacing.five,
-                  vertical: OrbitSpacing.five,
-                ),
-                child: Center(
+              child: LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: OrbitSpacing.five,
+                    vertical: OrbitSpacing.five,
+                  ),
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    child: AnimatedSwitcher(
-                      duration: reduceMotion
-                          ? Duration.zero
-                          : const Duration(milliseconds: 180),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      layoutBuilder: (current, previous) => Stack(
-                        alignment: Alignment.topCenter,
-                        children: [
-                          ...previous,
-                          if (current != null) current,
-                        ],
-                      ),
-                      transitionBuilder: (child, animation) {
-                        if (reduceMotion) return child;
-                        return FadeTransition(
-                          opacity: animation,
-                          child: SlideTransition(
-                            position: Tween<Offset>(
-                              begin: const Offset(0, 0.025),
-                              end: Offset.zero,
-                            ).animate(animation),
-                            child: child,
-                          ),
-                        );
-                      },
-                      child: KeyedSubtree(
-                        key: ValueKey(_step),
-                        child: _buildStep(),
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight - OrbitSpacing.five * 2,
+                      maxWidth: 520,
+                    ),
+                    child: IntrinsicHeight(
+                      child: AnimatedSwitcher(
+                        duration: reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 180),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        layoutBuilder: (current, previous) => Stack(
+                          alignment: Alignment.topCenter,
+                          children: [
+                            ...previous,
+                            if (current != null) current,
+                          ],
+                        ),
+                        transitionBuilder: (child, animation) {
+                          if (reduceMotion) return child;
+                          return FadeTransition(
+                            opacity: animation,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: const Offset(0, 0.025),
+                                end: Offset.zero,
+                              ).animate(animation),
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: KeyedSubtree(
+                          key: ValueKey(_step),
+                          child: _buildStep(),
+                        ),
                       ),
                     ),
                   ),
@@ -272,6 +281,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             onRestore: _restoreVault,
             telegramConnected: _pendingTelegram != null,
             onTelegramSignIn: _connectTelegramForRestore,
+            onCreateNewVault: _pendingTelegram != null ? _createVault : null,
           ),
       };
 }

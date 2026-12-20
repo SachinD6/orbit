@@ -584,9 +584,16 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('telegram-password-submit')));
     await tester.pump();
-    for (var i = 0; i < 20 && created == null; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
+    await tester.pumpAndSettle();
+
+    // Sign-in alone must not silently create an empty vault. The user lands
+    // on Restore (enter the phrase) and can explicitly create a new vault.
+    expect(created, isNull);
+    expect(find.byKey(const ValueKey('restore-phrase')), findsOneWidget);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('restore-create-new-vault')),
+    );
+    await tester.tap(find.byKey(const ValueKey('restore-create-new-vault')));
     await tester.pumpAndSettle();
 
     expect(created, isNotNull);
@@ -597,6 +604,38 @@ void main() {
     expect((await credentials.readCredentials())!.apiId, 424242);
     expect(await credentials.readChatId(), isNull);
 
+    await _stop(tester);
+  });
+
+  testWidgets('country picker defaults to +91 and prefixes the number',
+      (tester) async {
+    final credentials = InMemoryTelegramCredentialStore();
+    final harness = await _pumpSignIn(tester, credentials: credentials);
+    await _driveToPhone(tester);
+
+    final chip = find.byKey(const ValueKey('telegram-country-code'));
+    expect(chip, findsOneWidget);
+    expect(find.text('+91'), findsOneWidget);
+
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    final uae = find.byKey(
+      const ValueKey('telegram-country-United Arab Emirates-+971'),
+    );
+    await tester.ensureVisible(uae);
+    await tester.tap(uae);
+    await tester.pumpAndSettle();
+    expect(find.text('+971'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('telegram-phone')),
+      '0501234567',
+    );
+    await tester.tap(find.byKey(const ValueKey('telegram-phone-submit')));
+    await tester.pump();
+    await _pumpUntil(tester, find.byKey(const ValueKey('telegram-code')));
+
+    expect(harness.transport.sent.last['phone_number'], '+971501234567');
     await _stop(tester);
   });
 }

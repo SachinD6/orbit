@@ -126,11 +126,8 @@ final Uint8List _headerAad = Uint8List.fromList([
 
 /// Encrypt [header] into a caption: `o1:` plus unpadded URL-safe base64 of
 /// nonce || ciphertext || tag.
-String encodePartHeader(
-  PartHeader header,
-  List<int> metadataKey,
-  {PartNonceSource? nonceSource}
-) {
+String encodePartHeader(PartHeader header, List<int> metadataKey,
+    {PartNonceSource? nonceSource}) {
   _checkMetadataKey(metadataKey);
   final nonce = (nonceSource ?? _secureNonce)();
   if (nonce.length != nonceLength) {

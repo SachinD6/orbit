@@ -434,7 +434,8 @@ ThemeData _buildOrbitTheme({required bool dark}) {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(OrbitRadii.medium)),
+        borderRadius:
+            const BorderRadius.all(Radius.circular(OrbitRadii.medium)),
         side: BorderSide(color: OrbitColors.hairline),
       ),
       textStyle: TextStyle(fontSize: 14, color: OrbitColors.textPrimary),

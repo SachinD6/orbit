@@ -1,0 +1,118 @@
+name: release
+
+# Push a vX.Y.Z tag (matching app/pubspec.yaml version) and this workflow
+# builds the signed release APK, verifies it, and publishes the GitHub
+# release. Required repository secrets (Settings > Secrets and variables >
+# Actions): ORBIT_KEYSTORE_BASE64, ORBIT_STORE_PASSWORD, ORBIT_KEY_PASSWORD.
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to release, e.g. v0.25.0'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+          cache: true
+      - name: Check signing secrets are configured
+        env:
+          KEYSTORE: ${{ secrets.ORBIT_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::error::ORBIT_KEYSTORE_BASE64 secret is missing. See docs/RELEASE.md to configure release signing secrets."
+            exit 1
+          fi
+      - name: Write signing keystore and key.properties
+        env:
+          KEYSTORE: ${{ secrets.ORBIT_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ORBIT_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ORBIT_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/orbit-release.jks"
+          cat > android/key.properties <<EOF
+          storeFile=$RUNNER_TEMP/orbit-release.jks
+          storePassword=$STORE_PASSWORD
+          keyAlias=orbit
+          keyPassword=$KEY_PASSWORD
+          EOF
+      - name: Install Android NDK and CMake for pdfrx
+        run: |
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.1.12297006" "cmake;3.22.1"
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test --concurrency=1
+      - name: Build signed release APK
+        run: flutter build apk --release --target-platform android-arm64,android-x64
+      - name: Verify signer, ABIs, and version
+        run: |
+          set -euo pipefail
+          cp build/app/outputs/flutter-apk/app-release.apk ../Orbit.apk
+          CERT=$("${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify --print-certs ../Orbit.apk | grep 'SHA-256 digest')
+          echo "$CERT"
+          echo "$CERT" | grep -qi '16c7f9a8ea21653625cf56ebc8fd95e7b4ce0cb9a63b574cfb44f83164bece23' \
+            || { echo "::error::APK signer is not the Orbit release key"; exit 1; }
+          LIBS=$(unzip -l ../Orbit.apk | grep -oE 'lib/[^/]+/[^ ]+\.so' | sort -u)
+          echo "$LIBS"
+          echo "$LIBS" | grep -q 'lib/arm64-v8a/libtdjson.so' \
+            || { echo "::error::arm64 libtdjson.so missing"; exit 1; }
+          if echo "$LIBS" | grep -q 'lib/x86_64/libtdjson.so'; then
+            echo "::error::libtdjson.so must stay arm64-v8a only in release"; exit 1
+          fi
+          if echo "$LIBS" | grep -qvE 'lib/(arm64-v8a|x86_64)/'; then
+            echo "::error::release APK contains an unexpected ABI"; exit 1
+          fi
+          BADGE=$("${ANDROID_HOME}/build-tools/35.0.0/aapt" dump badging ../Orbit.apk | head -1)
+          echo "$BADGE"
+          TAG="${{ inputs.tag || github.ref_name }}"
+          echo "$BADGE" | grep -q "versionName='${TAG#v}'" \
+            || { echo "::error::APK versionName does not match tag $TAG"; exit 1; }
+          sha256sum ../Orbit.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orbit.apk
+          path: Orbit.apk
+          retention-days: 30
+          if-no-files-found: error
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          NOTES="../docs/RELEASE_NOTES_${VERSION}.md"
+          if [ ! -f "$NOTES" ]; then
+            echo "::error::Release notes file $NOTES is missing"
+            exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" ../Orbit.apk --clobber
+          else
+            gh release create "$TAG" ../Orbit.apk \
+              --title "Orbit ${VERSION}" \
+              --notes-file "$NOTES" \
+              --latest
+          fi

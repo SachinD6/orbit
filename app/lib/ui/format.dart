@@ -49,39 +49,53 @@ class FileVisual {
   final Color tint;
 }
 
+/// Category hues. Saturated mid tones that stay legible on a soft tinted
+/// badge in both themes; each kind gets its own color instead of one gray.
+const Color categoryImagesTint = Color(0xFF3B82F6);
+const Color categoryVideosTint = Color(0xFF8B5CF6);
+const Color categoryAudioTint = Color(0xFF10B981);
+const Color categoryDocumentsTint = Color(0xFFF59E0B);
+
 FileVisual fileVisual(String name, {bool folder = false}) {
   if (folder) {
-    return FileVisual(Icons.folder_outlined, OrbitColors.accent);
+    return FileVisual(Icons.folder_rounded, OrbitColors.accent);
   }
   final extension = kinds.lowerExtensionOf(name);
   if (kinds.photoExtensions.contains(extension)) {
-    return FileVisual(Icons.image_outlined, OrbitColors.accentAlt);
+    return const FileVisual(Icons.image_rounded, categoryImagesTint);
   }
   if (kinds.videoExtensions.contains(extension)) {
-    return FileVisual(Icons.movie_outlined, OrbitColors.accent);
+    return const FileVisual(Icons.movie_rounded, categoryVideosTint);
   }
   if (kinds.audioExtensions.contains(extension)) {
-    return FileVisual(Icons.music_note_outlined, OrbitColors.warning);
+    return const FileVisual(Icons.music_note_rounded, categoryAudioTint);
   }
   if (kinds.documentExtensions.contains(extension)) {
-    return FileVisual(Icons.description_outlined, OrbitColors.success);
+    return const FileVisual(Icons.description_rounded, categoryDocumentsTint);
   }
   return FileVisual(
-    Icons.insert_drive_file_outlined,
+    Icons.insert_drive_file_rounded,
     OrbitColors.textSecondary,
   );
 }
 
 IconData filterIcon(FileFilter filter) => switch (filter) {
-      FileFilter.all => Icons.folder_outlined,
-      FileFilter.images => Icons.image_outlined,
-      FileFilter.videos => Icons.movie_outlined,
-      FileFilter.audio => Icons.music_note_outlined,
-      FileFilter.documents => Icons.description_outlined,
-      FileFilter.other => Icons.insert_drive_file_outlined,
+      FileFilter.all => Icons.folder_rounded,
+      FileFilter.images => Icons.image_rounded,
+      FileFilter.videos => Icons.movie_rounded,
+      FileFilter.audio => Icons.music_note_rounded,
+      FileFilter.documents => Icons.description_rounded,
+      FileFilter.other => Icons.insert_drive_file_rounded,
     };
 
-Color filterTint(FileFilter filter) => OrbitColors.textSecondary;
+Color filterTint(FileFilter filter) => switch (filter) {
+      FileFilter.all => OrbitColors.accent,
+      FileFilter.images => categoryImagesTint,
+      FileFilter.videos => categoryVideosTint,
+      FileFilter.audio => categoryAudioTint,
+      FileFilter.documents => categoryDocumentsTint,
+      FileFilter.other => OrbitColors.textSecondary,
+    };
 
 String formatBytes(int bytes) {
   if (bytes < 1024) return '$bytes B';

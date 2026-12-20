@@ -126,9 +126,7 @@ class OrbitBusyButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = outlined
-        ? OrbitColors.accent
-        : OrbitColors.onAccent;
+    final foreground = outlined ? OrbitColors.accent : OrbitColors.onAccent;
     final content = Row(
       mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
