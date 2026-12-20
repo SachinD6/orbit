@@ -51,54 +51,52 @@ class _OrbitPalette {
 // Palette pairs are tuned so body, secondary, accent, danger, success and
 // warning text all clear WCAG AA (4.5:1) on every surface they sit on.
 const _lightPalette = _OrbitPalette(
-  background: Color(0xFFF5F6F8),
-  surface: Color(0xFFECEEF2),
+  background: Color(0xFFFFFFFF),
+  surface: Color(0xFFF0F4F9),
   surfaceRaised: Color(0xFFFFFFFF),
-  hairline: Color(0xFFDCE1E8),
-  textPrimary: Color(0xFF111820),
-  textSecondary: Color(0xFF5C6B7B),
-  accent: Color(0xFF1F5AE0),
+  hairline: Color(0xFFDDE3EA),
+  textPrimary: Color(0xFF1F1F1F),
+  textSecondary: Color(0xFF444746),
+  accent: Color(0xFF0B57D0),
   onAccent: Color(0xFFFFFFFF),
-  accentSoft: Color(0xFFE6EEFF),
-  accentAlt: Color(0xFF3B82F6),
-  accentEdge: Color(0xFF60A5FA),
-  danger: Color(0xFFC81E1E),
+  accentSoft: Color(0xFFD3E3FD),
+  accentAlt: Color(0xFF5B9BF5),
+  accentEdge: Color(0xFF7FB0F8),
+  danger: Color(0xFFB3261E),
   success: Color(0xFF0E7352),
   warning: Color(0xFFA14A07),
-  heroStart: Color(0xFFF7F8FA),
-  heroMid: Color(0xFFF2F4F7),
-  heroEnd: Color(0xFFEDF1F6),
-  heroBorder: Color(0xFFD8DDE5),
+  heroStart: Color(0xFFFFFFFF),
+  heroMid: Color(0xFFF0F4F9),
+  heroEnd: Color(0xFFF0F4F9),
+  heroBorder: Color(0xFFDDE3EA),
   toastBackground: Color(0xFF1F2933),
   toastForeground: Color(0xFFFFFFFF),
-  toastAction: Color(0xFF8CC7FF),
+  toastAction: Color(0xFFA8C7FA),
 );
 
-// Dark surfaces follow Telegram's deep navy palette. The accent is bright
-// enough to read on every dark surface, so content on top switches to a deep
-// navy instead of white.
+// The dark accent is bright, so onAccent is deep blue instead of white.
 const _darkPalette = _OrbitPalette(
-  background: Color(0xFF0E1621),
-  surface: Color(0xFF17212B),
-  surfaceRaised: Color(0xFF1E2A38),
-  hairline: Color(0xFF2B3948),
-  textPrimary: Color(0xFFF5F7FA),
-  textSecondary: Color(0xFF9AA6B4),
-  accent: Color(0xFF4C9AFF),
-  onAccent: Color(0xFF07131F),
-  accentSoft: Color(0xFF122A44),
-  accentAlt: Color(0xFF6AB2FF),
-  accentEdge: Color(0xFF8CC7FF),
+  background: Color(0xFF131314),
+  surface: Color(0xFF1E1F20),
+  surfaceRaised: Color(0xFF282A2D),
+  hairline: Color(0xFF444746),
+  textPrimary: Color(0xFFE3E3E3),
+  textSecondary: Color(0xFFC4C7C5),
+  accent: Color(0xFFA8C7FA),
+  onAccent: Color(0xFF0A305F),
+  accentSoft: Color(0xFF333A45),
+  accentAlt: Color(0xFF8AB4F8),
+  accentEdge: Color(0xFFA8C7FA),
   danger: Color(0xFFFF6B6B),
   success: Color(0xFF4CD08A),
   warning: Color(0xFFF5B84B),
-  heroStart: Color(0xFF1E2E40),
-  heroMid: Color(0xFF1B2938),
-  heroEnd: Color(0xFF172330),
-  heroBorder: Color(0xFF2B3948),
-  toastBackground: Color(0xFF263645),
-  toastForeground: Color(0xFFF5F7FA),
-  toastAction: Color(0xFF7CC0FF),
+  heroStart: Color(0xFF2B2D30),
+  heroMid: Color(0xFF242628),
+  heroEnd: Color(0xFF1E1F20),
+  heroBorder: Color(0xFF444746),
+  toastBackground: Color(0xFF2E3033),
+  toastForeground: Color(0xFFE3E3E3),
+  toastAction: Color(0xFFA8C7FA),
 );
 
 bool _orbitDark = false;
@@ -160,7 +158,7 @@ abstract final class OrbitColors {
         colors: [surfaceRaised, surfaceRaised],
       );
 
-  static Color get glassTint => isDark ? const Color(0xFF1E2A38) : Colors.white;
+  static Color get glassTint => isDark ? surfaceRaised : Colors.white;
   static Color get glassBorder => isDark
       ? Colors.white.withOpacity(0.10)
       : const Color(0xFF101828).withOpacity(0.08);
@@ -169,15 +167,15 @@ abstract final class OrbitColors {
 }
 
 abstract final class OrbitRadii {
-  static const small = 10.0;
-  static const medium = 12.0;
-  static const large = 16.0;
-  static const dialog = 16.0;
-  static const xl = 22.0;
-  static const sheet = 20.0;
-  static const tile = 12.0;
+  static const small = 12.0;
+  static const medium = 16.0;
+  static const large = 24.0;
+  static const dialog = 28.0;
+  static const xl = 28.0;
+  static const sheet = 28.0;
+  static const tile = 16.0;
   static const toast = 14.0;
-  static const nav = 24.0;
+  static const nav = 28.0;
   static const full = 999.0;
 }
 
