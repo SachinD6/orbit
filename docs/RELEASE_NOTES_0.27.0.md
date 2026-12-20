@@ -28,8 +28,8 @@ Orbit 0.27.0 finishes the Google Photos redesign. The Library home becomes Recen
 
 ## Verification
 
-- Release APK: 55,849,910 bytes (55.8 MB), versionCode 31, versionName 0.27.0, signed with the Orbit release key (`CN=Orbit`, certificate SHA-256 `16c7f9a8ea21653625cf56ebc8fd95e7b4ce0cb9a63b574cfb44f83164bece23`), arm64-v8a and x86_64, minSdk 26, compressed jniLibs.
-- SHA-256 of `Orbit.apk`: be141c3efd8ceb4c6ece9e7ffbeb3773ad9463af91d73cb010c8af1cae02df18
+- Release APK: 55,850,694 bytes (55.8 MB), versionCode 31, versionName 0.27.0, signed with the Orbit release key (`CN=Orbit`, certificate SHA-256 `16c7f9a8ea21653625cf56ebc8fd95e7b4ce0cb9a63b574cfb44f83164bece23`), arm64-v8a and x86_64, minSdk 26, compressed jniLibs.
+- SHA-256 of `Orbit.apk`: 272a960558416d07da5dfb9064baf0a900a05a493c205019fe6d795a8aba3bd7
 - App suite: 800 tests pass, 2 skipped by design. `flutter analyze` clean. Format gate clean.
 - Signed release APK smoke-checked on the Android 14 emulator. Empty home fills the screen with sections. Inner timeline grid, tabs, and date headers verified in light and dark.
 
