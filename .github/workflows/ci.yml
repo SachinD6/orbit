@@ -24,8 +24,8 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -53,7 +53,7 @@ jobs:
       - run: flutter analyze
       - run: flutter test --concurrency=1
       - run: flutter build apk --debug
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: orbit-debug-apk
           path: app/build/app/outputs/flutter-apk/app-debug.apk
@@ -66,7 +66,7 @@ jobs:
       run:
         working-directory: tool/orbit_cli
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.24.5'
