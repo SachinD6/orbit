@@ -2,14 +2,16 @@
 
 ## Release
 
-Orbit 0.26.0 is public.
+Orbit 0.27.0 is public.
 
 - Repo. https://github.com/SachinD6/orbit
 - Site. https://sachind6.github.io/orbit/
 - Direct APK. https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk
 - APK. About 55.8 MB, arm64-v8a and x86_64, signed with the Orbit release key. Release packages `libtdjson.so` for arm64 only. Debug packages the x86_64 library for emulators.
-- SHA-256. 7b597d73c509b87166217819fe921019e9308cc8f0bbbf3610fb0d4da8068601
+- SHA-256. be141c3efd8ceb4c6ece9e7ffbeb3773ad9463af91d73cb010c8af1cae02df18
 - Install guide. docs/INSTALL.md
+
+0.27.0 Files home and Photos timeline checks on Android 14 x86_64 emulator. The signed release APK (0.27.0+31, CN=Orbit, arm64-v8a and x86_64, libtdjson.so arm64 only, PDFium + pdfrx + Media3, compressed jniLibs, minSdk 26, 55,849,910 bytes, SHA-256 `be141c3efd8ceb4c6ece9e7ffbeb3773ad9463af91d73cb010c8af1cae02df18`) was installed and smoke-checked: empty home fills the screen with Recent, Categories, and Collections sections, inner timeline grid with square tiles and date headers verified in light and dark. Home top stack removed (no title, search bar, or summary pill), Recent cards on top, Categories wide rows with sizes including an Apps lens, Collections with Favourites and a Safe folder placeholder. Inner pages gained label tabs, full-bleed square grids with size badges, per-day date headers with section select, and a draggable month scrubber. Bottom nav capsule overlaps its detached search circle with no gap. Full app suite 800 tests passed, 2 skipped by design; `flutter analyze` clean; format gate clean.
 
 0.26.0 Google Photos design system checks on Android 14 x86_64 emulator. The signed release APK (0.26.0+30, CN=Orbit, arm64-v8a and x86_64, libtdjson.so arm64 only, PDFium + pdfrx + Media3, compressed jniLibs, minSdk 26, 55,824,086 bytes, SHA-256 `7b597d73c509b87166217819fe921019e9308cc8f0bbbf3610fb0d4da8068601`) was installed and smoke-checked: pill top bar, fitted medallion category grid, segmented pill navigation in light and dark. Neutral palette (`#131314` dark, white and `#F0F4F9` light), 24 to 32 radii, structural Library home (no title or search rows) replacing the wrap grid, and a custom Photos capsule nav with horizontal active pill plus detached search circle. Full app suite 797 tests passed, 2 skipped by design; `flutter analyze` clean; format gate clean.
 
