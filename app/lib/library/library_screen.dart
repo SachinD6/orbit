@@ -874,7 +874,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         message: l10n.librarySearchTooltip,
         child: Material(
           color: OrbitColors.surfaceRaised,
-          borderRadius: BorderRadius.circular(OrbitRadii.medium),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(OrbitRadii.medium),
+            side: BorderSide(color: OrbitColors.hairline),
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             key: const ValueKey('library-search'),
@@ -1000,9 +1003,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
               OrbitSpacing.three,
-              OrbitSpacing.three,
+              OrbitSpacing.four,
               OrbitSpacing.two,
-              OrbitSpacing.three,
+              OrbitSpacing.four,
             ),
             child: Row(
               children: [
@@ -1099,7 +1102,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     ),
                     onTap: () => _openCategory(filter),
                     child: Container(
-                      constraints: const BoxConstraints(minHeight: 88),
+                      constraints: const BoxConstraints(minHeight: 116),
                       padding: const EdgeInsets.all(OrbitSpacing.three),
                       decoration: BoxDecoration(
                         color: OrbitColors.surfaceRaised,
@@ -1109,16 +1112,25 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       child: ExcludeSemantics(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            IconBadge(
-                              icon: filterIcon(filter),
-                              color: filterTint(filter),
-                              size: 36,
+                            Container(
+                              width: 56,
+                              height: 56,
+                              decoration: BoxDecoration(
+                                color: OrbitColors.surface,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                filterIcon(filter),
+                                size: 26,
+                                color: filterTint(filter),
+                              ),
                             ),
                             const SizedBox(height: OrbitSpacing.two),
                             Text(
                               localizedFilterLabel(filter, l10n),
+                              textAlign: TextAlign.center,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.titleSmall?.copyWith(
@@ -1128,6 +1140,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             const SizedBox(height: 2),
                             Text(
                               '${countFor(filter)}',
+                              textAlign: TextAlign.center,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodySmall?.copyWith(

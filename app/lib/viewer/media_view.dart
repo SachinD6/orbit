@@ -2672,8 +2672,8 @@ class _MediaViewState extends ConsumerState<MediaView>
           end: Alignment.bottomCenter,
           stops: [0.0, 0.42, 1.0],
           colors: [
-            Color(0xFF1E2E40),
-            Color(0xFF0E1621),
+            Color(0xFF2B2F36),
+            Color(0xFF131314),
             Colors.black,
           ],
         ),
@@ -2740,7 +2740,7 @@ class _MediaViewState extends ConsumerState<MediaView>
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF2B4E86), Color(0xFF17212B), Color(0xFF0E1621)],
+          colors: [Color(0xFF3D4A63), Color(0xFF23272E), Color(0xFF131314)],
         ),
         border: Border.all(color: Colors.white.withOpacity(0.10)),
         boxShadow: [
