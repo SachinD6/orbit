@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsFlag;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/viewer/gallery_entry.dart';
@@ -276,8 +277,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(ValueKey('row-$docs')), findsOneWidget);
-    final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(bar.selectedIndex, 0);
+    final semantics = tester.ensureSemantics();
+    final node = tester.getSemantics(
+      find.byKey(const ValueKey('tab-library')),
+    );
+    expect(node.hasFlag(SemanticsFlag.isSelected), isTrue);
+    semantics.dispose();
 
     await stopUi(tester);
   });

@@ -79,23 +79,23 @@ class _AppShellState extends ConsumerState<AppShell> {
         if (transfersOpen) const Positioned.fill(child: _TransfersOverlay()),
       ],
     );
-    final destinations = [
-      NavigationDestination(
-        key: const ValueKey('tab-library'),
-        icon: const Icon(Icons.folder_outlined),
-        selectedIcon: const Icon(Icons.folder_rounded),
+    final navSegments = [
+      (
+        key: 'library',
+        icon: Icons.folder_outlined,
+        selectedIcon: Icons.folder_rounded,
         label: l10n.tabLibrary,
       ),
-      NavigationDestination(
-        key: const ValueKey('tab-recent'),
-        icon: const Icon(Icons.schedule_outlined),
-        selectedIcon: const Icon(Icons.schedule_rounded),
+      (
+        key: 'recent',
+        icon: Icons.schedule_outlined,
+        selectedIcon: Icons.schedule_rounded,
         label: l10n.tabRecent,
       ),
-      NavigationDestination(
-        key: const ValueKey('tab-settings'),
-        icon: const Icon(Icons.settings_outlined),
-        selectedIcon: const Icon(Icons.settings_rounded),
+      (
+        key: 'settings',
+        icon: Icons.settings_outlined,
+        selectedIcon: Icons.settings_rounded,
         label: l10n.tabSettings,
       ),
     ];
@@ -182,11 +182,75 @@ class _AppShellState extends ConsumerState<AppShell> {
           offset: const Offset(0, 8),
         ),
       ],
-      child: NavigationBar(
+      child: SizedBox(
         height: 64,
-        selectedIndex: index,
-        onDestinationSelected: _select,
-        destinations: destinations,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              for (var i = 0; i < navSegments.length; i++)
+                Flexible(
+                  flex: i == index ? 3 : 2,
+                  child: Semantics(
+                    button: true,
+                    selected: i == index,
+                    label: navSegments[i].label,
+                    child: InkWell(
+                      key: ValueKey('tab-${navSegments[i].key}'),
+                      customBorder: const StadiumBorder(),
+                      onTap: () => _select(i),
+                      child: Center(
+                        child: AnimatedContainer(
+                          duration: orbitFade(context),
+                          curve: Curves.easeOutCubic,
+                          height: 48,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                          ),
+                          decoration: BoxDecoration(
+                            color: i == index
+                                ? OrbitColors.accentSoft
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  i == index
+                                      ? navSegments[i].selectedIcon
+                                      : navSegments[i].icon,
+                                  size: 22,
+                                  color: i == index
+                                      ? OrbitColors.textPrimary
+                                      : OrbitColors.textSecondary,
+                                ),
+                                if (i == index) ...[
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    navSegments[i].label,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelLarge
+                                        ?.copyWith(
+                                          color: OrbitColors.textPrimary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
     final mainBody = wide
