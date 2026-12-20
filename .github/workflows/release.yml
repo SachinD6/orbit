@@ -100,7 +100,7 @@ jobs:
           echo "$BADGE" | grep -q "versionName='${TAG#v}'" \
             || { echo "::error::APK versionName does not match tag $TAG"; exit 1; }
           sha256sum ../Orbit.apk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Orbit.apk
           path: Orbit.apk
