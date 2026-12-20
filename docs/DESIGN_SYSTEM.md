@@ -1,22 +1,22 @@
-# Orbit design system v3.2
+# Orbit design system v3.3
 
-Quiet, compact, fast. Telegram-like deep navy surfaces in dark mode, a compact light palette, one blue accent for action and selected state, and flat opaque cards. Content stays flat so photos and documents carry the color. Low-end phones first: no scrolling backdrop blur, images decode at bounded sizes, and motion is short and finite.
+Quiet, compact, fast. Google Photos style neutral surfaces in both themes (near-black `#131314` dark, white and `#F0F4F9` light), one calm blue accent for action and selected state, large soft radii, and flat opaque cards. Content stays flat so photos and documents carry the color. Content stays flat so photos and documents carry the color. Low-end phones first: no scrolling backdrop blur, images decode at bounded sizes, and motion is short and finite.
 
 ## Tokens
 
 Spacing follows a 4 point grid. `space1=4, space2=8, space3=12, space4=16, space6=24, space8=32, space12=48`. Shared page and row values: `OrbitSpacing.page=16`, `row=12`, `section=20`.
 
-Radii. `rSmall=10, rMedium=12, rLarge=16, rDialog=16, rXL=22, rSheet=20, rTile=12, rToast=14, rNav=24, rFull=999`.
+Radii. `rSmall=12, rMedium=16, rLarge=24, rDialog=28, rXL=28, rSheet=28, rTile=16, rToast=14, rNav=28, rFull=999`. Cards and dialogs use the large 24 to 28 range from Material 3 and Google Photos.
 
 Type. Platform variable font. Sizes `label 11/12, body 12.5/14/15, title 14/16/20, headline 24, display 34`. Headings use weight 700 with tight tracking; row titles use weight 600. Line heights 1.08 to 1.45. Dynamic type must work to 200 percent.
 
-Colour light. Background `#F5F6F8`. Surface `#ECEEF2`. Surface raised `#FFFFFF`. Hairline `#DCE1E8`. Text primary `#111820`. Text secondary `#5C6B7B`. Accent `#1F5AE0` with white content. Soft accent `#E6EEFF`. Alt accent `#3B82F6`. Accent edge `#60A5FA`. Danger `#C81E1E`. Success `#0E7352`. Warning `#A14A07`.
+Colour light. Background `#FFFFFF`. Surface `#F0F4F9`. Surface raised `#FFFFFF`. Hairline `#DDE3EA`. Text primary `#1F1F1F`. Text secondary `#444746`. Accent `#0B57D0` with white content. Soft accent `#D3E3FD`. Alt accent `#5B9BF5`. Accent edge `#7FB0F8`. Danger `#B3261E`. Success `#0E7352`. Warning `#A14A07`.
 
-Colour dark. Background `#0E1621`. Surface `#17212B`. Surface raised `#1E2A38`. Hairline `#2B3948`. Text primary `#F5F7FA`. Text secondary `#9AA6B4`. Accent `#4C9AFF` with deep navy content `#07131F`. Soft accent `#122A44`. Alt accent `#6AB2FF`. Accent edge `#8CC7FF`. Danger `#FF6B6B`. Success `#4CD08A`. Warning `#F5B84B`. Settings > Appearance switches System, Light, and Dark and persists the choice in the local database.
+Colour dark. Background `#131314`. Surface `#1E1F20`. Surface raised `#282A2D`. Hairline `#444746`. Text primary `#E3E3E3`. Text secondary `#C4C7C5`. Accent `#A8C7FA` with deep blue content `#0A305F`. Soft accent `#333A45`. Alt accent `#8AB4F8`. Accent edge `#A8C7FA`. Danger `#FF6B6B`. Success `#4CD08A`. Warning `#F5B84B`. Settings > Appearance switches System, Light, and Dark and persists the choice in the local database.
 
 Gradients. `accentGradient` runs accent to alt accent and is kept for progress fills and small accents. `heroGradient` and `cardGradient` stay quiet neutral surfaces. No aurora washes or glow shadows.
 
-Glass tokens. `glassTint` is white in light mode and `#1E2A38` in dark mode. `glassBorder` and `glassHighlight` give floating surfaces their rim and sheen. `GlassSurface` still supports blur clamped to sigma 18 for viewer controls and onboarding, but navigation, update banner, scrub preview, and other persistent chrome set `blur: 0` with an opaque raised fill so scrolling never composites a backdrop blur.
+Glass tokens. `glassTint` is white in light mode and `#282A2D` in dark mode. `glassBorder` and `glassHighlight` give floating surfaces their rim and sheen. `GlassSurface` still supports blur clamped to sigma 18 for viewer controls and onboarding, but navigation, update banner, scrub preview, and other persistent chrome set `blur: 0` with an opaque raised fill so scrolling never composites a backdrop blur.
 
 Contrast. Every text and semantic color pair on background, surface, and raised surface clears WCAG AA (4.5:1) in both themes, checked by `test/ux_polish_test.dart`. Accent is never the only carrier of meaning. High contrast mode turns glass opaque with a strong contrasting border and no blur.
 
@@ -24,11 +24,11 @@ Contrast. Every text and semantic color pair on background, surface, and raised 
 
 Backdrop. `OrbitBackdrop` is one flat background color. No glows, no gradients, no looping animation. Tabs, Recent, Settings, and Transfers use transparent scaffolds so the flat background shows through. Wide layouts center Settings, Health, and Transfers to 720 px.
 
-Cards. `OrbitCard` is a flat raised surface with a 16 radius and no shadow. List rows sit inside grouped cards with `OrbitRowDivider` separators inset to the row text. Shadows belong only to floating chrome (bottom navigation, rail, transfers pill).
+Cards. `OrbitCard` is a flat raised surface with a 24 radius, a hairline border, and no shadow. List rows sit inside grouped cards with `OrbitRowDivider` separators inset to the row text. Shadows belong only to floating chrome (bottom navigation, rail, transfers pill).
 
 Hero. The Library summary card is one press-scale target on a flat raised surface with a hairline border, a solid accent lock badge, the files and folders line, and a quiet zero-knowledge line. It opens Health.
 
-Category tiles. Five tiles in three columns on phones and five on wide layouts. Each has a flat surface tile, an icon badge, a large count, and a label. File type tiles are neutral gray with a secondary icon; folders keep the accent icon. Tapping a tile filters the list; tapping the active tile returns to All.
+Category tiles. Five tiles in three columns on phones and five on wide layouts, styled like Google Photos pinned collections. Each tile is a 116dp raised card with a hairline border, a 56dp filled medallion in the surface color holding the tinted category icon, a centered semibold label, and a centered count in secondary text. Tapping a tile opens that category page.
 
 Liquid glass. `GlassSurface` is a translucent surface with a backdrop blur clamped to sigma 18, a top-left sheen, a thin outer rim, and a subtle inner highlight. `GlassPill` and `GlassIconButton` wrap it for floating controls with a 48dp minimum hit target, selection haptic, and press scale that respects disabled animations. Persistent navigation and banners use the same rim and shadow with `blur: 0` and an opaque raised fill.
 
@@ -44,7 +44,7 @@ Thumbnails. `FileTile` renders a `ThumbnailImage` for every non-folder file when
 
 Inputs and chips. Inputs are filled, rounded 12, with an accent focus border. Search uses a 48 dp rounded 16 field with a focused accent border and icon. Filter chips are stadium pills with weight 600 labels. Unselected chips sit on raised surface with hairline border; selected chips use accent and on-accent content.
 
-Bottom sheets and dialogs. Sheet surfaces are raised with 20 top corners, zero elevation, and a visible 36x4 drag handle. Dialogs use 16 corners, zero elevation, and a hairline border. `OrbitConfirmDialog` is the shared destructive confirmation with a danger-filled confirm button; delete-to-trash, export decrypted, camera folder removal, cancel upload, and trash purge use it.
+Bottom sheets and dialogs. Sheet surfaces are raised with 28 top corners, zero elevation, and a visible 36x4 drag handle. Dialogs use 28 corners, zero elevation, and a hairline border. `OrbitConfirmDialog` is the shared destructive confirmation with a danger-filled confirm button; delete-to-trash, export decrypted, camera folder removal, cancel upload, and trash purge use it.
 
 Toasts. `OrbitToast` is the one fixed floating snackbar helper. It removes the current toast before showing the next so messages never stack, uses 12 dp side and bottom insets plus a 76 dp clearance offset on screens with a bottom bar or media controls, and keeps a 14 radius with zero elevation. Raw `SnackBar` calls are not added in owned screens.
 

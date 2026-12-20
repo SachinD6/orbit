@@ -11,7 +11,7 @@ SystemUiOverlayStyle orbitOverlayStyle({required bool dark}) =>
       statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
       statusBarBrightness: dark ? Brightness.dark : Brightness.light,
       systemNavigationBarColor:
-          dark ? const Color(0xFF0E1621) : const Color(0xFFF5F6F8),
+          dark ? const Color(0xFF131314) : const Color(0xFFFFFFFF),
       systemNavigationBarIconBrightness:
           dark ? Brightness.light : Brightness.dark,
     );
