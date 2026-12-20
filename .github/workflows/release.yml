@@ -140,7 +140,7 @@ jobs:
           version, sha = sys.argv[1], sys.argv[2]
           notes = Path(f"../docs/RELEASE_NOTES_{version}.md").read_text()
           stamped, count = re.subn(
-              r"(SHA-256 of `Orbit\.apk`[^\n]*`)[a-f0-9]{64}",
+              r"(SHA-256 of `Orbit\.apk`:\s*)[a-f0-9]{64}",
               rf"\g<1>{sha}", notes, count=1)
           if count == 0:
               stamped = notes.rstrip() + f"\n\n- SHA-256 of `Orbit.apk`: {sha}\n"

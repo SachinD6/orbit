@@ -31,8 +31,8 @@ Orbit 0.25.0 is a premium feel pass: a rebuilt onboarding flow, a fixed Telegram
 
 ## Verification
 
-- Release APK: 55,845,242 bytes (55.8 MB), versionCode 29, versionName 0.25.0, signed with the Orbit release key (`CN=Orbit`, certificate SHA-256 `16c7f9a8ea21653625cf56ebc8fd95e7b4ce0cb9a63b574cfb44f83164bece23`), arm64-v8a and x86_64, minSdk 26. `libtdjson.so` stays arm64 only; PDFium, pdfrx, and Media3 libraries are packaged for both ABIs with compressed jniLibs.
-- SHA-256 of `Orbit.apk`: 4ceb3fa7b26b0da630d1d41d9c53d0594668d5b85cef498b0d4826fb694ca95f
+- Release APK: 55,845,270 bytes (55.8 MB), versionCode 29, versionName 0.25.0, signed with the Orbit release key (`CN=Orbit`, certificate SHA-256 `16c7f9a8ea21653625cf56ebc8fd95e7b4ce0cb9a63b574cfb44f83164bece23`), arm64-v8a and x86_64, minSdk 26. `libtdjson.so` stays arm64 only; PDFium, pdfrx, and Media3 libraries are packaged for both ABIs with compressed jniLibs.
+- SHA-256 of `Orbit.apk`: 6559a3ea8934fb60d35304493ffc62b89a997cb8d7ecbdc42c45c95dcc03d724
 - App suite: 797 tests pass, 2 skipped by design. CLI: 6 tests pass. `flutter analyze` and `dart analyze` clean. Format gate clean.
 - Release APK e2e on Android 14 x86_64 emulator: 3 of 3 tests passed in 88.6 seconds against the signed release build, covering vault creation, video import, relaunch persistence, video gestures and controls, orientation, fullscreen back handling, and Favorites.
 - Release build smoke-checked on the emulator: welcome screen with distributed layout and value rows, Telegram credentials step with clustered form actions, no crashes in logcat.
