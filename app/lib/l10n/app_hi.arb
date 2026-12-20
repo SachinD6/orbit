@@ -217,6 +217,8 @@
   "libraryEncryptedOnPhone": "इस फ़ोन पर एन्क्रिप्टेड",
   "libraryEncryptedSemantics": "इस फ़ोन पर एन्क्रिप्टेड, {files}, {folders}। स्वास्थ्य खोलता है।",
   "libraryCategorySemantics": "{label}, {count}। {page} पृष्ठ खोलता है।",
+  "homeCategoriesTitle": "श्रेणियाँ",
+  "homeViewAll": "सभी देखें",
   "libraryShowListTooltip": "सूची दिखाएँ",
   "libraryShowGridTooltip": "ग्रिड दिखाएँ",
   "libraryVaultOpenFailed": "सहेजा गया वॉल्ट नहीं खुल सका।",

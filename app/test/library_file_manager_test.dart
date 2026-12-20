@@ -154,10 +154,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('library-sidebar')), findsOneWidget);
-    expect(
-      tester.widget<Text>(find.byKey(const ValueKey('library-title'))).data,
-      'Library',
-    );
+    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
     expect(find.byKey(const ValueKey('library-sort-button')), findsOneWidget);
     expect(find.byKey(const ValueKey('library-filter-button')), findsOneWidget);
 
@@ -173,10 +170,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<Text>(find.byKey(const ValueKey('library-title'))).data,
-      'Library',
-    );
+    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('library-sort-button')));
     await tester.pumpAndSettle();
@@ -311,10 +305,7 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('selection-bar')), findsNothing);
-    expect(
-      tester.widget<Text>(find.byKey(const ValueKey('library-title'))).data,
-      'Library',
-    );
+    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
 
     await tester.longPress(find.byKey(ValueKey('row-$a')));
     await tester.pumpAndSettle();
@@ -503,6 +494,10 @@ void main() {
     expect(find.byKey(const ValueKey('favorites-row')), findsNothing);
     expect(find.byKey(ValueKey('favorite-item-$a')), findsNothing);
 
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('category-documents')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('category-documents')));
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('category-item-$a')), findsOneWidget);
@@ -869,8 +864,12 @@ void main() {
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
 
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('category-documents')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('category-documents')));
     await tester.pumpAndSettle();
     await tester.longPress(find.byKey(ValueKey('category-item-$doc1')));
@@ -1006,7 +1005,7 @@ void main() {
     expect(find.byKey(const ValueKey('tags-screen')), findsOneWidget);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
     await _stop(tester);
   });
 }

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsFlag;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/viewer/gallery_entry.dart';
@@ -116,7 +117,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
     expect(find.byKey(const ValueKey('library-search')), findsOneWidget);
     expect(find.byKey(const ValueKey('library-more')), findsOneWidget);
     expect(find.byType(FilterChip), findsNothing);
@@ -135,7 +136,7 @@ void main() {
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-page')), findsNothing);
-    expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
     expect(find.byKey(ValueKey('row-$photo')), findsOneWidget);
     expect(find.byKey(ValueKey('row-$doc')), findsOneWidget);
     expect(find.byKey(ValueKey('row-$other')), findsOneWidget);
@@ -167,7 +168,7 @@ void main() {
 
     expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
     expect(find.text('3 files · 1 folder'), findsOneWidget);
-    expect(find.text('Search files'), findsOneWidget);
+    expect(find.byTooltip('Search'), findsOneWidget);
     expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
     expect(find.byKey(const ValueKey('category-videos')), findsOneWidget);
     expect(find.byKey(const ValueKey('category-documents')), findsOneWidget);
@@ -276,8 +277,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(ValueKey('row-$docs')), findsOneWidget);
-    final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(bar.selectedIndex, 0);
+    final semantics = tester.ensureSemantics();
+    final node = tester.getSemantics(
+      find.byKey(const ValueKey('tab-library')),
+    );
+    expect(node.hasFlag(SemanticsFlag.isSelected), isTrue);
+    semantics.dispose();
 
     await stopUi(tester);
   });

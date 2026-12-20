@@ -6,7 +6,7 @@ Quiet, compact, fast. Google Photos style neutral surfaces in both themes (near-
 
 Spacing follows a 4 point grid. `space1=4, space2=8, space3=12, space4=16, space6=24, space8=32, space12=48`. Shared page and row values: `OrbitSpacing.page=16`, `row=12`, `section=20`.
 
-Radii. `rSmall=12, rMedium=16, rLarge=24, rDialog=28, rXL=28, rSheet=28, rTile=16, rToast=14, rNav=28, rFull=999`. Cards and dialogs use the large 24 to 28 range from Material 3 and Google Photos.
+Radii. `rSmall=12, rMedium=16, rLarge=24, rDialog=28, rXL=28, rSheet=28, rTile=16, rToast=14, rNav=32, rFull=999`. Cards and dialogs use the large 24 to 28 range from Material 3 and Google Photos.
 
 Type. Platform variable font. Sizes `label 11/12, body 12.5/14/15, title 14/16/20, headline 24, display 34`. Headings use weight 700 with tight tracking; row titles use weight 600. Line heights 1.08 to 1.45. Dynamic type must work to 200 percent.
 
@@ -26,9 +26,9 @@ Backdrop. `OrbitBackdrop` is one flat background color. No glows, no gradients, 
 
 Cards. `OrbitCard` is a flat raised surface with a 24 radius, a hairline border, and no shadow. List rows sit inside grouped cards with `OrbitRowDivider` separators inset to the row text. Shadows belong only to floating chrome (bottom navigation, rail, transfers pill).
 
-Hero. The Library summary card is one press-scale target on a flat raised surface with a hairline border, a solid accent lock badge, the files and folders line, and a quiet zero-knowledge line. It opens Health.
+Hero. The Library summary pill sits in the root top bar title slot in place of a page title. Folder and selection modes keep the text title. The pill is about 52dp high on a flat raised surface with a hairline border and a 28 radius. A 32dp solid accent circle holds the lock icon beside an encrypted title and a files and folders line. There is no chevron. The whole pill is one press-scale target and opens Health. A same-size skeleton block shows while the summary loads.
 
-Category tiles. Five tiles in three columns on phones and five on wide layouts, styled like Google Photos pinned collections. Each tile is a 116dp raised card with a hairline border, a 56dp filled medallion in the surface color holding the tinted category icon, a centered semibold label, and a centered count in secondary text. Tapping a tile opens that category page.
+Category cards. A section header row shows the Categories title at 20px semibold on the left and an accent View all text button on the right. View all opens the all-files category page. Below it, five fixed 140dp wide cards with a 168dp minimum height sit in one horizontal row with 12dp gaps. The row has page padding at the leading edge only, so the last cards bleed off the trailing edge on narrow screens and wide layouts keep the same row. Each card is a raised surface with a hairline border and a 24 radius and 16, 20, 16, 16 padding. An 88dp filled circle in the surface color sits centered at the top and holds a 40dp thin outline category icon in primary text color. The semibold label (one line, ellipsized) and its secondary count pin to the bottom left. Tapping a card opens that category page. Pinned cards use the outline glyphs from `pinnedCategoryIcon`; other surfaces keep the filled `filterIcon` glyphs.
 
 Liquid glass. `GlassSurface` is a translucent surface with a backdrop blur clamped to sigma 18, a top-left sheen, a thin outer rim, and a subtle inner highlight. `GlassPill` and `GlassIconButton` wrap it for floating controls with a 48dp minimum hit target, selection haptic, and press scale that respects disabled animations. Persistent navigation and banners use the same rim and shadow with `blur: 0` and an opaque raised fill.
 
@@ -50,7 +50,7 @@ Toasts. `OrbitToast` is the one fixed floating snackbar helper. It removes the c
 
 Loading and busy states. `OrbitBusyButton` shows an inline 16 px spinner and disables itself while an async action runs. `OrbitLoadingBlock` covers first loads and `OrbitSkeleton` paints static neutral row placeholders. Import, move, copy, rename, save, export, selection actions, settings saves, lock, recovery, health repair, favorites, hidden, trash, tags, rewind, transfers, viewer actions, PDF, OCR, and update actions all expose a busy state.
 
-Bottom navigation. The navigation bar floats in a flat raised capsule with 24 radius, 16 side padding, a soft shadow, and a soft accent pill behind the selected destination. Wide layouts use a matching rail. The transfers progress pill floats above it. Tab switches use a 180 ms fade and 4 dp rise while each tab stays mounted, with no full-stack opacity wrapper.
+Bottom navigation. The navigation bar floats in a flat raised capsule at full pill radius (32 on the 64dp bar) with 16dp side padding, a soft shadow, and a soft accent pill behind the selected destination, matching the Google Photos capsule. Only the selected destination shows a label, and the label sits inside the pill beside its icon. Unselected destinations show the icon only. A separate 64dp circular search button sits detached at the right edge of the capsule, opening vault-wide search. Wide layouts use a matching rail with the same selected-only label rule. The transfers progress pill floats above it. Tab switches use a 180 ms fade and 4 dp rise while each tab stays mounted, with no full-stack opacity wrapper.
 
 Update banner and sheet. An available update shows an app-wide flat raised banner above the current tab with an update badge, version line, Update action, and dismiss icon. Tapping opens a bottom sheet with the version change, plain-text release notes, a thin progress bar during download, and one clear action: Update, Install, or Retry. It fits at 200 percent text and stacks the banner on narrow screens.
 
@@ -80,7 +80,7 @@ Motion and haptics. Finite motion only. Page pushes use `OrbitPageTransitionsBui
 ## Screen order
 
 1. Onboarding. Welcome, one-tap vault creation, restore, optional Telegram sign-in. Recovery phrase lives in Settings behind an explicit reveal.
-2. Library. Flat summary card, category tiles with real counts, search bar, breadcrumbs, filters, grid and list.
+2. Library. At the root the top bar holds the summary pill in the title slot with a search icon first among the actions, then Transfers and more. Content starts with the Categories header with View all and the horizontal pinned category cards with real counts, then breadcrumbs in folders, filters, grid and list. Folder and selection modes keep the text AppBar title.
 3. Recent. Files grouped by Today, Yesterday, and Earlier inside inset cards with thumbnails and a count per group.
 4. Viewer. Images, video with range streaming, audio, text, documents, and PDF.
 5. Transfers. Active cards with progress, part map, speed, ETA, and actions; completed cards below.

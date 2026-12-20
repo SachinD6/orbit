@@ -349,6 +349,8 @@
       }
     }
   },
+  "homeCategoriesTitle": "Categories",
+  "homeViewAll": "View all",
   "libraryShowListTooltip": "Show list",
   "libraryShowGridTooltip": "Show grid",
   "libraryVaultOpenFailed": "Could not open the saved vault.",

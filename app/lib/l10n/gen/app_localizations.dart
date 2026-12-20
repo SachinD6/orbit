@@ -1399,6 +1399,18 @@ abstract class AppLocalizations {
   /// **'{label}, {count}. Opens the {page} page.'**
   String libraryCategorySemantics(String label, String count, String page);
 
+  /// No description provided for @homeCategoriesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Categories'**
+  String get homeCategoriesTitle;
+
+  /// No description provided for @homeViewAll.
+  ///
+  /// In en, this message translates to:
+  /// **'View all'**
+  String get homeViewAll;
+
   /// No description provided for @libraryShowListTooltip.
   ///
   /// In en, this message translates to:

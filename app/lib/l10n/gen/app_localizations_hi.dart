@@ -714,6 +714,12 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
+  String get homeCategoriesTitle => 'श्रेणियाँ';
+
+  @override
+  String get homeViewAll => 'सभी देखें';
+
+  @override
   String get libraryShowListTooltip => 'सूची दिखाएँ';
 
   @override

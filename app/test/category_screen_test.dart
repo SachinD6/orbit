@@ -315,7 +315,7 @@ void main() {
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-page')), findsNothing);
-    expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
 
     await stopUi(tester);
   });
@@ -336,7 +336,7 @@ void main() {
     await tester.tap(find.text('Back to library'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-page')), findsNothing);
-    expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
 
     await stopUi(tester);
   });
@@ -367,6 +367,8 @@ void main() {
     await tester.pumpAndSettle();
 
     Future<void> openCategory(String name) async {
+      await tester.ensureVisible(find.byKey(ValueKey('category-$name')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey('category-$name')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
@@ -375,7 +377,8 @@ void main() {
     Future<void> backToLibrary() async {
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
+      expect(
+          find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
     }
 
     await openCategory('videos');
@@ -449,6 +452,8 @@ void main() {
       String expectedCount,
       List<String> expectedHeadings,
     ) async {
+      await tester.ensureVisible(find.byKey(ValueKey('category-$name')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey('category-$name')));
       await tester.pumpAndSettle();
       expect(find.text(expectedCount), findsOneWidget, reason: name);

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'l10n/l10n.dart';
 import 'library/library_screen.dart';
 import 'library/recent_screen.dart';
+import 'library/search_screen.dart';
 import 'library/transfers_screen.dart';
 import 'main.dart';
 import 'settings/settings_screen.dart';
@@ -78,23 +79,23 @@ class _AppShellState extends ConsumerState<AppShell> {
         if (transfersOpen) const Positioned.fill(child: _TransfersOverlay()),
       ],
     );
-    final destinations = [
-      NavigationDestination(
-        key: const ValueKey('tab-library'),
-        icon: const Icon(Icons.folder_outlined),
-        selectedIcon: const Icon(Icons.folder_rounded),
+    final navSegments = [
+      (
+        key: 'library',
+        icon: Icons.folder_outlined,
+        selectedIcon: Icons.folder_rounded,
         label: l10n.tabLibrary,
       ),
-      NavigationDestination(
-        key: const ValueKey('tab-recent'),
-        icon: const Icon(Icons.schedule_outlined),
-        selectedIcon: const Icon(Icons.schedule_rounded),
+      (
+        key: 'recent',
+        icon: Icons.schedule_outlined,
+        selectedIcon: Icons.schedule_rounded,
         label: l10n.tabRecent,
       ),
-      NavigationDestination(
-        key: const ValueKey('tab-settings'),
-        icon: const Icon(Icons.settings_outlined),
-        selectedIcon: const Icon(Icons.settings_rounded),
+      (
+        key: 'settings',
+        icon: Icons.settings_outlined,
+        selectedIcon: Icons.settings_rounded,
         label: l10n.tabSettings,
       ),
     ];
@@ -114,7 +115,6 @@ class _AppShellState extends ConsumerState<AppShell> {
       child: NavigationRail(
         selectedIndex: index,
         onDestinationSelected: _select,
-        labelType: NavigationRailLabelType.all,
         leading: const Padding(
           padding: EdgeInsets.fromLTRB(0, 14, 0, 8),
           child: _OrbitMark(),
@@ -182,11 +182,75 @@ class _AppShellState extends ConsumerState<AppShell> {
           offset: const Offset(0, 8),
         ),
       ],
-      child: NavigationBar(
+      child: SizedBox(
         height: 64,
-        selectedIndex: index,
-        onDestinationSelected: _select,
-        destinations: destinations,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              for (var i = 0; i < navSegments.length; i++)
+                Flexible(
+                  flex: i == index ? 3 : 2,
+                  child: Semantics(
+                    button: true,
+                    selected: i == index,
+                    label: navSegments[i].label,
+                    child: InkWell(
+                      key: ValueKey('tab-${navSegments[i].key}'),
+                      customBorder: const StadiumBorder(),
+                      onTap: () => _select(i),
+                      child: Center(
+                        child: AnimatedContainer(
+                          duration: orbitFade(context),
+                          curve: Curves.easeOutCubic,
+                          height: 48,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                          ),
+                          decoration: BoxDecoration(
+                            color: i == index
+                                ? OrbitColors.accentSoft
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  i == index
+                                      ? navSegments[i].selectedIcon
+                                      : navSegments[i].icon,
+                                  size: 22,
+                                  color: i == index
+                                      ? OrbitColors.textPrimary
+                                      : OrbitColors.textSecondary,
+                                ),
+                                if (i == index) ...[
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    navSegments[i].label,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelLarge
+                                        ?.copyWith(
+                                          color: OrbitColors.textPrimary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
     final mainBody = wide
@@ -228,7 +292,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         bottomNavigationBar: wide
             ? null
             : Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: SafeArea(
                   top: false,
                   child: Column(
@@ -237,7 +301,13 @@ class _AppShellState extends ConsumerState<AppShell> {
                       if (!transfersOpen) const _TransferPill(),
                       if (!transfersOpen)
                         const SizedBox(height: OrbitSpacing.one),
-                      navGlass,
+                      Row(
+                        children: [
+                          Expanded(child: navGlass),
+                          const SizedBox(width: OrbitSpacing.two),
+                          const _NavSearchButton(),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -257,6 +327,56 @@ class _AppShellState extends ConsumerState<AppShell> {
             path.sublist(0, path.length - 1);
       },
       child: scaffold,
+    );
+  }
+}
+
+class _NavSearchButton extends StatelessWidget {
+  const _NavSearchButton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: context.l10n.librarySearchTooltip,
+      button: true,
+      child: Container(
+        width: 64,
+        height: 64,
+        decoration: BoxDecoration(
+          color: OrbitColors.surfaceRaised,
+          shape: BoxShape.circle,
+          border: Border.all(color: OrbitColors.hairline),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(OrbitColors.isDark ? 0.26 : 0.08),
+              blurRadius: 18,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            key: const ValueKey('nav-search'),
+            customBorder: const CircleBorder(),
+            onTap: () {
+              HapticFeedback.selectionClick();
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const SearchScreen(),
+                ),
+              );
+            },
+            child: SizedBox.expand(
+              child: Icon(
+                Icons.search_rounded,
+                size: 24,
+                color: OrbitColors.textPrimary,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
