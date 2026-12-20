@@ -53,7 +53,7 @@ jobs:
       - run: flutter analyze
       - run: flutter test --concurrency=1
       - run: flutter build apk --debug
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: orbit-debug-apk
           path: app/build/app/outputs/flutter-apk/app-debug.apk
