@@ -5,6 +5,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsFlag;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_models/models.dart';
@@ -682,10 +683,10 @@ void main() {
 
     await tester.tap(pill);
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      0,
+    final node = tester.getSemantics(
+      find.byKey(const ValueKey('tab-library')),
     );
+    expect(node.hasFlag(SemanticsFlag.isSelected), isTrue);
     expect(find.byKey(const ValueKey('transfer-pill')), findsNothing);
     expect(find.text('one.bin'), findsOneWidget);
     expect(find.text('two.bin'), findsOneWidget);
@@ -724,10 +725,12 @@ void main() {
 
     await tester.tap(find.text('Browse library'));
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      0,
+    final semantics = tester.ensureSemantics();
+    final node = tester.getSemantics(
+      find.byKey(const ValueKey('tab-library')),
     );
+    expect(node.hasFlag(SemanticsFlag.isSelected), isTrue);
+    semantics.dispose();
     expect(find.text('Nothing here yet'), findsOneWidget);
     await _stopUi(tester, ui);
   });

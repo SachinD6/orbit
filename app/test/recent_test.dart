@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsFlag;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -144,8 +145,12 @@ void main() {
 
     await tester.tap(find.text('Browse Library'));
     await tester.pumpAndSettle();
-    final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(bar.selectedIndex, 0);
+    final semantics = tester.ensureSemantics();
+    final node = tester.getSemantics(
+      find.byKey(const ValueKey('tab-library')),
+    );
+    expect(node.hasFlag(SemanticsFlag.isSelected), isTrue);
+    semantics.dispose();
     expect(find.text('Nothing here yet'), findsOneWidget);
 
     await stopUi(tester);
