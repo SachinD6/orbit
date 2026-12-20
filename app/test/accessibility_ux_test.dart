@@ -161,7 +161,7 @@ void main() {
     await stopUi(tester);
   });
 
-  testWidgets('category strip fits a three column grid on phones',
+  testWidgets('category strip fits a two column grid on phones',
       (tester) async {
     final app = await startUi(tester, width: 390, height: 900);
     await app.service.importFile(null, 'pixel.png', base64Decode(_png));
@@ -180,12 +180,13 @@ void main() {
       rects[name] = tester.getRect(finder);
     }
     expect(rects['images']!.top, rects['videos']!.top);
-    expect(rects['videos']!.top, rects['audio']!.top);
-    expect(rects['documents']!.top, greaterThan(rects['images']!.top));
-    expect(rects['other']!.top, rects['documents']!.top);
-    expect(rects['documents']!.left, rects['images']!.left);
-    expect(rects['other']!.left, rects['videos']!.left);
-    expect(rects['videos']!.width, closeTo(rects['images']!.width, 0.1));
+    expect(rects['audio']!.top, rects['documents']!.top);
+    expect(rects['audio']!.top, greaterThan(rects['images']!.top));
+    expect(rects['other']!.top, greaterThan(rects['audio']!.top));
+    expect(rects['other']!.left, rects['images']!.left);
+    for (final rect in rects.values) {
+      expect(rect.width, closeTo(rects['images']!.width, 0.1));
+    }
     expect(
       rects.values.every((rect) => rect.left >= 16 && rect.right <= 390),
       isTrue,

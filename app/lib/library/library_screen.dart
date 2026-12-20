@@ -994,10 +994,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         };
     final theme = Theme.of(context);
     final l10n = context.l10n;
-    final radius = BorderRadius.circular(OrbitRadii.large);
+    const cardRadius = 20.0;
+    final radius = BorderRadius.circular(cardRadius);
 
     Widget cardFor(FileFilter filter, double cardWidth) {
-      final medallion = (cardWidth - 32).clamp(56.0, 88.0);
       return SizedBox(
         width: cardWidth,
         child: OrbitPressable(
@@ -1010,57 +1010,41 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ),
           onTap: () => _openCategory(filter),
           child: Container(
-            constraints: const BoxConstraints(minHeight: 168),
-            padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+            constraints: const BoxConstraints(minHeight: 64),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             decoration: BoxDecoration(
               color: OrbitColors.surfaceRaised,
               borderRadius: radius,
               border: Border.all(color: OrbitColors.hairline),
             ),
             child: ExcludeSemantics(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              child: Row(
                 children: [
-                  Align(
-                    child: Container(
-                      width: medallion,
-                      height: medallion,
-                      decoration: BoxDecoration(
-                        color: OrbitColors.surface,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        pinnedCategoryIcon(filter),
-                        size: medallion * 0.45,
-                        color: OrbitColors.textPrimary,
+                  Icon(
+                    pinnedCategoryIcon(filter),
+                    size: 24,
+                    color: OrbitColors.textPrimary,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      localizedFilterLabel(filter, l10n),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontSize: 15,
                       ),
                     ),
                   ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        localizedFilterLabel(filter, l10n),
-                        textAlign: TextAlign.start,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${countFor(filter)}',
-                        textAlign: TextAlign.start,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: OrbitColors.textSecondary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
+                  const SizedBox(width: 8),
+                  Text(
+                    '${countFor(filter)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: OrbitColors.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ],
               ),
@@ -1112,9 +1096,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ),
             child: LayoutBuilder(
               builder: (context, constraints) {
-                const gap = OrbitSpacing.three;
+                const gap = OrbitSpacing.two;
                 final available = constraints.maxWidth;
-                final columns = available >= 552 ? 5 : 3;
+                final columns = available >= 552 ? 4 : 2;
                 final cardWidth = (available - gap * (columns - 1)) / columns;
                 return Wrap(
                   spacing: gap,
