@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'db/database.dart';
 import 'l10n/l10n.dart';
 import 'library/library_screen.dart';
 import 'library/recent_screen.dart';
@@ -345,11 +346,11 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 }
 
-class _NavSearchButton extends StatelessWidget {
+class _NavSearchButton extends ConsumerWidget {
   const _NavSearchButton();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Semantics(
       label: context.l10n.librarySearchTooltip,
       button: true,
@@ -373,13 +374,16 @@ class _NavSearchButton extends StatelessWidget {
           child: InkWell(
             key: const ValueKey('nav-search'),
             customBorder: const CircleBorder(),
-            onTap: () {
+            onTap: () async {
               HapticFeedback.selectionClick();
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
+              final folder = await Navigator.of(context).push<NodeRow>(
+                MaterialPageRoute<NodeRow>(
                   builder: (_) => const SearchScreen(),
                 ),
               );
+              if (folder == null || !context.mounted) return;
+              await revealFolder(ref, folder.id);
+              ref.read(selectedTabProvider.notifier).state = 0;
             },
             child: SizedBox.expand(
               child: Icon(

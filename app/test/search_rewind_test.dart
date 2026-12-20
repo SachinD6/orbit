@@ -257,10 +257,11 @@ void main() {
   testWidgets('deleting from the viewer offers Undo and restores the row',
       (tester) async {
     final app = await _start(tester);
-    await app.service.importFile(null, 'notes.txt', utf8.encode('hello'));
+    final noteId =
+        await app.service.importFile(null, 'notes.txt', utf8.encode('hello'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('notes.txt'));
+    await tester.tap(find.byKey(ValueKey('row-$noteId')));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Delete'));
     await tester.pumpAndSettle();
@@ -275,7 +276,7 @@ void main() {
     await tester.tap(find.text('Undo'));
     await _settle(tester);
     await _settle(tester);
-    expect(find.text('notes.txt'), findsOneWidget);
+    expect(find.text('notes.txt'), findsWidgets);
     expect(await app.service.childrenOf(null), hasLength(1));
 
     await tester.pumpWidget(const SizedBox.shrink());

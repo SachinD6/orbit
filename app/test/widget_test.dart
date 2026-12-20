@@ -259,10 +259,11 @@ void main() {
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
       '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
     );
-    await readVaultService(tester).importFile(null, 'pixel.png', png);
+    final pixelId =
+        await readVaultService(tester).importFile(null, 'pixel.png', png);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('pixel.png'));
+    await tester.tap(find.byKey(ValueKey('row-$pixelId')));
     await tester.pumpAndSettle();
     final image = tester.widget<Image>(find.byType(Image));
     expect(image.semanticLabel, 'pixel.png');

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/library/category_screen.dart';
 import 'package:orbit/viewer/gallery_entry.dart';
 import 'package:orbit/viewer/viewer_screen.dart';
 
@@ -41,8 +42,12 @@ void main() {
     expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
     expect(find.byKey(const ValueKey('category-title')), findsOneWidget);
     expect(find.byKey(const ValueKey('category-count')), findsOneWidget);
-    expect(find.text('Today'), findsOneWidget);
-    expect(find.byKey(const ValueKey('category-date-Today')), findsOneWidget);
+    final heading = categoryDateHeading(DateTime.now().millisecondsSinceEpoch);
+    expect(find.text(heading), findsOneWidget);
+    expect(
+      find.byKey(ValueKey('category-date-$heading')),
+      findsOneWidget,
+    );
     expect(find.byKey(ValueKey('category-item-$second')), findsOneWidget);
     expect(tester.takeException(), isNull);
 

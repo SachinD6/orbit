@@ -180,6 +180,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('library-sort-descending')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(ValueKey('row-$fileB')));
+    await tester.pumpAndSettle();
     final yB = tester.getTopLeft(find.byKey(ValueKey('row-$fileB'))).dy;
     final yA = tester.getTopLeft(find.byKey(ValueKey('row-$fileA'))).dy;
     expect(yB, lessThan(yA));
@@ -759,7 +761,6 @@ void main() {
 
     final handle = find.byKey(ValueKey('drag-$file'));
     final target = find.byKey(ValueKey('row-$dest'));
-    await tester.ensureVisible(handle);
     final start = tester.getCenter(handle);
     final end = tester.getCenter(target);
     final gesture = await tester.startGesture(start);
@@ -804,6 +805,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('category-images')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('category-view-toggle')));
+    await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('menu-$photo1')), findsOneWidget);
     expect(find.byKey(ValueKey('menu-$photo2')), findsOneWidget);
 

@@ -920,6 +920,27 @@ class AppLocalizationsHi extends AppLocalizations {
   String get monthDec => 'दिस॰';
 
   @override
+  String get weekdayMonShort => 'सोम';
+
+  @override
+  String get weekdayTueShort => 'मंगल';
+
+  @override
+  String get weekdayWedShort => 'बुध';
+
+  @override
+  String get weekdayThuShort => 'गुरु';
+
+  @override
+  String get weekdayFriShort => 'शुक्र';
+
+  @override
+  String get weekdaySatShort => 'शनि';
+
+  @override
+  String get weekdaySunShort => 'रवि';
+
+  @override
   String get recentLoadFailed => 'हालिया फ़ाइलें लोड नहीं हो सकीं।';
 
   @override

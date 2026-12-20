@@ -11,6 +11,7 @@ import 'package:orbit/db/database.dart';
 import 'package:orbit/library/recent_screen.dart';
 import 'package:orbit/main.dart';
 import 'package:orbit/sharing/share_service.dart';
+import 'package:orbit/ui/format.dart';
 import 'package:path/path.dart' as p;
 
 import 'ui_harness.dart';
@@ -59,7 +60,7 @@ OrbitNode _node(String id, String name, DateTime time) {
 }
 
 void main() {
-  test('recent files group into today, yesterday and earlier', () {
+  test('recent files group by calendar day, newest first', () {
     final now = DateTime(2026, 12, 14, 12);
     final groups = groupRecentFiles(
       [
@@ -68,10 +69,11 @@ void main() {
         _row('c', 'yesterday.txt', now.subtract(const Duration(days: 1))),
         _row('d', 'earlier.txt', now.subtract(const Duration(days: 4))),
       ],
-      now: now,
     );
     expect(
-        groups.map((group) => group.title), ['Today', 'Yesterday', 'Earlier']);
+      groups.map((group) => group.title),
+      ['Mon, 14 Dec', 'Sun, 13 Dec', 'Thu, 10 Dec'],
+    );
     expect(groups.first.rows.map((row) => row.id), ['a', 'b']);
     expect(groups[1].rows.map((row) => row.id), ['c']);
     expect(groups.last.rows.map((row) => row.id), ['d']);
@@ -105,12 +107,31 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('tab-recent')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('recent-group-Today')), findsOneWidget);
+    String labelFor(DateTime day) =>
+        formatTimelineDate(day.millisecondsSinceEpoch);
     expect(
-      find.byKey(const ValueKey('recent-group-Yesterday')),
+      find.byKey(ValueKey('recent-group-${labelFor(dayStart)}')),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('recent-group-Earlier')), findsOneWidget);
+    expect(
+      find.byKey(
+        ValueKey(
+          'recent-group-${labelFor(dayStart.subtract(const Duration(days: 1)))}',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(
+        ValueKey(
+          'recent-group-${labelFor(dayStart.subtract(const Duration(days: 4)))}',
+        ),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('recent-view-toggle')));
+    await tester.pumpAndSettle();
 
     final todayY =
         tester.getTopLeft(find.byKey(ValueKey('recent-file-$today'))).dy;
@@ -166,6 +187,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('tab-recent')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('recent-view-toggle')));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(ValueKey('recent-menu-$id')));
@@ -223,7 +246,7 @@ void main() {
     await tester.longPress(find.byKey(ValueKey('recent-file-$a')));
     await tester.pumpAndSettle();
     expect(find.text('1 selected'), findsOneWidget);
-    expect(find.byKey(ValueKey('recent-check-$a')), findsOneWidget);
+    expect(find.byKey(ValueKey('select-check-$a')), findsOneWidget);
     expect(find.byKey(const ValueKey('selection-bar')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('selection-select-all')));
     await tester.pumpAndSettle();
@@ -290,6 +313,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('tab-recent')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('recent-view-toggle')));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(ValueKey('recent-menu-$id')));
     await tester.pumpAndSettle();
@@ -322,6 +347,33 @@ void main() {
     final file = File(paths.single);
     expect(file.existsSync(), isTrue);
     expect(file.readAsStringSync(), 'hello');
+
+    await stopUi(tester);
+  });
+
+  testWidgets('recent label tab pushes the category page and back returns',
+      (tester) async {
+    final app = await startUi(tester);
+    final photo = await app.service.importFile(
+      null,
+      'photo.png',
+      utf8.encode('img'),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('tab-recent')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('recent-file-$photo')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('timeline-tab-images')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
+    expect(find.byKey(ValueKey('category-item-$photo')), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('category-page')), findsNothing);
+    expect(find.byKey(ValueKey('recent-file-$photo')), findsOneWidget);
 
     await stopUi(tester);
   });

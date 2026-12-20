@@ -131,6 +131,24 @@ String monthShort(AppLocalizations l10n, int month) => switch (month) {
       _ => l10n.monthDec,
     };
 
+String weekdayShort(AppLocalizations l10n, int weekday) => switch (weekday) {
+      DateTime.monday => l10n.weekdayMonShort,
+      DateTime.tuesday => l10n.weekdayTueShort,
+      DateTime.wednesday => l10n.weekdayWedShort,
+      DateTime.thursday => l10n.weekdayThuShort,
+      DateTime.friday => l10n.weekdayFriShort,
+      DateTime.saturday => l10n.weekdaySatShort,
+      _ => l10n.weekdaySunShort,
+    };
+
+/// Timeline section heading, weekday first: "Sun, 13 Dec".
+String formatTimelineDate(int millis, {AppLocalizations? l10n}) {
+  final strings = l10n ?? fallbackLocalizations();
+  final date = DateTime.fromMillisecondsSinceEpoch(millis);
+  return '${weekdayShort(strings, date.weekday)}, ${date.day} '
+      '${monthShort(strings, date.month)}';
+}
+
 DateTime _dayOf(DateTime time) => DateTime(time.year, time.month, time.day);
 
 /// "Today", "Yesterday", "3 days ago", then a short date.

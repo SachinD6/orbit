@@ -198,6 +198,8 @@ void main() {
       tester.widget<Text>(find.byKey(const ValueKey('category-title'))).data,
       'Videos',
     );
+    await tester.tap(find.byKey(const ValueKey('category-view-toggle')));
+    await tester.pumpAndSettle();
     expect(find.text('clip.mp4'), findsOneWidget);
     expect(find.text('note.txt'), findsNothing);
     expect(find.text('Docs'), findsNothing);

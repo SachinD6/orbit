@@ -920,6 +920,27 @@ class AppLocalizationsEs extends AppLocalizations {
   String get monthDec => 'dic';
 
   @override
+  String get weekdayMonShort => 'lun';
+
+  @override
+  String get weekdayTueShort => 'mar';
+
+  @override
+  String get weekdayWedShort => 'mié';
+
+  @override
+  String get weekdayThuShort => 'jue';
+
+  @override
+  String get weekdayFriShort => 'vie';
+
+  @override
+  String get weekdaySatShort => 'sáb';
+
+  @override
+  String get weekdaySunShort => 'dom';
+
+  @override
   String get recentLoadFailed => 'No se pudieron cargar los archivos recientes.';
 
   @override

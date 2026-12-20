@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -590,6 +592,441 @@ class _OrbitPressableState extends State<OrbitPressable> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class OrbitPhotoTile extends StatelessWidget {
+  const OrbitPhotoTile({
+    super.key,
+    required this.nodeId,
+    required this.name,
+    required this.loadThumbnail,
+    required this.onTap,
+    required this.onLongPress,
+    this.bytes,
+    this.isVideo = false,
+    this.selecting = false,
+    this.selected = false,
+  });
+
+  final String nodeId;
+  final String name;
+  final ThumbnailLoader loadThumbnail;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+  final int? bytes;
+  final bool isVideo;
+  final bool selecting;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.maxWidth;
+        return Stack(
+          children: [
+            GestureDetector(
+              onLongPress: onLongPress,
+              child: OrbitPressable(
+                borderRadius: BorderRadius.zero,
+                scale: 0.94,
+                haptic: false,
+                semanticLabel: name,
+                onTap: onTap,
+                child: ClipRect(
+                  child: SizedBox(
+                    width: size,
+                    height: size,
+                    child: ExcludeSemantics(
+                      child: ThumbnailImage(
+                        nodeId: nodeId,
+                        name: name,
+                        size: size,
+                        borderRadius: 0,
+                        loadThumbnail: loadThumbnail,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (selected)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border.all(color: OrbitColors.accent, width: 2.5),
+                    ),
+                  ),
+                ),
+              ),
+            if (selecting)
+              Positioned(
+                top: 8,
+                right: 8,
+                child: IgnorePointer(
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      selected
+                          ? Icons.check_circle_rounded
+                          : Icons.check_circle_outline_rounded,
+                      key: ValueKey('select-check-$nodeId'),
+                      size: 22,
+                      color: selected
+                          ? OrbitColors.accent
+                          : OrbitColors.textSecondary,
+                    ),
+                  ),
+                ),
+              )
+            else if (bytes != null)
+              Positioned(
+                top: 8,
+                right: 8,
+                child: IgnorePointer(
+                  child: Text(
+                    formatBytes(bytes!),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      shadows: [
+                        Shadow(
+                          color: Color(0x99000000),
+                          blurRadius: 4,
+                          offset: Offset(0, 1),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            if (isVideo)
+              const Positioned(
+                left: 8,
+                bottom: 8,
+                child: IgnorePointer(
+                  child: Icon(
+                    Icons.play_arrow_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Callers pass a [height] that grows with the text scale.
+class OrbitFilterTabs extends StatelessWidget implements PreferredSizeWidget {
+  const OrbitFilterTabs({
+    super.key,
+    required this.active,
+    required this.onSelect,
+    this.height = 48,
+  });
+
+  static const baseHeight = 48.0;
+
+  final FileFilter active;
+  final ValueChanged<FileFilter> onSelect;
+  final double height;
+
+  @override
+  Size get preferredSize => Size.fromHeight(height);
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return SizedBox(
+      height: height,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsetsDirectional.only(start: 20),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final filter in FileFilter.values)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 24),
+                child: Semantics(
+                  button: true,
+                  selected: filter == active,
+                  label: localizedFilterLabel(filter, l10n),
+                  child: InkWell(
+                    key: ValueKey('timeline-tab-${filter.name}'),
+                    onTap: () => onSelect(filter),
+                    child: IntrinsicWidth(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              localizedFilterLabel(filter, l10n),
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: filter == active
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: filter == active
+                                    ? OrbitColors.accent
+                                    : OrbitColors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              curve: Curves.easeOut,
+                              height: 3,
+                              decoration: BoxDecoration(
+                                color: filter == active
+                                    ? OrbitColors.accent
+                                    : Colors.transparent,
+                                borderRadius:
+                                    BorderRadius.circular(OrbitRadii.full),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class OrbitDateHeader extends StatelessWidget {
+  const OrbitDateHeader({
+    super.key,
+    required this.label,
+    required this.allSelected,
+    required this.onToggle,
+    this.textKey,
+  });
+
+  final String label;
+  final bool allSelected;
+  final VoidCallback onToggle;
+  final Key? textKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      header: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          OrbitSpacing.five,
+          OrbitSpacing.four,
+          OrbitSpacing.two,
+          OrbitSpacing.two,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                key: textKey,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: OrbitColors.textPrimary,
+                ),
+              ),
+            ),
+            IconButton(
+              key: ValueKey('section-select-$label'),
+              tooltip: context.l10n.actionSelectAll,
+              onPressed: onToggle,
+              icon: Icon(
+                allSelected
+                    ? Icons.check_circle_rounded
+                    : Icons.check_circle_outline_rounded,
+                size: 26,
+                color:
+                    allSelected ? OrbitColors.accent : OrbitColors.textPrimary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class TimelineSection {
+  const TimelineSection(this.key, this.date);
+
+  final GlobalKey key;
+  final DateTime date;
+}
+
+const _scrubTrackExtent = 180.0;
+
+class OrbitTimelineScroll extends StatefulWidget {
+  const OrbitTimelineScroll({
+    super.key,
+    required this.controller,
+    required this.sections,
+    required this.topOffset,
+    required this.labelFor,
+    required this.child,
+  });
+
+  final ScrollController controller;
+  final List<TimelineSection> sections;
+  final double topOffset;
+  final String Function(DateTime date) labelFor;
+  final Widget child;
+
+  @override
+  State<OrbitTimelineScroll> createState() => _OrbitTimelineScrollState();
+}
+
+class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
+  Timer? _hideTimer;
+  String? _label;
+  var _visible = false;
+
+  @override
+  void dispose() {
+    _hideTimer?.cancel();
+    super.dispose();
+  }
+
+  void _show() {
+    _hideTimer?.cancel();
+    _hideTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) setState(() => _visible = false);
+    });
+    if (!_visible) setState(() => _visible = true);
+  }
+
+  void _updateLabel() {
+    if (widget.sections.isEmpty) return;
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final viewportTop = box.localToGlobal(Offset.zero).dy;
+    var current = widget.sections.first;
+    for (final section in widget.sections) {
+      final header =
+          section.key.currentContext?.findRenderObject() as RenderBox?;
+      if (header == null || !header.hasSize) continue;
+      final top = header.localToGlobal(Offset.zero).dy - viewportTop;
+      if (top <= widget.topOffset + 4) current = section;
+    }
+    final label = widget.labelFor(current.date);
+    if (label != _label) setState(() => _label = label);
+  }
+
+  void _onDrag(DragUpdateDetails details) {
+    _show();
+    final controller = widget.controller;
+    if (!controller.hasClients) return;
+    final max = controller.position.maxScrollExtent;
+    if (max <= 0) return;
+    final target =
+        (controller.offset + details.delta.dy / _scrubTrackExtent * max)
+            .clamp(0.0, max)
+            .toDouble();
+    controller.jumpTo(target);
+    _updateLabel();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final showPill = widget.sections.length >= 2;
+    final label = _label ??
+        (widget.sections.isEmpty
+            ? ''
+            : widget.labelFor(widget.sections.first.date));
+    return Stack(
+      children: [
+        NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            _show();
+            _updateLabel();
+            return false;
+          },
+          child: widget.child,
+        ),
+        if (showPill)
+          Positioned(
+            right: 8,
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child: AnimatedOpacity(
+                opacity: _visible ? 1 : 0,
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOut,
+                child: IgnorePointer(
+                  ignoring: !_visible,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onVerticalDragUpdate: _onDrag,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: OrbitColors.surfaceRaised.withOpacity(0.92),
+                        borderRadius: BorderRadius.circular(OrbitRadii.full),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.18),
+                            blurRadius: 12,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.keyboard_arrow_up_rounded,
+                            size: 16,
+                            color: OrbitColors.textPrimary,
+                          ),
+                          Text(
+                            label,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: OrbitColors.textPrimary,
+                            ),
+                          ),
+                          Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 16,
+                            color: OrbitColors.textPrimary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
