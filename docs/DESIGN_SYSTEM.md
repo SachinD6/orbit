@@ -6,7 +6,7 @@ Quiet, compact, fast. Google Photos style neutral surfaces in both themes (near-
 
 Spacing follows a 4 point grid. `space1=4, space2=8, space3=12, space4=16, space6=24, space8=32, space12=48`. Shared page and row values: `OrbitSpacing.page=16`, `row=12`, `section=20`.
 
-Radii. `rSmall=12, rMedium=16, rLarge=24, rDialog=28, rXL=28, rSheet=28, rTile=16, rToast=14, rNav=28, rFull=999`. Cards and dialogs use the large 24 to 28 range from Material 3 and Google Photos.
+Radii. `rSmall=12, rMedium=16, rLarge=24, rDialog=28, rXL=28, rSheet=28, rTile=16, rToast=14, rNav=32, rFull=999`. Cards and dialogs use the large 24 to 28 range from Material 3 and Google Photos.
 
 Type. Platform variable font. Sizes `label 11/12, body 12.5/14/15, title 14/16/20, headline 24, display 34`. Headings use weight 700 with tight tracking; row titles use weight 600. Line heights 1.08 to 1.45. Dynamic type must work to 200 percent.
 
@@ -50,7 +50,7 @@ Toasts. `OrbitToast` is the one fixed floating snackbar helper. It removes the c
 
 Loading and busy states. `OrbitBusyButton` shows an inline 16 px spinner and disables itself while an async action runs. `OrbitLoadingBlock` covers first loads and `OrbitSkeleton` paints static neutral row placeholders. Import, move, copy, rename, save, export, selection actions, settings saves, lock, recovery, health repair, favorites, hidden, trash, tags, rewind, transfers, viewer actions, PDF, OCR, and update actions all expose a busy state.
 
-Bottom navigation. The navigation bar floats in a flat raised capsule with 24 radius, 16 side padding, a soft shadow, and a soft accent pill behind the selected destination. Only the selected destination shows a label, and the label sits inside the pill beside its icon. Unselected destinations show the icon only. Wide layouts use a matching rail with the same selected-only label rule. The transfers progress pill floats above it. Tab switches use a 180 ms fade and 4 dp rise while each tab stays mounted, with no full-stack opacity wrapper.
+Bottom navigation. The navigation bar floats in a flat raised capsule at full pill radius (32 on the 64dp bar) with 16dp side padding, a soft shadow, and a soft accent pill behind the selected destination, matching the Google Photos capsule. Only the selected destination shows a label, and the label sits inside the pill beside its icon. Unselected destinations show the icon only. A separate 64dp circular search button sits detached at the right edge of the capsule, opening vault-wide search. Wide layouts use a matching rail with the same selected-only label rule. The transfers progress pill floats above it. Tab switches use a 180 ms fade and 4 dp rise while each tab stays mounted, with no full-stack opacity wrapper.
 
 Update banner and sheet. An available update shows an app-wide flat raised banner above the current tab with an update badge, version line, Update action, and dismiss icon. Tapping opens a bottom sheet with the version change, plain-text release notes, a thin progress bar during download, and one clear action: Update, Install, or Retry. It fits at 200 percent text and stacks the banner on narrow screens.
 

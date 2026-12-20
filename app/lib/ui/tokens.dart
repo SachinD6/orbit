@@ -175,7 +175,7 @@ abstract final class OrbitRadii {
   static const sheet = 28.0;
   static const tile = 16.0;
   static const toast = 14.0;
-  static const nav = 28.0;
+  static const nav = 32.0;
   static const full = 999.0;
 }
 

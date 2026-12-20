@@ -161,7 +161,7 @@ void main() {
     await stopUi(tester);
   });
 
-  testWidgets('category strip lays out one horizontal row on phones',
+  testWidgets('category strip fits a three column grid on phones',
       (tester) async {
     final app = await startUi(tester, width: 390, height: 900);
     await app.service.importFile(null, 'pixel.png', base64Decode(_png));
@@ -179,20 +179,17 @@ void main() {
       expect(finder, findsOneWidget, reason: name);
       rects[name] = tester.getRect(finder);
     }
-    final ordered = [
-      rects['images']!,
-      rects['videos']!,
-      rects['audio']!,
-      rects['documents']!,
-      rects['other']!,
-    ];
-    for (var i = 1; i < ordered.length; i++) {
-      expect(ordered[i].top, ordered[0].top, reason: 'same row $i');
-      expect(ordered[i].left, greaterThan(ordered[i - 1].left));
-      expect(ordered[i].width, ordered[0].width);
-    }
-    expect(ordered.first.left, 16);
-    expect(ordered.last.right, greaterThan(390));
+    expect(rects['images']!.top, rects['videos']!.top);
+    expect(rects['videos']!.top, rects['audio']!.top);
+    expect(rects['documents']!.top, greaterThan(rects['images']!.top));
+    expect(rects['other']!.top, rects['documents']!.top);
+    expect(rects['documents']!.left, rects['images']!.left);
+    expect(rects['other']!.left, rects['videos']!.left);
+    expect(rects['videos']!.width, closeTo(rects['images']!.width, 0.1));
+    expect(
+      rects.values.every((rect) => rect.left >= 16 && rect.right <= 390),
+      isTrue,
+    );
 
     final semantics = tester.ensureSemantics();
     expect(

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'l10n/l10n.dart';
 import 'library/library_screen.dart';
 import 'library/recent_screen.dart';
+import 'library/search_screen.dart';
 import 'library/transfers_screen.dart';
 import 'main.dart';
 import 'settings/settings_screen.dart';
@@ -227,7 +228,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         bottomNavigationBar: wide
             ? null
             : Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: SafeArea(
                   top: false,
                   child: Column(
@@ -236,7 +237,13 @@ class _AppShellState extends ConsumerState<AppShell> {
                       if (!transfersOpen) const _TransferPill(),
                       if (!transfersOpen)
                         const SizedBox(height: OrbitSpacing.one),
-                      navGlass,
+                      Row(
+                        children: [
+                          Expanded(child: navGlass),
+                          const SizedBox(width: OrbitSpacing.two),
+                          const _NavSearchButton(),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -256,6 +263,56 @@ class _AppShellState extends ConsumerState<AppShell> {
             path.sublist(0, path.length - 1);
       },
       child: scaffold,
+    );
+  }
+}
+
+class _NavSearchButton extends StatelessWidget {
+  const _NavSearchButton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: context.l10n.librarySearchTooltip,
+      button: true,
+      child: Container(
+        width: 64,
+        height: 64,
+        decoration: BoxDecoration(
+          color: OrbitColors.surfaceRaised,
+          shape: BoxShape.circle,
+          border: Border.all(color: OrbitColors.hairline),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(OrbitColors.isDark ? 0.26 : 0.08),
+              blurRadius: 18,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            key: const ValueKey('nav-search'),
+            customBorder: const CircleBorder(),
+            onTap: () {
+              HapticFeedback.selectionClick();
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const SearchScreen(),
+                ),
+              );
+            },
+            child: SizedBox.expand(
+              child: Icon(
+                Icons.search_rounded,
+                size: 24,
+                color: OrbitColors.textPrimary,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

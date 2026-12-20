@@ -996,9 +996,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final l10n = context.l10n;
     final radius = BorderRadius.circular(OrbitRadii.large);
 
-    Widget cardFor(FileFilter filter) {
+    Widget cardFor(FileFilter filter, double cardWidth) {
+      final medallion = (cardWidth - 32).clamp(56.0, 88.0);
       return SizedBox(
-        width: 140,
+        width: cardWidth,
         child: OrbitPressable(
           key: ValueKey('category-${filter.name}'),
           borderRadius: radius,
@@ -1023,15 +1024,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 children: [
                   Align(
                     child: Container(
-                      width: 88,
-                      height: 88,
+                      width: medallion,
+                      height: medallion,
                       decoration: BoxDecoration(
                         color: OrbitColors.surface,
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
                         pinnedCategoryIcon(filter),
-                        size: 40,
+                        size: medallion * 0.45,
                         color: OrbitColors.textPrimary,
                       ),
                     ),
@@ -1105,16 +1106,24 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ],
             ),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.only(left: OrbitSpacing.page),
-            child: Row(
-              children: [
-                for (var i = 0; i < filters.length; i++) ...[
-                  if (i > 0) const SizedBox(width: OrbitSpacing.three),
-                  cardFor(filters[i]),
-                ],
-              ],
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: OrbitSpacing.page,
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                const gap = OrbitSpacing.three;
+                final available = constraints.maxWidth;
+                final columns = available >= 552 ? 5 : 3;
+                final cardWidth = (available - gap * (columns - 1)) / columns;
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [
+                    for (final filter in filters) cardFor(filter, cardWidth),
+                  ],
+                );
+              },
             ),
           ),
         ],
