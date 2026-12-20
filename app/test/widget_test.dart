@@ -52,7 +52,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('create-vault')));
     await settleOpen(tester, opener);
 
-    expect(find.text('Nothing here yet'), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
     expect(await store.exists(), isTrue);
     expect(find.text('Save your recovery phrase'), findsNothing);
 
@@ -83,7 +83,7 @@ void main() {
     await tester.tap(find.text('Restore vault'));
     await settleOpen(tester, opener);
 
-    expect(find.text('Nothing here yet'), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
     expect(await store.readMasterKey(), key);
 
     await stopApp(tester);
@@ -116,14 +116,14 @@ void main() {
     await stopApp(tester);
   });
 
-  testWidgets('library shows its empty state with an unlocked session',
+  testWidgets('library shows its home sections with an unlocked session',
       (tester) async {
     await _pumpLibrary(tester);
 
     expect(find.text('Library'), findsWidgets);
-    expect(find.text('Nothing here yet'), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
     expect(find.text('Import'), findsWidgets);
-    expect(find.text('New folder'), findsOneWidget);
+    expect(find.text('New folder'), findsNothing);
 
     await stopApp(tester);
   });
@@ -140,7 +140,7 @@ void main() {
     await readVaultService(tester)
         .importFile(null, 'kept.txt', utf8.encode('kept'));
     await tester.pumpAndSettle();
-    expect(find.text('kept.txt'), findsOneWidget);
+    expect(find.text('kept.txt'), findsWidgets);
     await stopApp(tester);
 
     final dbFile = File(
@@ -155,7 +155,7 @@ void main() {
 
     await pumpBootstrap(tester, store: store, support: support);
 
-    expect(find.text('kept.txt'), findsOneWidget);
+    expect(find.text('kept.txt'), findsWidgets);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(OrbitApp)),
       listen: false,
@@ -221,12 +221,12 @@ void main() {
 
   testWidgets('a text file previews and deletes to Trash', (tester) async {
     await _pumpLibrary(tester);
-    await readVaultService(tester)
+    final noteId = await readVaultService(tester)
         .importFile(null, 'notes.txt', utf8.encode('hello orbit'));
     await tester.pumpAndSettle();
-    expect(find.text('notes.txt'), findsOneWidget);
+    expect(find.text('notes.txt'), findsWidgets);
 
-    await tester.tap(find.text('notes.txt'));
+    await tester.tap(find.byKey(ValueKey('row-$noteId')));
     await tester.pumpAndSettle();
     expect(find.byType(SelectableText), findsOneWidget);
     expect(
@@ -259,10 +259,11 @@ void main() {
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
       '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
     );
-    await readVaultService(tester).importFile(null, 'pixel.png', png);
+    final pixelId =
+        await readVaultService(tester).importFile(null, 'pixel.png', png);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('pixel.png'));
+    await tester.tap(find.byKey(ValueKey('row-$pixelId')));
     await tester.pumpAndSettle();
     final image = tester.widget<Image>(find.byType(Image));
     expect(image.semanticLabel, 'pixel.png');

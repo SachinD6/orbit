@@ -1411,6 +1411,30 @@ abstract class AppLocalizations {
   /// **'View all'**
   String get homeViewAll;
 
+  /// No description provided for @homeCategoryApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Apps'**
+  String get homeCategoryApps;
+
+  /// No description provided for @homeCollectionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Collections'**
+  String get homeCollectionsTitle;
+
+  /// No description provided for @homeSafeFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Safe folder'**
+  String get homeSafeFolder;
+
+  /// No description provided for @homeSafeFolderSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Safe folder is coming soon'**
+  String get homeSafeFolderSoon;
+
   /// No description provided for @libraryShowListTooltip.
   ///
   /// In en, this message translates to:
@@ -1758,6 +1782,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Dec'**
   String get monthDec;
+
+  /// No description provided for @weekdayMonShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Mon'**
+  String get weekdayMonShort;
+
+  /// No description provided for @weekdayTueShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Tue'**
+  String get weekdayTueShort;
+
+  /// No description provided for @weekdayWedShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Wed'**
+  String get weekdayWedShort;
+
+  /// No description provided for @weekdayThuShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Thu'**
+  String get weekdayThuShort;
+
+  /// No description provided for @weekdayFriShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Fri'**
+  String get weekdayFriShort;
+
+  /// No description provided for @weekdaySatShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Sat'**
+  String get weekdaySatShort;
+
+  /// No description provided for @weekdaySunShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Sun'**
+  String get weekdaySunShort;
 
   /// No description provided for @recentLoadFailed.
   ///

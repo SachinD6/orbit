@@ -306,7 +306,10 @@ class CategoryFileEntry {
   final int? size;
 }
 
-/// Live node counts across the whole vault for the Library home.
+/// Live node counts and current-version bytes across the whole vault for
+/// the Library home. [apps] and [appsBytes] cover `.apk` files only; they
+/// stay part of [other] and [otherBytes], so Apps is an extra lens over
+/// that subset rather than its own category.
 class LibrarySummary {
   const LibrarySummary({
     required this.files,
@@ -315,6 +318,13 @@ class LibrarySummary {
     required this.videos,
     required this.audio,
     required this.documents,
+    required this.apps,
+    required this.imagesBytes,
+    required this.videosBytes,
+    required this.audioBytes,
+    required this.documentsBytes,
+    required this.otherBytes,
+    required this.appsBytes,
   });
 
   final int files;
@@ -323,6 +333,13 @@ class LibrarySummary {
   final int videos;
   final int audio;
   final int documents;
+  final int apps;
+  final int imagesBytes;
+  final int videosBytes;
+  final int audioBytes;
+  final int documentsBytes;
+  final int otherBytes;
+  final int appsBytes;
 
   int get other {
     final rest = files - images - videos - audio - documents;
@@ -1041,16 +1058,24 @@ class OrbitDatabase extends _$OrbitDatabase {
     });
   }
 
-  /// One-shot live file and folder counts for the Library home. Totals come
-  /// from an index-only grouped scan over (kind, ext) for live rows. When any
-  /// tombstones exist, live descendants of trashed folders are counted once
-  /// through the parent index and subtracted, so the common no-trash case
-  /// never walks the whole tree. Extension categories match the UI filters.
+  /// One-shot live file and folder counts plus current-version bytes for
+  /// the Library home. Totals come from a grouped scan over (kind, ext)
+  /// for live rows, each file contributing its newest version size through
+  /// the same correlated seek [watchLatestSizesOf] uses. When any
+  /// tombstones exist, live descendants of trashed folders are counted
+  /// once through the parent index and subtracted, so the common no-trash
+  /// case never walks the whole tree. Extension categories match the UI
+  /// filters, and `.apk` files also feed the separate apps totals.
   Future<LibrarySummary> librarySummary() async {
+    const latestSize =
+        '(SELECT fv.size FROM file_versions fv WHERE fv.node_id = n.id '
+        'ORDER BY fv.created_physical DESC, fv.created_counter DESC, '
+        'fv.created_device DESC LIMIT 1)';
     final totalsRows = await customSelect(
-      'SELECT kind, ext, COUNT(*) AS c FROM nodes '
-      'WHERE deleted_physical IS NULL GROUP BY kind, ext',
-      readsFrom: {nodes},
+      'SELECT n.kind AS kind, n.ext AS ext, COUNT(*) AS c, '
+      'COALESCE(SUM($latestSize), 0) AS b FROM nodes n '
+      'WHERE n.deleted_physical IS NULL GROUP BY n.kind, n.ext',
+      readsFrom: {nodes, fileVersions},
     ).get();
     var files = 0;
     var folders = 0;
@@ -1058,7 +1083,14 @@ class OrbitDatabase extends _$OrbitDatabase {
     var videos = 0;
     var audio = 0;
     var documents = 0;
-    void addRow(int kind, String ext, int count, int sign) {
+    var apps = 0;
+    var imagesBytes = 0;
+    var videosBytes = 0;
+    var audioBytes = 0;
+    var documentsBytes = 0;
+    var otherBytes = 0;
+    var appsBytes = 0;
+    void addRow(int kind, String ext, int count, int bytes, int sign) {
       if (kind == NodeKind.folder.index) {
         folders += sign * count;
         return;
@@ -1067,25 +1099,38 @@ class OrbitDatabase extends _$OrbitDatabase {
       switch (categoryForExtension(ext)) {
         case FileCategory.images:
           images += sign * count;
+          imagesBytes += sign * bytes;
         case FileCategory.videos:
           videos += sign * count;
+          videosBytes += sign * bytes;
         case FileCategory.audio:
           audio += sign * count;
+          audioBytes += sign * bytes;
         case FileCategory.documents:
           documents += sign * count;
+          documentsBytes += sign * bytes;
         case FileCategory.other:
-          break;
+          otherBytes += sign * bytes;
+      }
+      if (ext == '.apk') {
+        apps += sign * count;
+        appsBytes += sign * bytes;
       }
     }
 
-    for (final row in totalsRows) {
-      addRow(
-        row.read<int>('kind'),
-        row.read<String>('ext'),
-        row.read<int>('c'),
-        1,
-      );
+    void addRows(List<QueryRow> rows, int sign) {
+      for (final row in rows) {
+        addRow(
+          row.read<int>('kind'),
+          row.read<String>('ext'),
+          row.read<int>('c'),
+          row.read<int>('b'),
+          sign,
+        );
+      }
     }
+
+    addRows(totalsRows, 1);
     final hiddenRows = await customSelect(
       'WITH RECURSIVE hidden(id) AS ('
       'SELECT n.id FROM nodes n JOIN nodes t ON n.parent_id = t.id '
@@ -1093,26 +1138,29 @@ class OrbitDatabase extends _$OrbitDatabase {
       'UNION '
       'SELECT n.id FROM nodes n JOIN hidden h ON n.parent_id = h.id'
       ') '
-      'SELECT kind, ext, COUNT(*) AS c FROM nodes '
-      'WHERE id IN (SELECT id FROM hidden) AND deleted_physical IS NULL '
-      'GROUP BY kind, ext',
-      readsFrom: {nodes},
+      'SELECT n.kind AS kind, n.ext AS ext, COUNT(*) AS c, '
+      'COALESCE(SUM($latestSize), 0) AS b FROM nodes n '
+      'WHERE n.id IN (SELECT id FROM hidden) '
+      'AND n.deleted_physical IS NULL '
+      'GROUP BY n.kind, n.ext',
+      readsFrom: {nodes, fileVersions},
     ).get();
-    for (final row in hiddenRows) {
-      addRow(
-        row.read<int>('kind'),
-        row.read<String>('ext'),
-        row.read<int>('c'),
-        -1,
-      );
-    }
+    addRows(hiddenRows, -1);
+    int live(int value) => value < 0 ? 0 : value;
     return LibrarySummary(
-      files: files < 0 ? 0 : files,
-      folders: folders < 0 ? 0 : folders,
-      images: images < 0 ? 0 : images,
-      videos: videos < 0 ? 0 : videos,
-      audio: audio < 0 ? 0 : audio,
-      documents: documents < 0 ? 0 : documents,
+      files: live(files),
+      folders: live(folders),
+      images: live(images),
+      videos: live(videos),
+      audio: live(audio),
+      documents: live(documents),
+      apps: live(apps),
+      imagesBytes: live(imagesBytes),
+      videosBytes: live(videosBytes),
+      audioBytes: live(audioBytes),
+      documentsBytes: live(documentsBytes),
+      otherBytes: live(otherBytes),
+      appsBytes: live(appsBytes),
     );
   }
 

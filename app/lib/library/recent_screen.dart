@@ -20,12 +20,39 @@ import '../ui/theme.dart';
 import '../vault/vault_service.dart';
 import '../viewer/gallery_entry.dart';
 import '../viewer/viewer_screen.dart';
+import 'category_screen.dart';
 import 'favorites_store.dart';
 
 /// Live hidden-node ids. Recent and Search filter rows through this stream so
 /// hiding an item removes it from both lists right away.
 final nodeHiddenIdsProvider = StreamProvider.autoDispose<Set<String>>(
   (ref) => ref.watch(databaseProvider).watchHiddenIds(),
+);
+
+class _RecentIdsKey {
+  const _RecentIdsKey(this.ids);
+
+  final List<String> ids;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _RecentIdsKey && _listEquals(ids, other.ids);
+
+  @override
+  int get hashCode => Object.hashAll(ids);
+}
+
+bool _listEquals(List<String> a, List<String> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+final _recentSizesProvider =
+    StreamProvider.autoDispose.family<Map<String, int>, _RecentIdsKey>(
+  (ref, key) => ref.watch(databaseProvider).watchLatestSizesOf(key.ids),
 );
 
 /// Breadcrumb path to the folder [folderId], or `Vault` at the root.
@@ -850,40 +877,29 @@ class RecentGroup {
   final List<NodeRow> rows;
 }
 
-/// Splits newest-first files into Today, Yesterday and Earlier. Kept pure so
-/// the grouping is testable without a widget.
+/// Groups newest-first files by calendar day, newest day first.
 List<RecentGroup> groupRecentFiles(
   List<NodeRow> rows, {
-  DateTime? now,
   AppLocalizations? l10n,
 }) {
   final strings = l10n ?? fallbackLocalizations();
-  final today = DateTime.now();
-  final base = now ?? today;
-  final startOfToday = DateTime(base.year, base.month, base.day);
-  final startOfYesterday = startOfToday.subtract(const Duration(days: 1));
-  final todayLabel = strings.categoryToday;
-  final yesterdayLabel = strings.categoryYesterday;
-  final earlierLabel = strings.recentEarlier;
-  final groups = <String, List<NodeRow>>{
-    todayLabel: [],
-    yesterdayLabel: [],
-    earlierLabel: [],
-  };
+  final byDay = <DateTime, List<NodeRow>>{};
+  final order = <DateTime>[];
   for (final row in rows) {
     final time = DateTime.fromMillisecondsSinceEpoch(row.updatedPhysical);
     final day = DateTime(time.year, time.month, time.day);
-    if (!day.isBefore(startOfToday)) {
-      groups[todayLabel]!.add(row);
-    } else if (!day.isBefore(startOfYesterday)) {
-      groups[yesterdayLabel]!.add(row);
-    } else {
-      groups[earlierLabel]!.add(row);
+    if (!byDay.containsKey(day)) {
+      byDay[day] = [];
+      order.add(day);
     }
+    byDay[day]!.add(row);
   }
   return [
-    for (final entry in groups.entries)
-      if (entry.value.isNotEmpty) RecentGroup(entry.key, entry.value),
+    for (final day in order)
+      RecentGroup(
+        formatTimelineDate(day.millisecondsSinceEpoch, l10n: strings),
+        byDay[day]!,
+      ),
   ];
 }
 
@@ -897,7 +913,65 @@ class RecentScreen extends ConsumerStatefulWidget {
 }
 
 class _RecentScreenState extends ConsumerState<RecentScreen> {
+  final _scrollController = ScrollController();
+  final _headerKeys = <String, GlobalKey>{};
   final Set<String> _selected = <String>{};
+  var _grid = true;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  GlobalKey _headerKeyFor(String label) =>
+      _headerKeys.putIfAbsent(label, GlobalKey.new);
+
+  void _onTabSelect(FileFilter filter) {
+    if (filter == FileFilter.all) return;
+    HapticFeedback.selectionClick();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CategoryScreen(filter: filter),
+      ),
+    );
+  }
+
+  void _toggleSection(List<NodeRow> rows) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      final ids = [for (final row in rows) row.id];
+      if (ids.every(_selected.contains)) {
+        _selected.removeAll(ids);
+      } else {
+        _selected.addAll(ids);
+      }
+    });
+  }
+
+  void _onRowTap(
+    NodeRow row,
+    List<GalleryEntry> gallery,
+    Map<String, int> galleryIndex,
+    bool selecting,
+  ) {
+    if (selecting) {
+      _toggleSelected(row.id);
+      return;
+    }
+    HapticFeedback.selectionClick();
+    final imageIndex = galleryIndex[row.id];
+    Navigator.of(context).push(
+      OrbitPageRoute<void>(
+        builder: (context) => ViewerScreen(
+          nodeId: row.id,
+          name: row.name,
+          gallery: imageIndex != null ? gallery : null,
+          initialIndex: imageIndex ?? 0,
+        ),
+      ),
+    );
+  }
 
   List<NodeRow> _visibleRows(
     AsyncValue<List<NodeRow>> files,
@@ -1011,6 +1085,26 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     final rows = _visibleRows(files, hidden);
     final selecting = _selected.isNotEmpty;
     final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
+    final sizes = ref
+            .watch(
+              _recentSizesProvider(
+                _RecentIdsKey(rows.map((row) => row.id).toList()),
+              ),
+            )
+            .valueOrNull ??
+        const <String, int>{};
+    final groups = groupRecentFiles(rows, l10n: l10n);
+    final tabsScale =
+        MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 3.0).toDouble();
+    final tabsHeight =
+        (OrbitFilterTabs.baseHeight * tabsScale).clamp(48.0, 96.0).toDouble();
+    final sections = [
+      for (final group in groups)
+        TimelineSection(
+          _headerKeyFor(group.title),
+          DateTime.fromMillisecondsSinceEpoch(group.rows.first.updatedPhysical),
+        ),
+    ];
     return PopScope(
       canPop: !selecting,
       onPopInvokedWithResult: (didPop, _) {
@@ -1023,85 +1117,121 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
         bottomNavigationBar: selecting ? _selectionBar(context) : null,
         body: SafeArea(
           top: false,
-          child: CustomScrollView(
-            slivers: [
-              SliverAppBar(
-                pinned: true,
-                toolbarHeight: 64,
-                backgroundColor: Colors.transparent,
-                surfaceTintColor: Colors.transparent,
-                scrolledUnderElevation: 0,
-                leading: selecting
-                    ? IconButton(
-                        key: const ValueKey('selection-close'),
-                        tooltip: l10n.actionCloseSelection,
-                        onPressed: _clearSelection,
-                        icon: const Icon(Icons.close_rounded),
-                      )
-                    : null,
-                flexibleSpace: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: OrbitColors.background,
-                    border: Border(
-                      bottom: BorderSide(
-                        color: OrbitColors.hairline.withOpacity(0.7),
+          child: OrbitTimelineScroll(
+            controller: _scrollController,
+            sections: sections,
+            topOffset: 64 + tabsHeight,
+            labelFor: (date) => '${monthShort(l10n, date.month)} ${date.year}',
+            child: CustomScrollView(
+              controller: _scrollController,
+              slivers: [
+                SliverAppBar(
+                  pinned: true,
+                  toolbarHeight: 64,
+                  bottom: OrbitFilterTabs(
+                    active: FileFilter.all,
+                    onSelect: _onTabSelect,
+                    height: tabsHeight,
+                  ),
+                  backgroundColor: Colors.transparent,
+                  surfaceTintColor: Colors.transparent,
+                  scrolledUnderElevation: 0,
+                  leading: selecting
+                      ? IconButton(
+                          key: const ValueKey('selection-close'),
+                          tooltip: l10n.actionCloseSelection,
+                          onPressed: _clearSelection,
+                          icon: const Icon(Icons.close_rounded),
+                        )
+                      : null,
+                  flexibleSpace: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: OrbitColors.background,
+                      border: Border(
+                        bottom: BorderSide(
+                          color: OrbitColors.hairline.withOpacity(0.7),
+                        ),
                       ),
                     ),
+                    child: const SizedBox.expand(),
                   ),
-                  child: const SizedBox.expand(),
-                ),
-                titleSpacing: OrbitSpacing.four,
-                actions: selecting
-                    ? [
-                        TextButton(
-                          key: const ValueKey('selection-select-all'),
-                          onPressed: rows.isEmpty
-                              ? null
-                              : () => _toggleSelectAll(rows),
-                          child: Text(
-                            _allSelected(rows)
-                                ? l10n.actionClearAll
-                                : l10n.actionSelectAll,
-                            style: TextStyle(
-                              color: OrbitColors.accent,
-                              fontWeight: FontWeight.w700,
+                  titleSpacing: OrbitSpacing.four,
+                  actions: selecting
+                      ? [
+                          TextButton(
+                            key: const ValueKey('selection-select-all'),
+                            onPressed: rows.isEmpty
+                                ? null
+                                : () => _toggleSelectAll(rows),
+                            child: Text(
+                              _allSelected(rows)
+                                  ? l10n.actionClearAll
+                                  : l10n.actionSelectAll,
+                              style: TextStyle(
+                                color: OrbitColors.accent,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
+                          const SizedBox(width: OrbitSpacing.two),
+                        ]
+                      : [
+                          if (rows.isNotEmpty) _recentViewToggle(),
+                          const TransfersButton(),
+                          const SizedBox(width: OrbitSpacing.four),
+                        ],
+                  title: selecting
+                      ? Text(
+                          l10n.selectionCount(_selected.length),
+                          key: const ValueKey('recent-selection-count'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: OrbitColors.textPrimary,
+                          ),
+                        )
+                      : Text(
+                          l10n.tabRecent,
+                          style: theme.textTheme.displaySmall,
                         ),
-                        const SizedBox(width: OrbitSpacing.two),
-                      ]
-                    : const [
-                        TransfersButton(),
-                        SizedBox(width: OrbitSpacing.four),
-                      ],
-                title: selecting
-                    ? Text(
-                        l10n.selectionCount(_selected.length),
-                        key: const ValueKey('recent-selection-count'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: OrbitColors.textPrimary,
-                        ),
-                      )
-                    : Text(
-                        l10n.tabRecent,
-                        style: theme.textTheme.displaySmall,
-                      ),
-              ),
-              ..._body(
-                context,
-                files,
-                rows,
-                loadThumbnail,
-                selecting,
-              ),
-              const SliverToBoxAdapter(
-                child: SizedBox(height: 96),
-              ),
-            ],
+                ),
+                ..._body(
+                  context,
+                  files,
+                  rows,
+                  groups,
+                  sizes,
+                  loadThumbnail,
+                  selecting,
+                ),
+                const SliverToBoxAdapter(
+                  child: SizedBox(height: 96),
+                ),
+              ],
+            ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _recentViewToggle() {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: OrbitColors.surfaceRaised,
+        shape: BoxShape.circle,
+        border: Border.all(color: OrbitColors.hairline),
+      ),
+      child: IconButton(
+        key: const ValueKey('recent-view-toggle'),
+        tooltip: _grid
+            ? context.l10n.libraryShowListTooltip
+            : context.l10n.libraryShowGridTooltip,
+        onPressed: () => setState(() => _grid = !_grid),
+        icon: Icon(
+          _grid ? Icons.view_list_rounded : Icons.grid_view_rounded,
+          size: 21,
         ),
       ),
     );
@@ -1164,6 +1294,8 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     BuildContext context,
     AsyncValue<List<NodeRow>> files,
     List<NodeRow> rows,
+    List<RecentGroup> groups,
+    Map<String, int> sizes,
     ThumbnailLoader loadThumbnail,
     bool selecting,
   ) {
@@ -1215,67 +1347,101 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     final galleryIndex = <String, int>{
       for (var i = 0; i < gallery.length; i++) gallery[i].nodeId: i,
     };
-    final groups = groupRecentFiles(rows, l10n: l10n);
-    return [
-      for (final group in groups)
-        SliverToBoxAdapter(
-          child: _group(
+    return _grid
+        ? _gridSlivers(
             context,
-            group,
+            groups,
+            sizes,
             loadThumbnail,
             gallery,
             galleryIndex,
             selecting,
-          ),
-        ),
-    ];
+          )
+        : _listSlivers(
+            context,
+            groups,
+            loadThumbnail,
+            gallery,
+            galleryIndex,
+            selecting,
+          );
   }
 
-  Widget _group(
+  Widget _header(RecentGroup group) {
+    return SliverToBoxAdapter(
+      child: OrbitDateHeader(
+        key: _headerKeyFor(group.title),
+        label: group.title,
+        textKey: ValueKey('recent-group-${group.title}'),
+        allSelected: group.rows.every((row) => _selected.contains(row.id)),
+        onToggle: () => _toggleSection(group.rows),
+      ),
+    );
+  }
+
+  List<Widget> _gridSlivers(
     BuildContext context,
-    RecentGroup group,
+    List<RecentGroup> groups,
+    Map<String, int> sizes,
     ThumbnailLoader loadThumbnail,
     List<GalleryEntry> gallery,
     Map<String, int> galleryIndex,
     bool selecting,
   ) {
-    final theme = Theme.of(context);
-    final l10n = context.l10n;
-    final count = group.rows.length;
-    return Padding(
-      padding: const EdgeInsets.only(top: OrbitSpacing.two),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              OrbitSpacing.four,
-              OrbitSpacing.three,
-              OrbitSpacing.four,
-              OrbitSpacing.two,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Expanded(
-                  child: Text(
-                    group.title,
-                    key: ValueKey('recent-group-${group.title}'),
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: OrbitColors.textSecondary,
-                    ),
-                  ),
-                ),
-                Text(
-                  l10n.itemsCount(count),
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
-            ),
+    final width = MediaQuery.sizeOf(context).width;
+    final columns = width >= 900
+        ? 6
+        : width >= 720
+            ? 5
+            : width >= 520
+                ? 4
+                : 3;
+    return [
+      for (final group in groups) ...[
+        _header(group),
+        SliverGrid(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            mainAxisSpacing: 2,
+            crossAxisSpacing: 2,
+            childAspectRatio: 1,
           ),
-          Padding(
+          delegate: SliverChildBuilderDelegate(
+            (context, index) {
+              final row = group.rows[index];
+              return OrbitPhotoTile(
+                key: ValueKey('recent-file-${row.id}'),
+                nodeId: row.id,
+                name: row.name,
+                bytes: sizes[row.id],
+                isVideo: matchesFileFilter(row.name, FileFilter.videos),
+                loadThumbnail: loadThumbnail,
+                selecting: selecting,
+                selected: _selected.contains(row.id),
+                onTap: () => _onRowTap(row, gallery, galleryIndex, selecting),
+                onLongPress: () => _toggleSelected(row.id),
+              );
+            },
+            childCount: group.rows.length,
+          ),
+        ),
+      ],
+    ];
+  }
+
+  List<Widget> _listSlivers(
+    BuildContext context,
+    List<RecentGroup> groups,
+    ThumbnailLoader loadThumbnail,
+    List<GalleryEntry> gallery,
+    Map<String, int> galleryIndex,
+    bool selecting,
+  ) {
+    return [
+      for (final group in groups) ...[
+        _header(group),
+        SliverToBoxAdapter(
+          child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
             child: OrbitCard(
               child: Column(
@@ -1295,9 +1461,9 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
               ),
             ),
           ),
-        ],
-      ),
-    );
+        ),
+      ],
+    ];
   }
 
   Widget _row(
@@ -1311,14 +1477,14 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     final theme = Theme.of(context);
     final l10n = context.l10n;
     final folder = row.kind == NodeKind.folder.index;
-    final imageIndex = galleryIndex[row.id];
     final selected = _selected.contains(row.id);
     Widget tile = folder
         ? TypeTile(name: row.name, folder: true, size: 44)
-        : FileTile(
+        : ThumbnailImage(
             nodeId: row.id,
             name: row.name,
             size: 44,
+            borderRadius: 4,
             loadThumbnail: loadThumbnail,
           );
     if (selecting) {
@@ -1359,23 +1525,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
       color: selected ? OrbitColors.accentSoft : Colors.transparent,
       child: InkWell(
         key: ValueKey('recent-file-${row.id}'),
-        onTap: () {
-          if (selecting) {
-            _toggleSelected(row.id);
-            return;
-          }
-          HapticFeedback.selectionClick();
-          Navigator.of(context).push(
-            OrbitPageRoute<void>(
-              builder: (context) => ViewerScreen(
-                nodeId: row.id,
-                name: row.name,
-                gallery: imageIndex != null ? gallery : null,
-                initialIndex: imageIndex ?? 0,
-              ),
-            ),
-          );
-        },
+        onTap: () => _onRowTap(row, gallery, galleryIndex, selecting),
         onLongPress: () => _toggleSelected(row.id),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 60),

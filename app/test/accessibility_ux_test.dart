@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/library/category_screen.dart';
 import 'package:orbit/viewer/gallery_entry.dart';
 import 'package:orbit/viewer/viewer_screen.dart';
 
@@ -28,7 +29,7 @@ void main() {
     for (final name in const [
       'images',
       'videos',
-      'audio',
+      'apps',
       'documents',
       'other',
     ]) {
@@ -41,8 +42,12 @@ void main() {
     expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
     expect(find.byKey(const ValueKey('category-title')), findsOneWidget);
     expect(find.byKey(const ValueKey('category-count')), findsOneWidget);
-    expect(find.text('Today'), findsOneWidget);
-    expect(find.byKey(const ValueKey('category-date-Today')), findsOneWidget);
+    final heading = categoryDateHeading(DateTime.now().millisecondsSinceEpoch);
+    expect(find.text(heading), findsOneWidget);
+    expect(
+      find.byKey(ValueKey('category-date-$heading')),
+      findsOneWidget,
+    );
     expect(find.byKey(ValueKey('category-item-$second')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
@@ -161,7 +166,7 @@ void main() {
     await stopUi(tester);
   });
 
-  testWidgets('category strip fits a three column grid on phones',
+  testWidgets('category wide rows fit a two column grid on phones',
       (tester) async {
     final app = await startUi(tester, width: 390, height: 900);
     await app.service.importFile(null, 'pixel.png', base64Decode(_png));
@@ -171,7 +176,7 @@ void main() {
     for (final name in const [
       'images',
       'videos',
-      'audio',
+      'apps',
       'documents',
       'other',
     ]) {
@@ -180,11 +185,12 @@ void main() {
       rects[name] = tester.getRect(finder);
     }
     expect(rects['images']!.top, rects['videos']!.top);
-    expect(rects['videos']!.top, rects['audio']!.top);
-    expect(rects['documents']!.top, greaterThan(rects['images']!.top));
-    expect(rects['other']!.top, rects['documents']!.top);
-    expect(rects['documents']!.left, rects['images']!.left);
-    expect(rects['other']!.left, rects['videos']!.left);
+    expect(rects['apps']!.top, rects['documents']!.top);
+    expect(rects['apps']!.top, greaterThan(rects['images']!.top));
+    expect(rects['other']!.top, greaterThan(rects['apps']!.top));
+    expect(rects['apps']!.left, rects['images']!.left);
+    expect(rects['other']!.left, rects['images']!.left);
+    expect(rects['documents']!.left, rects['videos']!.left);
     expect(rects['videos']!.width, closeTo(rects['images']!.width, 0.1));
     expect(
       rects.values.every((rect) => rect.left >= 16 && rect.right <= 390),

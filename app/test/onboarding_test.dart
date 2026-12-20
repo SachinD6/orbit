@@ -77,7 +77,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('create-vault')));
     await settleOpen(tester, opener);
 
-    expect(find.text('Nothing here yet'), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
     expect(await store.exists(), isTrue);
     expect(find.byKey(const ValueKey('phrase-title')), findsNothing);
     expect(find.byKey(const ValueKey('saved-phrase')), findsNothing);
@@ -88,7 +88,7 @@ void main() {
 
     // The saved key skips onboarding on the next launch.
     await pumpBootstrap(tester, store: store, support: support);
-    expect(find.text('Nothing here yet'), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
     expect(find.byKey(const ValueKey('create-vault')), findsNothing);
 
     await stopApp(tester);
@@ -174,7 +174,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('restore-vault-submit')));
     await settleOpen(tester, opener);
 
-    expect(find.text('Nothing here yet'), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
     expect(await store.readMasterKey(), key);
     expect(find.byKey(const ValueKey('phrase-title')), findsNothing);
     expect(find.byKey(const ValueKey('confirm-word-0')), findsNothing);

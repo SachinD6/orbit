@@ -154,7 +154,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('library-sidebar')), findsOneWidget);
-    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
     expect(find.byKey(const ValueKey('library-sort-button')), findsOneWidget);
     expect(find.byKey(const ValueKey('library-filter-button')), findsOneWidget);
 
@@ -170,7 +170,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('library-sort-button')));
     await tester.pumpAndSettle();
@@ -179,6 +179,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('library-sort-button')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('library-sort-descending')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(ValueKey('row-$fileB')));
     await tester.pumpAndSettle();
     final yB = tester.getTopLeft(find.byKey(ValueKey('row-$fileB'))).dy;
     final yA = tester.getTopLeft(find.byKey(ValueKey('row-$fileA'))).dy;
@@ -305,7 +307,7 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('selection-bar')), findsNothing);
-    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
 
     await tester.longPress(find.byKey(ValueKey('row-$a')));
     await tester.pumpAndSettle();
@@ -759,7 +761,6 @@ void main() {
 
     final handle = find.byKey(ValueKey('drag-$file'));
     final target = find.byKey(ValueKey('row-$dest'));
-    await tester.ensureVisible(handle);
     final start = tester.getCenter(handle);
     final end = tester.getCenter(target);
     final gesture = await tester.startGesture(start);
@@ -804,6 +805,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('category-images')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('category-view-toggle')));
+    await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('menu-$photo1')), findsOneWidget);
     expect(find.byKey(ValueKey('menu-$photo2')), findsOneWidget);
 
@@ -864,7 +867,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
 
     await tester.ensureVisible(
       find.byKey(const ValueKey('category-documents')),
@@ -1005,7 +1008,7 @@ void main() {
     expect(find.byKey(const ValueKey('tags-screen')), findsOneWidget);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
     await _stop(tester);
   });
 }

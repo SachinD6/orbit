@@ -13,7 +13,7 @@ void main() {
     await startUi(tester, width: 900, height: 800);
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
-    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('rail-settings')));
     await tester.pumpAndSettle();
@@ -31,7 +31,7 @@ void main() {
     expect(find.text('Nothing in transit'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('transfers-back')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
     await stopUi(tester);
   });
 

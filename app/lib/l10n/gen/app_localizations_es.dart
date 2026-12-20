@@ -720,6 +720,18 @@ class AppLocalizationsEs extends AppLocalizations {
   String get homeViewAll => 'Ver todo';
 
   @override
+  String get homeCategoryApps => 'Aplicaciones';
+
+  @override
+  String get homeCollectionsTitle => 'Colecciones';
+
+  @override
+  String get homeSafeFolder => 'Carpeta segura';
+
+  @override
+  String get homeSafeFolderSoon => 'La carpeta segura llegará pronto';
+
+  @override
   String get libraryShowListTooltip => 'Mostrar lista';
 
   @override
@@ -906,6 +918,27 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get monthDec => 'dic';
+
+  @override
+  String get weekdayMonShort => 'lun';
+
+  @override
+  String get weekdayTueShort => 'mar';
+
+  @override
+  String get weekdayWedShort => 'mié';
+
+  @override
+  String get weekdayThuShort => 'jue';
+
+  @override
+  String get weekdayFriShort => 'vie';
+
+  @override
+  String get weekdaySatShort => 'sáb';
+
+  @override
+  String get weekdaySunShort => 'dom';
 
   @override
   String get recentLoadFailed => 'No se pudieron cargar los archivos recientes.';

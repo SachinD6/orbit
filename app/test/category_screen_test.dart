@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -99,8 +100,7 @@ void main() {
     );
   });
 
-  test('category entries group into Today, Yesterday and dated headings', () {
-    final now = DateTime(2026, 12, 18, 12);
+  test('category entries group into weekday dated headings', () {
     int at(int daysAgo, int hour) => DateTime(
           2026,
           12,
@@ -115,12 +115,12 @@ void main() {
       CategoryFileEntry(row: _row('e', 'e.png', at(5, 9)), size: 5),
     ];
 
-    final groups = groupCategoryEntriesByDate(entries, now: now);
+    final groups = groupCategoryEntriesByDate(entries);
     expect(groups.map((group) => group.label), [
-      'Today',
-      'Yesterday',
-      'Dec 16, 2026',
-      'Dec 13, 2026',
+      'Fri, 18 Dec',
+      'Thu, 17 Dec',
+      'Wed, 16 Dec',
+      'Sun, 13 Dec',
     ]);
     expect(groups.map((group) => group.entries.length), [2, 1, 1, 1]);
     expect(groups.first.entries.map((entry) => entry.row.id), ['a', 'b']);
@@ -315,7 +315,7 @@ void main() {
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-page')), findsNothing);
-    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
 
     await stopUi(tester);
   });
@@ -336,7 +336,7 @@ void main() {
     await tester.tap(find.text('Back to library'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-page')), findsNothing);
-    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
 
     await stopUi(tester);
   });
@@ -377,33 +377,56 @@ void main() {
     Future<void> backToLibrary() async {
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
-      expect(
-          find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
+      expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
     }
 
     await openCategory('videos');
+    await tester.tap(find.byKey(const ValueKey('category-view-toggle')));
+    await tester.pumpAndSettle();
     expect(find.text('clip.mp4'), findsOneWidget);
     expect(find.byKey(ValueKey('category-item-$video')), findsOneWidget);
     expect(find.text('notes.txt'), findsNothing);
     await backToLibrary();
 
-    await openCategory('audio');
+    // The home strip has no Audio card anymore, so open the page directly.
+    final navigator =
+        tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      navigator.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => const CategoryScreen(filter: FileFilter.audio),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('category-view-toggle')));
+    await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('category-item-$audio')), findsOneWidget);
     expect(find.text('song.mp3'), findsOneWidget);
     expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
     await backToLibrary();
 
     await openCategory('other');
+    await tester.tap(find.byKey(const ValueKey('category-view-toggle')));
+    await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('category-item-$other')), findsOneWidget);
     expect(find.text('data.bin'), findsOneWidget);
     expect(find.text('clip.mp4'), findsNothing);
     await backToLibrary();
 
     await openCategory('documents');
+    await tester.tap(find.byKey(const ValueKey('category-view-toggle')));
+    await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('category-item-$doc')), findsOneWidget);
     expect(find.text('notes.txt'), findsOneWidget);
     expect(find.text('1 file · 5 B'), findsOneWidget);
-    expect(find.text('Today'), findsOneWidget);
+    expect(
+      find.text(
+        categoryDateHeading(DateTime.now().millisecondsSinceEpoch),
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(ValueKey('category-item-$doc')));
     await tester.pumpAndSettle();
     final viewer = tester.widget<ViewerScreen>(find.byType(ViewerScreen));
@@ -469,7 +492,7 @@ void main() {
     await checkCategory(
       'documents',
       '2 files · 250 B',
-      ['Today', heading],
+      [categoryDateHeading(now), heading],
     );
     await checkCategory('other', '1 file · 400 B', [heading]);
 
@@ -512,7 +535,6 @@ void main() {
     for (final name in const [
       'images',
       'videos',
-      'audio',
       'documents',
       'other',
     ]) {
@@ -526,6 +548,109 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: 'back from $name');
     }
+
+    await stopUi(tester);
+  });
+
+  testWidgets('label tabs switch filters and All pops back to library',
+      (tester) async {
+    final app = await startUi(tester, width: 390, height: 900);
+    final photo = await app.service.importFile(
+      null,
+      'photo.png',
+      base64Decode(_png),
+    );
+    final video = await app.service.importFile(
+      null,
+      'clip.mp4',
+      utf8.encode('video'),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const ValueKey('category-images')));
+    await tester.tap(find.byKey(const ValueKey('category-images')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('category-item-$photo')), findsOneWidget);
+    expect(find.byKey(const ValueKey('timeline-tab-all')), findsOneWidget);
+    expect(find.byKey(const ValueKey('timeline-tab-videos')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('timeline-tab-videos')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('category-title'))).data,
+      'Videos',
+    );
+    expect(find.byKey(ValueKey('category-item-$video')), findsOneWidget);
+    expect(find.byKey(ValueKey('category-item-$photo')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('timeline-tab-all')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('category-page')), findsNothing);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
+
+    await stopUi(tester);
+  });
+
+  testWidgets('section select picks the section and the scrubber scrolls',
+      (tester) async {
+    final app = await startUi(tester, width: 390, height: 900);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final old = now - const Duration(days: 3).inMilliseconds;
+    await app.db.saveNodes([
+      _node('new-img', 'new.png', NodeKind.fileNode, physical: now),
+      for (var i = 0; i < 30; i++)
+        _node(
+          'old-img-$i',
+          'old-$i.png',
+          NodeKind.fileNode,
+          physical: old - i,
+        ),
+    ]);
+    await tester.pumpAndSettle();
+
+    final navigator =
+        tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      navigator.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => const CategoryScreen(filter: FileFilter.images),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final heading = categoryDateHeading(now);
+    await tester.tap(find.byKey(ValueKey('section-select-$heading')));
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('select-check-new-img')),
+      findsOneWidget,
+    );
+
+    final scrollView = find.descendant(
+      of: find.byKey(const ValueKey('category-page')),
+      matching: find.byType(CustomScrollView),
+    );
+    await tester.fling(scrollView, const Offset(0, -600), 900);
+    await tester.pumpAndSettle();
+    final oldDate = DateTime.fromMillisecondsSinceEpoch(old);
+    final pillLabel =
+        '${categoryDateHeading(old).split(' ').last} ${oldDate.year}';
+    expect(find.text(pillLabel), findsOneWidget);
+    final scrollable = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('category-page')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    final before = scrollable.position.pixels;
+    expect(before, greaterThan(0));
+    await tester.drag(find.text(pillLabel), const Offset(0, 150));
+    await tester.pumpAndSettle();
+    expect(scrollable.position.pixels, greaterThan(before));
 
     await stopUi(tester);
   });

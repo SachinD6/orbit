@@ -720,6 +720,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeViewAll => 'View all';
 
   @override
+  String get homeCategoryApps => 'Apps';
+
+  @override
+  String get homeCollectionsTitle => 'Collections';
+
+  @override
+  String get homeSafeFolder => 'Safe folder';
+
+  @override
+  String get homeSafeFolderSoon => 'Safe folder is coming soon';
+
+  @override
   String get libraryShowListTooltip => 'Show list';
 
   @override
@@ -906,6 +918,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get monthDec => 'Dec';
+
+  @override
+  String get weekdayMonShort => 'Mon';
+
+  @override
+  String get weekdayTueShort => 'Tue';
+
+  @override
+  String get weekdayWedShort => 'Wed';
+
+  @override
+  String get weekdayThuShort => 'Thu';
+
+  @override
+  String get weekdayFriShort => 'Fri';
+
+  @override
+  String get weekdaySatShort => 'Sat';
+
+  @override
+  String get weekdaySunShort => 'Sun';
 
   @override
   String get recentLoadFailed => 'Could not load recent files.';

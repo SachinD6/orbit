@@ -29,13 +29,21 @@ import 'library_file_actions.dart';
 import 'library_sidebar.dart';
 import 'library_view_store.dart';
 import 'move_copy_picker.dart';
+import 'recent_screen.dart' show nodeHiddenIdsProvider;
 import 'rewind_screen.dart';
-import 'search_screen.dart';
 import 'selection_bar.dart';
 import 'storage_screen.dart';
 import 'tags_screen.dart';
 
-enum _LibraryAction { newFolder, rewind, hidden, favorites, storage, tags }
+enum _LibraryAction {
+  newFolder,
+  rewind,
+  hidden,
+  favorites,
+  storage,
+  tags,
+  health,
+}
 
 enum _SortMenuAction {
   name,
@@ -46,10 +54,6 @@ enum _SortMenuAction {
   descending,
   foldersFirst,
 }
-
-const _rootToolbarBaseHeight = 52.0;
-const _rootToolbarMinHeight = 56.0;
-const _rootToolbarMaxHeight = 104.0;
 
 const _pageSize = 100;
 const _prefetchRows = 20;
@@ -298,11 +302,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       _header(context, path),
       if (path.isNotEmpty)
         SliverToBoxAdapter(child: _breadcrumbs(context, path)),
-      if (path.isEmpty && ready.hasValue)
+      if (path.isEmpty && !_selecting && ready.hasValue)
         ..._homeExtras(context, summary: _summary),
       if (_rows.isNotEmpty || _typeFilter != FileFilter.all)
         SliverToBoxAdapter(child: _viewBar(context)),
-      ..._content(context, ready: ready, rows: visibleRows),
+      ..._content(
+        context,
+        ready: ready,
+        rows: visibleRows,
+        isRoot: path.isEmpty && !_selecting,
+      ),
       _footerSliver(context),
       const SliverToBoxAdapter(child: SizedBox(height: 96)),
     ];
@@ -670,14 +679,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final allSelected = visible.isNotEmpty &&
         visible.every((row) => _selected.contains(row.id));
     final isRoot = path.isEmpty && !_selecting;
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
     return SliverAppBar(
       pinned: true,
-      toolbarHeight: isRoot
-          ? (_rootToolbarBaseHeight * textScale)
-              .clamp(_rootToolbarMinHeight, _rootToolbarMaxHeight)
-              .toDouble()
-          : 56,
+      toolbarHeight: 56,
       backgroundColor: OrbitColors.background,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
@@ -706,11 +710,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 ),
       titleSpacing: path.isEmpty && !_selecting ? OrbitSpacing.page : 0,
       title: isRoot
-          ? Row(
-              children: [
-                Flexible(child: _summarySlot(context)),
-              ],
-            )
+          ? const SizedBox.shrink()
           : Semantics(
               identifier: 'library-title',
               header: true,
@@ -733,12 +733,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ),
           const SizedBox(width: OrbitSpacing.two),
         ] else ...[
-          IconButton(
-            key: const ValueKey('library-search'),
-            tooltip: l10n.librarySearchTooltip,
-            icon: const Icon(Icons.search_rounded),
-            onPressed: _openSearch,
-          ),
           const TransfersButton(),
           MergeSemantics(
             child: Semantics(
@@ -854,6 +848,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       ],
                     ),
                   ),
+                  PopupMenuItem(
+                    key: const ValueKey('library-menu-health'),
+                    value: _LibraryAction.health,
+                    child: Row(
+                      children: [
+                        const Icon(Icons.health_and_safety_outlined, size: 20),
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: Text(
+                            l10n.settingsHealthTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -878,6 +889,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         _openStorage();
       case _LibraryAction.tags:
         _openTags();
+      case _LibraryAction.health:
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (context) => const HealthScreen(),
+          ),
+        );
     }
   }
 
@@ -885,67 +902,338 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     BuildContext context, {
     required LibrarySummary? summary,
   }) {
-    if (summary == null) return const [];
-    final hasContent = summary.files + summary.folders > 0;
-    if (!hasContent) return const [];
+    final recent = SliverToBoxAdapter(child: _recentSection(context));
+    if (summary == null && !_summaryFailed) {
+      return [
+        recent,
+        SliverToBoxAdapter(child: _homeSummarySkeleton(context)),
+      ];
+    }
+    final effective = summary ??
+        const LibrarySummary(
+          files: 0,
+          folders: 0,
+          images: 0,
+          videos: 0,
+          audio: 0,
+          documents: 0,
+          apps: 0,
+          imagesBytes: 0,
+          videosBytes: 0,
+          audioBytes: 0,
+          documentsBytes: 0,
+          otherBytes: 0,
+          appsBytes: 0,
+        );
     return [
-      SliverToBoxAdapter(child: _categoryStrip(context, summary)),
+      recent,
+      SliverToBoxAdapter(child: _categoryStrip(context, effective)),
+      SliverToBoxAdapter(child: _collectionsSection(context)),
     ];
   }
 
-  Widget _summarySlot(BuildContext context) {
-    final summary = _summary;
-    if (summary != null) return _summaryPill(context, summary);
-    if (_summaryFailed) return const SizedBox(height: 52);
+  Widget _homeSummarySkeleton(BuildContext context) {
     return const ExcludeSemantics(
-      child: SizedBox(
-        height: 52,
-        width: double.infinity,
-        child: OrbitSkeleton(height: 52, radius: OrbitRadii.nav),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          OrbitSpacing.page,
+          OrbitSpacing.three,
+          OrbitSpacing.page,
+          OrbitSpacing.three,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OrbitSkeleton(width: 160, height: 20),
+            SizedBox(height: OrbitSpacing.three),
+            OrbitSkeleton(height: 64, radius: 20),
+            SizedBox(height: OrbitSpacing.three),
+            OrbitSkeleton(height: 64, radius: 20),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _summaryPill(BuildContext context, LibrarySummary summary) {
+  Widget _homeSectionHeader(
+    BuildContext context,
+    String title, {
+    VoidCallback? onViewAll,
+  }) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        OrbitSpacing.page,
+        OrbitSpacing.three,
+        OrbitSpacing.page,
+        OrbitSpacing.two,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          if (onViewAll != null)
+            TextButton(
+              key: const ValueKey('home-recent-view-all'),
+              onPressed: onViewAll,
+              child: Text(context.l10n.homeViewAll),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _recentSection(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
-    final filesLabel = l10n.filesCount(summary.files);
-    final foldersLabel = l10n.foldersCount(summary.folders);
-    final radius = BorderRadius.circular(OrbitRadii.nav);
-    return OrbitPressable(
-      key: const ValueKey('library-summary-card'),
-      borderRadius: radius,
-      semanticLabel: l10n.libraryEncryptedSemantics(filesLabel, foldersLabel),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (context) => const HealthScreen()),
-      ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: OrbitColors.surfaceRaised,
-          borderRadius: radius,
-          border: Border.all(color: OrbitColors.hairline),
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: OrbitSpacing.three,
+    final files = ref.watch(recentFilesProvider);
+    final hidden =
+        ref.watch(nodeHiddenIdsProvider).valueOrNull ?? const <String>{};
+    final loaded = files.valueOrNull ?? const <NodeRow>[];
+    final rows = [
+      for (final row in loaded)
+        if (!hidden.contains(row.id)) row,
+    ].take(8).toList();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: OrbitSpacing.three),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _homeSectionHeader(
+            context,
+            l10n.tabRecent,
+            // Recent is tab 1 in the shell.
+            onViewAll: () => ref.read(selectedTabProvider.notifier).state = 1,
+          ),
+          if (rows.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: OrbitSpacing.page,
+              ),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 120),
+                padding: const EdgeInsets.all(OrbitSpacing.four),
+                decoration: BoxDecoration(
+                  color: OrbitColors.surfaceRaised,
+                  borderRadius: BorderRadius.circular(OrbitRadii.large),
+                  border: Border.all(color: OrbitColors.hairline),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.schedule_outlined,
+                      size: 28,
+                      color: OrbitColors.accent,
+                    ),
+                    const SizedBox(width: OrbitSpacing.three),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.recentEmptyTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            l10n.recentEmptyBody,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: OrbitColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.only(left: OrbitSpacing.page),
+              child: Row(
+                children: [
+                  for (var i = 0; i < rows.length; i++) ...[
+                    if (i > 0) const SizedBox(width: OrbitSpacing.three),
+                    _recentCard(context, rows[i]),
+                  ],
+                ],
+              ),
             ),
-            child: Row(
-              children: [
-                Container(
-                  width: 32,
-                  height: 32,
+        ],
+      ),
+    );
+  }
+
+  Widget _recentCard(BuildContext context, NodeRow row) {
+    final theme = Theme.of(context);
+    final l10n = context.l10n;
+    final visual = fileVisual(row.name);
+    const radius = BorderRadius.all(Radius.circular(24));
+    return OrbitPressable(
+      key: ValueKey('home-recent-${row.id}'),
+      borderRadius: radius,
+      semanticLabel: row.name,
+      onTap: () => _openFile(row),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: SizedBox(
+          width: 170,
+          height: 210,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ColoredBox(color: OrbitColors.surface),
+              ExcludeSemantics(
+                child: ThumbnailImage(
+                  nodeId: row.id,
+                  name: row.name,
+                  width: 170,
+                  height: 210,
+                  borderRadius: OrbitRadii.large,
+                  loadThumbnail: _loadThumbnail,
+                ),
+              ),
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 96,
+                child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: OrbitColors.accent,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.lock_rounded,
-                    size: 18,
-                    color: OrbitColors.onAccent,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0x00000000),
+                        Color(0xB3000000),
+                      ],
+                    ),
                   ),
                 ),
+              ),
+              Positioned(
+                left: OrbitSpacing.three,
+                right: OrbitSpacing.three,
+                bottom: OrbitSpacing.three,
+                child: ExcludeSemantics(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        row.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          Icon(
+                            visual.icon,
+                            size: 14,
+                            color: Colors.white70,
+                          ),
+                          const SizedBox(width: OrbitSpacing.one),
+                          Flexible(
+                            child: Text(
+                              relativeDate(row.updatedPhysical, l10n: l10n),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: Colors.white70,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _wideCardGrid(List<Widget> Function(double cardWidth) buildCards) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.page),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const gap = OrbitSpacing.three;
+          final columns = constraints.maxWidth >= 552 ? 4 : 2;
+          final cardWidth =
+              (constraints.maxWidth - gap * (columns - 1)) / columns;
+          return Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            children: buildCards(cardWidth),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _wideRowCard({
+    required Key key,
+    required double width,
+    required IconData icon,
+    required String label,
+    String? subtitle,
+    String? trailing,
+    required String semanticLabel,
+    required VoidCallback onTap,
+  }) {
+    final theme = Theme.of(context);
+    const radius = BorderRadius.all(Radius.circular(20));
+    return SizedBox(
+      width: width,
+      child: OrbitPressable(
+        key: key,
+        borderRadius: radius,
+        semanticLabel: semanticLabel,
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 64),
+          padding: const EdgeInsets.symmetric(
+            horizontal: OrbitSpacing.four,
+            vertical: OrbitSpacing.two,
+          ),
+          decoration: BoxDecoration(
+            color: OrbitColors.surfaceRaised,
+            borderRadius: radius,
+            border: Border.all(color: OrbitColors.hairline),
+          ),
+          child: ExcludeSemantics(
+            child: Row(
+              children: [
+                Icon(icon, size: 24, color: OrbitColors.textPrimary),
                 const SizedBox(width: OrbitSpacing.three),
                 Expanded(
                   child: Column(
@@ -953,21 +1241,39 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        l10n.libraryEncryptedOnPhone,
+                        label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '$filesLabel · $foldersLabel',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall,
-                      ),
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: OrbitColors.textSecondary,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
+                if (trailing != null) ...[
+                  const SizedBox(width: OrbitSpacing.three),
+                  Text(
+                    trailing,
+                    maxLines: 1,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: OrbitColors.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -977,96 +1283,31 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Widget _categoryStrip(BuildContext context, LibrarySummary summary) {
-    const filters = [
-      FileFilter.images,
-      FileFilter.videos,
-      FileFilter.audio,
-      FileFilter.documents,
-      FileFilter.other,
-    ];
-    int countFor(FileFilter filter) => switch (filter) {
-          FileFilter.images => summary.images,
-          FileFilter.videos => summary.videos,
-          FileFilter.audio => summary.audio,
-          FileFilter.documents => summary.documents,
-          FileFilter.other => summary.other,
-          FileFilter.all => summary.files,
-        };
-    final theme = Theme.of(context);
     final l10n = context.l10n;
-    final radius = BorderRadius.circular(OrbitRadii.large);
 
-    Widget cardFor(FileFilter filter, double cardWidth) {
-      final medallion = (cardWidth - 32).clamp(56.0, 88.0);
-      return SizedBox(
+    Widget card(
+      double cardWidth, {
+      required String name,
+      required IconData icon,
+      required String label,
+      required int count,
+      required int bytes,
+      required FileFilter filter,
+      String? pageLabel,
+    }) {
+      return _wideRowCard(
+        key: ValueKey('category-$name'),
         width: cardWidth,
-        child: OrbitPressable(
-          key: ValueKey('category-${filter.name}'),
-          borderRadius: radius,
-          semanticLabel: l10n.libraryCategorySemantics(
-            localizedFilterLabel(filter, l10n),
-            l10n.itemsCount(countFor(filter)),
-            localizedFilterLabel(filter, l10n),
-          ),
-          onTap: () => _openCategory(filter),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 168),
-            padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
-            decoration: BoxDecoration(
-              color: OrbitColors.surfaceRaised,
-              borderRadius: radius,
-              border: Border.all(color: OrbitColors.hairline),
-            ),
-            child: ExcludeSemantics(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Align(
-                    child: Container(
-                      width: medallion,
-                      height: medallion,
-                      decoration: BoxDecoration(
-                        color: OrbitColors.surface,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        pinnedCategoryIcon(filter),
-                        size: medallion * 0.45,
-                        color: OrbitColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        localizedFilterLabel(filter, l10n),
-                        textAlign: TextAlign.start,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${countFor(filter)}',
-                        textAlign: TextAlign.start,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: OrbitColors.textSecondary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
+        icon: icon,
+        label: label,
+        subtitle: formatBytes(bytes),
+        trailing: '$count',
+        semanticLabel: l10n.libraryCategorySemantics(
+          label,
+          l10n.itemsCount(count),
+          pageLabel ?? label,
         ),
+        onTap: () => _openCategory(filter),
       );
     }
 
@@ -1075,56 +1316,91 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              OrbitSpacing.page,
-              OrbitSpacing.three,
-              OrbitSpacing.page,
-              OrbitSpacing.two,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      l10n.homeCategoriesTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-                TextButton(
-                  key: const ValueKey('home-view-all'),
-                  onPressed: () => _openCategory(FileFilter.all),
-                  child: Text(l10n.homeViewAll),
-                ),
-              ],
-            ),
+          _homeSectionHeader(context, l10n.homeCategoriesTitle),
+          _wideCardGrid(
+            (cardWidth) => [
+              card(
+                cardWidth,
+                name: 'images',
+                icon: pinnedCategoryIcon(FileFilter.images),
+                label: localizedFilterLabel(FileFilter.images, l10n),
+                count: summary.images,
+                bytes: summary.imagesBytes,
+                filter: FileFilter.images,
+              ),
+              card(
+                cardWidth,
+                name: 'videos',
+                icon: pinnedCategoryIcon(FileFilter.videos),
+                label: localizedFilterLabel(FileFilter.videos, l10n),
+                count: summary.videos,
+                bytes: summary.videosBytes,
+                filter: FileFilter.videos,
+              ),
+              // Apps is an .apk lens over Other until it gets its own
+              // filter; the card still shows apk-only count and bytes.
+              card(
+                cardWidth,
+                name: 'apps',
+                icon: Icons.apps_outlined,
+                label: l10n.homeCategoryApps,
+                count: summary.apps,
+                bytes: summary.appsBytes,
+                filter: FileFilter.other,
+                pageLabel: localizedFilterLabel(FileFilter.other, l10n),
+              ),
+              card(
+                cardWidth,
+                name: 'documents',
+                icon: pinnedCategoryIcon(FileFilter.documents),
+                label: localizedFilterLabel(FileFilter.documents, l10n),
+                count: summary.documents,
+                bytes: summary.documentsBytes,
+                filter: FileFilter.documents,
+              ),
+              card(
+                cardWidth,
+                name: 'other',
+                icon: pinnedCategoryIcon(FileFilter.other),
+                label: localizedFilterLabel(FileFilter.other, l10n),
+                count: summary.other,
+                bytes: summary.otherBytes,
+                filter: FileFilter.other,
+              ),
+            ],
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: OrbitSpacing.page,
-            ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                const gap = OrbitSpacing.three;
-                final available = constraints.maxWidth;
-                final columns = available >= 552 ? 5 : 3;
-                final cardWidth = (available - gap * (columns - 1)) / columns;
-                return Wrap(
-                  spacing: gap,
-                  runSpacing: gap,
-                  children: [
-                    for (final filter in filters) cardFor(filter, cardWidth),
-                  ],
-                );
-              },
-            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _collectionsSection(BuildContext context) {
+    final l10n = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: OrbitSpacing.three),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _homeSectionHeader(context, l10n.homeCollectionsTitle),
+          _wideCardGrid(
+            (cardWidth) => [
+              _wideRowCard(
+                key: const ValueKey('collection-favorites'),
+                width: cardWidth,
+                icon: Icons.star_outline_rounded,
+                label: l10n.favoritesTitle,
+                semanticLabel: l10n.favoritesTitle,
+                onTap: _openFavorites,
+              ),
+              _wideRowCard(
+                key: const ValueKey('collection-safe-folder'),
+                width: cardWidth,
+                icon: Icons.lock_outline_rounded,
+                label: l10n.homeSafeFolder,
+                semanticLabel: l10n.homeSafeFolder,
+                onTap: () => _toast(l10n.homeSafeFolderSoon),
+              ),
+            ],
           ),
         ],
       ),
@@ -1426,6 +1702,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     BuildContext context, {
     required AsyncValue<void> ready,
     required List<NodeRow> rows,
+    required bool isRoot,
   }) {
     Widget message(String text) => SliverToBoxAdapter(
           child: Padding(
@@ -1455,6 +1732,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       return [SliverToBoxAdapter(child: _loadingSkeleton())];
     }
     if (rows.isEmpty) {
+      // The root home sections above already explain the empty vault, so
+      // the folder empty state only renders inside folders.
+      if (isRoot) {
+        return [const SliverToBoxAdapter(child: SizedBox.shrink())];
+      }
       return [
         SliverFillRemaining(
           hasScrollBody: false,
@@ -2348,14 +2630,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ),
       ),
     );
-  }
-
-  Future<void> _openSearch() async {
-    final folder = await Navigator.of(context).push<NodeRow>(
-      MaterialPageRoute(builder: (context) => const SearchScreen()),
-    );
-    if (folder == null || !mounted) return;
-    await revealFolder(ref, folder.id);
   }
 
   void _openRewind() {
