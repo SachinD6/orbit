@@ -315,7 +315,7 @@ void main() {
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-page')), findsNothing);
-    expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
 
     await stopUi(tester);
   });
@@ -336,7 +336,7 @@ void main() {
     await tester.tap(find.text('Back to library'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-page')), findsNothing);
-    expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
 
     await stopUi(tester);
   });
@@ -377,7 +377,8 @@ void main() {
     Future<void> backToLibrary() async {
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
+      expect(
+          find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
     }
 
     await openCategory('videos');

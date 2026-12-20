@@ -116,7 +116,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
     expect(find.byKey(const ValueKey('library-search')), findsOneWidget);
     expect(find.byKey(const ValueKey('library-more')), findsOneWidget);
     expect(find.byType(FilterChip), findsNothing);
@@ -135,7 +135,7 @@ void main() {
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-page')), findsNothing);
-    expect(find.byKey(const ValueKey('library-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
     expect(find.byKey(ValueKey('row-$photo')), findsOneWidget);
     expect(find.byKey(ValueKey('row-$doc')), findsOneWidget);
     expect(find.byKey(ValueKey('row-$other')), findsOneWidget);
@@ -167,7 +167,7 @@ void main() {
 
     expect(find.byKey(const ValueKey('library-summary-card')), findsOneWidget);
     expect(find.text('3 files · 1 folder'), findsOneWidget);
-    expect(find.text('Search files'), findsOneWidget);
+    expect(find.byTooltip('Search'), findsOneWidget);
     expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
     expect(find.byKey(const ValueKey('category-videos')), findsOneWidget);
     expect(find.byKey(const ValueKey('category-documents')), findsOneWidget);

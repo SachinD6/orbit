@@ -88,6 +88,17 @@ IconData filterIcon(FileFilter filter) => switch (filter) {
       FileFilter.other => Icons.insert_drive_file_rounded,
     };
 
+/// Thin outline variants for the pinned home cards. Other callers keep the
+/// filled [filterIcon] glyphs.
+IconData pinnedCategoryIcon(FileFilter filter) => switch (filter) {
+      FileFilter.all => Icons.folder_outlined,
+      FileFilter.images => Icons.image_outlined,
+      FileFilter.videos => Icons.movie_outlined,
+      FileFilter.audio => Icons.music_note_outlined,
+      FileFilter.documents => Icons.description_outlined,
+      FileFilter.other => Icons.insert_drive_file_outlined,
+    };
+
 Color filterTint(FileFilter filter) => switch (filter) {
       FileFilter.all => OrbitColors.accent,
       FileFilter.images => categoryImagesTint,
