@@ -1571,4 +1571,122 @@ void main() {
     expect(find.text('open video'), findsOneWidget);
     expect(player.disposed, isTrue);
   });
+
+  testWidgets(
+      'video overlay drops skip buttons, centers play, and groups secondaries',
+      (tester) async {
+    _useView(tester);
+    final service = _service();
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(_videoApp(service, player));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Back 10 seconds'), findsNothing);
+    expect(find.byTooltip('Forward 10 seconds'), findsNothing);
+    expect(find.byIcon(Icons.replay_10_rounded), findsNothing);
+    expect(find.byIcon(Icons.forward_10_rounded), findsNothing);
+    expect(find.byType(Slider), findsOneWidget);
+
+    final playCenter =
+        tester.getCenter(find.byKey(const ValueKey('media-play')));
+    expect(playCenter.dx, closeTo(200, 4));
+    expect(playCenter.dy, closeTo(400, 4));
+
+    final cluster =
+        tester.getRect(find.byKey(const ValueKey('media-controls-cluster')));
+    const secondaryKeys = [
+      'media-speed',
+      'media-tracks',
+      'media-fit',
+      'media-background',
+      'media-pip',
+      'media-orientation',
+      'media-lock',
+      'media-fullscreen',
+    ];
+    for (final key in secondaryKeys) {
+      final finder = find.byKey(ValueKey(key));
+      expect(finder, findsOneWidget, reason: key);
+      expect(cluster.contains(tester.getCenter(finder)), isTrue, reason: key);
+      final size = tester.getSize(finder);
+      expect(size.height, greaterThanOrEqualTo(48), reason: key);
+    }
+    final mute = find.byTooltip('Mute');
+    expect(mute, findsOneWidget);
+    expect(cluster.contains(tester.getCenter(mute)), isTrue);
+
+    await tester.tap(find.byKey(const ValueKey('media-fullscreen')));
+    await tester.pump();
+    expect(find.byTooltip('Exit fullscreen'), findsOneWidget);
+    await tester.tap(find.byTooltip('Exit fullscreen'));
+    await tester.pump();
+    expect(find.byTooltip('Fullscreen'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(player.disposed, isTrue);
+  });
+
+  testWidgets(
+      'vertical halves drive brightness and volume, horizontal only scrubs',
+      (tester) async {
+    _useView(tester);
+    final service = _service();
+    final brightness = _FakeBrightnessService(value: 0.5);
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(
+      _videoApp(service, player, brightnessService: brightness),
+    );
+    await tester.pumpAndSettle();
+
+    final bright = await tester.startGesture(const Offset(160, 250));
+    await bright.moveBy(const Offset(0, -40));
+    await tester.pump();
+    await bright.moveBy(const Offset(0, -40));
+    await tester.pump();
+    expect(brightness.writes.last, greaterThan(0.5));
+    expect(find.textContaining('Brightness'), findsOneWidget);
+    expect(player.volumeCalls, isEmpty);
+    await bright.up();
+    await tester.pump();
+
+    final writesBeforeVolume = brightness.writes.length;
+    final volume = await tester.startGesture(const Offset(240, 250));
+    await volume.moveBy(const Offset(0, 40));
+    await tester.pump();
+    await volume.moveBy(const Offset(0, 40));
+    await tester.pump();
+    expect(player.volume, lessThan(1.0));
+    expect(player.volume, greaterThan(0.5));
+    expect(find.textContaining('Volume'), findsOneWidget);
+    expect(brightness.writes, hasLength(writesBeforeVolume));
+    await volume.up();
+    await tester.pump();
+
+    final volumeCallsBefore = player.volumeCalls.length;
+    final writesBeforeScrub = brightness.writes.length;
+    final scrub = await tester.startGesture(const Offset(300, 250));
+    await scrub.moveBy(const Offset(40, 0));
+    await tester.pump();
+    await scrub.moveBy(const Offset(40, 0));
+    await tester.pump();
+    expect(player.volumeCalls, hasLength(volumeCallsBefore));
+    expect(brightness.writes, hasLength(writesBeforeScrub));
+    await scrub.up();
+    await tester.pump();
+
+    final clampVolume = await tester.startGesture(const Offset(350, 250));
+    await clampVolume.moveBy(const Offset(0, 40));
+    await tester.pump();
+    await clampVolume.moveBy(const Offset(0, 800));
+    await tester.pump();
+    expect(player.volume, 0);
+    expect(find.text('Volume 0%'), findsOneWidget);
+    await clampVolume.up();
+    await tester.pump();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(player.disposed, isTrue);
+  });
 }
