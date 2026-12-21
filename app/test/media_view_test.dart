@@ -1676,9 +1676,9 @@ void main() {
     await tester.pump();
 
     final clampVolume = await tester.startGesture(const Offset(350, 250));
-    await clampVolume.moveBy(const Offset(0, 400));
+    await clampVolume.moveBy(const Offset(0, 40));
     await tester.pump();
-    await clampVolume.moveBy(const Offset(0, 400));
+    await clampVolume.moveBy(const Offset(0, 800));
     await tester.pump();
     expect(player.volume, 0);
     expect(find.text('Volume 0%'), findsOneWidget);
