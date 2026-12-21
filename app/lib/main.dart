@@ -650,7 +650,7 @@ class _OrbitAppState extends ConsumerState<OrbitApp>
       home: session == null
           ? OnboardingScreen(
               secretStore: ref.watch(secretStoreProvider),
-              onVaultCreated: (created) =>
+              onVaultCreated: (created, _) =>
                   ref.read(vaultSessionProvider.notifier).state = created,
             )
           : const AppShell(),
@@ -803,15 +803,15 @@ class BootstrapFailure extends BootstrapState {
 typedef VaultEnvironmentOpener = Future<VaultEnvironment> Function(
   Directory support,
   VaultSession session,
+  VaultOpenIntent intent,
 );
 
 /// Default [TelegramEnvironmentOpener]. Builds the production TDLib
 /// transport, waits for the stored Telegram session to become ready, and
 /// returns gateways sharing its router. [VaultEnvironment.open] finds an
-/// existing vault channel by trial decryption when [chatId] is missing,
-/// and provisions and persists a new one only when none decrypts. Live
-/// Telegram behaviour is unproven until a real account signs in on a
-/// device.
+/// existing vault channel by trial decryption, and provisions a new one
+/// only for a create intent. Live Telegram behaviour is unproven until a
+/// real account signs in on a device.
 Future<TelegramGatewayBundle> buildTelegramEnvironment({
   required Directory support,
   required VaultSession session,
@@ -976,6 +976,7 @@ class _BootstrapState extends State<Bootstrap> {
   BootstrapState _state = const BootstrapLoading();
   VaultSession? _session;
   VaultEnvironment? _environment;
+  VaultOpenIntent _openIntent = VaultOpenIntent.reopen;
   var _generation = 0;
   var _hasBuilt = false;
 
@@ -1038,6 +1039,7 @@ class _BootstrapState extends State<Bootstrap> {
       }
       final session = VaultSession.fromMasterKey(key);
       _session = session;
+      _openIntent = VaultOpenIntent.reopen;
       _setState(const BootstrapLoading());
       await _open(session, generation);
     } on Object catch (error) {
@@ -1053,12 +1055,13 @@ class _BootstrapState extends State<Bootstrap> {
           ? await VaultEnvironment.open(
               support: widget.supportDirectory,
               session: session,
+              intent: _openIntent,
               credentialStore:
                   widget.telegramCredentialStore ?? TelegramCredentialStore(),
               telegramEnvironmentOpener:
                   widget.openTelegramEnvironment ?? buildTelegramEnvironment,
             )
-          : await opener(widget.supportDirectory, session);
+          : await opener(widget.supportDirectory, session, _openIntent);
       if (!mounted || generation != _generation) {
         await environment.close();
         return;
@@ -1081,8 +1084,10 @@ class _BootstrapState extends State<Bootstrap> {
     return _open(session, generation);
   }
 
-  Future<void> _handleVaultCreated(VaultSession session) {
+  Future<void> _handleVaultCreated(
+      VaultSession session, VaultOpenIntent intent) {
     _session = session;
+    _openIntent = intent;
     final generation = ++_generation;
     _setState(const BootstrapLoading());
     return _open(session, generation);
@@ -1204,6 +1209,10 @@ String _failureMessage(Object error) => switch (error) {
       SecretStoreError() => 'The saved vault key could not be read.',
       GatewayFailure() => 'The vault files could not be read. Try again.',
       TdlibAuthException() => 'Telegram is not ready. Try again.',
+      VaultNotFoundException(backend: vaultBackendTelegram) =>
+        'No backup was found in Telegram channels.',
+      VaultNotFoundException(backend: vaultBackendLocal) =>
+        'No vault data was found on this device.',
       _ => 'Something went wrong while opening the vault.',
     };
 
@@ -1284,6 +1293,10 @@ class _BootstrapFailureScreen extends StatelessWidget {
           l10n.bootstrapFailureVaultRead,
         'Telegram is not ready. Try again.' =>
           l10n.bootstrapFailureTelegramNotReady,
+        'No backup was found in Telegram channels.' =>
+          l10n.bootstrapFailureVaultNotFoundTelegram,
+        'No vault data was found on this device.' =>
+          l10n.bootstrapFailureVaultNotFoundLocal,
         'Something went wrong while opening the vault.' =>
           l10n.bootstrapFailureGeneric,
         'The local vault folder could not be found.' =>

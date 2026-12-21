@@ -23,7 +23,7 @@ class OnboardingScreen extends StatefulWidget {
   });
 
   final SecretStore secretStore;
-  final ValueChanged<VaultSession> onVaultCreated;
+  final void Function(VaultSession, VaultOpenIntent) onVaultCreated;
   final TelegramCredentialStore? telegramCredentialStore;
   final TelegramAuthFactory? telegramAuthFactory;
   final TelegramTransportFactory? telegramTransportFactory;
@@ -118,9 +118,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final masterKey = generateMasterKey();
     try {
       await widget.secretStore.writeMasterKey(masterKey);
-      await _saveBackendForCreatedVault();
+      await _saveBackendForVault(VaultOpenIntent.createNew);
       if (!mounted) return;
-      widget.onVaultCreated(VaultSession.fromMasterKey(masterKey));
+      widget.onVaultCreated(
+        VaultSession.fromMasterKey(masterKey),
+        VaultOpenIntent.createNew,
+      );
       if (mounted) setState(() => _saving = false);
     } on Object {
       if (!mounted) return;
@@ -153,9 +156,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     });
     try {
       await widget.secretStore.writeMasterKey(key);
-      await _saveBackendForCreatedVault();
+      await _saveBackendForVault(VaultOpenIntent.restoreFromPhrase);
       if (!mounted) return;
-      widget.onVaultCreated(VaultSession.fromMasterKey(key));
+      widget.onVaultCreated(
+        VaultSession.fromMasterKey(key),
+        VaultOpenIntent.restoreFromPhrase,
+      );
       if (mounted) setState(() => _saving = false);
     } on Object {
       if (!mounted) return;
@@ -179,16 +185,32 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         RecoveryPhraseErrorKind.badChecksum => l10n.restoreErrorBadChecksum,
       };
 
-  Future<void> _saveBackendForCreatedVault() async {
-    final telegram = _pendingTelegram;
+  Future<void> _saveBackendForVault(VaultOpenIntent intent) async {
     final store = widget.telegramCredentialStore;
+    var telegram = _pendingTelegram;
+    if (telegram == null &&
+        store != null &&
+        await store.readBackend() == vaultBackendTelegram) {
+      final credentials = await store.readCredentials();
+      if (credentials != null) {
+        telegram = TelegramSignInResult(
+          apiId: credentials.apiId,
+          apiHash: credentials.apiHash,
+          chatId: await store.readChatId(),
+        );
+      }
+    }
     if (telegram != null) {
-      await (store ?? TelegramCredentialStore()).saveCredentials(
+      final credentialStore = store ?? TelegramCredentialStore();
+      await credentialStore.saveCredentials(
         apiId: telegram.apiId,
         apiHash: telegram.apiHash,
-        chatId: telegram.chatId,
+        chatId: intent == VaultOpenIntent.createNew ? null : telegram.chatId,
         backend: vaultBackendTelegram,
       );
+      if (intent == VaultOpenIntent.createNew) {
+        await credentialStore.clearChatId();
+      }
     } else if (store != null) {
       await store.saveBackend(vaultBackendLocal);
     }

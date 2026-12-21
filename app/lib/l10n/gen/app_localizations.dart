@@ -331,6 +331,18 @@ abstract class AppLocalizations {
   /// **'The local vault could not be reset.'**
   String get bootstrapFailureResetFailed;
 
+  /// No description provided for @bootstrapFailureVaultNotFoundTelegram.
+  ///
+  /// In en, this message translates to:
+  /// **'No backup was found for this phrase in your Telegram channels. Check the phrase and the Telegram account, then tap Retry. Start over creates a new vault.'**
+  String get bootstrapFailureVaultNotFoundTelegram;
+
+  /// No description provided for @bootstrapFailureVaultNotFoundLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'No vault data was found on this device for this phrase. If this vault was backed up to Telegram, choose Start over, connect Telegram first, then restore.'**
+  String get bootstrapFailureVaultNotFoundLocal;
+
   /// No description provided for @tabLibrary.
   ///
   /// In en, this message translates to:

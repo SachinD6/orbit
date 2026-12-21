@@ -150,6 +150,12 @@ class AppLocalizationsHi extends AppLocalizations {
   String get bootstrapFailureResetFailed => 'स्थानीय वॉल्ट रीसेट नहीं किया जा सका।';
 
   @override
+  String get bootstrapFailureVaultNotFoundTelegram => 'इस वाक्यांश के लिए आपके Telegram चैनलों में कोई बैकअप नहीं मिला। वाक्यांश और Telegram खाता जांचें, फिर पुनः प्रयास टैप करें। फिर से शुरू करने पर नया वॉल्ट बनेगा।';
+
+  @override
+  String get bootstrapFailureVaultNotFoundLocal => 'इस डिवाइस पर इस वाक्यांश के लिए कोई वॉल्ट डेटा नहीं मिला। यदि यह वॉल्ट Telegram में बैकअप था, तो फिर से शुरू करें, पहले Telegram कनेक्ट करें, फिर रिस्टोर करें।';
+
+  @override
   String get tabLibrary => 'लाइब्रेरी';
 
   @override

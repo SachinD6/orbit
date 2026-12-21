@@ -30,6 +30,17 @@ class TelegramGatewayBundle {
   final TelegramGateway? parityGateway;
 }
 
+class VaultNotFoundException implements Exception {
+  const VaultNotFoundException({required this.backend});
+
+  final String backend;
+
+  @override
+  String toString() => 'VaultNotFoundException: no vault found for $backend';
+}
+
+enum _CandidateProbe { matchesWithContent, authenticatesEmpty, noMatch }
+
 /// Opens the telegram gateways for [VaultEnvironment.open]. Tests inject
 /// fakes. [chatId] is the stored vault channel, or null before provisioning.
 typedef TelegramEnvironmentOpener = Future<TelegramGatewayBundle> Function({
@@ -69,16 +80,19 @@ class VaultEnvironment {
   /// Opens the local environment by default. When [credentialStore] records
   /// the telegram backend with saved credentials and a
   /// [telegramEnvironmentOpener] is supplied, the telegram gateways open
-  /// instead. With no stored chat id, existing vault channels are tried by
-  /// decrypting their metadata and the first match is persisted before
-  /// metadata opens. When none decrypts, a new channel is provisioned and
-  /// persisted the same way. Any failure closes the database and
-  /// propagates, so the caller shows its failure screen with a retry.
+  /// instead. Existing vault channels are tried by decrypting their
+  /// metadata, stored chat id first. Provisioning a new channel happens
+  /// only for [VaultOpenIntent.createNew]. A phrase restore that finds no
+  /// vault data, and a reopen with no qualifying channel, throw
+  /// [VaultNotFoundException] instead of opening an empty vault. Any
+  /// failure closes the database and propagates, so the caller shows its
+  /// failure screen with a retry.
   static Future<VaultEnvironment> open({
     required Directory support,
     required VaultSession session,
     TelegramCredentialStore? credentialStore,
     TelegramEnvironmentOpener? telegramEnvironmentOpener,
+    VaultOpenIntent intent = VaultOpenIntent.reopen,
   }) async {
     final root = Directory(
       p.join(support.path, 'orbit', session.vaultId),
@@ -93,6 +107,7 @@ class VaultEnvironment {
       final TelegramGateway gateway;
       final MetadataGateway metadata;
       TelegramGateway? parityGateway;
+      String? chatId;
       final credentials = await _telegramCredentials(
         credentialStore,
         telegramEnvironmentOpener,
@@ -108,29 +123,42 @@ class VaultEnvironment {
           chatId: storedChatId,
         );
         gateway = bundle.gateway;
-        var chatId = storedChatId;
-        if (chatId == null || chatId.isEmpty) {
-          final discovered = await _discoveredVaultChatId(bundle, session);
-          if (discovered != null) {
-            chatId = discovered;
-            await store.saveChatId(chatId);
-            if (gateway is TdlibGateway) gateway.setVaultChatId(chatId);
-          } else {
-            chatId = await gateway.createVaultChannel();
-            await store.saveChatId(chatId);
-          }
-        }
-        metadata = bundle.buildMetadata(chatId);
-        parityGateway = await _resolveParityGateway(
-          db: db,
+        final resolved = await _resolveVaultChannel(
+          bundle: bundle,
           session: session,
           store: store,
-          primaryChatId: chatId,
-          bundle: bundle,
+          db: db,
+          storedChatId: storedChatId,
+          intent: intent,
         );
+        chatId = resolved.chatId;
+        metadata = resolved.metadata;
       } else {
         gateway = await LocalGateway.open(root);
         metadata = LocalMetadataGateway(root);
+      }
+      if (intent == VaultOpenIntent.restoreFromPhrase) {
+        final restored = await MetadataSync(
+          gateway: metadata,
+          metadataKey: session.metadataKey,
+          snapshotKey: session.snapshotKey,
+          vaultId: session.vaultId,
+        ).restoreInto(db);
+        if (restored.foundNothing) {
+          throw VaultNotFoundException(
+            backend:
+                credentials != null ? vaultBackendTelegram : vaultBackendLocal,
+          );
+        }
+      }
+      if (credentials != null) {
+        parityGateway = await _resolveParityGateway(
+          db: db,
+          session: session,
+          store: credentialStore!,
+          primaryChatId: chatId!,
+          bundle: bundle!,
+        );
       }
       return VaultEnvironment._(
         session: session,
@@ -274,24 +302,54 @@ class VaultEnvironment {
     return false;
   }
 
-  /// First existing vault channel whose metadata decrypts for [session],
-  /// or null when no candidate does. Trial loads are read only and touch
-  /// metadata documents alone, so a failed trial changes nothing.
-  static Future<String?> _discoveredVaultChatId(
-    TelegramGatewayBundle bundle,
-    VaultSession session,
-  ) async {
+  /// Resolves the vault channel for [intent] by trial-decrypting candidates
+  /// in order, stored chat id first. Only createNew provisions a channel.
+  /// Trial loads are read only, so a failed trial changes nothing.
+  static Future<({String chatId, MetadataGateway metadata})>
+      _resolveVaultChannel({
+    required TelegramGatewayBundle bundle,
+    required VaultSession session,
+    required TelegramCredentialStore store,
+    required OrbitDatabase db,
+    required String? storedChatId,
+    required VaultOpenIntent intent,
+  }) async {
     final gateway = bundle.gateway;
-    if (gateway is! TdlibGateway) return null;
-    final candidates = await gateway.findVaultChannelCandidates();
-    for (final candidate in candidates) {
-      final metadata = bundle.buildMetadata(candidate);
-      if (await _candidateDecrypts(metadata, session)) return candidate;
+    if (intent == VaultOpenIntent.createNew) {
+      final chatId = await gateway.createVaultChannel();
+      await store.saveChatId(chatId);
+      return (chatId: chatId, metadata: bundle.buildMetadata(chatId));
     }
-    return null;
+    final stored = storedChatId?.trim();
+    final storedCandidate = stored == null || stored.isEmpty ? null : stored;
+    if (storedCandidate != null) {
+      final metadata = bundle.buildMetadata(storedCandidate);
+      final probe = await _probeCandidate(metadata, session);
+      if (probe == _CandidateProbe.matchesWithContent ||
+          (intent == VaultOpenIntent.reopen &&
+              probe == _CandidateProbe.authenticatesEmpty &&
+              !await db.hasAnyNodes())) {
+        return (chatId: storedCandidate, metadata: metadata);
+      }
+    }
+    if (gateway is TdlibGateway) {
+      for (final candidate in await gateway.findVaultChannelCandidates()) {
+        final trimmed = candidate.trim();
+        if (trimmed.isEmpty || trimmed == storedCandidate) continue;
+        final metadata = bundle.buildMetadata(trimmed);
+        if (await _probeCandidate(metadata, session) !=
+            _CandidateProbe.matchesWithContent) {
+          continue;
+        }
+        await store.saveChatId(trimmed);
+        gateway.setVaultChatId(trimmed);
+        return (chatId: trimmed, metadata: metadata);
+      }
+    }
+    throw const VaultNotFoundException(backend: vaultBackendTelegram);
   }
 
-  static Future<bool> _candidateDecrypts(
+  static Future<_CandidateProbe> _probeCandidate(
     MetadataGateway metadata,
     VaultSession session,
   ) async {
@@ -302,15 +360,16 @@ class VaultEnvironment {
       vaultId: session.vaultId,
     );
     try {
-      // An empty channel decrypts vacuously, so it never counts as this
-      // vault. Only authentication failures move on to the next
-      // candidate; any other failure propagates so a retry can still
-      // find the vault instead of provisioning over it.
+      // An empty channel decrypts vacuously. Only authentication failures
+      // move on to the next candidate; any other failure propagates so a
+      // retry can still find the vault instead of provisioning over it.
       final ops = await sync.loadOps();
-      if (ops.isNotEmpty) return true;
-      return await sync.loadLatestSnapshot() != null;
+      if (ops.isNotEmpty) return _CandidateProbe.matchesWithContent;
+      return await sync.loadLatestSnapshot() != null
+          ? _CandidateProbe.matchesWithContent
+          : _CandidateProbe.authenticatesEmpty;
     } on MetadataFormatError {
-      return false;
+      return _CandidateProbe.noMatch;
     }
   }
 
