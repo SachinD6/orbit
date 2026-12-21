@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/ui/components.dart';
+import 'package:orbit/ui/format.dart';
 import 'package:orbit/ui/theme.dart';
 import 'package:orbit/ui/tokens.dart';
 import 'package:orbit/viewer/gallery_entry.dart';
@@ -56,6 +57,27 @@ void main() {
         _contrast(OrbitColors.accent, OrbitColors.accentSoft),
         greaterThanOrEqualTo(4.5),
       );
+    }
+  });
+
+  test('filter tints clear WCAG AA in light and dark', () {
+    addTearDown(() => setOrbitDarkMode(false));
+    for (final dark in [false, true]) {
+      setOrbitDarkMode(dark);
+      final surfaces = [
+        OrbitColors.background,
+        OrbitColors.surface,
+        OrbitColors.surfaceRaised,
+      ];
+      for (final filter in FileFilter.values) {
+        for (final surface in surfaces) {
+          expect(
+            _contrast(filterTint(filter), surface),
+            greaterThanOrEqualTo(4.5),
+            reason: 'dark=$dark filter=$filter surface=$surface',
+          );
+        }
+      }
     }
   });
 

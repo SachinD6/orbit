@@ -65,4 +65,38 @@ void main() {
 
     await stopUi(tester);
   });
+
+  for (final width in [320.0, 360.0]) {
+    for (final textScale in [1.0, 2.0]) {
+      testWidgets(
+        'search circle clears settings tab at $width with $textScale scale',
+        (tester) async {
+          if (textScale == 2.0) {
+            tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+            addTearDown(
+              tester.platformDispatcher.clearTextScaleFactorTestValue,
+            );
+          }
+          await startUi(tester, width: width, height: 800);
+          await tester.pumpAndSettle();
+
+          final search = tester.getRect(
+            find.byKey(const ValueKey('nav-search')),
+          );
+          final settings = tester.getRect(
+            find.byKey(const ValueKey('tab-settings')),
+          );
+          expect(search.left - settings.right, greaterThanOrEqualTo(8));
+          expect(tester.takeException(), isNull);
+
+          await tester.tap(find.byKey(const ValueKey('tab-settings')));
+          await tester.pumpAndSettle();
+          expect(find.byType(SettingsScreen), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          await stopUi(tester);
+        },
+      );
+    }
+  }
 }

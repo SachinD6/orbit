@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,6 +19,28 @@ import 'ui_harness.dart';
 
 const _png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
     '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+Future<Uint8List> _pngBytes(int width, int height) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = ui.Canvas(recorder);
+  final paint = ui.Paint()..color = const ui.Color(0xFF3366CC);
+  canvas.drawRect(
+    ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+    paint,
+  );
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(width, height);
+  try {
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    if (data == null) throw StateError('image encode failed');
+    return Uint8List.fromList(
+      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+    );
+  } finally {
+    image.dispose();
+    picture.dispose();
+  }
+}
 
 HybridClock _clock(int physical, {int? counter, String device = 'cat-test'}) =>
     HybridClock(
@@ -651,6 +675,63 @@ void main() {
     await tester.drag(find.text(pillLabel), const Offset(0, 150));
     await tester.pumpAndSettle();
     expect(scrollable.position.pixels, greaterThan(before));
+
+    await stopUi(tester);
+  });
+
+  testWidgets('category grid heights adapt to each image aspect',
+      (tester) async {
+    final app = await startUi(tester, width: 390, height: 900);
+    final portraitBytes = await tester.runAsync<Uint8List>(
+      () => _pngBytes(8, 16),
+    );
+    final landscapeBytes = await tester.runAsync<Uint8List>(
+      () => _pngBytes(16, 8),
+    );
+    expect(portraitBytes, isNotNull);
+    expect(landscapeBytes, isNotNull);
+    final portrait = await app.service.importFile(
+      null,
+      'portrait.png',
+      portraitBytes!,
+    );
+    final landscape = await app.service.importFile(
+      null,
+      'landscape.png',
+      landscapeBytes!,
+    );
+    await tester.runAsync(() async {
+      await app.service.thumbnailFor(portrait);
+      await app.service.thumbnailFor(landscape);
+    });
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('category-images')));
+    await tester.pumpAndSettle();
+
+    final portraitTile = find.byKey(ValueKey('category-item-$portrait'));
+    final landscapeTile = find.byKey(ValueKey('category-item-$landscape'));
+    expect(portraitTile, findsOneWidget);
+    expect(landscapeTile, findsOneWidget);
+    final portraitSize = tester.getSize(portraitTile);
+    final landscapeSize = tester.getSize(landscapeTile);
+    expect(portraitSize.height, greaterThan(1.4 * portraitSize.width));
+    expect(landscapeSize.height, lessThan(0.7 * landscapeSize.width));
+
+    await tester.tap(portraitTile);
+    await tester.pumpAndSettle();
+    final viewer = tester.widget<ViewerScreen>(find.byType(ViewerScreen));
+    expect(viewer.nodeId, portrait);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.longPress(landscapeTile);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(ValueKey('select-check-$landscape')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
 
     await stopUi(tester);
   });
