@@ -60,7 +60,7 @@ void main() {
   });
 
   testWidgets(
-      'restore with a valid phrase stores the key and opens the library',
+      'restore with a valid phrase and no local data stores the key and says not found',
       (tester) async {
     final store = InMemorySecretStore();
     final key = generateMasterKey(random: Random(9));
@@ -83,7 +83,19 @@ void main() {
     await tester.tap(find.text('Restore vault'));
     await settleOpen(tester, opener);
 
-    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('bootstrap-failure-title')),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        'No vault data was found on this device for this phrase. If this '
+        'vault was backed up to Telegram, choose Start over, connect '
+        'Telegram first, then restore.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('category-images')), findsNothing);
     expect(await store.readMasterKey(), key);
 
     await stopApp(tester);

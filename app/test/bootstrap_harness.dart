@@ -18,13 +18,19 @@ import 'package:orbit/vault/vault_service.dart';
 class TestVaultOpener {
   Directory? _support;
   VaultSession? _session;
+  VaultOpenIntent? _intent;
   Completer<VaultEnvironment>? _completer;
 
   bool get isPending => _completer != null;
 
-  Future<VaultEnvironment> call(Directory support, VaultSession session) {
+  Future<VaultEnvironment> call(
+    Directory support,
+    VaultSession session,
+    VaultOpenIntent intent,
+  ) {
     _support = support;
     _session = session;
+    _intent = intent;
     final completer = Completer<VaultEnvironment>();
     _completer = completer;
     return completer.future;
@@ -35,14 +41,20 @@ class TestVaultOpener {
     final completer = _completer;
     final support = _support;
     final session = _session;
+    final intent = _intent;
     if (completer == null || support == null || session == null) return;
     _completer = null;
     _support = null;
     _session = null;
+    _intent = null;
     await tester.runAsync(() async {
       try {
         completer.complete(
-          await VaultEnvironment.open(support: support, session: session),
+          await VaultEnvironment.open(
+            support: support,
+            session: session,
+            intent: intent ?? VaultOpenIntent.reopen,
+          ),
         );
       } on Object catch (error, stack) {
         completer.completeError(error, stack);

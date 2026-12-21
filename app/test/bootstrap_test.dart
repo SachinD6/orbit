@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/main.dart';
 import 'package:orbit/vault/recovery_phrase.dart';
 import 'package:orbit/vault/secret_store.dart';
+import 'package:orbit/vault/vault_environment.dart';
 import 'package:path/path.dart' as p;
 
 import 'bootstrap_harness.dart';
@@ -218,6 +219,77 @@ void main() {
     expect(keep.existsSync(), isTrue);
 
     semantics.dispose();
+    await stopApp(tester);
+  });
+
+  testWidgets(
+      'a vault-not-found failure shows its message and retry reuses the intent',
+      (tester) async {
+    final support = tempSupport();
+    final store = InMemorySecretStore();
+    final intents = <VaultOpenIntent>[];
+    Future<VaultEnvironment> opener(
+      Directory support,
+      VaultSession session,
+      VaultOpenIntent intent,
+    ) async {
+      intents.add(intent);
+      throw const VaultNotFoundException(backend: vaultBackendTelegram);
+    }
+
+    tester.view.physicalSize = const Size(600, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      Bootstrap(
+        secretStore: store,
+        supportDirectory: support,
+        start: const BootstrapStart.withKey(null),
+        openEnvironment: opener,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final phrase = encodePhrase(generateMasterKey(random: Random(31)));
+    await tester.ensureVisible(find.byKey(const ValueKey('restore-instead')));
+    await tester.tap(find.byKey(const ValueKey('restore-instead')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const ValueKey('restore-phrase')), phrase);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('restore-vault-submit')),
+    );
+    await tester.tap(find.byKey(const ValueKey('restore-vault-submit')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('bootstrap-failure-title')),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        'No backup was found for this phrase in your Telegram channels. '
+        'Check the phrase and the Telegram account, then tap Retry. '
+        'Start over creates a new vault.',
+      ),
+      findsOneWidget,
+    );
+    expect(intents, [VaultOpenIntent.restoreFromPhrase]);
+
+    await tester.tap(find.byKey(const ValueKey('bootstrap-retry')));
+    await tester.pumpAndSettle();
+
+    expect(intents, [
+      VaultOpenIntent.restoreFromPhrase,
+      VaultOpenIntent.restoreFromPhrase,
+    ]);
+    expect(
+      find.byKey(const ValueKey('bootstrap-failure-title')),
+      findsOneWidget,
+    );
+
     await stopApp(tester);
   });
 }

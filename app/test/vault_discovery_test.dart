@@ -412,15 +412,20 @@ void main() {
       );
     });
 
-    test('findVaultChannelCandidates uses title search before scanning',
+    test(
+        'findVaultChannelCandidates accumulates search hits and the main list scan',
         () async {
       final harness = _Harness.make(
         _Script(
           chats: {
             555: _chatJson(id: 555, order: 100),
             556: _chatJson(id: 556, order: 99, title: 'Other Vault'),
+            777: _chatJson(id: 777, order: 98),
           },
           searchChatIds: const [555, 556],
+          chatPages: const [
+            [777],
+          ],
         ),
       );
       addTearDown(harness.dispose);
@@ -428,13 +433,13 @@ void main() {
       final ids =
           await harness.gatewayFor(_session(11)).findVaultChannelCandidates();
 
-      expect(ids, ['555']);
+      expect(ids, ['555', '777']);
       expect(harness.transport.requestsOfType('searchChats'), hasLength(1));
       expect(
         harness.transport.requestsOfType('searchChatsOnServer'),
-        isEmpty,
+        hasLength(1),
       );
-      expect(harness.transport.requestsOfType('getChats'), isEmpty);
+      expect(harness.transport.requestsOfType('getChats'), hasLength(1));
     });
 
     test('findVaultChannelCandidates falls back to main list scan', () async {
@@ -490,11 +495,13 @@ void main() {
       required InMemoryTelegramCredentialStore store,
       required List<String> metadataChatIds,
       List<String?>? openerChatIds,
+      VaultOpenIntent intent = VaultOpenIntent.reopen,
     }) {
       return VaultEnvironment.open(
         support: support,
         session: session,
         credentialStore: store,
+        intent: intent,
         telegramEnvironmentOpener: ({
           required support,
           required session,
@@ -608,7 +615,8 @@ void main() {
       expect(metadataChatIds.last, '222');
     }, skip: hostSqlCipherSkipReason);
 
-    test('no candidate decrypts, so a channel is provisioned', () async {
+    test('createNew intent provisions without trial-decrypting candidates',
+        () async {
       final support = await tempSupport();
       final session = _session(7);
       final harness = _Harness.make(
@@ -635,6 +643,7 @@ void main() {
         session: session,
         store: store,
         metadataChatIds: metadataChatIds,
+        intent: VaultOpenIntent.createNew,
       );
       addTearDown(env.close);
 
@@ -643,7 +652,47 @@ void main() {
         hasLength(1),
       );
       expect(await store.readChatId(), '999');
-      expect(metadataChatIds, ['111', '999']);
+      expect(metadataChatIds, ['999']);
+    }, skip: hostSqlCipherSkipReason);
+
+    test('a stored chat id that fails auth falls back to a discovered channel',
+        () async {
+      final support = await tempSupport();
+      final session = _session(7);
+      final harness = _Harness.make(
+        _Script(
+          chats: {
+            111: _chatJson(id: 111, order: 30),
+            222: _chatJson(id: 222, order: 20),
+          },
+          chatPages: [
+            [111, 222],
+          ],
+          metadataByChat: {
+            111: [await _opMessageFor(_session(99))],
+            222: [await _opMessageFor(session)],
+          },
+        ),
+      );
+      addTearDown(harness.dispose);
+      final store = await telegramStore(chatId: '111');
+      final metadataChatIds = <String>[];
+
+      final env = await openWith(
+        harness,
+        support: support,
+        session: session,
+        store: store,
+        metadataChatIds: metadataChatIds,
+      );
+      addTearDown(env.close);
+
+      expect(await store.readChatId(), '222');
+      expect(metadataChatIds.last, '222');
+      expect(
+        harness.transport.requestsOfType('createNewSupergroupChat'),
+        isEmpty,
+      );
     }, skip: hostSqlCipherSkipReason);
 
     test('a stored chat id skips discovery entirely', () async {

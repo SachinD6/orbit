@@ -158,7 +158,8 @@ void main() {
     await stopApp(tester);
   });
 
-  testWidgets('restore accepts a valid phrase and opens the app',
+  testWidgets(
+      'restore with no local vault data says not found instead of opening empty',
       (tester) async {
     final key = generateMasterKey(random: Random(9));
     final phrase = encodePhrase(key);
@@ -174,10 +175,96 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('restore-vault-submit')));
     await settleOpen(tester, opener);
 
-    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('bootstrap-failure-title')),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        'No vault data was found on this device for this phrase. If this '
+        'vault was backed up to Telegram, choose Start over, connect '
+        'Telegram first, then restore.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('category-images')), findsNothing);
     expect(await store.readMasterKey(), key);
-    expect(find.byKey(const ValueKey('phrase-title')), findsNothing);
-    expect(find.byKey(const ValueKey('confirm-word-0')), findsNothing);
+
+    await stopApp(tester);
+  });
+
+  testWidgets('phrase restore keeps a stored telegram backend', (tester) async {
+    final key = generateMasterKey(random: Random(21));
+    final phrase = encodePhrase(key);
+    final telegram = InMemoryTelegramCredentialStore();
+    await telegram.saveCredentials(
+      apiId: 4242,
+      apiHash: 'hash',
+      chatId: '555',
+      backend: vaultBackendTelegram,
+    );
+    final opener = await pumpBootstrap(
+      tester,
+      store: InMemorySecretStore(),
+      support: tempSupport(),
+      telegramCredentialStore: telegram,
+    );
+
+    await _openRestore(tester);
+    await _enterRestorePhrase(tester, phrase);
+    await tester.tap(find.byKey(const ValueKey('restore-vault-submit')));
+    await settleOpen(tester, opener);
+
+    expect(await telegram.readBackend(), vaultBackendTelegram);
+    expect(await telegram.readChatId(), '555');
+
+    await stopApp(tester);
+  });
+
+  testWidgets('phrase restore with no credentials saves the local backend',
+      (tester) async {
+    final key = generateMasterKey(random: Random(22));
+    final phrase = encodePhrase(key);
+    final telegram = InMemoryTelegramCredentialStore();
+    final opener = await pumpBootstrap(
+      tester,
+      store: InMemorySecretStore(),
+      support: tempSupport(),
+      telegramCredentialStore: telegram,
+    );
+
+    await _openRestore(tester);
+    await _enterRestorePhrase(tester, phrase);
+    await tester.tap(find.byKey(const ValueKey('restore-vault-submit')));
+    await settleOpen(tester, opener);
+
+    expect(await telegram.readBackend(), vaultBackendLocal);
+
+    await stopApp(tester);
+  });
+
+  testWidgets('creating a vault clears a stored telegram chat id',
+      (tester) async {
+    final telegram = InMemoryTelegramCredentialStore();
+    await telegram.saveCredentials(
+      apiId: 4242,
+      apiHash: 'hash',
+      chatId: '555',
+      backend: vaultBackendTelegram,
+    );
+    final opener = await pumpBootstrap(
+      tester,
+      store: InMemorySecretStore(),
+      support: tempSupport(),
+      telegramCredentialStore: telegram,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('create-vault')));
+    await settleOpen(tester, opener);
+
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
+    expect(await telegram.readBackend(), vaultBackendTelegram);
+    expect(await telegram.readChatId(), isNull);
 
     await stopApp(tester);
   });
