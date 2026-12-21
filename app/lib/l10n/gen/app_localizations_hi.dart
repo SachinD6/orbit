@@ -501,15 +501,6 @@ class AppLocalizationsHi extends AppLocalizations {
   String get welcomeNoAccount => 'कोई खाता नहीं। कोई सर्वर नहीं।';
 
   @override
-  String get welcomeFeatureEncrypted => 'इस फ़ोन पर एन्क्रिप्टेड';
-
-  @override
-  String get welcomeFeatureTelegram => 'आपके अपने Telegram चैनल में बैकअप';
-
-  @override
-  String get welcomeFeatureOffline => 'पूरी तरह ऑफ़लाइन काम करता है';
-
-  @override
   String get welcomeCreateVault => 'वॉल्ट बनाएँ';
 
   @override
@@ -522,7 +513,7 @@ class AppLocalizationsHi extends AppLocalizations {
   String get welcomeTelegramSignIn => 'Telegram से साइन इन करें';
 
   @override
-  String get welcomeCreateVaultNote => 'वॉल्ट बनाने पर फ़ाइलें इसी फ़ोन में रहती हैं। अपने चैनल में रखने के लिए Telegram से साइन इन करें। आपका रिकवरी वाक्यांश सेटिंग्स में हमेशा उपलब्ध रहता है।';
+  String get welcomeTelegramOptional => 'वैकल्पिक। केवल Telegram बैकअप के लिए।';
 
   @override
   String get restoreBackTooltip => 'स्वागत पर वापस जाएँ';

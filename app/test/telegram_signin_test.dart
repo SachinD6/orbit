@@ -594,6 +594,26 @@ void main() {
     // on Restore (enter the phrase) and can explicitly create a new vault.
     expect(created, isNull);
     expect(find.byKey(const ValueKey('restore-phrase')), findsOneWidget);
+
+    // The connected detail reads as the step subtitle, above the phrase
+    // field, and creating a new vault is a proper button, not a text link.
+    final connectedDetail = find.text(
+      'Telegram account connected. Restore to open your vault.',
+    );
+    expect(connectedDetail, findsOneWidget);
+    expect(
+      tester.getTopLeft(connectedDetail).dy,
+      lessThan(
+        tester.getTopLeft(find.byKey(const ValueKey('restore-phrase'))).dy,
+      ),
+    );
+    expect(
+      tester.widget(
+        find.byKey(const ValueKey('restore-create-new-vault')),
+      ),
+      isA<OutlinedButton>(),
+    );
+
     await tester.ensureVisible(
       find.byKey(const ValueKey('restore-create-new-vault')),
     );

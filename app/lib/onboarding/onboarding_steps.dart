@@ -85,34 +85,6 @@ class WelcomeStep extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: OrbitSpacing.eight),
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 340),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _FeatureRow(
-                  icon: Icons.lock_rounded,
-                  color: OrbitColors.accent,
-                  label: l10n.welcomeFeatureEncrypted,
-                ),
-                const SizedBox(height: OrbitSpacing.three),
-                _FeatureRow(
-                  icon: Icons.send_rounded,
-                  color: OrbitColors.accent,
-                  label: l10n.welcomeFeatureTelegram,
-                ),
-                const SizedBox(height: OrbitSpacing.three),
-                _FeatureRow(
-                  icon: Icons.cloud_off_rounded,
-                  color: OrbitColors.accent,
-                  label: l10n.welcomeFeatureOffline,
-                ),
-              ],
-            ),
-          ),
-        ),
         const Spacer(flex: 3),
         _PrimaryButton(
           key: const ValueKey('create-vault'),
@@ -136,11 +108,19 @@ class WelcomeStep extends StatelessWidget {
           const SizedBox(height: OrbitSpacing.three),
           SizedBox(
             width: double.infinity,
-            child: OutlinedButton.icon(
+            child: TextButton.icon(
               key: const ValueKey('telegram-sign-in'),
               onPressed: saving ? null : onTelegramSignIn,
               icon: const Icon(Icons.send_rounded, size: 18),
               label: Text(l10n.welcomeTelegramSignIn),
+            ),
+          ),
+          const SizedBox(height: OrbitSpacing.one),
+          Text(
+            l10n.welcomeTelegramOptional,
+            textAlign: TextAlign.center,
+            style: textTheme.bodySmall?.copyWith(
+              color: OrbitColors.textSecondary,
             ),
           ),
         ],
@@ -152,19 +132,6 @@ class WelcomeStep extends StatelessWidget {
           ),
         ],
         const SizedBox(height: OrbitSpacing.four),
-        OrbitCard(
-          child: Padding(
-            padding: const EdgeInsets.all(OrbitSpacing.three),
-            child: Text(
-              l10n.welcomeCreateVaultNote,
-              textAlign: TextAlign.center,
-              style: textTheme.bodySmall?.copyWith(
-                height: 1.45,
-                color: OrbitColors.textSecondary,
-              ),
-            ),
-          ),
-        ),
       ],
     );
   }
@@ -263,7 +230,9 @@ class RestoreStep extends StatelessWidget {
         ),
         const SizedBox(height: OrbitSpacing.two),
         Text(
-          l10n.restoreSubtitle,
+          telegramConnected
+              ? l10n.restoreTelegramConnectedDetail
+              : l10n.restoreSubtitle,
           style:
               textTheme.bodyLarge?.copyWith(color: OrbitColors.textSecondary),
         ),
@@ -323,14 +292,14 @@ class RestoreStep extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: OrbitSpacing.two),
-                  Text(
-                    telegramConnected
-                        ? l10n.restoreTelegramConnectedDetail
-                        : l10n.restoreTelegramConnectDetail,
-                    textAlign: TextAlign.center,
-                    style: textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: OrbitSpacing.three),
+                  if (!telegramConnected) ...[
+                    Text(
+                      l10n.restoreTelegramConnectDetail,
+                      textAlign: TextAlign.center,
+                      style: textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: OrbitSpacing.three),
+                  ],
                   OutlinedButton.icon(
                     key: const ValueKey('restore-telegram-sign-in'),
                     onPressed: saving ? null : onTelegramSignIn,
@@ -347,8 +316,8 @@ class RestoreStep extends StatelessWidget {
                     ),
                   ),
                   if (telegramConnected && onCreateNewVault != null) ...[
-                    const SizedBox(height: OrbitSpacing.one),
-                    TextButton.icon(
+                    const SizedBox(height: OrbitSpacing.two),
+                    OutlinedButton.icon(
                       key: const ValueKey('restore-create-new-vault'),
                       onPressed: saving ? null : onCreateNewVault,
                       icon: const Icon(Icons.add_rounded, size: 18),
@@ -360,36 +329,6 @@ class RestoreStep extends StatelessWidget {
             ),
           ),
         ],
-      ],
-    );
-  }
-}
-
-class _FeatureRow extends StatelessWidget {
-  const _FeatureRow({
-    required this.icon,
-    required this.color,
-    required this.label,
-  });
-
-  final IconData icon;
-  final Color color;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        IconBadge(icon: icon, color: color, size: 36),
-        const SizedBox(width: OrbitSpacing.three),
-        Expanded(
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-          ),
-        ),
       ],
     );
   }

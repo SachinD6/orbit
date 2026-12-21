@@ -501,15 +501,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get welcomeNoAccount => 'No account. No server.';
 
   @override
-  String get welcomeFeatureEncrypted => 'Encrypted on this phone';
-
-  @override
-  String get welcomeFeatureTelegram => 'Backs up to your own Telegram channel';
-
-  @override
-  String get welcomeFeatureOffline => 'Works fully offline';
-
-  @override
   String get welcomeCreateVault => 'Create vault';
 
   @override
@@ -522,7 +513,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get welcomeTelegramSignIn => 'Sign in with Telegram';
 
   @override
-  String get welcomeCreateVaultNote => 'Create vault stores files on this phone. Sign in with Telegram to store them in your own channel. Your recovery phrase is always available in Settings.';
+  String get welcomeTelegramOptional => 'Optional. Only for Telegram backup.';
 
   @override
   String get restoreBackTooltip => 'Back to welcome';
