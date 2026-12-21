@@ -38,7 +38,7 @@ Sources: Material Design 3 spacing and grids (m3.material.io), Android adaptive 
 
 ## What was deferred
 
-- A true iOS Photos style Recents grid with zoom levels and pinch to change density. Orbit needs mixed file types and filenames in the same list, so the grouped row list stays.
+- A true iOS Photos style Recents grid with zoom levels and pinch to change density. Orbit needs mixed file types and filenames in the same list, so the grouped row list stays. Fixed-column natural aspect tiles have shipped. Justified variable-width rows remain deferred.
 - A unified single-scroll Library and Photos style collections. The tab shell and library navigation are shared with other screens and remain as designed.
 - Custom sheet detents and a tappable grabber. The theme sets the visual grabber; sheets still use the default single detent.
 - Context menus and swipe actions on rows.

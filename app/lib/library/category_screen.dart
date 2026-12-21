@@ -608,6 +608,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
           child: OrbitEmptyState(
             key: const ValueKey('category-empty'),
             icon: filterIcon(widget.filter),
+            iconColor: filterTint(widget.filter),
             title: _emptyTitle(l10n),
             body: l10n.categoryEmptyBody,
             primaryLabel: l10n.categoryBackToLibrary,
@@ -656,34 +657,58 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             : width >= 520
                 ? 4
                 : 3;
+    final aspects = ref.watch(thumbnailAspectProvider);
+
+    Widget tileFor(CategoryFileEntry entry) {
+      return OrbitPhotoTile(
+        key: ValueKey('category-item-${entry.row.id}'),
+        nodeId: entry.row.id,
+        name: entry.row.name,
+        bytes: entry.size,
+        isVideo: matchesFileFilter(entry.row.name, FileFilter.videos),
+        loadThumbnail: loadThumbnail,
+        aspectRatio: aspects[entry.row.id] ?? 1.0,
+        onAspectRatio: (ratio) =>
+            rememberThumbnailAspect(ref, entry.row.id, ratio),
+        onTap: () => _onEntryTap(entry),
+        onLongPress: () => _enterSelection(entry.row),
+        selecting: _selecting,
+        selected: _selected.contains(entry.row.id),
+      );
+    }
+
+    Widget rowFor(List<CategoryFileEntry> entries) {
+      final children = <Widget>[];
+      for (var i = 0; i < entries.length; i++) {
+        if (i > 0) children.add(const SizedBox(width: 2));
+        children.add(Expanded(child: tileFor(entries[i])));
+      }
+      for (var i = entries.length; i < columns; i++) {
+        children.add(const SizedBox(width: 2));
+        children.add(const Expanded(child: SizedBox.shrink()));
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: children,
+      );
+    }
+
     return [
       for (final group in groups) ...[
         _sectionHeader(context, group),
-        SliverGrid(
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            mainAxisSpacing: 2,
-            crossAxisSpacing: 2,
-            childAspectRatio: 1,
-          ),
-          delegate: SliverChildBuilderDelegate(
-            (context, index) {
-              final entry = group.entries[index];
-              return OrbitPhotoTile(
-                key: ValueKey('category-item-${entry.row.id}'),
-                nodeId: entry.row.id,
-                name: entry.row.name,
-                bytes: entry.size,
-                isVideo: matchesFileFilter(entry.row.name, FileFilter.videos),
-                loadThumbnail: loadThumbnail,
-                onTap: () => _onEntryTap(entry),
-                onLongPress: () => _enterSelection(entry.row),
-                selecting: _selecting,
-                selected: _selected.contains(entry.row.id),
-              );
-            },
-            childCount: group.entries.length,
-          ),
+        SliverList.builder(
+          itemCount: (group.entries.length + columns - 1) ~/ columns,
+          itemBuilder: (context, rowIndex) {
+            final start = rowIndex * columns;
+            final end = start + columns > group.entries.length
+                ? group.entries.length
+                : start + columns;
+            final isLastRow = end >= group.entries.length;
+            return Padding(
+              padding: EdgeInsets.only(bottom: isLastRow ? 0 : 2),
+              child: rowFor(group.entries.sublist(start, end)),
+            );
+          },
         ),
       ],
     ];

@@ -1222,6 +1222,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     required Key key,
     required double width,
     required IconData icon,
+    required Color iconColor,
     required String label,
     String? subtitle,
     String? trailing,
@@ -1251,7 +1252,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           child: ExcludeSemantics(
             child: Row(
               children: [
-                Icon(icon, size: 24, color: OrbitColors.textPrimary),
+                Icon(icon, size: 24, color: iconColor),
                 const SizedBox(width: OrbitSpacing.three),
                 Expanded(
                   child: Column(
@@ -1317,6 +1318,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         key: ValueKey('category-$name'),
         width: cardWidth,
         icon: icon,
+        iconColor: filterTint(filter),
         label: label,
         subtitle: formatBytes(bytes),
         trailing: '$count',
@@ -1406,6 +1408,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 key: const ValueKey('collection-favorites'),
                 width: cardWidth,
                 icon: Icons.star_outline_rounded,
+                iconColor: OrbitColors.warning,
                 label: l10n.favoritesTitle,
                 semanticLabel: l10n.favoritesTitle,
                 onTap: _openFavorites,
@@ -1414,6 +1417,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 key: const ValueKey('collection-safe-folder'),
                 width: cardWidth,
                 icon: Icons.lock_outline_rounded,
+                iconColor: OrbitColors.accent,
                 label: l10n.homeSafeFolder,
                 semanticLabel: l10n.homeSafeFolder,
                 onTap: () => _toast(l10n.homeSafeFolderSoon),

@@ -317,10 +317,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                       Row(
                         children: [
                           Expanded(child: navGlass),
-                          Transform.translate(
-                            offset: const Offset(-16, 0),
-                            child: const _NavSearchButton(),
-                          ),
+                          const SizedBox(width: 12),
+                          const _NavSearchButton(),
                         ],
                       ),
                     ],
