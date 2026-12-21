@@ -59,6 +59,30 @@ void main() {
     final restore = find.byKey(const ValueKey('restore-instead'));
     expect(restore, findsOneWidget);
     expect(tester.getSize(restore).height, greaterThanOrEqualTo(48));
+    expect(tester.widget(restore), isA<OutlinedButton>());
+    expect(
+      find.descendant(
+        of: primary,
+        matching: find.byWidgetPredicate((w) => w is FilledButton),
+      ),
+      findsOneWidget,
+    );
+
+    final telegram = find.byKey(const ValueKey('telegram-sign-in'));
+    expect(telegram, findsOneWidget);
+    expect(tester.widget(telegram), isA<TextButton>());
+    expect(find.text('Optional. Only for Telegram backup.'), findsOneWidget);
+
+    for (final removed in const [
+      'Encrypted on this phone',
+      'Backs up to your own Telegram channel',
+      'Works fully offline',
+      'Create vault stores files on this phone. Sign in with Telegram to '
+          'store them in your own channel. Your recovery phrase is always '
+          'available in Settings.',
+    ]) {
+      expect(find.text(removed), findsNothing, reason: removed);
+    }
 
     await stopApp(tester);
   });
