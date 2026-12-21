@@ -985,24 +985,6 @@ abstract class AppLocalizations {
   /// **'No account. No server.'**
   String get welcomeNoAccount;
 
-  /// No description provided for @welcomeFeatureEncrypted.
-  ///
-  /// In en, this message translates to:
-  /// **'Encrypted on this phone'**
-  String get welcomeFeatureEncrypted;
-
-  /// No description provided for @welcomeFeatureTelegram.
-  ///
-  /// In en, this message translates to:
-  /// **'Backs up to your own Telegram channel'**
-  String get welcomeFeatureTelegram;
-
-  /// No description provided for @welcomeFeatureOffline.
-  ///
-  /// In en, this message translates to:
-  /// **'Works fully offline'**
-  String get welcomeFeatureOffline;
-
   /// No description provided for @welcomeCreateVault.
   ///
   /// In en, this message translates to:
@@ -1027,11 +1009,11 @@ abstract class AppLocalizations {
   /// **'Sign in with Telegram'**
   String get welcomeTelegramSignIn;
 
-  /// No description provided for @welcomeCreateVaultNote.
+  /// No description provided for @welcomeTelegramOptional.
   ///
   /// In en, this message translates to:
-  /// **'Create vault stores files on this phone. Sign in with Telegram to store them in your own channel. Your recovery phrase is always available in Settings.'**
-  String get welcomeCreateVaultNote;
+  /// **'Optional. Only for Telegram backup.'**
+  String get welcomeTelegramOptional;
 
   /// No description provided for @restoreBackTooltip.
   ///

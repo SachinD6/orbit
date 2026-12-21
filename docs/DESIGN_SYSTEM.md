@@ -60,7 +60,7 @@ Transfers pill and cards. The pill floats above navigation with live progress. T
 
 Empty states. `OrbitEmptyState` uses a soft accent disc, centered headline, short secondary body, and up to two actions. It does not wrap itself in a card, so it sits directly on the page and keeps breathing room at 200 percent text.
 
-Onboarding. Stacked glass sheets behind a solid accent logo mark, oversized Orbit wordmark, quiet claim pill, solid Create vault button, outlined Restore vault, and Telegram sign-in as a quiet action. Welcome copy stays direct. The onboarding theme shares the sheet, dialog, snackbar, and radius tokens.
+Onboarding. Stacked glass sheets behind a solid accent logo mark, oversized Orbit wordmark, quiet claim pill, solid Create vault button, outlined Restore vault, and Telegram sign-in as a quiet text action marked optional, for Telegram backup only. Welcome copy stays direct. The onboarding theme shares the sheet, dialog, snackbar, and radius tokens.
 
 Loading. `OrbitRoot` paints a branded loading screen on the first frame: solid accent lock mark, Orbit wordmark, accent spinner, and "Unlocking your vault".
 
@@ -81,7 +81,7 @@ Motion and haptics. Finite motion only. Page pushes use `OrbitPageTransitionsBui
 
 ## Screen order
 
-1. Onboarding. Welcome, one-tap vault creation, restore, optional Telegram sign-in. Recovery phrase lives in Settings behind an explicit reveal.
+1. Onboarding. Welcome, one-tap vault creation, restore, optional Telegram sign-in. After sign-in the restore step offers creating a new vault as a secondary button. Recovery phrase lives in Settings behind an explicit reveal.
 2. Library. At the root the top bar title slot stays empty with Transfers and the overflow menu as actions, and search opens from the bottom navigation circle. Content starts with the Recent cards, then Categories wide rows with real counts and sizes, then Collections, then the file list. The sections render even with zero files. Folder and selection modes keep the text AppBar title.
 3. Recent and category pages. Label tabs under the app bar, weekday date headings with a section select button, a full-bleed fixed-column grid with natural aspect heights by default with a list toggle, and a floating month pill that scrubs the timeline while scrolling. List mode keeps grouped rows in raised cards on Recent and plain rows on category pages.
 4. Viewer. Images, video with range streaming, audio, text, documents, and PDF.
