@@ -126,6 +126,23 @@ final libraryViewProvider = StateProvider<LibraryViewSettings>(
   (ref) => const LibraryViewSettings(),
 );
 
+/// Width over height per node, learned from thumbnail JPEG headers so grid
+/// tiles can size to each image without a schema change.
+final thumbnailAspectProvider = StateProvider<Map<String, double>>(
+  (ref) => const {},
+);
+
+void rememberThumbnailAspect(WidgetRef ref, String nodeId, double ratio) {
+  final current = ref.read(thumbnailAspectProvider);
+  final stored = current[nodeId];
+  if (stored != null && (stored - ratio).abs() <= 0.01) return;
+  final next = {...current, nodeId: ratio};
+  while (next.length > 1024) {
+    next.remove(next.keys.first);
+  }
+  ref.read(thumbnailAspectProvider.notifier).state = next;
+}
+
 /// Live, non-deleted folder path leading to [folderId]. Returns an empty path
 /// when the folder (or any ancestor) is gone.
 Future<List<FolderPathEntry>> liveFolderPath(

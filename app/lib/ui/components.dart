@@ -108,6 +108,7 @@ class ThumbnailImage extends StatefulWidget {
     this.height,
     this.borderRadius,
     this.loadThumbnail,
+    this.onAspectRatio,
   });
 
   final String nodeId;
@@ -117,6 +118,7 @@ class ThumbnailImage extends StatefulWidget {
   final double? height;
   final double? borderRadius;
   final ThumbnailLoader? loadThumbnail;
+  final ValueChanged<double>? onAspectRatio;
 
   double get tileWidth => width ?? size;
   double get tileHeight => height ?? size;
@@ -171,6 +173,7 @@ class FileTile extends StatelessWidget {
 
 class _ThumbnailImageState extends State<ThumbnailImage> {
   Future<ThumbnailEntry?>? _future;
+  ThumbnailEntry? _reportedEntry;
 
   @override
   void initState() {
@@ -198,6 +201,18 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
     }
   }
 
+  void _reportAspectRatio(ThumbnailEntry entry) {
+    if (identical(entry, _reportedEntry)) return;
+    _reportedEntry = entry;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final callback = widget.onAspectRatio;
+      if (callback == null) return;
+      final ratio = jpegAspectRatio(entry.jpegBytes);
+      if (ratio != null) callback(ratio);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Semantics(
@@ -209,6 +224,7 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
           if (snapshot.hasError) return _placeholder(context);
           final entry = snapshot.data;
           if (entry == null) return _placeholder(context);
+          _reportAspectRatio(entry);
           return _entryTile(context, entry);
         },
       ),
@@ -436,6 +452,7 @@ class OrbitEmptyState extends StatelessWidget {
     this.onPrimary,
     this.secondaryLabel,
     this.onSecondary,
+    this.iconColor,
   });
 
   final IconData icon;
@@ -445,12 +462,14 @@ class OrbitEmptyState extends StatelessWidget {
   final VoidCallback? onPrimary;
   final String? secondaryLabel;
   final VoidCallback? onSecondary;
+  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final primary = primaryLabel;
     final secondary = secondaryLabel;
+    final tint = iconColor ?? OrbitColors.accent;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 400),
@@ -466,10 +485,10 @@ class OrbitEmptyState extends StatelessWidget {
                 width: 64,
                 height: 64,
                 decoration: BoxDecoration(
-                  color: OrbitColors.accentSoft,
+                  color: tint.withOpacity(OrbitColors.isDark ? 0.18 : 0.10),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(icon, size: 28, color: OrbitColors.accent),
+                child: Icon(icon, size: 28, color: tint),
               ),
               const SizedBox(height: OrbitSpacing.four),
               Text(
@@ -608,6 +627,8 @@ class OrbitPhotoTile extends StatelessWidget {
     this.isVideo = false,
     this.selecting = false,
     this.selected = false,
+    this.aspectRatio = 1.0,
+    this.onAspectRatio,
   });
 
   final String nodeId;
@@ -619,12 +640,15 @@ class OrbitPhotoTile extends StatelessWidget {
   final bool isVideo;
   final bool selecting;
   final bool selected;
+  final double aspectRatio;
+  final ValueChanged<double>? onAspectRatio;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.maxWidth;
+        final clamped = aspectRatio.clamp(0.5, 2.0).toDouble();
         return Stack(
           children: [
             GestureDetector(
@@ -638,14 +662,16 @@ class OrbitPhotoTile extends StatelessWidget {
                 child: ClipRect(
                   child: SizedBox(
                     width: size,
-                    height: size,
+                    height: size / clamped,
                     child: ExcludeSemantics(
                       child: ThumbnailImage(
                         nodeId: nodeId,
                         name: name,
                         size: size,
+                        height: size / clamped,
                         borderRadius: 0,
                         loadThumbnail: loadThumbnail,
+                        onAspectRatio: onAspectRatio,
                       ),
                     ),
                   ),

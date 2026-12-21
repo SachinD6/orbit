@@ -48,13 +48,55 @@ Uint8List _jpegLikePayload() => Uint8List.fromList([
       ...List<int>.generate(64, (index) => (index * 7) % 256),
     ]);
 
-Future<Uint8List> _encodedImageBytes(ui.ImageByteFormat format) async {
+Uint8List _jpegBytesWithSize(int width, int height) {
+  int high(int value) => (value >> 8) & 0xFF;
+  int low(int value) => value & 0xFF;
+  return Uint8List.fromList([
+    0xFF,
+    0xD8,
+    0xFF,
+    0xE0,
+    0x00,
+    0x10,
+    ...utf8.encode('JFIF'),
+    0x00,
+    0x01,
+    0x01,
+    0x00,
+    0x00,
+    0x01,
+    0x00,
+    0x01,
+    0x00,
+    0x00,
+    0xFF,
+    0xC0,
+    0x00,
+    0x0B,
+    0x08,
+    high(height),
+    low(height),
+    high(width),
+    low(width),
+    0x01,
+    0x01,
+    0x11,
+    0x00,
+  ]);
+}
+
+Future<Uint8List> _encodedImageBytes(
+  ui.ImageByteFormat format, {
+  int width = 8,
+  int height = 8,
+}) async {
   final recorder = ui.PictureRecorder();
   final canvas = ui.Canvas(recorder);
   final paint = ui.Paint()..color = const ui.Color(0xFF3366CC);
-  canvas.drawRect(const ui.Rect.fromLTWH(0, 0, 8, 8), paint);
+  canvas.drawRect(
+      ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()), paint);
   final picture = recorder.endRecording();
-  final image = await picture.toImage(8, 8);
+  final image = await picture.toImage(width, height);
   try {
     final data = await image.toByteData(format: format);
     if (data == null) throw StateError('image encode failed');
@@ -233,6 +275,22 @@ void main() {
     test('heic and heif count as image names', () {
       expect(isThumbnailImageName('photo.heic'), isTrue);
       expect(isThumbnailImageName('photo.HEIF'), isTrue);
+    });
+
+    test('jpeg aspect ratio reads the frame size from the header', () {
+      expect(jpegAspectRatio(_jpegBytesWithSize(16, 8)), closeTo(2.0, 0.001));
+      expect(jpegAspectRatio(_jpegBytesWithSize(8, 16)), closeTo(0.5, 0.001));
+    });
+
+    test('jpeg aspect ratio is null for garbage and truncated bytes', () {
+      expect(jpegAspectRatio(Uint8List.fromList([1, 2, 3])), isNull);
+      expect(jpegAspectRatio(Uint8List(0)), isNull);
+      expect(
+        jpegAspectRatio(Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xC0, 0x00])),
+        isNull,
+      );
+      final truncated = _jpegBytesWithSize(16, 8).sublist(0, 12);
+      expect(jpegAspectRatio(truncated), isNull);
     });
   });
 

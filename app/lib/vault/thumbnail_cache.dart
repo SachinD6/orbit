@@ -48,6 +48,42 @@ List<int> averageColorOf(Uint8List rgba, int width, int height) {
   return [red ~/ count, green ~/ count, blue ~/ count];
 }
 
+bool _isExcludedFrameMarker(int marker) =>
+    marker == 0xC4 || marker == 0xC8 || marker == 0xCC;
+
+bool _isStartOfFrameMarker(int marker) =>
+    marker >= 0xC0 && marker <= 0xCF && !_isExcludedFrameMarker(marker);
+
+/// Width over height from the first start-of-frame segment, or null when
+/// [bytes] is not a complete enough JPEG to carry one.
+double? jpegAspectRatio(Uint8List bytes) {
+  if (bytes.length < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8) return null;
+  var pos = 2;
+  while (pos < bytes.length) {
+    if (bytes[pos] != 0xFF) return null;
+    while (pos < bytes.length && bytes[pos] == 0xFF) {
+      pos++;
+    }
+    if (pos >= bytes.length) return null;
+    final marker = bytes[pos];
+    pos++;
+    if (marker == 0xD9 || marker == 0xDA) return null;
+    if (marker == 0x01 || (marker >= 0xD0 && marker <= 0xD8)) continue;
+    if (pos + 2 > bytes.length) return null;
+    final segmentLength = (bytes[pos] << 8) | bytes[pos + 1];
+    if (segmentLength < 2) return null;
+    if (_isStartOfFrameMarker(marker)) {
+      if (segmentLength < 7 || pos + 7 > bytes.length) return null;
+      final height = (bytes[pos + 3] << 8) | bytes[pos + 4];
+      final width = (bytes[pos + 5] << 8) | bytes[pos + 6];
+      if (width == 0 || height == 0) return null;
+      return width / height;
+    }
+    pos += segmentLength;
+  }
+  return null;
+}
+
 /// On-device thumbnail store. Each file is nonce(24) || ciphertext || tag
 /// under the cache key, with the label plus node id as AAD, so a tampered
 /// or transplanted file fails authentication and reads as a miss. File

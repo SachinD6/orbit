@@ -49,12 +49,20 @@ class FileVisual {
   final Color tint;
 }
 
-/// Category hues. Saturated mid tones that stay legible on a soft tinted
-/// badge in both themes; each kind gets its own color instead of one gray.
-const Color categoryImagesTint = Color(0xFF3B82F6);
-const Color categoryVideosTint = Color(0xFF8B5CF6);
-const Color categoryAudioTint = Color(0xFF10B981);
-const Color categoryDocumentsTint = Color(0xFFF59E0B);
+/// Category hues tuned to clear 4.5:1 on plain surfaces in both themes.
+/// Icon color only. Text keeps the theme text colors.
+Color categoryTint(kinds.FileCategory category) => switch (category) {
+      kinds.FileCategory.images =>
+        OrbitColors.isDark ? const Color(0xFF7FB0F8) : const Color(0xFF2563EB),
+      kinds.FileCategory.videos =>
+        OrbitColors.isDark ? const Color(0xFFC4B5FD) : const Color(0xFF6D28D9),
+      kinds.FileCategory.audio =>
+        OrbitColors.isDark ? const Color(0xFF67E8F9) : const Color(0xFF0E7490),
+      kinds.FileCategory.documents =>
+        OrbitColors.isDark ? const Color(0xFFF5B84B) : const Color(0xFFB45309),
+      kinds.FileCategory.other =>
+        OrbitColors.isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
+    };
 
 FileVisual fileVisual(String name, {bool folder = false}) {
   if (folder) {
@@ -62,20 +70,32 @@ FileVisual fileVisual(String name, {bool folder = false}) {
   }
   final extension = kinds.lowerExtensionOf(name);
   if (kinds.photoExtensions.contains(extension)) {
-    return const FileVisual(Icons.image_rounded, categoryImagesTint);
+    return FileVisual(
+      Icons.image_rounded,
+      categoryTint(kinds.FileCategory.images),
+    );
   }
   if (kinds.videoExtensions.contains(extension)) {
-    return const FileVisual(Icons.movie_rounded, categoryVideosTint);
+    return FileVisual(
+      Icons.movie_rounded,
+      categoryTint(kinds.FileCategory.videos),
+    );
   }
   if (kinds.audioExtensions.contains(extension)) {
-    return const FileVisual(Icons.music_note_rounded, categoryAudioTint);
+    return FileVisual(
+      Icons.music_note_rounded,
+      categoryTint(kinds.FileCategory.audio),
+    );
   }
   if (kinds.documentExtensions.contains(extension)) {
-    return const FileVisual(Icons.description_rounded, categoryDocumentsTint);
+    return FileVisual(
+      Icons.description_rounded,
+      categoryTint(kinds.FileCategory.documents),
+    );
   }
   return FileVisual(
     Icons.insert_drive_file_rounded,
-    OrbitColors.textSecondary,
+    categoryTint(kinds.FileCategory.other),
   );
 }
 
@@ -101,11 +121,11 @@ IconData pinnedCategoryIcon(FileFilter filter) => switch (filter) {
 
 Color filterTint(FileFilter filter) => switch (filter) {
       FileFilter.all => OrbitColors.accent,
-      FileFilter.images => categoryImagesTint,
-      FileFilter.videos => categoryVideosTint,
-      FileFilter.audio => categoryAudioTint,
-      FileFilter.documents => categoryDocumentsTint,
-      FileFilter.other => OrbitColors.textSecondary,
+      FileFilter.images => categoryTint(kinds.FileCategory.images),
+      FileFilter.videos => categoryTint(kinds.FileCategory.videos),
+      FileFilter.audio => categoryTint(kinds.FileCategory.audio),
+      FileFilter.documents => categoryTint(kinds.FileCategory.documents),
+      FileFilter.other => categoryTint(kinds.FileCategory.other),
     };
 
 String formatBytes(int bytes) {

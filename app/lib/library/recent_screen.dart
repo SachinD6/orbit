@@ -22,6 +22,7 @@ import '../viewer/gallery_entry.dart';
 import '../viewer/viewer_screen.dart';
 import 'category_screen.dart';
 import 'favorites_store.dart';
+import 'library_view_store.dart';
 
 /// Live hidden-node ids. Recent and Search filter rows through this stream so
 /// hiding an item removes it from both lists right away.
@@ -1396,34 +1397,57 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
             : width >= 520
                 ? 4
                 : 3;
+    final aspects = ref.watch(thumbnailAspectProvider);
+
+    Widget tileFor(NodeRow row) {
+      return OrbitPhotoTile(
+        key: ValueKey('recent-file-${row.id}'),
+        nodeId: row.id,
+        name: row.name,
+        bytes: sizes[row.id],
+        isVideo: matchesFileFilter(row.name, FileFilter.videos),
+        loadThumbnail: loadThumbnail,
+        aspectRatio: aspects[row.id] ?? 1.0,
+        onAspectRatio: (ratio) => rememberThumbnailAspect(ref, row.id, ratio),
+        selecting: selecting,
+        selected: _selected.contains(row.id),
+        onTap: () => _onRowTap(row, gallery, galleryIndex, selecting),
+        onLongPress: () => _toggleSelected(row.id),
+      );
+    }
+
+    Widget rowFor(List<NodeRow> rows) {
+      final children = <Widget>[];
+      for (var i = 0; i < rows.length; i++) {
+        if (i > 0) children.add(const SizedBox(width: 2));
+        children.add(Expanded(child: tileFor(rows[i])));
+      }
+      for (var i = rows.length; i < columns; i++) {
+        children.add(const SizedBox(width: 2));
+        children.add(const Expanded(child: SizedBox.shrink()));
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: children,
+      );
+    }
+
     return [
       for (final group in groups) ...[
         _header(group),
-        SliverGrid(
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            mainAxisSpacing: 2,
-            crossAxisSpacing: 2,
-            childAspectRatio: 1,
-          ),
-          delegate: SliverChildBuilderDelegate(
-            (context, index) {
-              final row = group.rows[index];
-              return OrbitPhotoTile(
-                key: ValueKey('recent-file-${row.id}'),
-                nodeId: row.id,
-                name: row.name,
-                bytes: sizes[row.id],
-                isVideo: matchesFileFilter(row.name, FileFilter.videos),
-                loadThumbnail: loadThumbnail,
-                selecting: selecting,
-                selected: _selected.contains(row.id),
-                onTap: () => _onRowTap(row, gallery, galleryIndex, selecting),
-                onLongPress: () => _toggleSelected(row.id),
-              );
-            },
-            childCount: group.rows.length,
-          ),
+        SliverList.builder(
+          itemCount: (group.rows.length + columns - 1) ~/ columns,
+          itemBuilder: (context, rowIndex) {
+            final start = rowIndex * columns;
+            final end = start + columns > group.rows.length
+                ? group.rows.length
+                : start + columns;
+            final isLastRow = end >= group.rows.length;
+            return Padding(
+              padding: EdgeInsets.only(bottom: isLastRow ? 0 : 2),
+              child: rowFor(group.rows.sublist(start, end)),
+            );
+          },
         ),
       ],
     ];
