@@ -283,4 +283,46 @@ void main() {
       'Second renamed',
     );
   });
+
+  test('an empty gateway restore reports foundNothing', () async {
+    final db = OrbitDatabase.memory();
+    addTearDown(db.close);
+    final session =
+        VaultSession.fromMasterKey(generateMasterKey(random: Random(201)));
+    final sync = MetadataSync(
+      gateway: InMemoryMetadataGateway(),
+      metadataKey: session.metadataKey,
+      snapshotKey: session.snapshotKey,
+      vaultId: 'vault-empty',
+    );
+
+    final result = await sync.restoreInto(db);
+
+    expect(result.ops, 0);
+    expect(result.hasSnapshot, isFalse);
+    expect(result.foundNothing, isTrue);
+  });
+
+  test('a snapshot-only restore is not foundNothing', () async {
+    final db = OrbitDatabase.memory();
+    addTearDown(db.close);
+    final session =
+        VaultSession.fromMasterKey(generateMasterKey(random: Random(202)));
+    final metadata = InMemoryMetadataGateway();
+    final sync = MetadataSync(
+      gateway: metadata,
+      metadataKey: session.metadataKey,
+      snapshotKey: session.snapshotKey,
+      vaultId: 'vault-snapshot-only',
+    );
+    await sync.saveSnapshot(
+      const VaultSnapshot(nodes: [], versions: [], opCount: 0),
+    );
+
+    final result = await sync.restoreInto(db);
+
+    expect(result.ops, 0);
+    expect(result.hasSnapshot, isTrue);
+    expect(result.foundNothing, isFalse);
+  });
 }

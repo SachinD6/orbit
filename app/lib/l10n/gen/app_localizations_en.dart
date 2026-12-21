@@ -150,6 +150,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get bootstrapFailureResetFailed => 'The local vault could not be reset.';
 
   @override
+  String get bootstrapFailureVaultNotFoundTelegram => 'No backup was found for this phrase in your Telegram channels. Check the phrase and the Telegram account, then tap Retry. Start over creates a new vault.';
+
+  @override
+  String get bootstrapFailureVaultNotFoundLocal => 'No vault data was found on this device for this phrase. If this vault was backed up to Telegram, choose Start over, connect Telegram first, then restore.';
+
+  @override
   String get tabLibrary => 'Library';
 
   @override

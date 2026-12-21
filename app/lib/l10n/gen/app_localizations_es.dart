@@ -150,6 +150,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get bootstrapFailureResetFailed => 'No se pudo restablecer la bóveda local.';
 
   @override
+  String get bootstrapFailureVaultNotFoundTelegram => 'No se encontró ninguna copia de seguridad para esta frase en tus canales de Telegram. Revisa la frase y la cuenta de Telegram y toca Reintentar. Empezar de nuevo crea una bóveda nueva.';
+
+  @override
+  String get bootstrapFailureVaultNotFoundLocal => 'No se encontraron datos de bóveda en este dispositivo para esta frase. Si esta bóveda tenía copia en Telegram, elige Empezar de nuevo, conecta Telegram primero y luego restaura.';
+
+  @override
   String get tabLibrary => 'Biblioteca';
 
   @override

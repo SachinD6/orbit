@@ -429,9 +429,8 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
         apiHash: apiHash,
         backend: vaultBackendTelegram,
       );
-      // Keep any stored chat id. VaultEnvironment.open reuses it for this
-      // account, and with none stored it finds the existing vault channel
-      // by trial decryption before provisioning a new one.
+      // Keep any stored chat id. VaultEnvironment.open trial-decrypts it
+      // and falls back to discovered channels before trusting it.
     } on Object {
       _completing = false;
       if (!mounted) return;

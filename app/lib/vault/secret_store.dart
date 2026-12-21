@@ -104,6 +104,8 @@ const String telegramTdlibDbKeyStorageKey = 'orbit_tdlib_db_key_v1';
 const String vaultBackendLocal = 'local';
 const String vaultBackendTelegram = 'telegram';
 
+enum VaultOpenIntent { createNew, restoreFromPhrase, reopen }
+
 /// The user's own Telegram app credentials. The hash is a secret, so
 /// [toString] never prints it.
 class TelegramAppCredentials {

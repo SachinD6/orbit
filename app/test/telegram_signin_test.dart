@@ -538,6 +538,7 @@ void main() {
     final credentials = harness.credentials;
     final secretStore = InMemorySecretStore();
     VaultSession? created;
+    VaultOpenIntent? createdIntent;
     tester.view.physicalSize = const Size(600, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -547,7 +548,10 @@ void main() {
       MaterialApp(
         home: OnboardingScreen(
           secretStore: secretStore,
-          onVaultCreated: (session) => created = session,
+          onVaultCreated: (session, intent) {
+            created = session;
+            createdIntent = intent;
+          },
           telegramCredentialStore: credentials,
           telegramAuthFactory: harness.authFactory,
           telegramTransportFactory: harness.transportFactory,
@@ -597,6 +601,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(created, isNotNull);
+    expect(createdIntent, VaultOpenIntent.createNew);
     expect(find.text('Save your recovery phrase'), findsNothing);
     expect(find.byKey(const ValueKey('saved-phrase')), findsNothing);
     expect(await secretStore.exists(), isTrue);

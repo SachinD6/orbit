@@ -116,11 +116,15 @@ class RestoreResult {
     required this.nodes,
     required this.versions,
     required this.ops,
+    required this.hasSnapshot,
   });
 
   final int nodes;
   final int versions;
   final int ops;
+  final bool hasSnapshot;
+
+  bool get foundNothing => ops == 0 && !hasSnapshot;
 }
 
 /// Append-only encrypted metadata log plus compacted snapshots.
@@ -246,6 +250,7 @@ class MetadataSync {
       nodes: reducer.nodes.length,
       versions: snapshot?.versions.length ?? 0,
       ops: loaded.ops.length,
+      hasSnapshot: snapshot != null,
     );
   }
 

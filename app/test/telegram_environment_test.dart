@@ -111,9 +111,18 @@ void main() {
       }) async {
         openerChatId = chatId;
         expect(credentials.apiId, 4242);
-        final router = UpdateRouter(
+        late final UpdateRouter router;
+        router = UpdateRouter(
           const Stream<Map<String, dynamic>>.empty(),
-          sender: (_) {},
+          sender: (request) {
+            if (request['@type'] == 'getChatHistory') {
+              router.handleDecoded({
+                '@type': 'messages',
+                'messages': const <Object>[],
+                '@extra': request['@extra'],
+              });
+            }
+          },
         );
         final temp = Directory(p.join(root.path, 'tmp'))
           ..createSync(recursive: true);
@@ -189,6 +198,7 @@ void main() {
       support: support,
       session: session(),
       credentialStore: store,
+      intent: VaultOpenIntent.createNew,
       telegramEnvironmentOpener: ({
         required support,
         required session,
@@ -230,6 +240,7 @@ void main() {
         support: support,
         session: session(),
         credentialStore: store,
+        intent: VaultOpenIntent.createNew,
         telegramEnvironmentOpener: ({
           required support,
           required session,
@@ -246,6 +257,82 @@ void main() {
     );
     expect(await store.readChatId(), isNull);
   }, skip: hostSqlCipherSkipReason);
+
+  test(
+      'restore intent with no stored chat id throws not found, never provisions',
+      () async {
+    final support = await tempSupport();
+    final store = InMemoryTelegramCredentialStore();
+    await store.saveCredentials(
+      apiId: 4242,
+      apiHash: 'hash',
+      backend: vaultBackendTelegram,
+    );
+    final gateway = _FakeTelegramGateway();
+
+    await expectLater(
+      VaultEnvironment.open(
+        support: support,
+        session: session(),
+        credentialStore: store,
+        intent: VaultOpenIntent.restoreFromPhrase,
+        telegramEnvironmentOpener: ({
+          required support,
+          required session,
+          required root,
+          required credentials,
+          required chatId,
+        }) async =>
+            TelegramGatewayBundle(
+          gateway: gateway,
+          buildMetadata: (_) => InMemoryMetadataGateway(),
+        ),
+      ),
+      throwsA(
+        isA<VaultNotFoundException>().having(
+          (error) => error.backend,
+          'backend',
+          vaultBackendTelegram,
+        ),
+      ),
+    );
+    expect(gateway.createCalls, 0);
+    expect(await store.readChatId(), isNull);
+  }, skip: hostSqlCipherSkipReason);
+
+  test('reopen intent with no matching channel throws not found', () async {
+    final support = await tempSupport();
+    final store = InMemoryTelegramCredentialStore();
+    await store.saveCredentials(
+      apiId: 4242,
+      apiHash: 'hash',
+      backend: vaultBackendTelegram,
+    );
+    final gateway = _FakeTelegramGateway();
+
+    await expectLater(
+      VaultEnvironment.open(
+        support: support,
+        session: session(),
+        credentialStore: store,
+        intent: VaultOpenIntent.reopen,
+        telegramEnvironmentOpener: ({
+          required support,
+          required session,
+          required root,
+          required credentials,
+          required chatId,
+        }) async =>
+            TelegramGatewayBundle(
+          gateway: gateway,
+          buildMetadata: (_) => InMemoryMetadataGateway(),
+        ),
+      ),
+      throwsA(isA<VaultNotFoundException>()),
+    );
+    expect(gateway.createCalls, 0);
+  }, skip: hostSqlCipherSkipReason);
+
   Future<void> saveResilientSetting(
     Directory support,
     VaultSession session,

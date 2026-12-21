@@ -177,10 +177,9 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
     }
   }
 
-  /// Finds `Orbit Vault` channel candidates. It first asks TDLib to search
-  /// known chats and then the server by title, which is quick and works
-  /// before the full main chat list has synced. If search returns nothing
-  /// it falls back to paging the main chat list.
+  /// Finds `Orbit Vault` channel candidates. It asks TDLib to search known
+  /// chats and then the server by title, then pages the main chat list, and
+  /// returns every hit deduped in first-seen order.
   Future<List<String>> findVaultChannelCandidates({int limit = 50}) async {
     if (limit <= 0) {
       throw ArgumentError.value(limit, 'limit');
@@ -214,9 +213,12 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
         }
         if (_isVaultChannel(chat)) found.add('$chatId');
       }
-      if (found.isNotEmpty) return found;
     }
-    return listVaultChannelCandidates();
+    final foundIds = found.toSet();
+    for (final chatId in await listVaultChannelCandidates()) {
+      if (foundIds.add(chatId)) found.add(chatId);
+    }
+    return found;
   }
 
   Future<
