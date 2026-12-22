@@ -37,7 +37,7 @@ Orbit checks for a newer release on startup by contacting GitHub (`api.github.co
 
 **Updating from 0.20.0 or 0.21.0:** those releases have a packaging bug that can leave the in-app installer stuck at "Opening the system installer..." and break outbound Share/Open with. Install the latest release once manually from the APK link (same signing key, keeps your vault). After that, in-app updates work again. Version 0.21.1 gets 0.21.2 and newer in-app, but its outbound Share/Open with is broken until 0.21.2.
 
-To keep files in your own Telegram channel instead of only on this phone, tap **Sign in with Telegram** on the welcome screen. You need your own free API ID and API hash from my.telegram.org. Tap **Open my.telegram.org**, sign in and create an app, copy the API ID and API hash, then return: Orbit fills the boxes from the clipboard. Restoring a Telegram vault on a new phone: open Restore vault, enter your 24 words, and use **Connect Telegram account** first.
+To keep files in your own Telegram channel instead of only on this phone, tap **Sign in with Telegram** on the welcome screen. Official builds include Orbit's Telegram API credentials, so you only enter your phone number, the code Telegram sends, and your two-step password if you have one. If you build Orbit from source without the API credentials, the sign-in screen asks for your own free API ID and API hash from my.telegram.org instead. Restoring a Telegram vault on a new phone: open Restore vault, enter your 24 words, and use **Connect Telegram account** first.
 
 The recovery phrase is sensitive. Anyone with it can read your vault. Do not store it in a photo or a plain note.
 
