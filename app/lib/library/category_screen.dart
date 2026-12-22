@@ -11,6 +11,7 @@ import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/masonry_grid.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 import '../viewer/gallery_entry.dart';
 import '../viewer/viewer_screen.dart';
@@ -260,7 +261,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                                 key: const ValueKey('selection-close'),
                                 tooltip: l10n.actionCloseSelection,
                                 onPressed: _endSelection,
-                                icon: const Icon(Icons.close_rounded),
+                                icon: const OrbitIcon(OrbitGlyph.close),
                               )
                             : IconButton(
                                 tooltip: l10n.actionBack,
@@ -268,7 +269,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                                   HapticFeedback.selectionClick();
                                   Navigator.of(context).maybePop();
                                 },
-                                icon: const Icon(Icons.arrow_back_rounded),
+                                icon: const OrbitIcon(OrbitGlyph.back),
                               ),
                         titleSpacing: 0,
                         title: Column(
@@ -390,6 +391,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       SelectionAction(
         key: const ValueKey('selection-move'),
         icon: Icons.drive_file_move_outlined,
+        glyph: OrbitGlyph.folder,
         label: l10n.actionMove,
         onTap: () => _moveSelection(entries, moving: true),
       ),
@@ -402,18 +404,22 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       SelectionAction(
         key: const ValueKey('selection-rename'),
         icon: Icons.edit_outlined,
+        glyph: OrbitGlyph.edit,
         label: l10n.actionRename,
         onTap: () => _renameSelection(entries),
       ),
       SelectionAction(
         key: const ValueKey('selection-share'),
         icon: Icons.ios_share_rounded,
+        glyph: OrbitGlyph.share,
         label: l10n.actionShare,
         onTap: () => _shareSelection(entries),
       ),
       SelectionAction(
         key: const ValueKey('selection-favorite'),
         icon: allFavorite ? Icons.star_rounded : Icons.star_border_rounded,
+        glyph: OrbitGlyph.heart,
+        filledGlyph: allFavorite,
         label: l10n.actionFavorite,
         onTap: () => _favoriteSelection(rows, allFavorite),
       ),
@@ -432,6 +438,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       SelectionAction(
         key: const ValueKey('selection-delete'),
         icon: Icons.delete_outline,
+        glyph: OrbitGlyph.trash,
         label: l10n.actionDelete,
         danger: true,
         onTap: () => _deleteSelection(rows),
@@ -565,8 +572,8 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             ? context.l10n.libraryShowListTooltip
             : context.l10n.libraryShowGridTooltip,
         onPressed: () => setState(() => _grid = !_grid),
-        icon: Icon(
-          _grid ? Icons.view_list_rounded : Icons.grid_view_rounded,
+        icon: OrbitIcon(
+          _grid ? OrbitGlyph.subtitles : OrbitGlyph.library,
           size: 21,
         ),
       ),
@@ -637,15 +644,14 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       };
 
   Widget _sectionHeader(BuildContext context, CategoryDateGroup group) {
-    return SliverToBoxAdapter(
-      child: OrbitDateHeader(
-        key: _headerKeyFor(group.label),
-        label: group.label,
-        textKey: ValueKey('category-date-${group.label}'),
-        allSelected:
-            group.entries.every((entry) => _selected.contains(entry.row.id)),
-        onToggle: () => _toggleSection(group.entries),
-      ),
+    return buildTimelineDateHeader(
+      headerKey: _headerKeyFor(group.label),
+      label: group.label,
+      textKey: ValueKey('category-date-${group.label}'),
+      allSelected:
+          group.entries.every((entry) => _selected.contains(entry.row.id)),
+      onToggle: () => _toggleSection(group.entries),
+      extent: timelineDateHeaderExtent(context),
     );
   }
 
@@ -720,96 +726,11 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     _openEntry(entries, entry);
   }
 
-  Widget _videoRow(
-    BuildContext context,
-    CategoryFileEntry entry,
-    ThumbnailLoader loadThumbnail,
-  ) {
-    final row = entry.row;
-    final selected = _selected.contains(row.id);
-    return Padding(
-      key: ValueKey('category-item-${row.id}'),
-      padding: const EdgeInsets.fromLTRB(
-        OrbitSpacing.two,
-        0,
-        OrbitSpacing.two,
-        OrbitSpacing.one,
-      ),
-      child: Material(
-        color: selected ? OrbitColors.accentSoft : Colors.transparent,
-        borderRadius: BorderRadius.circular(OrbitRadii.medium),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => _onEntryTap(entry),
-          onLongPress: () => _enterSelection(row),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 84),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: OrbitSpacing.two,
-                vertical: OrbitSpacing.two,
-              ),
-              child: Row(
-                children: [
-                  if (_selecting) ...[
-                    Icon(
-                      selected
-                          ? Icons.check_circle_rounded
-                          : Icons.radio_button_unchecked_rounded,
-                      key: ValueKey('select-check-${row.id}'),
-                      size: 22,
-                      color: selected
-                          ? OrbitColors.accent
-                          : OrbitColors.textSecondary,
-                    ),
-                    const SizedBox(width: OrbitSpacing.two),
-                  ],
-                  _VideoThumb(
-                    nodeId: row.id,
-                    name: row.name,
-                    loadThumbnail: loadThumbnail,
-                  ),
-                  const SizedBox(width: OrbitSpacing.three),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          row.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.3,
-                                  ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          _meta(entry),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!_selecting) _rowMenuButton(entry),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _rowMenuButton(CategoryFileEntry entry) {
     return IconButton(
       key: ValueKey('menu-${entry.row.id}'),
       tooltip: context.l10n.libraryMoreActionsTooltip(entry.row.name),
-      icon: const Icon(Icons.more_vert, size: 20),
+      icon: const OrbitIcon(OrbitGlyph.more, size: 20),
       onPressed: () => _openActions(entry),
     );
   }
@@ -822,22 +743,23 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     return [
       for (final group in groups) ...[
         _sectionHeader(context, group),
-        SliverPadding(
-          padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
-          sliver: SliverList(
-            delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                final entry = group.entries[index];
-                return widget.filter == FileFilter.videos
-                    ? _videoRow(context, entry, loadThumbnail)
-                    : _listRow(
-                        context,
-                        entry,
-                        loadThumbnail,
-                        playGlyph: widget.filter == FileFilter.audio,
-                      );
-              },
-              childCount: group.entries.length,
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              OrbitSpacing.four,
+              0,
+              OrbitSpacing.four,
+              OrbitSpacing.two,
+            ),
+            child: OrbitCard(
+              child: Column(
+                children: [
+                  for (var i = 0; i < group.entries.length; i++) ...[
+                    if (i > 0) const OrbitRowDivider(indent: 68),
+                    _listRow(context, group.entries[i], loadThumbnail),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
@@ -848,103 +770,112 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   Widget _listRow(
     BuildContext context,
     CategoryFileEntry entry,
-    ThumbnailLoader loadThumbnail, {
-    required bool playGlyph,
-  }) {
+    ThumbnailLoader loadThumbnail,
+  ) {
     final row = entry.row;
-    final radius = BorderRadius.circular(OrbitRadii.medium);
     final selected = _selected.contains(row.id);
-    return Padding(
-      key: ValueKey('category-item-${row.id}'),
-      padding: const EdgeInsets.fromLTRB(
-        OrbitSpacing.two,
-        0,
-        OrbitSpacing.two,
-        OrbitSpacing.one,
-      ),
-      child: Material(
-        color: selected ? OrbitColors.accentSoft : Colors.transparent,
-        borderRadius: radius,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => _onEntryTap(entry),
-          onLongPress: () => _enterSelection(row),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 60),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: OrbitSpacing.two,
-                vertical: OrbitSpacing.two,
+    final isVideo = matchesFileFilter(row.name, FileFilter.videos);
+    final isAudio = matchesFileFilter(row.name, FileFilter.audio);
+    Widget thumb = ThumbnailImage(
+      nodeId: row.id,
+      name: row.name,
+      size: 44,
+      borderRadius: OrbitRadii.small,
+      loadThumbnail: loadThumbnail,
+    );
+    if (isVideo) {
+      thumb = Stack(
+        alignment: Alignment.center,
+        children: [
+          thumb,
+          ExcludeSemantics(
+            child: Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                color: OrbitViewerColors.chrome.withOpacity(0.55),
+                shape: BoxShape.circle,
               ),
-              child: Row(
-                children: [
-                  if (_selecting) ...[
-                    Icon(
-                      selected
-                          ? Icons.check_circle_rounded
-                          : Icons.radio_button_unchecked_rounded,
-                      key: ValueKey('select-check-${row.id}'),
-                      size: 22,
-                      color: selected
-                          ? OrbitColors.accent
-                          : OrbitColors.textSecondary,
-                    ),
-                    const SizedBox(width: OrbitSpacing.two),
-                  ],
-                  ThumbnailImage(
-                    nodeId: row.id,
-                    name: row.name,
-                    size: 44,
-                    borderRadius: 4,
-                    loadThumbnail: loadThumbnail,
+              alignment: Alignment.center,
+              child: const OrbitIcon(
+                OrbitGlyph.play,
+                size: 13,
+                color: OrbitViewerColors.text,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return Material(
+      color: selected ? OrbitColors.accentSoft : Colors.transparent,
+      child: InkWell(
+        key: ValueKey('category-item-${row.id}'),
+        onTap: () => _onEntryTap(entry),
+        onLongPress: () => _enterSelection(row),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 60),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: OrbitSpacing.three,
+              vertical: OrbitSpacing.two,
+            ),
+            child: Row(
+              children: [
+                if (_selecting) ...[
+                  TimelineSelectionCheck(
+                    key: ValueKey('select-check-${row.id}'),
+                    selected: selected,
                   ),
-                  const SizedBox(width: OrbitSpacing.three),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          row.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.3,
-                                  ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _meta(entry),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
+                  const SizedBox(width: OrbitSpacing.two),
+                ],
+                thumb,
+                const SizedBox(width: OrbitSpacing.three),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        row.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              height: 1.3,
+                            ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _meta(entry),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
                   ),
-                  if (playGlyph) ...[
-                    const SizedBox(width: OrbitSpacing.two),
-                    ExcludeSemantics(
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: OrbitColors.accentSoft,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.play_arrow_rounded,
-                          size: 20,
-                          color: OrbitColors.accent,
-                        ),
+                ),
+                if (isAudio) ...[
+                  const SizedBox(width: OrbitSpacing.two),
+                  ExcludeSemantics(
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: OrbitColors.accentSoft,
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: OrbitIcon(
+                        OrbitGlyph.play,
+                        size: 18,
+                        color: OrbitColors.accent,
                       ),
                     ),
-                  ],
-                  if (!_selecting) _rowMenuButton(entry),
+                  ),
                 ],
-              ),
+                if (!_selecting) _rowMenuButton(entry),
+              ],
             ),
           ),
         ),
@@ -953,12 +884,9 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   }
 
   String _meta(CategoryFileEntry entry) {
-    final date = relativeDate(
-      entry.row.updatedPhysical,
-      l10n: context.l10n,
-    );
+    final time = timelineTimeLabel(entry.row.updatedPhysical, context.l10n);
     final size = entry.size;
-    return size == null ? date : '${formatBytes(size)} · $date';
+    return size == null ? time : '${formatBytes(size)} · $time';
   }
 
   void _openEntry(List<CategoryFileEntry> entries, CategoryFileEntry entry) {
@@ -989,55 +917,174 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   }
 }
 
-class _VideoThumb extends StatelessWidget {
-  const _VideoThumb({
-    required this.nodeId,
-    required this.name,
-    required this.loadThumbnail,
+/// Time label for a row under a dated section heading.
+String timelineTimeLabel(int millis, AppLocalizations l10n) {
+  final time = DateTime.fromMillisecondsSinceEpoch(millis);
+  final now = DateTime.now();
+  final sameDay =
+      time.year == now.year && time.month == now.month && time.day == now.day;
+  return sameDay ? formatClock(time) : relativeDate(millis, l10n: l10n);
+}
+
+/// Height for the compact pinned date header, growing with text scale.
+double timelineDateHeaderExtent(BuildContext context) {
+  final scaled = MediaQuery.textScalerOf(context).scale(15);
+  return (scaled * 1.25 + 12).clamp(48.0, 120.0).toDouble();
+}
+
+/// Pinned, compact date heading shared by the Recent and Category timelines.
+SliverPersistentHeader buildTimelineDateHeader({
+  required GlobalKey headerKey,
+  required String label,
+  required Key textKey,
+  required bool allSelected,
+  required VoidCallback onToggle,
+  required double extent,
+}) {
+  return SliverPersistentHeader(
+    pinned: true,
+    delegate: _TimelineDateHeaderDelegate(
+      headerKey: headerKey,
+      label: label,
+      textKey: textKey,
+      allSelected: allSelected,
+      onToggle: onToggle,
+      extent: extent,
+    ),
+  );
+}
+
+class _TimelineDateHeaderDelegate extends SliverPersistentHeaderDelegate {
+  const _TimelineDateHeaderDelegate({
+    required this.headerKey,
+    required this.label,
+    required this.textKey,
+    required this.allSelected,
+    required this.onToggle,
+    required this.extent,
   });
 
-  final String nodeId;
-  final String name;
-  final ThumbnailLoader loadThumbnail;
+  final GlobalKey headerKey;
+  final String label;
+  final Key textKey;
+  final bool allSelected;
+  final VoidCallback onToggle;
+  final double extent;
+
+  @override
+  double get minExtent => extent;
+
+  @override
+  double get maxExtent => extent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    final l10n = context.l10n;
+    return SizedBox.expand(
+      key: headerKey,
+      child: Semantics(
+        header: true,
+        child: ColoredBox(
+          color: OrbitColors.background,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: OrbitColors.hairline.withOpacity(0.7),
+                ),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(
+                start: OrbitSpacing.page,
+                end: OrbitSpacing.one,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      key: textKey,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        height: 1.25,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.1,
+                        color: OrbitColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: ValueKey('section-select-$label'),
+                    tooltip: l10n.actionSelectAll,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 48,
+                      height: 48,
+                    ),
+                    onPressed: onToggle,
+                    icon: TimelineSelectionCheck(
+                      selected: allSelected,
+                      size: 24,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _TimelineDateHeaderDelegate oldDelegate) =>
+      oldDelegate.headerKey != headerKey ||
+      oldDelegate.label != label ||
+      oldDelegate.textKey != textKey ||
+      oldDelegate.allSelected != allSelected ||
+      oldDelegate.onToggle != onToggle ||
+      oldDelegate.extent != extent;
+}
+
+/// Circle check indicator used for section, row and tile selection.
+class TimelineSelectionCheck extends StatelessWidget {
+  const TimelineSelectionCheck({
+    super.key,
+    required this.selected,
+    this.size = 22,
+  });
+
+  final bool selected;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
-    return ExcludeSemantics(
-      child: SizedBox(
-        width: 120,
-        height: 76,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: ThumbnailImage(
-                nodeId: nodeId,
-                name: name,
-                width: 120,
-                height: 76,
-                borderRadius: 4,
-                loadThumbnail: loadThumbnail,
-              ),
-            ),
-            Center(
-              child: Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.45),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.play_arrow_rounded,
-                  color: Colors.white,
-                  size: 22,
-                ),
-              ),
-            ),
-          ],
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: selected ? OrbitColors.accent : OrbitColors.surfaceRaised,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: selected ? OrbitColors.accent : OrbitColors.textSecondary,
+          width: 1.5,
         ),
       ),
+      alignment: Alignment.center,
+      child: selected
+          ? OrbitIcon(
+              OrbitGlyph.check,
+              size: size * 0.68,
+              color: OrbitColors.onAccent,
+            )
+          : null,
     );
   }
 }

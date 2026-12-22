@@ -6,6 +6,7 @@ import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 import '../vault/recovery_phrase.dart';
 
@@ -154,10 +155,10 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(
+                                    OrbitIcon(
                                       _copied
-                                          ? Icons.check_circle_outline
-                                          : Icons.copy_all_outlined,
+                                          ? OrbitGlyph.checkCircle
+                                          : OrbitGlyph.copy,
                                       size: 18,
                                     ),
                                     const SizedBox(width: OrbitSpacing.two),
@@ -213,7 +214,7 @@ class _RevealWarning extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             IconBadge(
-              icon: Icons.warning_amber_rounded,
+              glyph: OrbitGlyph.warning,
               color: OrbitColors.warning,
               size: 34,
             ),
@@ -341,8 +342,8 @@ class _InlineError extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ExcludeSemantics(
-              child: Icon(
-                Icons.error_outline,
+              child: OrbitIcon(
+                OrbitGlyph.alert,
                 size: 18,
                 color: OrbitColors.danger,
               ),

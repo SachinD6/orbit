@@ -179,6 +179,18 @@ abstract final class OrbitRadii {
   static const full = 999.0;
 }
 
+/// Fixed dark chrome used over edge-to-edge media in either app theme.
+abstract final class OrbitViewerColors {
+  static const Color chrome = Color(0xFF16171A);
+  static const Color menu = Color(0xFF1B1B1E);
+  static const Color menuRaised = Color(0xFF242428);
+  static const Color text = Color(0xFFFFFFFF);
+  static const Color textMuted = Color(0xFFB8BBC2);
+  static const Color accent = Color(0xFF9CC4FF);
+  static const Color divider = Color(0x33FFFFFF);
+  static const Color danger = Color(0xFFFF8A80);
+}
+
 abstract final class OrbitSpacing {
   static const one = 4.0;
   static const two = 8.0;

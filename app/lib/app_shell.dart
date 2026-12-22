@@ -13,6 +13,7 @@ import 'settings/settings_screen.dart';
 import 'transfers/transfer_ui.dart';
 import 'ui/components.dart';
 import 'ui/liquid_glass.dart';
+import 'ui/orbit_icons.dart';
 import 'ui/tokens.dart';
 import 'updates/update_controller.dart';
 import 'updates/update_sheet.dart';
@@ -93,20 +94,17 @@ class _AppShellState extends ConsumerState<AppShell> {
     final navSegments = [
       (
         key: 'library',
-        icon: Icons.photo_library_outlined,
-        selectedIcon: Icons.photo_library_rounded,
+        glyph: OrbitGlyph.library,
         label: l10n.tabLibrary,
       ),
       (
         key: 'recent',
-        icon: Icons.history_outlined,
-        selectedIcon: Icons.history_rounded,
+        glyph: OrbitGlyph.recent,
         label: l10n.tabRecent,
       ),
       (
         key: 'settings',
-        icon: Icons.settings_outlined,
-        selectedIcon: Icons.settings_rounded,
+        glyph: OrbitGlyph.settings,
         label: l10n.tabSettings,
       ),
     ];
@@ -132,27 +130,30 @@ class _AppShellState extends ConsumerState<AppShell> {
         ),
         destinations: [
           NavigationRailDestination(
-            icon: const Icon(
-              Icons.folder_outlined,
+            icon: const OrbitIcon(
+              OrbitGlyph.library,
               key: ValueKey('rail-library'),
+              size: 22,
             ),
-            selectedIcon: const Icon(Icons.folder_rounded),
+            selectedIcon: const OrbitIcon(OrbitGlyph.library, size: 22),
             label: Text(l10n.tabLibrary),
           ),
           NavigationRailDestination(
-            icon: const Icon(
-              Icons.schedule_outlined,
+            icon: const OrbitIcon(
+              OrbitGlyph.recent,
               key: ValueKey('rail-recent'),
+              size: 22,
             ),
-            selectedIcon: const Icon(Icons.schedule_rounded),
+            selectedIcon: const OrbitIcon(OrbitGlyph.recent, size: 22),
             label: Text(l10n.tabRecent),
           ),
           NavigationRailDestination(
-            icon: const Icon(
-              Icons.settings_outlined,
+            icon: const OrbitIcon(
+              OrbitGlyph.settings,
               key: ValueKey('rail-settings'),
+              size: 22,
             ),
-            selectedIcon: const Icon(Icons.settings_rounded),
+            selectedIcon: const OrbitIcon(OrbitGlyph.settings, size: 22),
             label: Text(l10n.tabSettings),
           ),
         ],
@@ -229,11 +230,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
-                                  i == index
-                                      ? navSegments[i].selectedIcon
-                                      : navSegments[i].icon,
-                                  size: 22,
+                                OrbitIcon(
+                                  navSegments[i].glyph,
+                                  size: 23,
                                   color: i == index
                                       ? OrbitColors.textPrimary
                                       : OrbitColors.textSecondary,
@@ -384,10 +383,12 @@ class _NavSearchButton extends ConsumerWidget {
               ref.read(selectedTabProvider.notifier).state = 0;
             },
             child: SizedBox.expand(
-              child: Icon(
-                Icons.search_rounded,
-                size: 24,
-                color: OrbitColors.textPrimary,
+              child: Center(
+                child: OrbitIcon(
+                  OrbitGlyph.search,
+                  size: 25,
+                  color: OrbitColors.textPrimary,
+                ),
               ),
             ),
           ),
@@ -440,7 +441,7 @@ class _UpdateBanner extends ConsumerWidget {
                           MediaQuery.textScalerOf(context).scale(14) > 19;
                       final stacked = constraints.maxWidth < 360 || largeText;
                       final badge = IconBadge(
-                        icon: Icons.system_update_alt_rounded,
+                        glyph: OrbitGlyph.download,
                         color: OrbitColors.accent,
                         size: 32,
                       );
@@ -459,7 +460,7 @@ class _UpdateBanner extends ConsumerWidget {
                         onPressed: () => ref
                             .read(updateControllerProvider.notifier)
                             .dismissBanner(),
-                        icon: const Icon(Icons.close_rounded, size: 20),
+                        icon: const OrbitIcon(OrbitGlyph.close, size: 20),
                       );
                       if (stacked) {
                         return Padding(
@@ -609,8 +610,8 @@ class _OrbitMark extends StatelessWidget {
           color: OrbitColors.accent,
           borderRadius: BorderRadius.circular(OrbitRadii.medium),
         ),
-        child: Icon(
-          Icons.lock_rounded,
+        child: OrbitIcon(
+          OrbitGlyph.lock,
           size: 22,
           color: OrbitColors.onAccent,
         ),
@@ -674,8 +675,8 @@ class _TransferPill extends ConsumerWidget {
                             borderRadius:
                                 BorderRadius.circular(OrbitRadii.small),
                           ),
-                          child: Icon(
-                            Icons.upload_file_rounded,
+                          child: OrbitIcon(
+                            OrbitGlyph.upload,
                             size: 17,
                             color: OrbitColors.accent,
                           ),
@@ -692,8 +693,8 @@ class _TransferPill extends ConsumerWidget {
                                 ?.copyWith(fontSize: 13),
                           ),
                         ),
-                        Icon(
-                          Icons.chevron_right_rounded,
+                        OrbitIcon(
+                          OrbitGlyph.chevronRight,
                           size: 20,
                           color: OrbitColors.textSecondary,
                         ),

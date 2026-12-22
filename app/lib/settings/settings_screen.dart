@@ -16,6 +16,7 @@ import '../ui/components.dart';
 import '../ui/gallery.dart';
 import '../ui/locale_store.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../updates/update_controller.dart';
@@ -78,7 +79,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   children: [
                     _BackupSwitchTile(
                       switchKey: const ValueKey('settings-ocr-toggle'),
-                      icon: Icons.document_scanner_outlined,
+                      glyph: OrbitGlyph.scan,
                       tint: OrbitColors.accent,
                       title: l10n.settingsOcrTitle,
                       subtitle: l10n.settingsOcrSubtitle,
@@ -89,7 +90,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     _SettingsTile(
                       key: const ValueKey('settings-trash'),
-                      icon: Icons.delete_outline,
+                      glyph: OrbitGlyph.trash,
                       tint: OrbitColors.danger,
                       title: l10n.settingsTrashTitle,
                       subtitle: l10n.settingsTrashSubtitle,
@@ -97,7 +98,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     _SettingsTile(
                       key: const ValueKey('settings-transfers'),
-                      icon: Icons.swap_vert,
+                      glyph: OrbitGlyph.swapVert,
                       tint: OrbitColors.accent,
                       title: l10n.transfersTitle,
                       subtitle: l10n.settingsTransfersSubtitle,
@@ -106,7 +107,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     _SettingsTile(
                       key: const ValueKey('settings-export'),
-                      icon: Icons.download_outlined,
+                      glyph: OrbitGlyph.download,
                       tint: OrbitColors.success,
                       title: l10n.settingsExportTitle,
                       subtitle: _exporting
@@ -122,7 +123,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   children: [
                     _SettingsTile(
                       key: const ValueKey('settings-health'),
-                      icon: Icons.health_and_safety_outlined,
+                      glyph: OrbitGlyph.shieldCheck,
                       tint: OrbitColors.success,
                       title: l10n.settingsHealthTitle,
                       subtitle: l10n.settingsHealthSubtitle,
@@ -139,7 +140,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   children: [
                     _SettingsTile(
                       key: const ValueKey('settings-updates'),
-                      icon: Icons.system_update_alt_rounded,
+                      glyph: OrbitGlyph.download,
                       tint: OrbitColors.accent,
                       title: l10n.settingsUpdatesTitle,
                       subtitle: localizedUpdateTileSubtitle(l10n, update),
@@ -150,19 +151,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               style: Theme.of(context).textTheme.labelMedium,
                             ),
                       trailingIcon: update.currentVersion == null
-                          ? Icons.chevron_right_rounded
+                          ? OrbitGlyph.chevronRight
                           : null,
                       onTap: _openUpdates,
                     ),
                     _SettingsTile(
-                      icon: Icons.info_outline,
+                      glyph: OrbitGlyph.info,
                       tint: OrbitColors.accent,
                       title: l10n.settingsWhereFilesTitle,
                       subtitle: l10n.settingsWhereFilesSubtitle,
                     ),
                     _SettingsTile(
                       key: const ValueKey('settings-design-gallery'),
-                      icon: Icons.palette_outlined,
+                      glyph: OrbitGlyph.palette,
                       tint: OrbitColors.accent,
                       title: l10n.settingsDesignGalleryTitle,
                       subtitle: l10n.settingsDesignGallerySubtitle,
@@ -173,21 +174,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ),
                     _SettingsTile(
-                      icon: Icons.code,
+                      glyph: OrbitGlyph.code,
                       tint: OrbitColors.accent,
                       title: l10n.settingsSourceCodeTitle,
                       subtitle: orbitSourceUrl,
-                      trailingIcon: Icons.content_copy,
+                      trailingIcon: OrbitGlyph.copy,
                       onTap: _copySource,
                     ),
                     _SettingsTile(
-                      icon: Icons.balance_outlined,
+                      glyph: OrbitGlyph.balance,
                       tint: OrbitColors.textSecondary,
                       title: l10n.settingsMitTitle,
                       subtitle: l10n.settingsMitSubtitle,
                     ),
                     _SettingsTile(
-                      icon: Icons.cloud_outlined,
+                      glyph: OrbitGlyph.cloud,
                       tint: OrbitColors.accent,
                       title: l10n.settingsTelegramApiTitle,
                       subtitle: l10n.settingsTelegramApiSubtitle,
@@ -199,7 +200,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   children: [
                     _BackupSwitchTile(
                       switchKey: const ValueKey('settings-resilient-toggle'),
-                      icon: Icons.shield_outlined,
+                      glyph: OrbitGlyph.shield,
                       tint: OrbitColors.success,
                       title: l10n.settingsResilientTitle,
                       subtitle: l10n.settingsResilientSubtitle,
@@ -239,19 +240,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   _PillOption(
                     value: ThemeMode.system,
                     label: l10n.themeSystem,
-                    icon: Icons.brightness_auto_rounded,
+                    glyph: OrbitGlyph.contrast,
                     key: const ValueKey('theme-system'),
                   ),
                   _PillOption(
                     value: ThemeMode.light,
                     label: l10n.themeLight,
-                    icon: Icons.light_mode_outlined,
+                    glyph: OrbitGlyph.brightness,
                     key: const ValueKey('theme-light'),
                   ),
                   _PillOption(
                     value: ThemeMode.dark,
                     label: l10n.themeDark,
-                    icon: Icons.dark_mode_outlined,
+                    glyph: OrbitGlyph.moon,
                     key: const ValueKey('theme-dark'),
                   ),
                 ],
@@ -580,7 +581,7 @@ class _SecuritySectionState extends ConsumerState<_SecuritySection> {
               children: [
                 _SettingsTile(
                   key: const ValueKey('settings-recovery-phrase'),
-                  icon: Icons.key_outlined,
+                  glyph: OrbitGlyph.key,
                   tint: OrbitColors.accent,
                   title: l10n.recoveryPhraseTitle,
                   subtitle: l10n.settingsRecoveryPhraseSubtitle,
@@ -592,7 +593,7 @@ class _SecuritySectionState extends ConsumerState<_SecuritySection> {
                 ),
                 const OrbitRowDivider(indent: 64),
                 _SettingsTile(
-                  icon: Icons.lock_outline,
+                  glyph: OrbitGlyph.lock,
                   tint: OrbitColors.success,
                   title: l10n.settingsLocalIndexTitle,
                   subtitle: l10n.settingsLocalIndexSubtitle,
@@ -600,7 +601,7 @@ class _SecuritySectionState extends ConsumerState<_SecuritySection> {
                 const OrbitRowDivider(indent: 64),
                 _BackupSwitchTile(
                   switchKey: const ValueKey('settings-app-lock-toggle'),
-                  icon: Icons.fingerprint_rounded,
+                  glyph: OrbitGlyph.fingerprint,
                   tint: OrbitColors.accent,
                   title: l10n.settingsAppLockTitle,
                   subtitle: l10n.settingsAppLockSubtitle,
@@ -613,7 +614,7 @@ class _SecuritySectionState extends ConsumerState<_SecuritySection> {
                 const OrbitRowDivider(indent: 64),
                 _BackupSwitchTile(
                   switchKey: const ValueKey('settings-screenshot-toggle'),
-                  icon: Icons.screenshot_monitor_outlined,
+                  glyph: OrbitGlyph.scan,
                   tint: OrbitColors.accent,
                   title: l10n.settingsBlockScreenshotsTitle,
                   subtitle: l10n.settingsBlockScreenshotsSubtitle,
@@ -907,9 +908,9 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
               children: [
                 _SettingsTile(
                   key: const ValueKey('settings-telegram-backup'),
-                  icon: telegramConnected
-                      ? Icons.cloud_done_outlined
-                      : Icons.cloud_upload_outlined,
+                  glyph: telegramConnected
+                      ? OrbitGlyph.cloudCheck
+                      : OrbitGlyph.cloud,
                   tint: telegramConnected
                       ? OrbitColors.success
                       : OrbitColors.accent,
@@ -920,10 +921,10 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
                       ? l10n.settingsTelegramConnectedSubtitle
                       : l10n.settingsTelegramBackupSubtitle,
                   trailingIcon:
-                      telegramConnected ? null : Icons.chevron_right_rounded,
+                      telegramConnected ? null : OrbitGlyph.chevronRight,
                   trailing: telegramConnected
-                      ? Icon(
-                          Icons.check_circle_rounded,
+                      ? OrbitIcon(
+                          OrbitGlyph.checkCircle,
                           size: 20,
                           color: OrbitColors.success,
                         )
@@ -936,7 +937,7 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
                 const OrbitRowDivider(indent: 64),
                 _BackupSwitchTile(
                   switchKey: const ValueKey('backup-wifi-only'),
-                  icon: Icons.wifi_outlined,
+                  glyph: OrbitGlyph.wifi,
                   tint: OrbitColors.accent,
                   title: l10n.settingsBackupWifiTitle,
                   subtitle: l10n.settingsBackupWifiSubtitle,
@@ -949,7 +950,7 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
                 const OrbitRowDivider(indent: 64),
                 _BackupSwitchTile(
                   switchKey: const ValueKey('backup-charging-only'),
-                  icon: Icons.battery_charging_full_outlined,
+                  glyph: OrbitGlyph.battery,
                   tint: OrbitColors.success,
                   title: l10n.settingsBackupChargingTitle,
                   subtitle: l10n.settingsBackupChargingSubtitle,
@@ -962,11 +963,12 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
                 const OrbitRowDivider(indent: 64),
                 _SettingsTile(
                   key: const ValueKey('backup-camera-folder'),
-                  icon: Icons.photo_library_outlined,
+                  glyph: OrbitGlyph.image,
                   tint: OrbitColors.accent,
                   title: l10n.settingsBackupCameraTitle,
                   subtitle: cameraPath ?? l10n.settingsBackupCameraNotSet,
-                  trailingIcon: cameraPath == null ? Icons.chevron_right : null,
+                  trailingIcon:
+                      cameraPath == null ? OrbitGlyph.chevronRight : null,
                   trailing: cameraPath == null
                       ? null
                       : SizedBox(
@@ -1034,13 +1036,13 @@ class _PillOption<T> {
     required this.value,
     required this.label,
     required this.key,
-    this.icon,
+    this.glyph,
   });
 
   final T value;
   final String label;
   final Key key;
-  final IconData? icon;
+  final OrbitGlyph? glyph;
 }
 
 class _SegmentedPills<T> extends StatelessWidget {
@@ -1091,7 +1093,7 @@ class _SegmentedPills<T> extends StatelessWidget {
   Widget _pill(BuildContext context, _PillOption<T> option) {
     final selected = option.value == value;
     final enabled = !busy;
-    final icon = option.icon;
+    final glyph = option.glyph;
     return Semantics(
       button: true,
       selected: selected,
@@ -1117,9 +1119,9 @@ class _SegmentedPills<T> extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (icon != null) ...[
-                Icon(
-                  icon,
+              if (glyph != null) ...[
+                OrbitIcon(
+                  glyph,
                   size: 15,
                   color: selected
                       ? OrbitColors.onAccent
@@ -1148,7 +1150,7 @@ class _SegmentedPills<T> extends StatelessWidget {
 class _BackupSwitchTile extends StatelessWidget {
   const _BackupSwitchTile({
     required this.switchKey,
-    required this.icon,
+    required this.glyph,
     required this.tint,
     required this.title,
     required this.subtitle,
@@ -1160,7 +1162,7 @@ class _BackupSwitchTile extends StatelessWidget {
   });
 
   final Key switchKey;
-  final IconData icon;
+  final OrbitGlyph glyph;
   final Color tint;
   final String title;
   final String subtitle;
@@ -1185,7 +1187,7 @@ class _BackupSwitchTile extends StatelessWidget {
           ),
           child: Row(
             children: [
-              IconBadge(icon: icon, color: tint, size: 36),
+              IconBadge(glyph: glyph, color: tint, size: 36),
               const SizedBox(width: OrbitSpacing.three),
               Expanded(
                 child: Column(
@@ -1237,21 +1239,21 @@ class _BackupSwitchTile extends StatelessWidget {
 class _SettingsTile extends StatelessWidget {
   const _SettingsTile({
     super.key,
-    required this.icon,
+    required this.glyph,
     this.tint,
     required this.title,
     required this.subtitle,
-    this.trailingIcon = Icons.chevron_right_rounded,
+    this.trailingIcon = OrbitGlyph.chevronRight,
     this.trailing,
     this.busy = false,
     this.onTap,
   });
 
-  final IconData icon;
+  final OrbitGlyph glyph;
   final Color? tint;
   final String title;
   final String subtitle;
-  final IconData? trailingIcon;
+  final OrbitGlyph? trailingIcon;
   final Widget? trailing;
   final bool busy;
   final VoidCallback? onTap;
@@ -1268,7 +1270,8 @@ class _SettingsTile extends StatelessWidget {
         ),
         child: Row(
           children: [
-            IconBadge(icon: icon, color: tint ?? OrbitColors.accent, size: 36),
+            IconBadge(
+                glyph: glyph, color: tint ?? OrbitColors.accent, size: 36),
             const SizedBox(width: OrbitSpacing.three),
             Expanded(
               child: Column(
@@ -1297,8 +1300,8 @@ class _SettingsTile extends StatelessWidget {
               ],
               if (onTap != null && trailingIcon != null) ...[
                 const SizedBox(width: 2),
-                Icon(
-                  trailingIcon,
+                OrbitIcon(
+                  trailingIcon!,
                   size: 18,
                   color: OrbitColors.textSecondary,
                 ),

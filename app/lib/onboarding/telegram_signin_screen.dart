@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../l10n/l10n.dart';
 import '../tdlib_spike/tdlib_ffi.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
 import '../telegram_gateway/bundled_telegram_credentials.dart';
 import '../telegram_gateway/tdlib_auth.dart';
@@ -679,7 +680,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
           child: OutlinedButton.icon(
             key: const ValueKey('telegram-open-api-page'),
             onPressed: _creatingAuth ? null : _openApiPage,
-            icon: const Icon(Icons.open_in_browser, size: 17),
+            icon: const OrbitIcon(OrbitGlyph.openInNew, size: 17),
             label: Text(l10n.telegramOpenApiPage),
           ),
         ),
@@ -734,7 +735,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
               child: OutlinedButton.icon(
                 key: const ValueKey('telegram-country-code'),
                 onPressed: _busyAction ? null : _pickCountry,
-                icon: const Icon(Icons.arrow_drop_down_rounded, size: 18),
+                icon: const OrbitIcon(OrbitGlyph.chevronDown, size: 18),
                 label: Text(_dialCode),
               ),
             ),
@@ -908,8 +909,8 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   ExcludeSemantics(
-                    child: Icon(
-                      Icons.error_outline_rounded,
+                    child: OrbitIcon(
+                      OrbitGlyph.alert,
                       size: 18,
                       color: OrbitColors.danger,
                     ),
@@ -1087,7 +1088,7 @@ class _CountryPickerSheetState extends State<_CountryPickerSheet> {
                     autocorrect: false,
                     decoration: InputDecoration(
                       hintText: l10n.telegramCountrySearch,
-                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      prefixIcon: const OrbitIcon(OrbitGlyph.search, size: 20),
                     ),
                     onChanged: (_) => setState(() {}),
                   ),
@@ -1103,8 +1104,8 @@ class _CountryPickerSheetState extends State<_CountryPickerSheet> {
                     key: ValueKey(
                       'telegram-country-${country.name}-${country.dial}',
                     ),
-                    leading: Icon(
-                      Icons.phone_outlined,
+                    leading: OrbitIcon(
+                      OrbitGlyph.phone,
                       size: 20,
                       color: OrbitColors.textSecondary,
                     ),

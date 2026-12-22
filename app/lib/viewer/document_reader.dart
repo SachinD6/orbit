@@ -7,6 +7,7 @@ import '../l10n/l10n.dart';
 import '../main.dart';
 import '../settings/backup_rules.dart';
 import '../ui/liquid_glass.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 import 'document_preview.dart';
 
@@ -260,8 +261,8 @@ class _DocumentPreviewViewState extends ConsumerState<DocumentPreviewView> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            Icons.info_outline,
+                          OrbitIcon(
+                            OrbitGlyph.info,
                             size: 16,
                             color: OrbitColors.textSecondary,
                           ),
@@ -321,8 +322,8 @@ class _DocumentPreviewViewState extends ConsumerState<DocumentPreviewView> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(
-          Icons.description_outlined,
+        OrbitIcon(
+          OrbitGlyph.document,
           size: 22,
           color: OrbitColors.textSecondary,
         ),
@@ -368,25 +369,25 @@ class _DocumentPreviewViewState extends ConsumerState<DocumentPreviewView> {
             key: const ValueKey('document-font-dec'),
             tooltip: l10n.documentDecreaseTextSize,
             onPressed: () => _setFontScale(_fontScale - 0.1),
-            icon: Icon(Icons.text_decrease, color: color),
+            icon: OrbitIcon(OrbitGlyph.textDecrease, color: color),
           ),
           IconButton(
             key: const ValueKey('document-font-inc'),
             tooltip: l10n.documentIncreaseTextSize,
             onPressed: () => _setFontScale(_fontScale + 0.1),
-            icon: Icon(Icons.text_increase, color: color),
+            icon: OrbitIcon(OrbitGlyph.textIncrease, color: color),
           ),
           IconButton(
             key: const ValueKey('document-font-reset'),
             tooltip: l10n.documentResetTextSize,
             onPressed: () => _setFontScale(1),
-            icon: Icon(Icons.format_size, color: color),
+            icon: OrbitIcon(OrbitGlyph.textSize, color: color),
           ),
           IconButton(
             key: const ValueKey('document-find'),
             tooltip: l10n.documentFindInDocument,
             onPressed: _toggleFind,
-            icon: Icon(Icons.find_in_page_outlined, color: color),
+            icon: OrbitIcon(OrbitGlyph.search, color: color),
           ),
         ],
       ),
@@ -433,7 +434,10 @@ class _DocumentPreviewViewState extends ConsumerState<DocumentPreviewView> {
                 key: const ValueKey('document-find-close'),
                 tooltip: l10n.documentCloseFind,
                 onPressed: _closeFind,
-                icon: Icon(Icons.close, color: OrbitColors.textPrimary),
+                icon: OrbitIcon(
+                  OrbitGlyph.close,
+                  color: OrbitColors.textPrimary,
+                ),
               ),
             ],
           ),
@@ -465,13 +469,13 @@ class _DocumentPreviewViewState extends ConsumerState<DocumentPreviewView> {
                 key: const ValueKey('document-find-prev'),
                 tooltip: l10n.findPreviousMatch,
                 onPressed: total == 0 ? null : () => _stepMatch(-1),
-                icon: const Icon(Icons.keyboard_arrow_up),
+                icon: const OrbitIcon(OrbitGlyph.chevronUp),
               ),
               IconButton(
                 key: const ValueKey('document-find-next'),
                 tooltip: l10n.findNextMatch,
                 onPressed: total == 0 ? null : () => _stepMatch(1),
-                icon: const Icon(Icons.keyboard_arrow_down),
+                icon: const OrbitIcon(OrbitGlyph.chevronDown),
               ),
             ],
           ),

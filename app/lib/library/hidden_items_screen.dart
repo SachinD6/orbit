@@ -9,6 +9,7 @@ import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 import 'favorites_store.dart';
 
@@ -91,7 +92,7 @@ class _HiddenItemsScreenState extends ConsumerState<HiddenItemsScreen> {
       appBar: AppBar(
         leading: IconButton(
           tooltip: l10n.actionBack,
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: const OrbitIcon(OrbitGlyph.back),
           onPressed: () {
             HapticFeedback.selectionClick();
             Navigator.of(context).maybePop();
@@ -105,7 +106,7 @@ class _HiddenItemsScreenState extends ConsumerState<HiddenItemsScreen> {
             ? const Center(child: OrbitLoadingBlock())
             : items.isEmpty
                 ? OrbitEmptyState(
-                    icon: Icons.visibility_off_outlined,
+                    glyph: OrbitGlyph.visibilityOff,
                     title: l10n.hiddenEmptyTitle,
                     body: l10n.hiddenEmptyBody,
                   )

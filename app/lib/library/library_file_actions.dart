@@ -13,6 +13,7 @@ import '../sharing/share_service.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 import 'archive_screen.dart';
@@ -259,7 +260,7 @@ class _FileActionSheet extends StatelessWidget {
                 _tile(
                   context,
                   key: ValueKey('action-open-with-${row.id}'),
-                  icon: Icons.open_in_new_rounded,
+                  glyph: OrbitGlyph.openInNew,
                   label: l10n.actionOpenWith,
                   action: FileAction.openWith,
                 ),
@@ -267,43 +268,44 @@ class _FileActionSheet extends StatelessWidget {
                 _tile(
                   context,
                   key: ValueKey('action-share-${row.id}'),
-                  icon: Icons.ios_share_rounded,
+                  glyph: OrbitGlyph.share,
                   label: l10n.actionShare,
                   action: FileAction.share,
                 ),
               _tile(
                 context,
                 key: ValueKey('action-favorite-${row.id}'),
-                icon: favorite ? Icons.star_rounded : Icons.star_border_rounded,
+                glyph: OrbitGlyph.star,
                 label: favorite ? l10n.favoriteRemove : l10n.favoriteAdd,
                 action: FileAction.favorite,
+                filled: favorite,
               ),
               if (file)
                 _tile(
                   context,
                   key: ValueKey('menu-save-copy-${row.id}'),
-                  icon: Icons.download_outlined,
+                  glyph: OrbitGlyph.download,
                   label: l10n.librarySaveCopy,
                   action: FileAction.saveCopy,
                 ),
               _tile(
                 context,
                 key: ValueKey('menu-rename-${row.id}'),
-                icon: Icons.edit_outlined,
+                glyph: OrbitGlyph.edit,
                 label: l10n.actionRename,
                 action: FileAction.rename,
               ),
               _tile(
                 context,
                 key: ValueKey('menu-details-${row.id}'),
-                icon: Icons.info_outline,
+                glyph: OrbitGlyph.info,
                 label: l10n.actionDetails,
                 action: FileAction.details,
               ),
               _tile(
                 context,
                 key: ValueKey('action-history-${row.id}'),
-                icon: Icons.history,
+                glyph: OrbitGlyph.history,
                 label: l10n.actionHistory,
                 action: FileAction.history,
               ),
@@ -311,21 +313,21 @@ class _FileActionSheet extends StatelessWidget {
                 _tile(
                   context,
                   key: ValueKey('action-archive-${row.id}'),
-                  icon: Icons.archive_outlined,
+                  glyph: OrbitGlyph.archive,
                   label: l10n.libraryBrowseArchive,
                   action: FileAction.archive,
                 ),
               _tile(
                 context,
                 key: ValueKey('action-hide-${row.id}'),
-                icon: Icons.visibility_off_outlined,
+                glyph: OrbitGlyph.visibilityOff,
                 label: l10n.libraryHideFromLibrary,
                 action: FileAction.hide,
               ),
               _tile(
                 context,
                 key: ValueKey('menu-delete-${row.id}'),
-                icon: Icons.delete_outline,
+                glyph: OrbitGlyph.trash,
                 label: l10n.actionDelete,
                 action: FileAction.delete,
                 danger: true,
@@ -340,17 +342,18 @@ class _FileActionSheet extends StatelessWidget {
   Widget _tile(
     BuildContext context, {
     required Key key,
-    required IconData icon,
+    required OrbitGlyph glyph,
     required String label,
     required FileAction action,
     bool danger = false,
+    bool filled = false,
   }) {
     final color = danger ? OrbitColors.danger : null;
     return ListTile(
       key: key,
       dense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.two),
-      leading: Icon(icon, size: 21, color: color),
+      leading: OrbitIcon(glyph, size: 21, color: color, filled: filled),
       title: Text(label, style: TextStyle(color: color)),
       onTap: () => Navigator.of(context).pop(action),
     );
@@ -610,32 +613,32 @@ class _DetailsSheet extends StatelessWidget {
     final folder = row.kind == NodeKind.folder.index;
     final theme = Theme.of(context);
     final l10n = context.l10n;
-    final rows = <(IconData, String, String)>[
+    final rows = <(OrbitGlyph, String, String)>[
       (
-        folder ? Icons.folder_outlined : Icons.insert_drive_file_outlined,
+        folder ? OrbitGlyph.folder : OrbitGlyph.file,
         l10n.detailsType,
         folder ? l10n.commonFolder : _fileTypeLabel(row.name, l10n),
       ),
       (
-        Icons.saved_search_outlined,
+        OrbitGlyph.pieChart,
         l10n.detailsSize,
         folder
             ? (itemCount == null ? '—' : l10n.itemsCount(itemCount!))
             : (size == null ? '—' : formatBytes(size!)),
       ),
-      (Icons.folder_outlined, l10n.detailsLocation, location),
+      (OrbitGlyph.folder, l10n.detailsLocation, location),
       (
-        Icons.add_circle_outline,
+        OrbitGlyph.add,
         l10n.detailsCreated,
         formatFullDate(row.createdPhysical, l10n: l10n),
       ),
       (
-        Icons.schedule_outlined,
+        OrbitGlyph.recent,
         l10n.detailsModified,
         formatFullDate(row.updatedPhysical, l10n: l10n),
       ),
       (
-        Icons.lock_outline,
+        OrbitGlyph.lock,
         l10n.detailsStored,
         l10n.detailsEncryptedBeforeStorage,
       ),
@@ -701,7 +704,7 @@ class _DetailsSheet extends StatelessWidget {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
+                          OrbitIcon(
                             entry.$1,
                             size: 20,
                             color: OrbitColors.accent,

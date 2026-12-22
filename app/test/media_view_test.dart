@@ -6,6 +6,7 @@ import 'package:orbit/core_models/models.dart';
 import 'package:orbit/db/database.dart';
 import 'package:orbit/main.dart';
 import 'package:orbit/telegram_gateway/fake_gateway.dart';
+import 'package:orbit/ui/orbit_icons.dart';
 import 'package:orbit/ui/theme.dart';
 import 'package:orbit/vault/metadata_sync.dart';
 import 'package:orbit/vault/playback_store.dart';
@@ -400,6 +401,8 @@ Widget _videoApp(
   String nodeId = 'node-1',
   PlaybackPositionStore? playbackStore,
   ScreenBrightnessService? brightnessService,
+  bool autoPlay = true,
+  bool loopVideo = false,
 }) {
   return _app(
     Scaffold(
@@ -409,6 +412,8 @@ Widget _videoApp(
         media3PlayerFactory: () => player,
         playbackStore: playbackStore,
         brightnessService: brightnessService,
+        autoPlay: autoPlay,
+        loopVideo: loopVideo,
       ),
     ),
     service,
@@ -433,6 +438,22 @@ Widget _audioApp(
     ),
     service,
   );
+}
+
+Future<void> _openMore(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('media-more')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _closeMore(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('media-more-done')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapMoreAction(WidgetTester tester, String key) async {
+  await _openMore(tester);
+  await tester.tap(find.byKey(ValueKey(key)));
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -476,7 +497,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('song.mp3'), findsOneWidget);
-    expect(find.byIcon(Icons.music_note), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is OrbitIcon && widget.glyph == OrbitGlyph.musicNote,
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Encrypted audio'), findsNothing);
     expect(find.byKey(const ValueKey('media-seek')), findsOneWidget);
     expect(find.byKey(const ValueKey('media-speed')), findsOneWidget);
@@ -554,6 +580,49 @@ void main() {
     await tester.pump();
     expect(player.disposed, isTrue);
     expect(service.stopCalls, 1);
+  });
+
+  testWidgets('autoplay off opens paused and play starts the video',
+      (tester) async {
+    _useView(tester);
+    final service = _service();
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(_videoApp(service, player, autoPlay: false));
+    await tester.pumpAndSettle();
+
+    expect(player.playCalls, 0);
+    expect(player.state.playing, isFalse);
+    expect(find.byTooltip('Play'), findsOneWidget);
+    await tester.tap(find.byTooltip('Play'));
+    await tester.pump();
+    expect(player.playCalls, 1);
+    expect(player.state.playing, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('loop restarts a completed video from the beginning',
+      (tester) async {
+    _useView(tester);
+    final service = _service();
+    final player = _FakeMedia3Player();
+    await tester.pumpWidget(_videoApp(service, player, loopVideo: true));
+    await tester.pumpAndSettle();
+
+    player.emit(
+      _copyState(
+        player.state,
+        playing: false,
+        ended: true,
+        position: const Duration(seconds: 90),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(player.seekCalls, contains(Duration.zero));
+    expect(player.state.playing, isTrue);
+    expect(player.state.ended, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 
   testWidgets('mkv, mov, webm, and transport streams use the video player',
@@ -673,14 +742,13 @@ void main() {
     final initial = tester.widget<AspectRatio>(find.byType(AspectRatio));
     expect(initial.aspectRatio, closeTo(1920 / 1080, 0.001));
 
-    await tester.tap(find.byKey(const ValueKey('media-fit')));
-    await tester.pump();
+    await _tapMoreAction(tester, 'media-fit');
     expect(find.text('Fit: Cover'), findsOneWidget);
     expect(
       tester
           .widget<FittedBox>(
             find.descendant(
-              of: find.byType(MediaView),
+              of: find.byKey(const ValueKey('media-surface-fit')),
               matching: find.byType(FittedBox),
             ),
           )
@@ -688,13 +756,12 @@ void main() {
       BoxFit.cover,
     );
 
-    await tester.tap(find.byKey(const ValueKey('media-fit')));
-    await tester.pump();
+    await _tapMoreAction(tester, 'media-fit');
     expect(
       tester
           .widget<FittedBox>(
             find.descendant(
-              of: find.byType(MediaView),
+              of: find.byKey(const ValueKey('media-surface-fit')),
               matching: find.byType(FittedBox),
             ),
           )
@@ -702,22 +769,19 @@ void main() {
       BoxFit.fill,
     );
 
-    await tester.tap(find.byKey(const ValueKey('media-fit')));
-    await tester.pump();
+    await _tapMoreAction(tester, 'media-fit');
     expect(
       tester.widget<AspectRatio>(find.byType(AspectRatio)).aspectRatio,
       closeTo(16 / 9, 0.001),
     );
 
-    await tester.tap(find.byKey(const ValueKey('media-fit')));
-    await tester.pump();
+    await _tapMoreAction(tester, 'media-fit');
     expect(
       tester.widget<AspectRatio>(find.byType(AspectRatio)).aspectRatio,
       closeTo(4 / 3, 0.001),
     );
 
-    await tester.tap(find.byKey(const ValueKey('media-fit')));
-    await tester.pump();
+    await _tapMoreAction(tester, 'media-fit');
     expect(
       tester.widget<AspectRatio>(find.byType(AspectRatio)).aspectRatio,
       closeTo(1920 / 1080, 0.001),
@@ -736,15 +800,16 @@ void main() {
     await tester.pumpWidget(_videoApp(service, player));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('media-fullscreen')));
-    await tester.pump();
+    await _tapMoreAction(tester, 'media-fullscreen');
+    await _openMore(tester);
     expect(find.byTooltip('Exit fullscreen'), findsOneWidget);
     await tester.tap(find.byTooltip('Exit fullscreen'));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    await _openMore(tester);
     expect(find.byTooltip('Fullscreen'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('media-lock')));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('media-unlock')), findsOneWidget);
     expect(find.byKey(const ValueKey('media-lock')), findsNothing);
     expect(find.byType(Slider), findsNothing);
@@ -760,9 +825,10 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('media-unlock')));
     await tester.pump();
-    expect(find.byKey(const ValueKey('media-lock')), findsOneWidget);
     expect(find.byKey(const ValueKey('media-unlock')), findsNothing);
     expect(find.byType(Slider), findsOneWidget);
+    await _openMore(tester);
+    expect(find.byKey(const ValueKey('media-lock')), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -1012,15 +1078,22 @@ void main() {
 
     expect(find.byType(OrbitVideoSurface), findsOneWidget);
     expect(find.byType(Slider), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-play')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-mute')), findsOneWidget);
     expect(find.byKey(const ValueKey('media-speed')), findsOneWidget);
-    expect(find.byKey(const ValueKey('media-fit')), findsOneWidget);
     expect(find.byKey(const ValueKey('media-tracks')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-more')), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('media-controls-cluster')), findsOneWidget);
+    await _openMore(tester);
+    expect(find.byKey(const ValueKey('media-fit')), findsOneWidget);
     expect(find.byKey(const ValueKey('media-background')), findsOneWidget);
     expect(find.byKey(const ValueKey('media-pip')), findsOneWidget);
     expect(find.byKey(const ValueKey('media-lock')), findsOneWidget);
     expect(find.byKey(const ValueKey('media-fullscreen')), findsOneWidget);
     expect(find.byKey(const ValueKey('media-orientation')), findsOneWidget);
-    expect(find.byKey(const ValueKey('media-play')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _closeMore(tester);
 
     player.emit(
       _copyState(
@@ -1150,10 +1223,10 @@ void main() {
     await tester.pumpWidget(_videoApp(service, player));
     await tester.pumpAndSettle();
 
+    await _openMore(tester);
     expect(find.byKey(const ValueKey('media-pip')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('media-pip')));
-    await tester.pump();
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(player.enterPipCalls, 1);
     expect(player.state.pip, isTrue);
     expect(find.byType(OrbitVideoSurface), findsOneWidget);
@@ -1188,11 +1261,12 @@ void main() {
     await tester.pumpWidget(_videoApp(service, player));
     await tester.pumpAndSettle();
 
+    await _openMore(tester);
     expect(find.byKey(const ValueKey('media-pip')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('media-pip')));
-    await tester.pump();
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(player.enterPipCalls, 1);
+    await _openMore(tester);
     expect(find.byKey(const ValueKey('media-pip')), findsNothing);
     expect(find.byKey(const ValueKey('media-lock')), findsOneWidget);
 
@@ -1243,20 +1317,21 @@ void main() {
     await tester.pumpWidget(_videoApp(service, player));
     await tester.pumpAndSettle();
 
+    await _openMore(tester);
     expect(find.byKey(const ValueKey('media-background')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('media-background')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
     expect(player.startBackgroundCalls, 1);
     expect(player.stopBackgroundCalls, 0);
     expect(player.state.playing, isFalse);
+    await _openMore(tester);
     expect(find.byTooltip('Stop background playback'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('media-background')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
     expect(player.stopBackgroundCalls, 1);
     expect(player.state.playing, isTrue);
+    await _openMore(tester);
     expect(find.byTooltip('Play in background'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -1405,57 +1480,52 @@ void main() {
       return matching.last.arguments as List<Object?>;
     }
 
-    expect(find.byKey(const ValueKey('media-orientation')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-orientation')), findsNothing);
+    expect(find.byKey(const ValueKey('media-more')), findsOneWidget);
     expect(lastOrientations(), isNull);
 
     Future<void> choose(String modeName) async {
+      await _openMore(tester);
       await tester.tap(find.byKey(const ValueKey('media-orientation')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey('media-orientation-$modeName')));
-      await tester.pump();
       await tester.pumpAndSettle();
+    }
+
+    Future<void> expectOrientationGlyph(OrbitGlyph glyph) async {
+      await _openMore(tester);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('media-orientation')),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is OrbitIcon && widget.glyph == glyph,
+          ),
+        ),
+        findsOneWidget,
+      );
+      await _closeMore(tester);
     }
 
     await choose('portrait');
     expect(lastOrientations(), ['DeviceOrientation.portraitUp']);
     expect(find.text('Orientation: Portrait'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('media-orientation')),
-        matching: find.byIcon(Icons.stay_current_portrait_rounded),
-      ),
-      findsOneWidget,
-    );
+    await expectOrientationGlyph(OrbitGlyph.portrait);
 
     await choose('landscape');
     expect(lastOrientations(), [
       'DeviceOrientation.landscapeLeft',
       'DeviceOrientation.landscapeRight',
     ]);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('media-orientation')),
-        matching: find.byIcon(Icons.stay_current_landscape_rounded),
-      ),
-      findsOneWidget,
-    );
+    await expectOrientationGlyph(OrbitGlyph.landscape);
 
     await choose('auto');
     expect(lastOrientations(), isEmpty);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('media-orientation')),
-        matching: find.byIcon(Icons.screen_rotation_rounded),
-      ),
-      findsOneWidget,
-    );
+    await expectOrientationGlyph(OrbitGlyph.rotate);
 
     await choose('portrait');
     expect(lastOrientations(), ['DeviceOrientation.portraitUp']);
 
-    await tester.tap(find.byKey(const ValueKey('media-fullscreen')));
-    await tester.pump();
-    await tester.pump();
+    await _tapMoreAction(tester, 'media-fullscreen');
     final uiModes = calls
         .where((call) => call.method == 'SystemChrome.setEnabledSystemUIMode')
         .toList();
@@ -1480,18 +1550,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
-    const keys = [
+    const primaryKeys = [
       'media-play',
+      'media-mute',
       'media-speed',
       'media-tracks',
-      'media-fit',
-      'media-background',
-      'media-pip',
-      'media-lock',
-      'media-fullscreen',
-      'media-orientation',
+      'media-more',
     ];
-    for (final key in keys) {
+    for (final key in primaryKeys) {
       expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
     }
     expect(find.byType(Slider), findsOneWidget);
@@ -1500,14 +1566,39 @@ void main() {
     final height = tester.getSize(controls).height;
     expect(height, lessThan(180));
     expect(height, lessThan(200));
+    await _openMore(tester);
+    for (final key in const [
+      'media-fit',
+      'media-background',
+      'media-pip',
+      'media-lock',
+      'media-fullscreen',
+      'media-orientation',
+    ]) {
+      expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+    }
+    expect(tester.takeException(), isNull);
+    await _closeMore(tester);
 
     tester.platformDispatcher.textScaleFactorTestValue = 2.0;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pump();
     expect(tester.takeException(), isNull);
-    for (final key in keys) {
+    for (final key in primaryKeys) {
       expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
     }
+    await _openMore(tester);
+    for (final key in const [
+      'media-fit',
+      'media-background',
+      'media-pip',
+      'media-lock',
+      'media-fullscreen',
+      'media-orientation',
+    ]) {
+      expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+    }
+    expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -1548,17 +1639,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('media-play')), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('media-fullscreen')));
-    await tester.pump();
+    await _tapMoreAction(tester, 'media-fullscreen');
+    await _openMore(tester);
     expect(find.byTooltip('Exit fullscreen'), findsOneWidget);
+    await _closeMore(tester);
 
     await tester.binding.handlePopRoute();
     await tester.pump();
     expect(find.byKey(const ValueKey('media-play')), findsOneWidget);
+    await _openMore(tester);
     expect(find.byTooltip('Fullscreen'), findsOneWidget);
+    await _closeMore(tester);
 
+    await _openMore(tester);
     await tester.tap(find.byKey(const ValueKey('media-lock')));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('media-unlock')), findsOneWidget);
 
     await tester.binding.handlePopRoute();
@@ -1572,8 +1667,7 @@ void main() {
     expect(player.disposed, isTrue);
   });
 
-  testWidgets(
-      'video overlay drops skip buttons, centers play, and groups secondaries',
+  testWidgets('video overlay uses one compact primary cluster and a More sheet',
       (tester) async {
     _useView(tester);
     final service = _service();
@@ -1583,44 +1677,88 @@ void main() {
 
     expect(find.byTooltip('Back 10 seconds'), findsNothing);
     expect(find.byTooltip('Forward 10 seconds'), findsNothing);
-    expect(find.byIcon(Icons.replay_10_rounded), findsNothing);
-    expect(find.byIcon(Icons.forward_10_rounded), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is OrbitIcon &&
+            (widget.glyph == OrbitGlyph.replay10 ||
+                widget.glyph == OrbitGlyph.forward10),
+      ),
+      findsNothing,
+    );
     expect(find.byType(Slider), findsOneWidget);
-
-    final playCenter =
-        tester.getCenter(find.byKey(const ValueKey('media-play')));
-    expect(playCenter.dx, closeTo(200, 4));
-    expect(playCenter.dy, closeTo(400, 4));
 
     final cluster =
         tester.getRect(find.byKey(const ValueKey('media-controls-cluster')));
-    const secondaryKeys = [
+    expect(cluster.height, lessThanOrEqualTo(64));
+    const primaryKeys = [
+      'media-play',
+      'media-mute',
       'media-speed',
       'media-tracks',
-      'media-fit',
-      'media-background',
-      'media-pip',
-      'media-orientation',
-      'media-lock',
-      'media-fullscreen',
+      'media-more',
     ];
-    for (final key in secondaryKeys) {
+    for (final key in primaryKeys) {
       final finder = find.byKey(ValueKey(key));
       expect(finder, findsOneWidget, reason: key);
       expect(cluster.contains(tester.getCenter(finder)), isTrue, reason: key);
       final size = tester.getSize(finder);
       expect(size.height, greaterThanOrEqualTo(48), reason: key);
     }
-    final mute = find.byTooltip('Mute');
-    expect(mute, findsOneWidget);
-    expect(cluster.contains(tester.getCenter(mute)), isTrue);
+    final playCenter =
+        tester.getCenter(find.byKey(const ValueKey('media-play')));
+    expect(playCenter.dy, greaterThan(400));
+    final seekTop =
+        tester.getRect(find.byKey(const ValueKey('media-seek'))).top;
+    expect(cluster.top, greaterThan(seekTop));
 
-    await tester.tap(find.byKey(const ValueKey('media-fullscreen')));
-    await tester.pump();
-    expect(find.byTooltip('Exit fullscreen'), findsOneWidget);
-    await tester.tap(find.byTooltip('Exit fullscreen'));
-    await tester.pump();
-    expect(find.byTooltip('Fullscreen'), findsOneWidget);
+    const secondaryKeys = [
+      'media-fit',
+      'media-orientation',
+      'media-background',
+      'media-pip',
+      'media-lock',
+      'media-fullscreen',
+    ];
+    for (final key in secondaryKeys) {
+      expect(find.byKey(ValueKey(key)), findsNothing, reason: key);
+    }
+
+    await _openMore(tester);
+    expect(find.byKey(const ValueKey('media-more-sheet')), findsOneWidget);
+    const movedLabels = {
+      'media-fit': 'Video fit: Contain',
+      'media-orientation': 'Screen orientation',
+      'media-background': 'Play in background',
+      'media-pip': 'Picture in picture',
+      'media-lock': 'Lock controls',
+      'media-fullscreen': 'Fullscreen',
+    };
+    final sheet = find.byKey(const ValueKey('media-more-sheet'));
+    for (final entry in movedLabels.entries) {
+      final finder = find.byKey(ValueKey(entry.key));
+      expect(finder, findsOneWidget, reason: entry.key);
+      expect(
+        tester.getSize(finder).height,
+        greaterThanOrEqualTo(48),
+        reason: entry.key,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.text(entry.value)),
+        findsOneWidget,
+        reason: entry.key,
+      );
+      expect(find.byTooltip(entry.value), findsOneWidget, reason: entry.key);
+    }
+
+    await tester.tap(find.byKey(const ValueKey('media-fit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-more-sheet')), findsNothing);
+    expect(find.text('Fit: Cover'), findsOneWidget);
+
+    await _openMore(tester);
+    await _closeMore(tester);
+    expect(find.byKey(const ValueKey('media-more-sheet')), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

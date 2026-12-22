@@ -9,6 +9,7 @@ Orbit ships like a normal production app: changes land through pull requests, CI
 3. **Merge.** Squash or merge once CI is green. Dependabot opens weekly dependency PRs the same way.
 4. **Bump and tag.** Bump `version:` in `app/pubspec.yaml`, write `docs/RELEASE_NOTES_<version>.md`, update the size/version lines in `README.md`, `docs/index.html`, and `STATUS.md`, then push tag `v<version>`.
 5. **Automated release.** `.github/workflows/release.yml` builds the signed APK on the tag, verifies the signer certificate, ABIs (`libtdjson.so` arm64 only), and version against the tag, prints the SHA-256, and publishes the GitHub release with asset `Orbit.apk` and the release notes. The stable link `https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk` keeps working, and the in-app updater reads the asset digest or the `SHA-256 of Orbit.apk` line in the notes.
+6. **Write for two readers.** Keep `## What changed` in plain user language. Put build sizes, hashes, test counts, emulator results, and internal identifiers under `## Verification`. The in-app update sheet filters out verification sections and technical lines automatically, but clean notes still read better on GitHub and in update prompts.
 
 ## Signing key
 

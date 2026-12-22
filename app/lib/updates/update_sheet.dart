@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/l10n.dart';
 import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 import 'update_controller.dart';
 import 'update_service.dart';
@@ -60,6 +61,134 @@ String plainReleaseNotes(String body) {
   return lines.join('\n').replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
 }
 
+/// Turns a GitHub release body into short, user-facing notes. Internal
+/// verification, build, signing, and test sections are omitted.
+String friendlyReleaseNotes(String body) {
+  final kept = <String>[];
+  var skipping = false;
+  var inCode = false;
+  var blockStarted = false;
+  var blockIsBullet = false;
+  final block = StringBuffer();
+
+  void flushBlock() {
+    if (!blockStarted) return;
+    final raw = block.toString().trim();
+    blockStarted = false;
+    block.clear();
+    if (skipping || raw.isEmpty) return;
+    final line = _cleanReleaseLine(blockIsBullet ? '- $raw' : raw);
+    if (line.isEmpty || _looksTechnical(line)) return;
+    if (kept.isNotEmpty && kept.last.isNotEmpty) kept.add('');
+    kept.add(line);
+  }
+
+  final source = body
+      .replaceAll('\r\n', '\n')
+      .replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '');
+  for (final rawLine in source.split('\n')) {
+    final trimmed = rawLine.trim();
+    if (trimmed.startsWith('```')) {
+      flushBlock();
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) continue;
+    final heading = RegExp(r'^(#{1,6})\s+(.*)$').firstMatch(trimmed);
+    if (heading != null) {
+      flushBlock();
+      final level = heading.group(1)!.length;
+      final title = heading.group(2)!.replaceAll(RegExp(r'[*_`]'), '').trim();
+      if (level == 1) {
+        skipping = false;
+        continue;
+      }
+      skipping = _internalSection.hasMatch(title);
+      if (!skipping &&
+          level >= 3 &&
+          title.isNotEmpty &&
+          !_looksTechnical(title)) {
+        if (kept.isNotEmpty && kept.last.isNotEmpty) kept.add('');
+        kept.add(title);
+      }
+      continue;
+    }
+    if (skipping) continue;
+    if (trimmed.isEmpty) {
+      flushBlock();
+      continue;
+    }
+    final bullet = RegExp(r'^\s*[-*+]\s+').hasMatch(rawLine);
+    if (bullet) {
+      flushBlock();
+      blockIsBullet = true;
+      blockStarted = true;
+      block.write(rawLine.replaceFirst(RegExp(r'^\s*[-*+]\s+'), ''));
+    } else if (!blockStarted) {
+      blockIsBullet = false;
+      blockStarted = true;
+      block.write(trimmed);
+    } else {
+      block.write(' ');
+      block.write(trimmed);
+    }
+  }
+  flushBlock();
+  return kept.join('\n').replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+}
+
+final RegExp _internalSection = RegExp(
+  r'^(verification|testing|tests?|build|release|technical|internal|checks?|artifacts?|signing|rollback|benchmarks?|security review)\b',
+  caseSensitive: false,
+);
+final RegExp _internalTerms = RegExp(
+  r'\b(sha-?256|versionCode|versionName|apk|gradle|kotlin|sqlcipher|tdlib|abi|arm64|x86_64|minsdk|emulator|bmgr|backupnow|certificate|cn=|flutter analyze|dart format|dart analyze|golden|widget tests?|unit tests?|test suite|tests? pass(?:ed|es)?|skipped|benchmarks?|migration tests?|schema|database schema|pull request|commit|signing key|release key|snapshot|flag|credential|crypto|widget key|subagent)\b',
+  caseSensitive: false,
+);
+final RegExp _hexHash = RegExp(
+  r'\b(?=[0-9a-f]*\d)[0-9a-f]{12,}\b',
+  caseSensitive: false,
+);
+final RegExp _camelCase = RegExp(
+  r'\b(?:[A-Z][a-z0-9]+){2,}\b|\b[a-z]+(?:[A-Z][a-z0-9]+){2,}\b',
+);
+final RegExp _snakeCase = RegExp(r'\b[a-z0-9]+_[a-z0-9_]+\b');
+final RegExp _codeLike = RegExp(r'[._/()=<>:]');
+
+bool _looksTechnical(String line) {
+  if (_internalTerms.hasMatch(line) ||
+      _hexHash.hasMatch(line) ||
+      _camelCase.hasMatch(line) ||
+      _snakeCase.hasMatch(line)) {
+    return true;
+  }
+  for (final match in RegExp(r'`([^`]+)`').allMatches(line)) {
+    if (_codeLike.hasMatch(match.group(1)!)) return true;
+  }
+  return false;
+}
+
+String _cleanReleaseLine(String raw) {
+  var line = raw;
+  if (line.startsWith('>')) line = line.substring(1).trim();
+  line = line.replaceAll(RegExp(r'^[-*+]\s+\[[ xX]\]\s*'), '');
+  final isBullet = RegExp(r'^[-*+]\s+').hasMatch(line);
+  line = line.replaceFirst(RegExp(r'^[-*+]\s+'), '');
+  line = line.replaceAllMapped(
+    RegExp(r'!\[([^\]]*)\]\(([^)]+)\)'),
+    (_) => '',
+  );
+  line = line.replaceAllMapped(
+    RegExp(r'\[([^\]]+)\]\(([^)]+)\)'),
+    (match) => match.group(1)!,
+  );
+  line = line.replaceAll('**', '').replaceAll('__', '');
+  line = line.replaceAll('`', '');
+  line = line.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (line.isEmpty) return '';
+  return isBullet ? '• $line' : line;
+}
+
 class UpdateSheet extends ConsumerWidget {
   const UpdateSheet({super.key});
 
@@ -70,6 +199,12 @@ class UpdateSheet extends ConsumerWidget {
     final release = state.release;
     final theme = Theme.of(context);
     final l10n = context.l10n;
+    final notes = release == null ? '' : friendlyReleaseNotes(release.body);
+    final notesText = notes.isNotEmpty
+        ? notes
+        : (release != null && release.body.trim().isNotEmpty
+            ? l10n.updateHighlightsFallback
+            : '');
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: ConstrainedBox(
@@ -102,7 +237,7 @@ class UpdateSheet extends ConsumerWidget {
                       key: const ValueKey('update-sheet-close'),
                       tooltip: l10n.actionClose,
                       onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close_rounded, size: 21),
+                      icon: const OrbitIcon(OrbitGlyph.close, size: 21),
                     ),
                   ],
                 ),
@@ -121,16 +256,18 @@ class UpdateSheet extends ConsumerWidget {
                             style: theme.textTheme.titleSmall,
                           ),
                           const SizedBox(height: OrbitSpacing.four),
-                          if (release.body.trim().isNotEmpty) ...[
+                          if (notesText.isNotEmpty) ...[
                             Text(
                               l10n.updateWhatsNew,
                               style: theme.textTheme.labelLarge,
                             ),
                             const SizedBox(height: OrbitSpacing.two),
                             Text(
-                              plainReleaseNotes(release.body),
+                              notesText,
                               key: const ValueKey('update-notes'),
-                              style: theme.textTheme.bodyMedium,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                height: 1.48,
+                              ),
                             ),
                             const SizedBox(height: OrbitSpacing.four),
                           ],
@@ -276,8 +413,8 @@ class _UpdateActions extends StatelessWidget {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              Icons.install_mobile_rounded,
+            OrbitIcon(
+              OrbitGlyph.download,
               color: OrbitColors.accent,
             ),
             const SizedBox(width: OrbitSpacing.three),

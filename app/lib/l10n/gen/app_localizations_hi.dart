@@ -438,6 +438,9 @@ class AppLocalizationsHi extends AppLocalizations {
   String get updateWhatsNew => 'नया क्या है';
 
   @override
+  String get updateHighlightsFallback => 'बग फिक्स और परफ़ॉर्मेंस सुधार।';
+
+  @override
   String updateVersionOnly(String version) {
     return 'संस्करण $version';
   }
@@ -2100,6 +2103,38 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get viewerDetailsDimensions => 'आयाम';
+
+  @override
+  String get viewerSettingsTitle => 'व्यूअर सेटिंग्स';
+
+  @override
+  String viewerThumbnailSemantics(int current, int total, String name) {
+    return 'छवि $current / $total दिखाएँ, $name';
+  }
+
+  @override
+  String get viewerSettingsTooltip => 'व्यूअर सेटिंग्स';
+
+  @override
+  String get viewerFilmstripTitle => 'थंबनेल पट्टी';
+
+  @override
+  String get viewerFilmstripBody => 'क्रियाओं के ऊपर आस-पास की थंबनेल दिखाएँ।';
+
+  @override
+  String get viewerAutoplayTitle => 'वीडियो अपने आप चलाएँ';
+
+  @override
+  String get viewerAutoplayBody => 'खुलते ही वीडियो शुरू करें।';
+
+  @override
+  String get viewerLoopTitle => 'वीडियो दोहराएँ';
+
+  @override
+  String get viewerLoopBody => 'खत्म होने पर वीडियो फिर से शुरू करें।';
+
+  @override
+  String get viewerSettingsSaveFailed => 'व्यूअर सेटिंग्स सहेजी नहीं जा सकीं।';
 
   @override
   String get viewerFileStillSafeInVault => 'फ़ाइल अभी भी आपके वॉल्ट में सुरक्षित है।';

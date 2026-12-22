@@ -57,7 +57,12 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byKey(const ValueKey('viewer-page-indicator')), findsOneWidget);
     expect(find.text('1 of 2'), findsOneWidget);
-    expect(find.text('second.png'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Image && widget.semanticLabel == 'second.png',
+      ),
+      findsOneWidget,
+    );
     final prev = find.byKey(const ValueKey('viewer-prev'));
     final next = find.byKey(const ValueKey('viewer-next'));
     expect(prev, findsOneWidget);
@@ -155,7 +160,12 @@ void main() {
     await tester.tap(next);
     await tester.pumpAndSettle();
     expect(find.text('2 of 3'), findsOneWidget);
-    expect(find.text('two.png'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Image && widget.semanticLabel == 'two.png',
+      ),
+      findsOneWidget,
+    );
     expect(find.bySemanticsLabel('Image 2 of 3, two.png'), findsOneWidget);
     expect(announcements, contains('Image 2 of 3, two.png'));
 

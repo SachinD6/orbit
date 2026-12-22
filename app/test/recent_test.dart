@@ -11,7 +11,9 @@ import 'package:orbit/db/database.dart';
 import 'package:orbit/library/recent_screen.dart';
 import 'package:orbit/main.dart';
 import 'package:orbit/sharing/share_service.dart';
+import 'package:orbit/ui/components.dart';
 import 'package:orbit/ui/format.dart';
+import 'package:orbit/ui/orbit_icons.dart';
 import 'package:path/path.dart' as p;
 
 import 'ui_harness.dart';
@@ -173,6 +175,43 @@ void main() {
     expect(node.hasFlag(SemanticsFlag.isSelected), isTrue);
     semantics.dispose();
     expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
+
+    await stopUi(tester);
+  });
+
+  testWidgets('recent list groups rows in day cards with size and time',
+      (tester) async {
+    final app = await startUi(tester, width: 390, height: 700);
+    final now = DateTime.now();
+    final dayStart = DateTime(now.year, now.month, now.day);
+    final id = await app.service.importFile(
+      null,
+      'today.txt',
+      utf8.encode('fresh'),
+    );
+    await app.db.saveNodes([
+      _node(
+        'yesterday',
+        'yesterday.txt',
+        dayStart.subtract(const Duration(hours: 1)),
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tab-recent')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('recent-view-toggle')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(OrbitCard), findsNWidgets(2));
+    expect(find.textContaining('5 B · '), findsOneWidget);
+    expect(find.byKey(ValueKey('recent-menu-$id')), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is OrbitIcon && widget.glyph == OrbitGlyph.more,
+      ),
+      findsWidgets,
+    );
+    expect(tester.takeException(), isNull);
 
     await stopUi(tester);
   });

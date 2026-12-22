@@ -35,7 +35,8 @@ class OnboardingScreen extends StatefulWidget {
 
 enum OnboardingStep { welcome, restore, telegramConfirm }
 
-const bool _orbitE2E = bool.fromEnvironment('ORBIT_E2E');
+const bool _orbitE2E = bool.fromEnvironment('ORBIT_E2E') ||
+    String.fromEnvironment('ORBIT_E2E') == '1';
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
   TelegramSignInResult? _pendingTelegram;

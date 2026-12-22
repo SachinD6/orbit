@@ -204,6 +204,7 @@
   "updateStatusError": "Couldn't check for updates. Tap to retry.",
   "updateSheetTitle": "Update Orbit",
   "updateWhatsNew": "What's new",
+  "updateHighlightsFallback": "Bug fixes and performance improvements.",
   "updateVersionOnly": "Version {version}",
   "@updateVersionOnly": {
     "placeholders": {
@@ -1276,6 +1277,23 @@
   "viewerDetailsUnavailable": "Unavailable",
   "viewerDetailsReading": "Reading…",
   "viewerDetailsDimensions": "Dimensions",
+  "viewerSettingsTitle": "Viewer settings",
+  "@viewerThumbnailSemantics": {
+    "placeholders": {
+      "current": {"type": "int"},
+      "total": {"type": "int"},
+      "name": {"type": "String"}
+    }
+  },
+  "viewerThumbnailSemantics": "Show image {current} of {total}, {name}",
+  "viewerSettingsTooltip": "Viewer settings",
+  "viewerFilmstripTitle": "Thumbnail strip",
+  "viewerFilmstripBody": "Show nearby thumbnails above the actions.",
+  "viewerAutoplayTitle": "Autoplay videos",
+  "viewerAutoplayBody": "Start videos as soon as they open.",
+  "viewerLoopTitle": "Loop videos",
+  "viewerLoopBody": "Restart a video when it ends.",
+  "viewerSettingsSaveFailed": "Could not save viewer settings.",
   "viewerFileStillSafeInVault": "The file is still safe in your vault.",
   "viewerNoMatches": "No matches",
   "findPreviousMatch": "Previous match",

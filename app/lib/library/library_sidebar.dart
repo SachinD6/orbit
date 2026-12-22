@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
 import '../ui/components.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 import 'library_view_store.dart';
 
@@ -65,35 +66,35 @@ class LibrarySidebar extends StatelessWidget {
           _quickTile(
             context,
             key: const ValueKey('sidebar-favorites'),
-            icon: Icons.star_outline_rounded,
+            glyph: OrbitGlyph.star,
             label: l10n.favoritesTitle,
             onTap: onOpenFavorites,
           ),
           _quickTile(
             context,
             key: const ValueKey('sidebar-categories'),
-            icon: Icons.category_outlined,
+            glyph: OrbitGlyph.grid,
             label: l10n.sidebarCategories,
             onTap: onOpenCategories,
           ),
           _quickTile(
             context,
             key: const ValueKey('sidebar-hidden'),
-            icon: Icons.visibility_off_outlined,
+            glyph: OrbitGlyph.visibilityOff,
             label: l10n.hiddenItemsTitle,
             onTap: onOpenHidden,
           ),
           _quickTile(
             context,
             key: const ValueKey('sidebar-storage'),
-            icon: Icons.storage_rounded,
+            glyph: OrbitGlyph.storage,
             label: l10n.storageTitle,
             onTap: onOpenStorage,
           ),
           _quickTile(
             context,
             key: const ValueKey('sidebar-tags'),
-            icon: Icons.sell_outlined,
+            glyph: OrbitGlyph.tag,
             label: l10n.ocrTagsLabel,
             onTap: onOpenTags,
           ),
@@ -156,7 +157,7 @@ class LibrarySidebar extends StatelessWidget {
   Widget _quickTile(
     BuildContext context, {
     required Key key,
-    required IconData icon,
+    required OrbitGlyph glyph,
     required String label,
     required VoidCallback onTap,
   }) {
@@ -167,7 +168,7 @@ class LibrarySidebar extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(OrbitRadii.medium),
       ),
-      leading: Icon(icon, size: 20, color: OrbitColors.textSecondary),
+      leading: OrbitIcon(glyph, size: 20, color: OrbitColors.textSecondary),
       title: Text(
         label,
         maxLines: 1,

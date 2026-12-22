@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/ui/components.dart';
 import 'package:orbit/ui/format.dart';
+import 'package:orbit/ui/orbit_icons.dart';
 import 'package:orbit/ui/theme.dart';
 import 'package:orbit/ui/tokens.dart';
 import 'package:orbit/viewer/gallery_entry.dart';
@@ -217,7 +218,13 @@ void main() {
       ),
     );
     expect(find.text('Title'), findsOneWidget);
-    expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is OrbitIcon && widget.glyph == OrbitGlyph.back,
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.byTooltip('Back'));
     await tester.pump();
     expect(backs, 1);
@@ -255,7 +262,12 @@ void main() {
     );
     final expectedIndex = gallery.indexWhere((entry) => entry.nodeId == first);
     expect(viewer.initialIndex, expectedIndex);
-    expect(find.text('first.png'), findsWidgets);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Image && widget.semanticLabel == 'first.png',
+      ),
+      findsOneWidget,
+    );
     await stopUi(tester);
   });
 

@@ -438,6 +438,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get updateWhatsNew => 'What\'s new';
 
   @override
+  String get updateHighlightsFallback => 'Bug fixes and performance improvements.';
+
+  @override
   String updateVersionOnly(String version) {
     return 'Version $version';
   }
@@ -2100,6 +2103,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get viewerDetailsDimensions => 'Dimensions';
+
+  @override
+  String get viewerSettingsTitle => 'Viewer settings';
+
+  @override
+  String viewerThumbnailSemantics(int current, int total, String name) {
+    return 'Show image $current of $total, $name';
+  }
+
+  @override
+  String get viewerSettingsTooltip => 'Viewer settings';
+
+  @override
+  String get viewerFilmstripTitle => 'Thumbnail strip';
+
+  @override
+  String get viewerFilmstripBody => 'Show nearby thumbnails above the actions.';
+
+  @override
+  String get viewerAutoplayTitle => 'Autoplay videos';
+
+  @override
+  String get viewerAutoplayBody => 'Start videos as soon as they open.';
+
+  @override
+  String get viewerLoopTitle => 'Loop videos';
+
+  @override
+  String get viewerLoopBody => 'Restart a video when it ends.';
+
+  @override
+  String get viewerSettingsSaveFailed => 'Could not save viewer settings.';
 
   @override
   String get viewerFileStillSafeInVault => 'The file is still safe in your vault.';

@@ -10,6 +10,7 @@ import '../ocr/tagging.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../viewer/gallery_entry.dart';
@@ -422,7 +423,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
       appBar: AppBar(
         leading: IconButton(
           tooltip: l10n.actionBack,
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: const OrbitIcon(OrbitGlyph.back),
           onPressed: () {
             HapticFeedback.selectionClick();
             Navigator.of(context).maybePop();
@@ -447,14 +448,14 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
                   hintText: l10n.tagsSearchHint,
-                  prefixIcon: const Icon(Icons.search_rounded),
+                  prefixIcon: const OrbitIcon(OrbitGlyph.search),
                   suffixIcon: _query.isEmpty
                       ? null
                       : IconButton(
                           key: const ValueKey('tags-search-clear'),
                           tooltip: l10n.searchClearTooltip,
                           onPressed: _clearSearch,
-                          icon: const Icon(Icons.close_rounded),
+                          icon: const OrbitIcon(OrbitGlyph.close),
                         ),
                 ),
                 onChanged: (value) =>
@@ -482,7 +483,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                             FilledButton.icon(
                               key: const ValueKey('tags-retry'),
                               onPressed: _reloadTags,
-                              icon: const Icon(Icons.refresh_rounded),
+                              icon: const OrbitIcon(OrbitGlyph.rotate),
                               label: Text(l10n.actionRetry),
                             ),
                           ],
@@ -497,7 +498,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                   if (tags.isEmpty) {
                     return OrbitEmptyState(
                       key: const ValueKey('tags-empty'),
-                      icon: Icons.label_outline_rounded,
+                      glyph: OrbitGlyph.tag,
                       title: l10n.tagsEmptyTitle,
                       body: l10n.tagsEmptyBody,
                     );
@@ -509,7 +510,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                   if (filtered.isEmpty) {
                     return OrbitEmptyState(
                       key: const ValueKey('tags-no-matches'),
-                      icon: Icons.search_off_rounded,
+                      glyph: OrbitGlyph.searchOff,
                       title: l10n.tagsNoMatchesTitle,
                       body: l10n.tagsNoMatchesBody,
                     );
@@ -561,7 +562,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
             child: Row(
               children: [
                 IconBadge(
-                  icon: Icons.label_outline_rounded,
+                  glyph: OrbitGlyph.tag,
                   color: OrbitColors.accent,
                   size: 40,
                 ),
@@ -597,7 +598,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                           height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.edit_outlined, size: 20),
+                      : const OrbitIcon(OrbitGlyph.edit, size: 20),
                 ),
                 IconButton(
                   key: ValueKey('tag-delete-${tag.tag}'),
@@ -609,8 +610,8 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                           height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : Icon(
-                          Icons.delete_outline_rounded,
+                      : OrbitIcon(
+                          OrbitGlyph.trash,
                           size: 20,
                           color: OrbitColors.danger,
                         ),

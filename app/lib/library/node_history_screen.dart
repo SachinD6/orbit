@@ -7,6 +7,7 @@ import '../main.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 
 String historyOpLabel(OrbitOp op, AppLocalizations l10n) {
@@ -30,14 +31,14 @@ String historyOpLabel(OrbitOp op, AppLocalizations l10n) {
   }
 }
 
-IconData historyOpIcon(OpKind kind) => switch (kind) {
-      OpKind.createFolder => Icons.create_new_folder_outlined,
-      OpKind.putVersion => Icons.file_upload_outlined,
-      OpKind.rename => Icons.edit_outlined,
-      OpKind.move => Icons.drive_file_move_outlined,
-      OpKind.deleteTombstone => Icons.delete_outline,
-      OpKind.restore => Icons.restore_rounded,
-      OpKind.purge => Icons.delete_forever_outlined,
+OrbitGlyph historyOpIcon(OpKind kind) => switch (kind) {
+      OpKind.createFolder => OrbitGlyph.folderPlus,
+      OpKind.putVersion => OrbitGlyph.upload,
+      OpKind.rename => OrbitGlyph.edit,
+      OpKind.move => OrbitGlyph.move,
+      OpKind.deleteTombstone => OrbitGlyph.trash,
+      OpKind.restore => OrbitGlyph.restore,
+      OpKind.purge => OrbitGlyph.trash,
     };
 
 /// Per-node metadata history read from the encrypted op log.
@@ -74,7 +75,7 @@ class _NodeHistoryScreenState extends ConsumerState<NodeHistoryScreen> {
       appBar: AppBar(
         leading: IconButton(
           tooltip: l10n.actionBack,
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: const OrbitIcon(OrbitGlyph.back),
           onPressed: () => Navigator.of(context).maybePop(),
         ),
         title: Text(
@@ -93,7 +94,7 @@ class _NodeHistoryScreenState extends ConsumerState<NodeHistoryScreen> {
             }
             if (snapshot.hasError) {
               return OrbitEmptyState(
-                icon: Icons.error_outline_rounded,
+                glyph: OrbitGlyph.alert,
                 title: l10n.historyLoadFailedTitle,
                 body: l10n.searchFailedBody,
                 primaryLabel: l10n.actionTryAgain,
@@ -106,7 +107,7 @@ class _NodeHistoryScreenState extends ConsumerState<NodeHistoryScreen> {
             final ops = [...?snapshot.data].reversed.toList();
             if (ops.isEmpty) {
               return OrbitEmptyState(
-                icon: Icons.history,
+                glyph: OrbitGlyph.history,
                 title: l10n.historyEmptyTitle,
                 body: l10n.historyEmptyBody,
               );
@@ -132,7 +133,7 @@ class _NodeHistoryScreenState extends ConsumerState<NodeHistoryScreen> {
                   child: Row(
                     children: [
                       IconBadge(
-                        icon: historyOpIcon(op.kind),
+                        glyph: historyOpIcon(op.kind),
                         color: OrbitColors.accent,
                         size: 36,
                       ),

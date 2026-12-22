@@ -6,20 +6,23 @@ import 'package:flutter/services.dart';
 import '../l10n/l10n.dart';
 import '../vault/thumbnail_cache.dart';
 import 'format.dart';
+import 'orbit_icons.dart';
 import 'tokens.dart';
 
 /// Rounded tonal icon badge used in cards, lists, and settings rows.
 class IconBadge extends StatelessWidget {
   const IconBadge({
     super.key,
-    required this.icon,
+    this.icon,
+    this.glyph,
     required this.color,
     this.size = 40,
     this.iconSize,
     this.filled = false,
-  });
+  }) : assert(icon != null || glyph != null, 'IconBadge needs icon or glyph');
 
-  final IconData icon;
+  final IconData? icon;
+  final OrbitGlyph? glyph;
   final Color color;
   final double size;
   final double? iconSize;
@@ -34,6 +37,7 @@ class IconBadge extends StatelessWidget {
         ? OrbitColors.accent
         : color.withOpacity(OrbitColors.isDark ? 0.20 : 0.10);
     final foreground = filled ? OrbitColors.onAccent : color;
+    final glyph = this.glyph;
     return ExcludeSemantics(
       child: Container(
         width: size,
@@ -42,11 +46,19 @@ class IconBadge extends StatelessWidget {
           color: background,
           borderRadius: radius,
         ),
-        child: Icon(
-          icon,
-          size: iconSize ?? size * 0.5,
-          color: foreground,
-        ),
+        child: glyph != null
+            ? Center(
+                child: OrbitIcon(
+                  glyph,
+                  size: iconSize ?? size * 0.5,
+                  color: foreground,
+                ),
+              )
+            : Icon(
+                icon,
+                size: iconSize ?? size * 0.5,
+                color: foreground,
+              ),
       ),
     );
   }
@@ -81,8 +93,8 @@ class TypeTile extends StatelessWidget {
           color: background,
           borderRadius: radius,
         ),
-        child: Icon(
-          visual.icon,
+        child: OrbitIcon(
+          visual.glyph,
           size: size * 0.48,
           color: tint,
         ),
@@ -405,7 +417,7 @@ class PageTitle extends StatelessWidget {
                   HapticFeedback.selectionClick();
                   onBack!();
                 },
-                icon: const Icon(Icons.arrow_back_rounded, size: 21),
+                icon: const OrbitIcon(OrbitGlyph.back, size: 21),
               ),
             ),
             const SizedBox(width: OrbitSpacing.three),
@@ -445,7 +457,8 @@ class PageTitle extends StatelessWidget {
 class OrbitEmptyState extends StatelessWidget {
   const OrbitEmptyState({
     super.key,
-    required this.icon,
+    this.icon,
+    this.glyph,
     required this.title,
     required this.body,
     this.primaryLabel,
@@ -453,9 +466,11 @@ class OrbitEmptyState extends StatelessWidget {
     this.secondaryLabel,
     this.onSecondary,
     this.iconColor,
-  });
+  }) : assert(icon != null || glyph != null,
+            'OrbitEmptyState needs icon or glyph');
 
-  final IconData icon;
+  final IconData? icon;
+  final OrbitGlyph? glyph;
   final String title;
   final String body;
   final String? primaryLabel;
@@ -470,6 +485,7 @@ class OrbitEmptyState extends StatelessWidget {
     final primary = primaryLabel;
     final secondary = secondaryLabel;
     final tint = iconColor ?? OrbitColors.accent;
+    final glyph = this.glyph;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 400),
@@ -488,7 +504,11 @@ class OrbitEmptyState extends StatelessWidget {
                   color: tint.withOpacity(OrbitColors.isDark ? 0.18 : 0.10),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(icon, size: 28, color: tint),
+                child: glyph != null
+                    ? Center(
+                        child: OrbitIcon(glyph, size: 28, color: tint),
+                      )
+                    : Icon(icon, size: 28, color: tint),
               ),
               const SizedBox(height: OrbitSpacing.four),
               Text(
@@ -698,10 +718,8 @@ class OrbitPhotoTile extends StatelessWidget {
                       color: Colors.white,
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(
-                      selected
-                          ? Icons.check_circle_rounded
-                          : Icons.check_circle_outline_rounded,
+                    child: OrbitIcon(
+                      selected ? OrbitGlyph.checkCircle : OrbitGlyph.circle,
                       key: ValueKey('select-check-$nodeId'),
                       size: 22,
                       color: selected
@@ -738,8 +756,8 @@ class OrbitPhotoTile extends StatelessWidget {
                 left: 8,
                 bottom: 8,
                 child: IgnorePointer(
-                  child: Icon(
-                    Icons.play_arrow_rounded,
+                  child: OrbitIcon(
+                    OrbitGlyph.play,
                     color: Colors.white,
                     size: 20,
                   ),
@@ -880,10 +898,8 @@ class OrbitDateHeader extends StatelessWidget {
               key: ValueKey('section-select-$label'),
               tooltip: context.l10n.actionSelectAll,
               onPressed: onToggle,
-              icon: Icon(
-                allSelected
-                    ? Icons.check_circle_rounded
-                    : Icons.check_circle_outline_rounded,
+              icon: OrbitIcon(
+                allSelected ? OrbitGlyph.checkCircle : OrbitGlyph.circle,
                 size: 26,
                 color:
                     allSelected ? OrbitColors.accent : OrbitColors.textPrimary,
@@ -1026,8 +1042,8 @@ class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            Icons.keyboard_arrow_up_rounded,
+                          OrbitIcon(
+                            OrbitGlyph.chevronUp,
                             size: 16,
                             color: OrbitColors.textPrimary,
                           ),
@@ -1039,8 +1055,8 @@ class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
                               color: OrbitColors.textPrimary,
                             ),
                           ),
-                          Icon(
-                            Icons.keyboard_arrow_down_rounded,
+                          OrbitIcon(
+                            OrbitGlyph.chevronDown,
                             size: 16,
                             color: OrbitColors.textPrimary,
                           ),

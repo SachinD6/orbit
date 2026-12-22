@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core_models/models.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 
 /// Top-bar entry to Transfers with a live count of unfinished jobs. Only
@@ -47,7 +48,7 @@ class TransfersButton extends ConsumerWidget {
             backgroundColor: OrbitColors.accent,
             textColor: OrbitColors.onAccent,
             label: Text('$active'),
-            child: const Icon(Icons.swap_vert_rounded, size: 21),
+            child: const OrbitIcon(OrbitGlyph.swapVert, size: 21),
           ),
         ),
       ),
