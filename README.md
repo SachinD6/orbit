@@ -42,7 +42,7 @@
 </p>
 
 > [!NOTE]
-> **What's new in Orbit 0.29.2** — One-tap Telegram sign-in: official builds include Orbit's Telegram API credentials, so you only enter your phone number and code instead of copying an API ID and hash. See the [0.29.2 release notes](docs/RELEASE_NOTES_0.29.2.md) for details.
+> **What's new in Orbit 0.29.3** — A simpler Telegram-only start: sign in with your phone number and code, then create a new vault or restore an existing one. Existing local vaults can now move to your own Telegram channel from Settings > Telegram backup. See the [0.29.3 release notes](docs/RELEASE_NOTES_0.29.3.md) for details.
 
 ## Why Orbit
 
@@ -50,8 +50,8 @@ Most cloud apps ask you to trust their servers with your files. Orbit works the 
 
 - **Locked before it leaves your hands.** Every file, name, folder, and thumbnail is encrypted right on your phone with modern cryptography (XChaCha20-Poly1305).
 - **No Orbit account or server.** Open the app and start in one tap. There is no sign-up, no subscription, and no analytics or crash-tracking SDK.
-- **Fast and offline-first.** Your vault works smoothly with no internet connection. When you enable optional backup, syncing happens in the background.
-- **Backup on your own terms.** Keep everything local on your phone, or optionally mirror encrypted backups to a private Telegram channel you own and restore them with a 24-word recovery phrase.
+- **Fast and local-first.** Files are encrypted on your phone before upload, and your encrypted index and thumbnails stay on the device. Transfers continue in the background.
+- **Backup on your own terms.** Files are encrypted on your phone and stored in a private Telegram channel you own, then restored with a 24-word recovery phrase.
 
 ## What you can do
 
@@ -81,7 +81,7 @@ Most cloud apps ask you to trust their servers with your files. Orbit works the 
    `https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk`
 2. Open the downloaded `Orbit.apk` file.
 3. If Android asks, allow installs from your browser or file manager (and choose *More details → Install anyway* if Play Protect flags an unknown app).
-4. Tap **Install**, then **Open** — and tap **Create vault**.
+4. Tap **Install**, then **Open** — tap **Sign in with Telegram**, enter your phone number and the code Telegram sends, then tap **Create new vault**.
 
 **Requirements:** Android 8.0 or newer, 64-bit phone, ~100 MB free space (APK is 55.7 MB).
 
@@ -92,8 +92,8 @@ Need help or troubleshooting? See the [install guide](docs/INSTALL.md).
 Orbit is an **early preview**. Please keep these honest limits in mind:
 
 - **Keep copies elsewhere.** Do not use Orbit as the only copy of files you cannot afford to lose.
-- **Local vaults stay on your phone.** Android cloud backup and device transfer are turned off for privacy. Uninstalling Orbit deletes a local vault permanently. Only Telegram-backed vaults can be restored on another phone using your 24-word recovery phrase.
-- **Optional Telegram backup is still maturing.** Sign-in, channel setup, and single-part upload/read-back work in live tests, but very large transfers, resuming after a force-kill, Telegram rate limits, second-device restore, and restored remote video playback still need full real-device testing. Orbit is not affiliated with Telegram (see [ADR-005](docs/adr/ADR-005-telegram-terms-risk.md)).
+- **New vaults use your own Telegram channel.** Orbit encrypts files on your phone and stores the encrypted parts in a private channel you own, with a 24-word recovery phrase for a new phone. Existing local-only vaults stay on this phone unless you move them from **Settings > Telegram backup**. Android backup stays off.
+- **Telegram storage is still maturing.** Sign in, channel setup, and single-part upload/read-back work in live tests, but very large transfers, resuming after a force-kill, Telegram rate limits, second-device restore, and restored remote video playback still need full real-device testing. Orbit is not affiliated with Telegram (see [ADR-005](docs/adr/ADR-005-telegram-terms-risk.md)).
 - **Update check notice.** On startup, Orbit checks `api.github.com` for newer releases (which sends your IP address and an `Orbit` user agent). There is no toggle to turn this off yet.
 - **Sharing leaves the vault.** Using *Share* or *Open with* writes a temporary unlocked copy after a warning and clears it before the next share and on startup.
 - **No independent security audit yet.** The design and threat model are public so anyone can review them.
@@ -105,13 +105,13 @@ Orbit is an **early preview**. Please keep these honest limits in mind:
 flowchart LR
   UI[Orbit app] --> DB[(Encrypted local index)]
   UI --> Core[Encryption & sync]
-  Core --> Local[On-device vault storage]
-  Core -. optional .-> TG[(Your private Telegram channel)]
+  Core --> TG[(Your private Telegram channel)]
+  Core --> Local[Existing local vault storage]
   Core --> Stream[Private on-device stream]
   Stream --> Player[Video & audio player]
 ```
 
-Everything is encrypted on your phone using keys derived from a 24-word recovery phrase (stored safely behind **Settings → Recovery phrase**). The local index is just a fast encrypted cache — your encrypted files and metadata log are the real durable copy. Media plays through a private loopback stream on the phone itself so large videos never have to be fully decrypted to disk.
+Everything is encrypted on your phone using keys derived from a 24-word recovery phrase (stored safely behind **Settings → Recovery phrase**). The local index is just a fast encrypted cache; your encrypted files and metadata log are the real durable copy in your Telegram channel. Media plays through a private loopback stream on the phone itself so large videos never have to be fully decrypted to disk.
 
 Want the exact cryptography, wire format, and threat model? Read [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md), [THREAT_MODEL.md](THREAT_MODEL.md), and [SECURITY.md](SECURITY.md).
 
