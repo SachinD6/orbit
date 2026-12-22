@@ -1402,7 +1402,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeViewAll.
   ///
   /// In en, this message translates to:
-  /// **'View all'**
+  /// **'See all'**
   String get homeViewAll;
 
   /// No description provided for @homeCategoryApps.

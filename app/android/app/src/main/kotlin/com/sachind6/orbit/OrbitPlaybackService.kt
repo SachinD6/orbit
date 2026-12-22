@@ -55,6 +55,7 @@ class OrbitPlaybackService : MediaSessionService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
         val exo = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(orbitStreamMediaSourceFactory())
             .setAudioAttributes(attributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()

@@ -176,6 +176,7 @@ class TdlibFileProgress {
     required this.localId,
     required this.size,
     required this.expectedSize,
+    required this.downloadOffset,
     required this.downloadedPrefixSize,
     required this.downloadedSize,
     required this.remoteId,
@@ -192,6 +193,7 @@ class TdlibFileProgress {
       localId: _asInt(file['id']),
       size: _asInt(file['size']),
       expectedSize: _asInt(file['expected_size']),
+      downloadOffset: _asInt(local['download_offset']),
       downloadedPrefixSize: _asInt(local['downloaded_prefix_size']),
       downloadedSize: _asInt(local['downloaded_size']),
       remoteId: _asString(remote['id']),
@@ -207,6 +209,10 @@ class TdlibFileProgress {
   final int localId;
   final int size;
   final int expectedSize;
+
+  /// Offset the current download starts from. [downloadedPrefixSize] is
+  /// measured from this offset.
+  final int downloadOffset;
   final int downloadedPrefixSize;
   final int downloadedSize;
   final String remoteId;

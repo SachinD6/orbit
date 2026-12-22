@@ -158,6 +158,8 @@ void main() {
     expect(find.byKey(const ValueKey('library-sort-button')), findsOneWidget);
     expect(find.byKey(const ValueKey('library-filter-button')), findsOneWidget);
 
+    await tester.ensureVisible(find.byKey(ValueKey('row-$docs')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(ValueKey('row-$docs')));
     await tester.pumpAndSettle();
     expect(
@@ -248,6 +250,8 @@ void main() {
     }
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.byKey(ValueKey('row-$folder')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(ValueKey('row-$folder')));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Back'));
@@ -761,6 +765,8 @@ void main() {
 
     final handle = find.byKey(ValueKey('drag-$file'));
     final target = find.byKey(ValueKey('row-$dest'));
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
     final start = tester.getCenter(handle);
     final end = tester.getCenter(target);
     final gesture = await tester.startGesture(start);

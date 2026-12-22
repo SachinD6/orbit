@@ -70,6 +70,7 @@ Map<String, dynamic> _file({
   String uniqueId = 'unique-1',
   int size = 0,
   int prefix = 0,
+  int downloadOffset = 0,
   bool uploadingDone = false,
   bool downloadingDone = false,
   bool downloadingActive = false,
@@ -82,6 +83,7 @@ Map<String, dynamic> _file({
     'local': {
       '@type': 'localFile',
       'downloaded_size': prefix,
+      'download_offset': downloadOffset,
       'downloaded_prefix_size': prefix,
       'is_downloading_completed': downloadingDone,
       'is_downloading_active': downloadingActive,
@@ -675,10 +677,7 @@ void main() {
             ];
           case 'getFileDownloadedPrefixSize':
             return [
-              {
-                '@type': 'fileDownloadedPrefixSize',
-                'downloaded_prefix_size': 3
-              },
+              {'@type': 'fileDownloadedPrefixSize', 'size': 3},
             ];
           case 'readFilePart':
             final offset = request['offset'] as int;
@@ -704,8 +703,10 @@ void main() {
       final read = harness.transport.requestsOfType('readFilePart').single;
       expect(read['offset'], 2);
       expect(read['count'], 3);
-      expect(
-          harness.transport.requestsOfType('cancelDownloadFile'), hasLength(1));
+      final cancel =
+          harness.transport.requestsOfType('cancelDownloadFile').single;
+      expect(cancel['only_if_pending'], isFalse);
+      expect(cancel.containsKey('only_active'), isFalse);
     });
 
     test('downloadRange short read fails after a ready prefix', () async {
@@ -750,10 +751,7 @@ void main() {
               return [_file(id: 77, size: 5, downloadingActive: true)];
             case 'getFileDownloadedPrefixSize':
               return [
-                {
-                  '@type': 'fileDownloadedPrefixSize',
-                  'downloaded_prefix_size': 0
-                },
+                {'@type': 'fileDownloadedPrefixSize', 'size': 0},
               ];
             case 'cancelDownloadFile':
               return [_file(id: 77, size: 5)];
@@ -777,6 +775,126 @@ void main() {
       );
       expect(
           harness.transport.requestsOfType('cancelDownloadFile'), hasLength(1));
+    });
+
+    test('downloadRange ignores cached prefix from a different download offset',
+        () async {
+      final harness = _Harness.make(
+        (request) {
+          switch (request['@type']) {
+            case 'getRemoteFile':
+              return [_file(id: 77, remoteId: 'remote-9', size: 10)];
+            case 'downloadFile':
+              return [
+                _file(
+                  id: 77,
+                  size: 10,
+                  prefix: 4,
+                  downloadOffset: 0,
+                  downloadingActive: true,
+                ),
+              ];
+            case 'getFileDownloadedPrefixSize':
+              return [
+                {'@type': 'fileDownloadedPrefixSize', 'size': 0},
+              ];
+            case 'cancelDownloadFile':
+              return [
+                {'@type': 'ok'}
+              ];
+            default:
+              return const [];
+          }
+        },
+        downloadTimeout: const Duration(milliseconds: 120),
+      );
+      addTearDown(harness.dispose);
+
+      await expectLater(
+        harness.gateway.downloadRange('remote-9', 6, 4),
+        throwsA(
+          isA<GatewayFailure>().having(
+            (error) => error.message,
+            'message',
+            contains('timed out'),
+          ),
+        ),
+      );
+    });
+
+    test('downloadRange treats a fully downloaded file as ready at any offset',
+        () async {
+      final stored = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+      final harness = _Harness.make((request) {
+        switch (request['@type']) {
+          case 'getRemoteFile':
+            return [
+              _file(
+                id: 77,
+                remoteId: 'remote-9',
+                size: 10,
+                prefix: 0,
+                downloadingDone: true,
+              ),
+            ];
+          case 'downloadFile':
+            return [
+              _file(
+                id: 77,
+                size: 10,
+                prefix: 0,
+                downloadOffset: 6,
+                downloadingDone: true,
+              ),
+            ];
+          case 'getFileDownloadedPrefixSize':
+            return [
+              {'@type': 'fileDownloadedPrefixSize', 'size': 0},
+            ];
+          case 'readFilePart':
+            final offset = request['offset'] as int;
+            final count = request['count'] as int;
+            return [_filePart(stored.sublist(offset, offset + count))];
+          default:
+            return const [];
+        }
+      });
+      addTearDown(harness.dispose);
+
+      final bytes = await harness.gateway.downloadRange('remote-9', 6, 4);
+      expect(bytes, [6, 7, 8, 9]);
+    });
+
+    test('downloadRange requests getRemoteFile with a null file type',
+        () async {
+      final harness = _Harness.make((request) {
+        switch (request['@type']) {
+          case 'getRemoteFile':
+            return [_file(id: 77, remoteId: 'remote-9', size: 5)];
+          case 'downloadFile':
+            return [_file(id: 77, size: 5)];
+          case 'getFileDownloadedPrefixSize':
+            return [
+              {'@type': 'fileDownloadedPrefixSize', 'size': 5},
+            ];
+          case 'readFilePart':
+            return [
+              _filePart([1, 2, 3, 4, 5])
+            ];
+          case 'cancelDownloadFile':
+            return [
+              {'@type': 'ok'}
+            ];
+          default:
+            return const [];
+        }
+      });
+      addTearDown(harness.dispose);
+
+      await harness.gateway.downloadRange('remote-9', 0, 5);
+      final request = harness.transport.requestsOfType('getRemoteFile').single;
+      expect(request.containsKey('file_type'), isTrue);
+      expect(request['file_type'], isNull);
     });
 
     test('listPartRefs pages twice, skips foreign captions, and sorts',

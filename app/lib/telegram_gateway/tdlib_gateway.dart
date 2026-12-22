@@ -445,6 +445,7 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
     final response = await _router.sendRequest({
       '@type': 'getRemoteFile',
       'remote_file_id': remoteFileId,
+      'file_type': null,
     });
     final localId = tdlibAsInt(response['id']);
     if (localId == 0) {
@@ -754,7 +755,7 @@ Future<bool> _prefixReady(
 ) async {
   final progress = router.fileProgressFor(localId);
   final needed = _neededPrefix(progress, limit, expectedSize);
-  if (_progressCovers(progress, needed, limit)) return true;
+  if (_progressCovers(progress, offset, needed, limit)) return true;
   final queried = await _queryPrefixSize(router, localId, offset);
   return queried >= needed && needed > 0;
 }
@@ -766,9 +767,16 @@ int _neededPrefix(TdlibFileProgress? progress, int limit, int? expectedSize) {
   return progress.size > 0 ? progress.size : progress.expectedSize;
 }
 
-bool _progressCovers(TdlibFileProgress? progress, int needed, int limit) {
+bool _progressCovers(
+  TdlibFileProgress? progress,
+  int offset,
+  int needed,
+  int limit,
+) {
   if (progress == null) return false;
-  if (limit == 0 && progress.isDownloadingCompleted) return true;
+  if (progress.isDownloadingCompleted) return true;
+  if (limit == 0) return false;
+  if (progress.downloadOffset != offset) return false;
   return needed > 0 && progress.downloadedPrefixSize >= needed;
 }
 
@@ -780,7 +788,7 @@ Future<int> _queryPrefixSize(
       'file_id': localId,
       'offset': offset,
     });
-    return tdlibAsInt(response['downloaded_prefix_size']);
+    return tdlibAsInt(response['size']);
   } on FloodWaitException {
     rethrow;
   } on Object {
@@ -836,7 +844,7 @@ Future<void> _cancelIfActive(UpdateRouter router, int localId) async {
     await router.sendRequest({
       '@type': 'cancelDownloadFile',
       'file_id': localId,
-      'only_active': true,
+      'only_if_pending': false,
     });
   } on Object {
     // Best effort only; the download outcome is already decided.

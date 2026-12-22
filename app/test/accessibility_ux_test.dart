@@ -29,6 +29,7 @@ void main() {
     for (final name in const [
       'images',
       'videos',
+      'audio',
       'apps',
       'documents',
       'other',
@@ -176,6 +177,7 @@ void main() {
     for (final name in const [
       'images',
       'videos',
+      'audio',
       'apps',
       'documents',
       'other',
@@ -185,12 +187,14 @@ void main() {
       rects[name] = tester.getRect(finder);
     }
     expect(rects['images']!.top, rects['videos']!.top);
-    expect(rects['apps']!.top, rects['documents']!.top);
-    expect(rects['apps']!.top, greaterThan(rects['images']!.top));
-    expect(rects['other']!.top, greaterThan(rects['apps']!.top));
+    expect(rects['audio']!.top, rects['documents']!.top);
+    expect(rects['apps']!.top, rects['other']!.top);
+    expect(rects['audio']!.top, greaterThan(rects['images']!.top));
+    expect(rects['apps']!.top, greaterThan(rects['audio']!.top));
+    expect(rects['audio']!.left, rects['images']!.left);
     expect(rects['apps']!.left, rects['images']!.left);
-    expect(rects['other']!.left, rects['images']!.left);
     expect(rects['documents']!.left, rects['videos']!.left);
+    expect(rects['other']!.left, rects['videos']!.left);
     expect(rects['videos']!.width, closeTo(rects['images']!.width, 0.1));
     expect(
       rects.values.every((rect) => rect.left >= 16 && rect.right <= 390),
@@ -204,6 +208,10 @@ void main() {
     );
     expect(
       find.bySemanticsLabel('Videos, 0 items. Opens the Videos page.'),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel('Audio, 0 items. Opens the Audio page.'),
       findsOneWidget,
     );
     expect(

@@ -25,12 +25,27 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.view.TextureRegistry
 import kotlin.math.roundToInt
+
+/**
+ * Loopback requests can wait for the first decrypted chunk while the gateway
+ * fetches the range from Telegram. Keep the player's read timeout above the
+ * gateway's 60 second download timeout so slow remote ranges do not fail early.
+ */
+internal fun orbitStreamMediaSourceFactory(): DefaultMediaSourceFactory {
+    val httpFactory = DefaultHttpDataSource.Factory()
+        .setConnectTimeoutMs(15_000)
+        .setReadTimeoutMs(120_000)
+        .setAllowCrossProtocolRedirects(false)
+    return DefaultMediaSourceFactory(httpFactory)
+}
 
 @OptIn(UnstableApi::class)
 class OrbitMedia3Bridge(
@@ -208,6 +223,7 @@ class OrbitMedia3Bridge(
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
                 .build()
             val exo = ExoPlayer.Builder(appContext)
+                .setMediaSourceFactory(orbitStreamMediaSourceFactory())
                 .setAudioAttributes(attributes, true)
                 .setHandleAudioBecomingNoisy(true)
                 .build()
