@@ -3,7 +3,8 @@ name: release
 # Push a vX.Y.Z tag (matching app/pubspec.yaml version) and this workflow
 # builds the signed release APK, verifies it, and publishes the GitHub
 # release. Required repository secrets (Settings > Secrets and variables >
-# Actions): ORBIT_KEYSTORE_BASE64, ORBIT_STORE_PASSWORD, ORBIT_KEY_PASSWORD.
+# Actions): ORBIT_KEYSTORE_BASE64, ORBIT_STORE_PASSWORD, ORBIT_KEY_PASSWORD,
+# ORBIT_TELEGRAM_API_ID, ORBIT_TELEGRAM_API_HASH.
 on:
   push:
     tags: ['v*.*.*']
@@ -44,6 +45,15 @@ jobs:
             echo "::error::ORBIT_KEYSTORE_BASE64 secret is missing. See docs/RELEASE.md to configure release signing secrets."
             exit 1
           fi
+      - name: Check Telegram API secrets are configured
+        env:
+          TELEGRAM_API_ID: ${{ secrets.ORBIT_TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.ORBIT_TELEGRAM_API_HASH }}
+        run: |
+          if [ -z "$TELEGRAM_API_ID" ] || [ -z "$TELEGRAM_API_HASH" ]; then
+            echo "::error::ORBIT_TELEGRAM_API_ID and ORBIT_TELEGRAM_API_HASH secrets are missing. See docs/RELEASE.md to configure bundled Telegram sign-in."
+            exit 1
+          fi
       - name: Write signing keystore and key.properties
         env:
           KEYSTORE: ${{ secrets.ORBIT_KEYSTORE_BASE64 }}
@@ -57,6 +67,21 @@ jobs:
           keyAlias=orbit
           keyPassword=$KEY_PASSWORD
           EOF
+      - name: Write Telegram API defines
+        env:
+          TELEGRAM_API_ID: ${{ secrets.ORBIT_TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.ORBIT_TELEGRAM_API_HASH }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          path = os.path.join(os.environ['RUNNER_TEMP'], 'telegram_api.json')
+          with open(path, 'w') as f:
+              json.dump({
+                  'ORBIT_TELEGRAM_API_ID': os.environ['TELEGRAM_API_ID'],
+                  'ORBIT_TELEGRAM_API_HASH': os.environ['TELEGRAM_API_HASH'],
+              }, f)
+          os.chmod(path, 0o600)
+          PY
       - name: Install Android NDK and CMake for pdfrx
         run: |
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
@@ -75,7 +100,10 @@ jobs:
       - run: flutter analyze
       - run: flutter test --concurrency=1
       - name: Build signed release APK
-        run: flutter build apk --release --target-platform android-arm64,android-x64
+        run: flutter build apk --release --target-platform android-arm64,android-x64 --dart-define-from-file="$RUNNER_TEMP/telegram_api.json"
+      - name: Remove Telegram API defines file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/telegram_api.json"
       - name: Verify signer, ABIs, and version
         run: |
           set -euo pipefail

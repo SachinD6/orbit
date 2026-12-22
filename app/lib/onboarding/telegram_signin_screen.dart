@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import '../l10n/l10n.dart';
 import '../tdlib_spike/tdlib_ffi.dart';
 import '../ui/theme.dart';
+import '../telegram_gateway/bundled_telegram_credentials.dart';
 import '../telegram_gateway/tdlib_auth.dart';
 import '../telegram_gateway/tdlib_transport.dart';
 import '../vault/secret_store.dart';
@@ -127,6 +128,7 @@ class TelegramSignInScreen extends StatefulWidget {
     this.transportFactory,
     this.supportDirectory,
     this.openUrl,
+    this.bundledCredentials,
   });
 
   final TelegramCredentialStore credentialStore;
@@ -134,6 +136,10 @@ class TelegramSignInScreen extends StatefulWidget {
   final TelegramTransportFactory? transportFactory;
   final Directory? supportDirectory;
   final Future<bool> Function(Uri uri)? openUrl;
+
+  /// Overrides the build-time Orbit credentials in tests. Production leaves
+  /// this null and reads [bundledTelegramCredentials].
+  final TelegramAppCredentials? bundledCredentials;
 
   @override
   State<TelegramSignInScreen> createState() => _TelegramSignInScreenState();
@@ -162,6 +168,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
   var _creatingAuth = false;
   var _completing = false;
   var _authDisposed = false;
+  var _bundledFailed = false;
 
   /// True between tapping Send code / Verify / Sign in and the next auth
   /// state or error, so the tapped button shows its busy state instead of
@@ -172,10 +179,31 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
   bool get _hasInjectedSeam =>
       widget.authFactory != null || widget.transportFactory != null;
 
+  TelegramAppCredentials? get _bundled =>
+      widget.bundledCredentials ?? bundledTelegramCredentials();
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final bundled = _bundled;
+    if (bundled == null) return;
+    _pendingApiId = bundled.apiId;
+    _pendingApiHash = bundled.apiHash;
+    _creatingAuth = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(_startBundledAuth(bundled));
+    });
+  }
+
+  Future<void> _startBundledAuth(TelegramAppCredentials bundled) async {
+    await _createAuth(bundled.apiId, bundled.apiHash);
+    if (!mounted) return;
+    setState(() {
+      _creatingAuth = false;
+      if (_auth == null) _bundledFailed = true;
+    });
   }
 
   @override
@@ -184,7 +212,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
   }
 
   Future<void> _fillFromClipboard() async {
-    if (!mounted || _auth != null) return;
+    if (!mounted || _auth != null || _bundled != null) return;
     String? text;
     try {
       text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
@@ -550,7 +578,12 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
   }
 
   Widget _buildContent() {
-    if (_auth == null) return _credentialsStep();
+    if (_auth == null) {
+      if (_bundled != null && !_bundledFailed) {
+        return _waitingStep(context.l10n.telegramConnecting);
+      }
+      return _credentialsStep();
+    }
     final l10n = context.l10n;
     final state = _authState;
     if (state is AuthWaitPhoneNumber) return _phoneStep();
