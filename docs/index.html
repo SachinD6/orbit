@@ -374,7 +374,7 @@
           <a class="download" href="https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk">Download Orbit for Android</a>
           <a class="ghost" href="https://github.com/SachinD6/orbit/blob/main/docs/INSTALL.md">Install help</a>
         </div>
-        <p class="meta">Version 0.29.1. 55.7 MB. Android 8 or newer, 64-bit phone.</p>
+        <p class="meta">Version 0.29.1. 55.7 MB. Android 8 or newer, 64-bit phone. <span id="downloads" hidden></span></p>
       </div>
       <div class="hero-art">
         <figure class="phone">
@@ -540,5 +540,20 @@
     <a href="https://github.com/SachinD6/orbit/blob/main/LICENSE">MIT license</a>
   </footer>
 </div>
+<script>
+fetch('https://api.github.com/repos/SachinD6/orbit/releases?per_page=100')
+  .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+  .then(function (releases) {
+    var count = releases.reduce(function (sum, release) {
+      return sum + release.assets.reduce(function (n, asset) {
+        return n + (asset.name === 'Orbit.apk' ? asset.download_count : 0);
+      }, 0);
+    }, 0);
+    var el = document.getElementById('downloads');
+    el.textContent = '· ' + count.toLocaleString() + ' downloads';
+    el.hidden = false;
+  })
+  .catch(function () {});
+</script>
 </body>
 </html>
