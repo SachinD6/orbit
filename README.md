@@ -42,7 +42,7 @@
 </p>
 
 > [!NOTE]
-> **What's new in Orbit 0.29.1** — A cleaner gallery-style home screen, natural-shape photo grids without blank gaps, and reliability fixes for playing videos after restoring from a Telegram backup. See the [0.29.1 release notes](docs/RELEASE_NOTES_0.29.1.md) for details.
+> **What's new in Orbit 0.29.2** — One-tap Telegram sign-in: official builds include Orbit's Telegram API credentials, so you only enter your phone number and code instead of copying an API ID and hash. See the [0.29.2 release notes](docs/RELEASE_NOTES_0.29.2.md) for details.
 
 ## Why Orbit
 
