@@ -42,12 +42,12 @@ includes every 0.29.2 change.
 
 ## Verification
 
-- Release APK: 55,733,107 bytes (55.7 MB), versionCode 37, versionName 0.29.3,
+- Release APK: 55,733,071 bytes (55.7 MB), versionCode 37, versionName 0.29.3,
   signed with the Orbit release key (`CN=Orbit`, certificate SHA-256
   `16c7f9a8ea21653625cf56ebc8fd95e7b4ce0cb9a63b574cfb44f83164bece23`),
   arm64-v8a and x86_64, `libtdjson.so` arm64 only, minSdk 26.
 - SHA-256 of locally built `Orbit.apk`:
-  `008e817cdebf7a4483d7f1d8c52425c71e7adc6fc16fe2b794e0dd062c393c28`
+  `a1a36e1aeb8ce9170142401d7489b54151d03f48c301cd54a4b39590d98176c9`
 - Built-in credential check: both `ORBIT_TELEGRAM_API_ID` and
   `ORBIT_TELEGRAM_API_HASH` values are present in
   `lib/arm64-v8a/libapp.so`.
