@@ -61,7 +61,7 @@ End-to-end tests need a booted emulator with `sample.mp4` in `Download/`:
 
 ```bash
 cd app
-flutter build apk --debug
+flutter build apk --debug --dart-define=ORBIT_E2E=1
 cd e2e
 npm install
 npm test

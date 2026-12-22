@@ -1,9 +1,14 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/main.dart';
+import 'package:orbit/telegram_gateway/fake_gateway.dart';
+import 'package:orbit/telegram_gateway/local_gateway.dart';
+import 'package:orbit/vault/metadata_sync.dart';
 import 'package:orbit/vault/recovery_phrase.dart';
 import 'package:orbit/vault/secret_store.dart';
 import 'package:orbit/vault/vault_environment.dart';
@@ -16,16 +21,14 @@ void main() {
       (tester) async {
     final support = tempSupport();
     final store = InMemorySecretStore();
-
-    final opener = await pumpBootstrap(
+    final keyA = generateMasterKey(random: Random(76));
+    await store.writeMasterKey(keyA);
+    await pumpBootstrap(
       tester,
       store: store,
       support: support,
+      start: BootstrapStart.withKey(keyA),
     );
-    await tester.tap(find.byKey(const ValueKey('create-vault')));
-    await settleOpen(tester, opener);
-    final keyA = await store.readMasterKey();
-    expect(keyA, isNotNull);
     await readVaultService(tester).createFolder(null, 'Only in A');
     await tester.pumpAndSettle();
     expect(find.text('Only in A'), findsOneWidget);
@@ -43,7 +46,7 @@ void main() {
     expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
     await stopApp(tester);
 
-    await store.writeMasterKey(keyA!);
+    await store.writeMasterKey(keyA);
     await pumpBootstrap(
       tester,
       store: store,
@@ -51,6 +54,83 @@ void main() {
       start: BootstrapStart.withKey(keyA),
     );
     expect(find.text('Only in A'), findsOneWidget);
+
+    await stopApp(tester);
+  });
+
+  testWidgets(
+      'vault reopen closes the old environment, shows loading, and restores pending Telegram switch',
+      (tester) async {
+    final support = tempSupport();
+    final store = InMemorySecretStore();
+    final key = generateMasterKey(random: Random(51));
+    await store.writeMasterKey(key);
+    final credentials = InMemoryTelegramCredentialStore();
+    final session = VaultSession.fromMasterKey(key);
+    final metadata = InMemoryMetadataGateway();
+    await MetadataSync(
+      gateway: metadata,
+      metadataKey: session.metadataKey,
+      snapshotKey: session.snapshotKey,
+      vaultId: session.vaultId,
+    ).saveSnapshot(
+      const VaultSnapshot(nodes: [], versions: [], opCount: 0),
+    );
+    final target = FakeGateway(chatId: 'tg-reopen');
+    final openedChatIds = <String?>[];
+    final vaultOpener = await pumpBootstrap(
+      tester,
+      store: store,
+      support: support,
+      start: BootstrapStart.withKey(key),
+      telegramCredentialStore: credentials,
+      openTelegramEnvironment: ({
+        required support,
+        required session,
+        required root,
+        required credentials,
+        required chatId,
+      }) async {
+        openedChatIds.add(chatId);
+        return TelegramGatewayBundle(
+          gateway: target,
+          buildMetadata: (_) => metadata,
+        );
+      },
+    );
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(OrbitApp)),
+      listen: false,
+    );
+    final oldDb = container.read(databaseProvider);
+    expect(container.read(telegramGatewayProvider), isA<LocalGateway>());
+    await credentials.setPendingRestore();
+    await credentials.saveCredentials(
+      apiId: 4242,
+      apiHash: 'hash',
+      chatId: 'tg-reopen',
+      backend: vaultBackendTelegram,
+    );
+
+    unawaited(container.read(vaultReopenProvider)());
+    await tester.pump();
+    expect(find.text('Unlocking your vault'), findsOneWidget);
+    await tester.runAsync(() async {
+      await expectLater(oldDb.allNodes(), throwsA(anything));
+    });
+
+    await settleOpen(tester, vaultOpener);
+
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
+    expect(openedChatIds, ['tg-reopen']);
+    expect(await credentials.readPendingRestore(), isFalse);
+    final newContainer = ProviderScope.containerOf(
+      tester.element(find.byType(OrbitApp)),
+      listen: false,
+    );
+    expect(newContainer.read(telegramGatewayProvider), same(target));
+    await expectLater(oldDb.allNodes(), throwsA(anything));
 
     await stopApp(tester);
   });
@@ -97,7 +177,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('confirm-start-over')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('create-vault')), findsOneWidget);
+    expect(find.byKey(const ValueKey('telegram-sign-in')), findsOneWidget);
     expect(store.deleted, isTrue);
     // No session means no known vault. Never guess and delete other vaults.
     expect(sentinel.existsSync(), isTrue);
@@ -142,7 +222,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('confirm-start-over')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('create-vault')), findsOneWidget);
+    expect(find.byKey(const ValueKey('telegram-sign-in')), findsOneWidget);
     expect(store.deleted, isTrue);
     expect(telegram.values, isEmpty);
     expect(tdlib.existsSync(), isFalse);
@@ -171,7 +251,7 @@ void main() {
       find.text('The local vault could not be reset.'),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('create-vault')), findsNothing);
+    expect(find.byKey(const ValueKey('telegram-sign-in')), findsNothing);
     await stopApp(tester);
   });
 
@@ -212,7 +292,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('confirm-start-over')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('create-vault')), findsOneWidget);
+    expect(find.byKey(const ValueKey('telegram-sign-in')), findsOneWidget);
     expect(await store.exists(), isFalse);
     expect(scoped.existsSync(), isFalse);
     expect(other.existsSync(), isTrue);

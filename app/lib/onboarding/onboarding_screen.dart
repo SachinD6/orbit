@@ -33,7 +33,9 @@ class OnboardingScreen extends StatefulWidget {
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-enum OnboardingStep { welcome, restore }
+enum OnboardingStep { welcome, restore, telegramConfirm }
+
+const bool _orbitE2E = bool.fromEnvironment('ORBIT_E2E');
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
   TelegramSignInResult? _pendingTelegram;
@@ -74,6 +76,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           authFactory: widget.telegramAuthFactory,
           transportFactory: widget.telegramTransportFactory,
           supportDirectory: widget.supportDirectory,
+          persistOnReady: false,
         ),
       ),
     );
@@ -83,12 +86,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (_saving) return;
     final result = await _pushTelegramSignIn();
     if (!mounted || result == null) return;
-    // Phone sign-in only proves the Telegram account; it cannot decrypt an
-    // existing vault. Send returning users to the phrase field (the
-    // restore step offers creating a new vault for first-time users)
-    // instead of silently creating a new empty vault.
     _pendingTelegram = result;
-    _goTo(OnboardingStep.restore);
+    _goTo(OnboardingStep.telegramConfirm, forward: true);
   }
 
   Future<void> _connectTelegramForRestore() async {
@@ -104,6 +103,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       case OnboardingStep.welcome:
         break;
       case OnboardingStep.restore:
+      case OnboardingStep.telegramConfirm:
         _goTo(OnboardingStep.welcome);
     }
   }
@@ -289,9 +289,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Widget _buildStep() => switch (_step) {
         OnboardingStep.welcome => WelcomeStep(
-            onCreateVault: _startLocalCreate,
-            onRestore: () => _goTo(OnboardingStep.restore, forward: true),
             onTelegramSignIn: _openTelegramSignIn,
+            onRestore: () => _goTo(OnboardingStep.restore, forward: true),
+            onCreateVault: _orbitE2E ? _startLocalCreate : null,
+            saving: _saving,
+            error: _error,
+          ),
+        OnboardingStep.telegramConfirm => TelegramConfirmStep(
+            onBack: _back,
+            onCreateVault: _createVault,
+            onRestoreExisting: () =>
+                _goTo(OnboardingStep.restore, forward: true),
             saving: _saving,
             error: _error,
           ),
@@ -303,7 +311,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             onRestore: _restoreVault,
             telegramConnected: _pendingTelegram != null,
             onTelegramSignIn: _connectTelegramForRestore,
-            onCreateNewVault: _pendingTelegram != null ? _createVault : null,
           ),
       };
 }

@@ -406,12 +406,14 @@ class TransferQueue {
   Future<void>? _startFuture;
   Future<void>? _pumpFuture;
   bool _disposed = false;
+  bool _frozen = false;
   bool _pumpRunning = false;
   bool _kickRequested = false;
   final Map<String, _RunningJob> _runningJobs = {};
   final Set<Future<void>> _workerFutures = {};
   final Map<String, Future<void>> _stagingTasks = {};
   final Set<String> _stagingCancelled = {};
+  final Set<String> _freezePausedJobIds = {};
   int _lastCreatedAt = 0;
 
   late final _FloodWaitGateway _floodGateway = _FloodWaitGateway(
@@ -424,6 +426,62 @@ class TransferQueue {
   Stream<List<JobRow>> watchJobs() => _db.watchJobs();
 
   Future<List<JobRow>> jobsNow() => _db.jobsNow();
+
+  /// Stops claiming or sending new work and waits for active jobs and bundle
+  /// flushes to settle, so a migration can snapshot without concurrent writes.
+  Future<void> freezeForMigration() async {
+    if (_disposed || _frozen) return;
+    _frozen = true;
+    _cancelSleepTimers();
+    final pump = _pumpFuture;
+    if (pump != null) {
+      try {
+        await pump;
+      } on Object {
+        // Worker failures surface on the worker futures below.
+      }
+    }
+    while (_workerFutures.isNotEmpty) {
+      final pending = [..._workerFutures];
+      await Future.wait(
+        pending.map(
+          (future) => future.then<void>(
+            (_) {},
+            onError: (Object _, StackTrace __) {},
+          ),
+        ),
+      );
+    }
+    while (true) {
+      final chain = _bundleChain;
+      await chain;
+      if (identical(chain, _bundleChain)) break;
+    }
+  }
+
+  /// Resumes queued work and any jobs paused by [freezeForMigration].
+  void thaw() {
+    if (!_frozen) return;
+    _frozen = false;
+    final paused = [..._freezePausedJobIds];
+    _freezePausedJobIds.clear();
+    if (_disposed) return;
+    if (paused.isNotEmpty) unawaited(_resumeAfterFreeze(paused));
+    for (final parentId in _pendingBundles.keys.toList()) {
+      _queueClaimedFlush(parentId);
+    }
+    _kick();
+  }
+
+  Future<void> _resumeAfterFreeze(List<String> jobIds) async {
+    for (final jobId in jobIds) {
+      try {
+        await resume(jobId);
+      } on Object {
+        // The job may have been cancelled or removed while frozen.
+      }
+    }
+  }
 
   /// Loads persisted jobs, resets crash-left active jobs to queued, and
   /// starts the processing loop.
@@ -1115,6 +1173,7 @@ class TransferQueue {
   }
 
   void _queueClaimedFlush(String? parentId) {
+    if (_frozen) return;
     final claimed = _claimPendingBundle(parentId);
     if (claimed.isEmpty) return;
     _chainBundleFlush(claimed);
@@ -1161,36 +1220,40 @@ class TransferQueue {
   ) async {
     final jobIds = [for (final member in members) member.jobId];
     _bundleInFlight.addAll(jobIds);
+    var deferred = false;
     try {
-      await _waitWhileBundleGateOpen();
-      final inputs = <({String? parentId, String name, List<int> bytes})>[];
-      for (final member in members) {
-        // A cancel during this flush drops the member before it is read.
-        // A member already read is still uploaded but never completed.
-        if (_cancelledBundleJobIds.contains(member.jobId)) continue;
-        final bytes = await _pendingFile(member.jobId).readAsBytes();
-        if (bytes.length != member.size) {
-          throw StateError(
-            'staged file for bundle member ${member.jobId} changed size',
+      if (!await _waitWhileBundleGateOpen()) {
+        deferred = true;
+      } else {
+        final inputs = <({String? parentId, String name, List<int> bytes})>[];
+        for (final member in members) {
+          // A cancel during this flush drops the member before it is read.
+          // A member already read is still uploaded but never completed.
+          if (_cancelledBundleJobIds.contains(member.jobId)) continue;
+          final bytes = await _pendingFile(member.jobId).readAsBytes();
+          if (bytes.length != member.size) {
+            throw StateError(
+              'staged file for bundle member ${member.jobId} changed size',
+            );
+          }
+          inputs.add(
+            (parentId: member.parentId, name: member.name, bytes: bytes),
           );
         }
-        inputs.add(
-          (parentId: member.parentId, name: member.name, bytes: bytes),
-        );
-      }
-      if (inputs.isNotEmpty) {
-        await _vault.importFilesBundled(inputs, gateway: _floodGateway);
-      }
-      await _synchronized(() async {
-        final rows = await _db.jobsNow();
-        for (final member in members) {
-          await _completeBundledJob(rows, member.jobId);
+        if (inputs.isNotEmpty) {
+          await _vault.importFilesBundled(inputs, gateway: _floodGateway);
         }
-      });
-      for (final member in members) {
-        await _deleteStaged(member.jobId);
+        await _synchronized(() async {
+          final rows = await _db.jobsNow();
+          for (final member in members) {
+            await _completeBundledJob(rows, member.jobId);
+          }
+        });
+        for (final member in members) {
+          await _deleteStaged(member.jobId);
+        }
+        await _pruneCompleteJobs();
       }
-      await _pruneCompleteJobs();
     } on Object catch (error) {
       await _synchronized(() async {
         final rows = await _db.jobsNow();
@@ -1199,9 +1262,24 @@ class TransferQueue {
         }
       });
     } finally {
+      final cancelled = Set<String>.of(_cancelledBundleJobIds);
       _bundleInFlight.removeAll(jobIds);
       _bundledJobIds.removeAll(jobIds);
       _cancelledBundleJobIds.removeAll(jobIds);
+      if (deferred) _restoreDeferredBundle(members, cancelled);
+    }
+  }
+
+  void _restoreDeferredBundle(
+    List<_PendingBundleMember> members,
+    Set<String> cancelled,
+  ) {
+    for (final member in members) {
+      if (cancelled.contains(member.jobId)) continue;
+      _pendingBundles
+          .putIfAbsent(member.parentId, () => <_PendingBundleMember>[])
+          .add(member);
+      _bundledJobIds.add(member.jobId);
     }
   }
 
@@ -1259,17 +1337,19 @@ class TransferQueue {
   /// The backup gate for a bundle flush. Unlike a single job the gate is
   /// checked once here instead of before every part, and no wait reason is
   /// persisted on the member jobs.
-  Future<void> _waitWhileBundleGateOpen() async {
-    final canRun = _canRunWorker;
-    if (canRun == null) return;
+  Future<bool> _waitWhileBundleGateOpen() async {
     while (!_disposed) {
+      if (_frozen) return false;
+      final canRun = _canRunWorker;
+      if (canRun == null) return true;
       bool allowed;
       try {
         allowed = await canRun();
       } on Object {
         allowed = false;
       }
-      if (allowed) return;
+      if (_frozen) return false;
+      if (allowed) return true;
       await _sleep(backupGatePollInterval);
     }
     throw const TransferCancelled();
@@ -1512,7 +1592,7 @@ class TransferQueue {
   }
 
   void _kick() {
-    if (_disposed) return;
+    if (_disposed || _frozen) return;
     _kickRequested = true;
     if (_pumpRunning) return;
     _pumpRunning = true;
@@ -1540,10 +1620,11 @@ class TransferQueue {
   }
 
   Future<List<_RunningJob>> _claimNextJobs() async {
-    if (_disposed) return const [];
+    if (_disposed || _frozen) return const [];
     final slots = _maxConcurrentJobs - _runningJobs.length;
     if (slots <= 0) return const [];
     final rows = await _db.jobsNow();
+    if (_disposed || _frozen) return const [];
     final candidates = <_QueuedCandidate>[];
     for (final row in rows) {
       if (row.state != JobState.queued.index) continue;
@@ -1564,6 +1645,7 @@ class TransferQueue {
     });
     final claimed = <_RunningJob>[];
     for (final candidate in candidates) {
+      if (_disposed || _frozen) break;
       if (claimed.length >= slots) break;
       final payload = candidate.payload;
       if (payload == null) {
@@ -1629,7 +1711,7 @@ class TransferQueue {
             ),
             clockFactory: _clock,
             onProgress: (progress) => _scheduleProgress(running, progress),
-            shouldPause: () => running.pauseRequested,
+            shouldPause: () => running.pauseRequested || _frozen,
             shouldCancel: () => running.cancelRequested || _disposed,
           );
         } on Object {
@@ -1668,6 +1750,7 @@ class TransferQueue {
       });
       await _pruneCompleteJobs();
     } on TransferPaused {
+      final frozenPause = _frozen && !running.pauseRequested;
       await running.progressWrites;
       running.payload = running.payload.copyWith(waitReason: null);
       await _synchronized(() async {
@@ -1679,6 +1762,7 @@ class TransferQueue {
         running.row = paused;
         await _db.updateJob(paused);
       });
+      if (frozenPause) _freezePausedJobIds.add(job.id);
     } on TransferCancelled {
       await running.progressWrites;
       if (!_disposed || running.cancelRequested) {
@@ -1707,19 +1791,21 @@ class TransferQueue {
   }
 
   Future<void> _waitWhileGateClosed(_RunningJob running) async {
-    final canRun = _canRunWorker;
-    if (canRun == null) return;
     while (true) {
       if (running.cancelRequested || _disposed) {
         throw const TransferCancelled();
       }
       if (running.pauseRequested) throw const TransferPaused();
+      if (_frozen) throw const TransferPaused();
+      final canRun = _canRunWorker;
+      if (canRun == null) return;
       bool allowed;
       try {
         allowed = await canRun();
       } on Object {
         allowed = false;
       }
+      if (_frozen) throw const TransferPaused();
       if (allowed) {
         if (running.payload.waitReason != null ||
             running.row.state == JobState.queued.index) {

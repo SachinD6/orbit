@@ -90,7 +90,7 @@ Android e2e (`app/e2e/`, needs a booted emulator with `sample.mp4` in
 
 ```bash
 cd app
-flutter build apk --debug
+flutter build apk --debug --dart-define=ORBIT_E2E=1
 cd e2e
 npm install
 npm test

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/main.dart';
+import 'package:orbit/onboarding/telegram_signin_screen.dart';
 import 'package:orbit/vault/secret_store.dart';
 import 'package:orbit/vault/vault_environment.dart';
 
@@ -16,6 +17,13 @@ import 'package:orbit/vault/vault_service.dart';
 /// File IO started inside fake async never completes, so Bootstrap gets a
 /// future the test completes after the widget has asked for it.
 class TestVaultOpener {
+  TestVaultOpener({
+    this.credentialStore,
+    this.telegramEnvironmentOpener,
+  });
+
+  final TelegramCredentialStore? credentialStore;
+  final TelegramEnvironmentOpener? telegramEnvironmentOpener;
   Directory? _support;
   VaultSession? _session;
   VaultOpenIntent? _intent;
@@ -54,6 +62,8 @@ class TestVaultOpener {
             support: support,
             session: session,
             intent: intent ?? VaultOpenIntent.reopen,
+            credentialStore: credentialStore,
+            telegramEnvironmentOpener: telegramEnvironmentOpener,
           ),
         );
       } on Object catch (error, stack) {
@@ -85,12 +95,18 @@ Future<TestVaultOpener> pumpBootstrap(
   required Directory support,
   BootstrapStart? start,
   TelegramCredentialStore? telegramCredentialStore,
+  TelegramAuthFactory? telegramAuthFactory,
+  TelegramTransportFactory? telegramTransportFactory,
+  TelegramEnvironmentOpener? openTelegramEnvironment,
 }) async {
   ensureHostSqlCipherForTests();
   tester.view.physicalSize = const Size(600, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final opener = TestVaultOpener();
+  final opener = TestVaultOpener(
+    credentialStore: telegramCredentialStore,
+    telegramEnvironmentOpener: openTelegramEnvironment,
+  );
   await tester.pumpWidget(
     Bootstrap(
       secretStore: store,
@@ -98,6 +114,9 @@ Future<TestVaultOpener> pumpBootstrap(
       start: start,
       openEnvironment: opener.call,
       telegramCredentialStore: telegramCredentialStore,
+      telegramAuthFactory: telegramAuthFactory,
+      telegramTransportFactory: telegramTransportFactory,
+      openTelegramEnvironment: openTelegramEnvironment,
     ),
   );
   await settleOpen(tester, opener);
@@ -107,44 +126,6 @@ Future<TestVaultOpener> pumpBootstrap(
 Future<void> stopApp(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pump(const Duration(seconds: 1));
-}
-
-List<String> phraseWords(WidgetTester tester) => [
-      for (var i = 0; i < 24; i++)
-        tester.widget<Text>(find.byKey(ValueKey('phrase-word-$i'))).data!,
-    ];
-
-Future<void> startCreateFlow(WidgetTester tester) async {
-  await tester.ensureVisible(find.byKey(const ValueKey('create-vault')));
-  await tester.tap(find.byKey(const ValueKey('create-vault')));
-  await tester.pumpAndSettle();
-}
-
-Future<void> confirmAndCreate(
-  WidgetTester tester,
-  List<String> words,
-  TestVaultOpener opener,
-) async {
-  await tester.ensureVisible(find.text('I saved it'));
-  await tester.tap(find.text('I saved it'));
-  await tester.pumpAndSettle();
-  for (var i = 0; i < 3; i++) {
-    final field = tester.widget<TextField>(
-      find.byKey(ValueKey('confirm-word-$i')),
-    );
-    final position = int.parse(
-      RegExp(r'\d+').firstMatch(field.decoration!.labelText!)!.group(0)!,
-    );
-    await tester.enterText(
-      find.byKey(ValueKey('confirm-word-$i')),
-      words[position - 1],
-    );
-  }
-  FocusManager.instance.primaryFocus?.unfocus();
-  await tester.pump();
-  await tester.ensureVisible(find.text('Create vault'));
-  await tester.tap(find.text('Create vault'));
-  await settleOpen(tester, opener);
 }
 
 VaultService readVaultService(WidgetTester tester) {

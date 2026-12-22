@@ -129,6 +129,7 @@ class TelegramSignInScreen extends StatefulWidget {
     this.supportDirectory,
     this.openUrl,
     this.bundledCredentials,
+    this.persistOnReady = true,
   });
 
   final TelegramCredentialStore credentialStore;
@@ -140,6 +141,10 @@ class TelegramSignInScreen extends StatefulWidget {
   /// Overrides the build-time Orbit credentials in tests. Production leaves
   /// this null and reads [bundledTelegramCredentials].
   final TelegramAppCredentials? bundledCredentials;
+
+  /// Settings migration turns this off so credentials switch only after the
+  /// Telegram channel and metadata are ready.
+  final bool persistOnReady;
 
   @override
   State<TelegramSignInScreen> createState() => _TelegramSignInScreenState();
@@ -202,8 +207,24 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     if (!mounted) return;
     setState(() {
       _creatingAuth = false;
-      if (_auth == null) _bundledFailed = true;
+      if (_auth == null) {
+        _bundledFailed = true;
+        _error = null;
+      }
     });
+  }
+
+  void _retryBundled() {
+    final bundled = _bundled;
+    if (bundled == null || _creatingAuth) return;
+    setState(() {
+      _bundledFailed = false;
+      _error = null;
+      _creatingAuth = true;
+      _pendingApiId = bundled.apiId;
+      _pendingApiHash = bundled.apiHash;
+    });
+    unawaited(_startBundledAuth(bundled));
   }
 
   @override
@@ -264,14 +285,21 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
   Future<void> _disposeAuth() async {
     if (_authDisposed) return;
     _authDisposed = true;
-    await _authSubscription?.cancel();
+    final authSubscription = _authSubscription;
+    final routerSubscription = _routerSubscription;
+    final router = _router;
+    final auth = _auth;
     _authSubscription = null;
-    await _routerSubscription?.cancel();
     _routerSubscription = null;
-    _router?.close();
     _router = null;
-    await _auth?.dispose();
     _auth = null;
+    // Listener removal is synchronous on these broadcast streams. Do not
+    // await the cancel futures: their completed futures can sit in another
+    // zone under widget tests and stall the sign-in pop.
+    unawaited(authSubscription?.cancel());
+    unawaited(routerSubscription?.cancel());
+    await router?.close();
+    await auth?.dispose();
   }
 
   void _goBack() {
@@ -438,12 +466,14 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
         _showError(error);
       }
     } else if (state is AuthReady) {
-      unawaited(_finishReady());
+      // Defer past the synchronous stream callback so disposing the auth
+      // cannot close its state controller while it is firing.
+      unawaited(Future<void>.microtask(_finishReady));
     }
   }
 
   Future<void> _finishReady() async {
-    if (_completing) return;
+    if (!mounted || _completing) return;
     final apiId = _pendingApiId;
     final apiHash = _pendingApiHash;
     if (apiId == null || apiHash == null) {
@@ -451,24 +481,27 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
       return;
     }
     _completing = true;
-    try {
-      await widget.credentialStore.saveCredentials(
-        apiId: apiId,
-        apiHash: apiHash,
-        backend: vaultBackendTelegram,
-      );
-      // Keep any stored chat id. VaultEnvironment.open trial-decrypts it
-      // and falls back to discovered channels before trusting it.
-    } on Object {
-      _completing = false;
-      if (!mounted) return;
-      _setError(context.l10n.telegramSaveCredentialsFailed);
-      return;
+    if (widget.persistOnReady) {
+      try {
+        await widget.credentialStore.saveCredentials(
+          apiId: apiId,
+          apiHash: apiHash,
+          backend: vaultBackendTelegram,
+        );
+        // Keep any stored chat id. VaultEnvironment.open trial-decrypts it
+        // and falls back to discovered channels before trusting it.
+      } on Object {
+        _completing = false;
+        if (!mounted) return;
+        _setError(context.l10n.telegramSaveCredentialsFailed);
+        return;
+      }
     }
     if (!mounted) return;
-    Navigator.of(context).pop(
-      TelegramSignInResult(apiId: apiId, apiHash: apiHash),
-    );
+    final result = TelegramSignInResult(apiId: apiId, apiHash: apiHash);
+    await _disposeAuth();
+    if (!mounted) return;
+    Navigator.of(context).pop(result);
   }
 
   /// National number with the picked dial code applied. A number already
@@ -579,7 +612,17 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
 
   Widget _buildContent() {
     if (_auth == null) {
-      if (_bundled != null && !_bundledFailed) {
+      if (_bundled != null) {
+        if (_bundledFailed) {
+          return _stepShell(
+            title: context.l10n.welcomeTelegramSignIn,
+            subtitle: context.l10n.telegramCouldNotContinue,
+            children: const [],
+            primaryKey: const ValueKey('telegram-retry'),
+            primaryLabel: context.l10n.actionRetry,
+            onPrimary: _retryBundled,
+          );
+        }
         return _waitingStep(context.l10n.telegramConnecting);
       }
       return _credentialsStep();
@@ -914,6 +957,15 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
           key: const ValueKey('telegram-back'),
           onPressed: _completing ? null : _goBack,
           child: Text(l10n.actionBack),
+        ),
+        const SizedBox(height: OrbitSpacing.three),
+        Text(
+          l10n.telegramLegalDisclosure,
+          key: const ValueKey('telegram-legal-disclosure'),
+          textAlign: TextAlign.center,
+          style: textTheme.bodySmall?.copyWith(
+            color: OrbitColors.textSecondary,
+          ),
         ),
       ],
     );
