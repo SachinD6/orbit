@@ -472,4 +472,36 @@ void main() {
     await tester.pumpAndSettle();
     await stopUi(tester);
   });
+
+  testWidgets('home search pill and audio category open their pages',
+      (tester) async {
+    final app = await startUi(tester, width: 390, height: 800);
+    final audio = await app.service.importFile(
+      null,
+      'track.mp3',
+      List<int>.generate(256, (i) => i),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('home-search-bar')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-search-icon')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('home-search-bar')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('search-field')), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    final audioCard = find.byKey(const ValueKey('category-audio'));
+    await tester.ensureVisible(audioCard);
+    await tester.pumpAndSettle();
+    await tester.tap(audioCard);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('category-title'))).data,
+      'Audio',
+    );
+    expect(find.byKey(ValueKey('category-item-$audio')), findsOneWidget);
+    await stopUi(tester);
+  });
 }

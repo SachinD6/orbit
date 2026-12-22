@@ -734,4 +734,60 @@ void main() {
 
     await stopUi(tester);
   });
+
+  testWidgets('masonry grid packs each column without vertical gaps',
+      (tester) async {
+    final app = await startUi(tester, width: 390, height: 900);
+    final sizes = <(int, int)>[
+      (16, 8),
+      (8, 16),
+      (16, 16),
+      (10, 16),
+      (16, 10),
+      (12, 16),
+    ];
+    final bytes = <Uint8List>[];
+    for (final (width, height) in sizes) {
+      final encoded =
+          await tester.runAsync<Uint8List>(() => _pngBytes(width, height));
+      bytes.add(encoded!);
+    }
+    final ids = <String>[];
+    for (var i = 0; i < bytes.length; i++) {
+      ids.add(
+        await app.service.importFile(null, 'tile-$i.png', bytes[i]),
+      );
+    }
+    await tester.runAsync(() async {
+      for (final id in ids) {
+        await app.service.thumbnailFor(id);
+      }
+    });
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('category-images')));
+    await tester.pumpAndSettle();
+
+    final columns = <int, List<Rect>>{};
+    for (final id in ids) {
+      final rect = tester.getRect(find.byKey(ValueKey('category-item-$id')));
+      columns.putIfAbsent(rect.left.round(), () => []).add(rect);
+    }
+    var stacked = 0;
+    for (final tiles in columns.values) {
+      tiles.sort((a, b) => a.top.compareTo(b.top));
+      for (var i = 1; i < tiles.length; i++) {
+        stacked++;
+        expect(
+          tiles[i].top - tiles[i - 1].bottom,
+          closeTo(2, 0.01),
+          reason: 'tiles should touch across the 2dp grid gap',
+        );
+        expect(tiles[i].width, closeTo(tiles[i - 1].width, 0.01));
+      }
+    }
+    expect(stacked, greaterThanOrEqualTo(2));
+    expect(tester.takeException(), isNull);
+    await stopUi(tester);
+  });
 }

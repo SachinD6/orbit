@@ -14,7 +14,7 @@ class LocalStreamServer {
   LocalStreamServer({
     Map<String, String> contentTypeOverrides = const <String, String>{},
     this.streamThresholdBytes = 2 * 1024 * 1024,
-    this.streamChunkBytes = 1024 * 1024,
+    this.streamChunkBytes = 512 * 1024,
   })  : assert(streamThresholdBytes > 0),
         assert(streamChunkBytes > 0),
         _contentTypeOverrides = Map.unmodifiable(contentTypeOverrides);

@@ -714,7 +714,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeCategoriesTitle => 'Categories';
 
   @override
-  String get homeViewAll => 'View all';
+  String get homeViewAll => 'See all';
 
   @override
   String get homeCategoryApps => 'Apps';

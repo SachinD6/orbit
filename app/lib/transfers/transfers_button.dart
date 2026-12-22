@@ -15,6 +15,7 @@ class TransfersButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     Theme.of(context);
+    final l10n = context.l10n;
     final rows = ref.watch(transferJobsProvider).valueOrNull;
     final active = rows == null
         ? 0
@@ -25,25 +26,29 @@ class TransfersButton extends ConsumerWidget {
                 row.state == JobState.paused.index ||
                 row.state == JobState.failed.index)
             .length;
-    return Material(
-      color: OrbitColors.surfaceRaised,
-      shape: const CircleBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: IconButton(
-        key: const ValueKey('open-transfers'),
-        tooltip: context.l10n.transfersTitle,
-        constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-        padding: EdgeInsets.zero,
-        onPressed: () {
-          HapticFeedback.selectionClick();
-          ref.read(transfersOpenProvider.notifier).state = true;
-        },
-        icon: Badge(
-          isLabelVisible: active > 0,
-          backgroundColor: OrbitColors.accent,
-          textColor: OrbitColors.onAccent,
-          label: Text('$active'),
-          child: const Icon(Icons.swap_vert_rounded, size: 21),
+    return Semantics(
+      label: l10n.transfersTitle,
+      button: true,
+      child: Material(
+        color: OrbitColors.surface,
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: IconButton(
+          key: const ValueKey('open-transfers'),
+          tooltip: l10n.transfersTitle,
+          constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+          padding: EdgeInsets.zero,
+          onPressed: () {
+            HapticFeedback.selectionClick();
+            ref.read(transfersOpenProvider.notifier).state = true;
+          },
+          icon: Badge(
+            isLabelVisible: active > 0,
+            backgroundColor: OrbitColors.accent,
+            textColor: OrbitColors.onAccent,
+            label: Text('$active'),
+            child: const Icon(Icons.swap_vert_rounded, size: 21),
+          ),
         ),
       ),
     );

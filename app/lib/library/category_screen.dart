@@ -9,6 +9,7 @@ import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
+import '../ui/masonry_grid.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
 import '../viewer/gallery_entry.dart';
@@ -228,112 +229,115 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                 topOffset: toolbarHeight + tabsHeight,
                 labelFor: (date) =>
                     '${monthShort(l10n, date.month)} ${date.year}',
-                child: CustomScrollView(
-                  controller: _scrollController,
-                  slivers: [
-                    SliverAppBar(
-                      pinned: true,
-                      toolbarHeight: toolbarHeight,
-                      bottom: OrbitFilterTabs(
-                        active: widget.filter,
-                        onSelect: _onTabSelect,
-                        height: tabsHeight,
-                      ),
-                      backgroundColor: OrbitColors.background,
-                      surfaceTintColor: Colors.transparent,
-                      scrolledUnderElevation: 0,
-                      flexibleSpace: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: OrbitColors.background,
-                          border: Border(
-                            bottom: BorderSide(
-                              color: OrbitColors.hairline.withOpacity(0.7),
-                            ),
-                          ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) => CustomScrollView(
+                    controller: _scrollController,
+                    slivers: [
+                      SliverAppBar(
+                        pinned: true,
+                        toolbarHeight: toolbarHeight,
+                        bottom: OrbitFilterTabs(
+                          active: widget.filter,
+                          onSelect: _onTabSelect,
+                          height: tabsHeight,
                         ),
-                        child: const SizedBox.expand(),
-                      ),
-                      leading: _selecting
-                          ? IconButton(
-                              key: const ValueKey('selection-close'),
-                              tooltip: l10n.actionCloseSelection,
-                              onPressed: _endSelection,
-                              icon: const Icon(Icons.close_rounded),
-                            )
-                          : IconButton(
-                              tooltip: l10n.actionBack,
-                              onPressed: () {
-                                HapticFeedback.selectionClick();
-                                Navigator.of(context).maybePop();
-                              },
-                              icon: const Icon(Icons.arrow_back_rounded),
-                            ),
-                      titleSpacing: 0,
-                      title: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              _selecting
-                                  ? l10n.selectionCount(_selected.length)
-                                  : localizedFilterLabel(widget.filter, l10n),
-                              key: const ValueKey('category-title'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.headlineSmall,
-                            ),
-                          ),
-                          if (countLabel != null && !_selecting)
-                            Text(
-                              countLabel,
-                              key: const ValueKey('category-count'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                    color: OrbitColors.textSecondary,
-                                  ),
-                            ),
-                        ],
-                      ),
-                      actions: [
-                        if (_selecting) ...[
-                          TextButton(
-                            key: const ValueKey('selection-select-all'),
-                            onPressed: _toggleSelectAll,
-                            child: Text(
-                              allSelected
-                                  ? l10n.actionClearAll
-                                  : l10n.actionSelectAll,
-                              style: TextStyle(
-                                color: OrbitColors.accent,
-                                fontWeight: FontWeight.w700,
+                        backgroundColor: OrbitColors.background,
+                        surfaceTintColor: Colors.transparent,
+                        scrolledUnderElevation: 0,
+                        flexibleSpace: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: OrbitColors.background,
+                            border: Border(
+                              bottom: BorderSide(
+                                color: OrbitColors.hairline.withOpacity(0.7),
                               ),
                             ),
                           ),
-                          const SizedBox(width: OrbitSpacing.two),
-                        ] else ...[
-                          if (entries != null && entries.isNotEmpty)
-                            _viewToggle(),
-                          const SizedBox(width: OrbitSpacing.two),
+                          child: const SizedBox.expand(),
+                        ),
+                        leading: _selecting
+                            ? IconButton(
+                                key: const ValueKey('selection-close'),
+                                tooltip: l10n.actionCloseSelection,
+                                onPressed: _endSelection,
+                                icon: const Icon(Icons.close_rounded),
+                              )
+                            : IconButton(
+                                tooltip: l10n.actionBack,
+                                onPressed: () {
+                                  HapticFeedback.selectionClick();
+                                  Navigator.of(context).maybePop();
+                                },
+                                icon: const Icon(Icons.arrow_back_rounded),
+                              ),
+                        titleSpacing: 0,
+                        title: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                _selecting
+                                    ? l10n.selectionCount(_selected.length)
+                                    : localizedFilterLabel(widget.filter, l10n),
+                                key: const ValueKey('category-title'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.headlineSmall,
+                              ),
+                            ),
+                            if (countLabel != null && !_selecting)
+                              Text(
+                                countLabel,
+                                key: const ValueKey('category-count'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: OrbitColors.textSecondary,
+                                    ),
+                              ),
+                          ],
+                        ),
+                        actions: [
+                          if (_selecting) ...[
+                            TextButton(
+                              key: const ValueKey('selection-select-all'),
+                              onPressed: _toggleSelectAll,
+                              child: Text(
+                                allSelected
+                                    ? l10n.actionClearAll
+                                    : l10n.actionSelectAll,
+                                style: TextStyle(
+                                  color: OrbitColors.accent,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: OrbitSpacing.two),
+                          ] else ...[
+                            if (entries != null && entries.isNotEmpty)
+                              _viewToggle(),
+                            const SizedBox(width: OrbitSpacing.two),
+                          ],
                         ],
-                      ],
-                    ),
-                    ..._body(
-                      context,
-                      files,
-                      entries,
-                      groups,
-                      loadThumbnail,
-                    ),
-                    const SliverToBoxAdapter(
-                      child: SizedBox(height: OrbitSpacing.six),
-                    ),
-                  ],
+                      ),
+                      ..._body(
+                        context,
+                        files,
+                        entries,
+                        groups,
+                        loadThumbnail,
+                        constraints.maxWidth,
+                      ),
+                      const SliverToBoxAdapter(
+                        child: SizedBox(height: OrbitSpacing.six),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -575,6 +579,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     List<CategoryFileEntry>? entries,
     List<CategoryDateGroup> groups,
     ThumbnailLoader loadThumbnail,
+    double width,
   ) {
     final l10n = context.l10n;
     if (files.hasError) {
@@ -618,7 +623,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       ];
     }
     return _grid
-        ? _gridSlivers(context, groups, loadThumbnail)
+        ? _gridSlivers(context, groups, loadThumbnail, width)
         : _listSlivers(context, groups, loadThumbnail);
   }
 
@@ -648,8 +653,8 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     BuildContext context,
     List<CategoryDateGroup> groups,
     ThumbnailLoader loadThumbnail,
+    double width,
   ) {
-    final width = MediaQuery.sizeOf(context).width;
     final columns = width >= 900
         ? 6
         : width >= 720
@@ -677,38 +682,21 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       );
     }
 
-    Widget rowFor(List<CategoryFileEntry> entries) {
-      final children = <Widget>[];
-      for (var i = 0; i < entries.length; i++) {
-        if (i > 0) children.add(const SizedBox(width: 2));
-        children.add(Expanded(child: tileFor(entries[i])));
-      }
-      for (var i = entries.length; i < columns; i++) {
-        children.add(const SizedBox(width: 2));
-        children.add(const Expanded(child: SizedBox.shrink()));
-      }
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: children,
-      );
-    }
-
     return [
       for (final group in groups) ...[
         _sectionHeader(context, group),
-        SliverList.builder(
-          itemCount: (group.entries.length + columns - 1) ~/ columns,
-          itemBuilder: (context, rowIndex) {
-            final start = rowIndex * columns;
-            final end = start + columns > group.entries.length
-                ? group.entries.length
-                : start + columns;
-            final isLastRow = end >= group.entries.length;
-            return Padding(
-              padding: EdgeInsets.only(bottom: isLastRow ? 0 : 2),
-              child: rowFor(group.entries.sublist(start, end)),
-            );
-          },
+        OrbitMasonrySliver(
+          layout: OrbitMasonryLayout.compute(
+            itemCount: group.entries.length,
+            columns: columns,
+            width: width,
+            spacing: 2,
+            aspectRatioAt: (index) {
+              final entry = group.entries[index];
+              return aspects[entry.row.id] ?? 1.0;
+            },
+          ),
+          itemBuilder: (context, index) => tileFor(group.entries[index]),
         ),
       ],
     ];

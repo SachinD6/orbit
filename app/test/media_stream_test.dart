@@ -1,13 +1,17 @@
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_crypto/block_crypto.dart';
 import 'package:orbit/core_models/models.dart';
 import 'package:orbit/db/database.dart';
+import 'package:orbit/telegram_gateway/fake_gateway.dart';
 import 'package:orbit/telegram_gateway/gateway.dart';
 import 'package:orbit/telegram_gateway/local_gateway.dart';
 import 'package:orbit/vault/local_metadata_gateway.dart';
+import 'package:orbit/vault/metadata_sync.dart';
+import 'package:orbit/vault/recovery_phrase.dart';
 import 'package:orbit/vault/secret_store.dart';
 import 'package:orbit/vault/vault_service.dart';
 
@@ -198,6 +202,88 @@ void main() {
       harness.service.openMediaStream('missing-node'),
       throwsA(isA<VaultServiceException>()),
     );
+  });
+
+  test('restored vault streams every range of a multi-part video', () async {
+    final masterKey = generateMasterKey(random: Random(5));
+    final session = VaultSession.fromMasterKey(masterKey);
+    final dbA = OrbitDatabase.memory();
+    final dbB = OrbitDatabase.memory();
+    addTearDown(() async {
+      await dbA.close();
+      await dbB.close();
+    });
+    final metadata = InMemoryMetadataGateway();
+    final gateway = FakeGateway();
+    var tick = 0;
+    HybridClock clock() {
+      tick++;
+      return HybridClock(
+        physicalMillis: 1700000000000 + tick,
+        counter: tick,
+        deviceId: 'restore-video-test',
+      );
+    }
+
+    final serviceA = VaultService(
+      db: dbA,
+      gateway: gateway,
+      metadataGateway: metadata,
+      session: session,
+      clockFactory: clock,
+    );
+    final plain = Uint8List.fromList(
+      List<int>.generate(
+        9 * 1024 * 1024 + 123,
+        (i) => (i * 31 + 7) % 256,
+      ),
+    );
+    final nodeId = await serviceA.importFile(null, 'clip.mp4', plain);
+
+    final restored = await MetadataSync(
+      gateway: metadata,
+      metadataKey: session.metadataKey,
+      snapshotKey: session.snapshotKey,
+      vaultId: session.vaultId,
+      random: Random(77),
+    ).restoreInto(dbB);
+    expect(restored.foundNothing, isFalse);
+
+    final restoredVersion = await dbB.currentVersionWithParts(nodeId);
+    expect(restoredVersion, isNotNull);
+    expect(restoredVersion!.parts.length, greaterThan(1));
+    final serviceB = VaultService(
+      db: dbB,
+      gateway: gateway,
+      metadataGateway: metadata,
+      session: VaultSession.fromMasterKey(masterKey),
+      clockFactory: clock,
+    );
+    final handle = await serviceB.openMediaStream(nodeId);
+    addTearDown(handle.stop);
+
+    final first = await _get(handle.url, range: 'bytes=0-1023');
+    expect(first.statusCode, 206);
+    expect(first.body, plain.sublist(0, 1024));
+    const midStart = 300 * 1024;
+    final middle = await _get(
+      handle.url,
+      range: 'bytes=$midStart-${midStart + 65535}',
+    );
+    expect(middle.statusCode, 206);
+    expect(middle.body, plain.sublist(midStart, midStart + 65536));
+    // Cross the 4 MiB part boundary.
+    const partStart = 4 * 1024 * 1024 - 4096;
+    final crossing = await _get(
+      handle.url,
+      range: 'bytes=$partStart-${partStart + 8191}',
+    );
+    expect(crossing.statusCode, 206);
+    expect(crossing.body, plain.sublist(partStart, partStart + 8192));
+    final lastStart = plain.length - 100;
+    final last = await _get(handle.url, range: 'bytes=$lastStart-');
+    expect(last.statusCode, 206);
+    expect(last.body, plain.sublist(lastStart));
   });
 }
 

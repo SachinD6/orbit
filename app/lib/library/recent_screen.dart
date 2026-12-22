@@ -14,6 +14,7 @@ import '../sharing/share_service.dart';
 import '../transfers/transfers_button.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
+import '../ui/masonry_grid.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/tokens.dart';
 import '../ui/theme.dart';
@@ -1123,93 +1124,96 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
             sections: sections,
             topOffset: 64 + tabsHeight,
             labelFor: (date) => '${monthShort(l10n, date.month)} ${date.year}',
-            child: CustomScrollView(
-              controller: _scrollController,
-              slivers: [
-                SliverAppBar(
-                  pinned: true,
-                  toolbarHeight: 64,
-                  bottom: OrbitFilterTabs(
-                    active: FileFilter.all,
-                    onSelect: _onTabSelect,
-                    height: tabsHeight,
-                  ),
-                  backgroundColor: Colors.transparent,
-                  surfaceTintColor: Colors.transparent,
-                  scrolledUnderElevation: 0,
-                  leading: selecting
-                      ? IconButton(
-                          key: const ValueKey('selection-close'),
-                          tooltip: l10n.actionCloseSelection,
-                          onPressed: _clearSelection,
-                          icon: const Icon(Icons.close_rounded),
-                        )
-                      : null,
-                  flexibleSpace: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: OrbitColors.background,
-                      border: Border(
-                        bottom: BorderSide(
-                          color: OrbitColors.hairline.withOpacity(0.7),
+            child: LayoutBuilder(
+              builder: (context, constraints) => CustomScrollView(
+                controller: _scrollController,
+                slivers: [
+                  SliverAppBar(
+                    pinned: true,
+                    toolbarHeight: 64,
+                    bottom: OrbitFilterTabs(
+                      active: FileFilter.all,
+                      onSelect: _onTabSelect,
+                      height: tabsHeight,
+                    ),
+                    backgroundColor: Colors.transparent,
+                    surfaceTintColor: Colors.transparent,
+                    scrolledUnderElevation: 0,
+                    leading: selecting
+                        ? IconButton(
+                            key: const ValueKey('selection-close'),
+                            tooltip: l10n.actionCloseSelection,
+                            onPressed: _clearSelection,
+                            icon: const Icon(Icons.close_rounded),
+                          )
+                        : null,
+                    flexibleSpace: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: OrbitColors.background,
+                        border: Border(
+                          bottom: BorderSide(
+                            color: OrbitColors.hairline.withOpacity(0.7),
+                          ),
                         ),
                       ),
+                      child: const SizedBox.expand(),
                     ),
-                    child: const SizedBox.expand(),
-                  ),
-                  titleSpacing: OrbitSpacing.four,
-                  actions: selecting
-                      ? [
-                          TextButton(
-                            key: const ValueKey('selection-select-all'),
-                            onPressed: rows.isEmpty
-                                ? null
-                                : () => _toggleSelectAll(rows),
-                            child: Text(
-                              _allSelected(rows)
-                                  ? l10n.actionClearAll
-                                  : l10n.actionSelectAll,
-                              style: TextStyle(
-                                color: OrbitColors.accent,
-                                fontWeight: FontWeight.w700,
+                    titleSpacing: OrbitSpacing.four,
+                    actions: selecting
+                        ? [
+                            TextButton(
+                              key: const ValueKey('selection-select-all'),
+                              onPressed: rows.isEmpty
+                                  ? null
+                                  : () => _toggleSelectAll(rows),
+                              child: Text(
+                                _allSelected(rows)
+                                    ? l10n.actionClearAll
+                                    : l10n.actionSelectAll,
+                                style: TextStyle(
+                                  color: OrbitColors.accent,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
+                            const SizedBox(width: OrbitSpacing.two),
+                          ]
+                        : [
+                            if (rows.isNotEmpty) _recentViewToggle(),
+                            const TransfersButton(),
+                            const SizedBox(width: OrbitSpacing.four),
+                          ],
+                    title: selecting
+                        ? Text(
+                            l10n.selectionCount(_selected.length),
+                            key: const ValueKey('recent-selection-count'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: OrbitColors.textPrimary,
+                            ),
+                          )
+                        : Text(
+                            l10n.tabRecent,
+                            style: theme.textTheme.displaySmall,
                           ),
-                          const SizedBox(width: OrbitSpacing.two),
-                        ]
-                      : [
-                          if (rows.isNotEmpty) _recentViewToggle(),
-                          const TransfersButton(),
-                          const SizedBox(width: OrbitSpacing.four),
-                        ],
-                  title: selecting
-                      ? Text(
-                          l10n.selectionCount(_selected.length),
-                          key: const ValueKey('recent-selection-count'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: OrbitColors.textPrimary,
-                          ),
-                        )
-                      : Text(
-                          l10n.tabRecent,
-                          style: theme.textTheme.displaySmall,
-                        ),
-                ),
-                ..._body(
-                  context,
-                  files,
-                  rows,
-                  groups,
-                  sizes,
-                  loadThumbnail,
-                  selecting,
-                ),
-                const SliverToBoxAdapter(
-                  child: SizedBox(height: 96),
-                ),
-              ],
+                  ),
+                  ..._body(
+                    context,
+                    files,
+                    rows,
+                    groups,
+                    sizes,
+                    loadThumbnail,
+                    selecting,
+                    constraints.maxWidth,
+                  ),
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: 96),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1299,6 +1303,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     Map<String, int> sizes,
     ThumbnailLoader loadThumbnail,
     bool selecting,
+    double width,
   ) {
     final l10n = context.l10n;
     if (files.hasError) {
@@ -1357,6 +1362,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
             gallery,
             galleryIndex,
             selecting,
+            width,
           )
         : _listSlivers(
             context,
@@ -1388,8 +1394,8 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     List<GalleryEntry> gallery,
     Map<String, int> galleryIndex,
     bool selecting,
+    double width,
   ) {
-    final width = MediaQuery.sizeOf(context).width;
     final columns = width >= 900
         ? 6
         : width >= 720
@@ -1416,38 +1422,21 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
       );
     }
 
-    Widget rowFor(List<NodeRow> rows) {
-      final children = <Widget>[];
-      for (var i = 0; i < rows.length; i++) {
-        if (i > 0) children.add(const SizedBox(width: 2));
-        children.add(Expanded(child: tileFor(rows[i])));
-      }
-      for (var i = rows.length; i < columns; i++) {
-        children.add(const SizedBox(width: 2));
-        children.add(const Expanded(child: SizedBox.shrink()));
-      }
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: children,
-      );
-    }
-
     return [
       for (final group in groups) ...[
         _header(group),
-        SliverList.builder(
-          itemCount: (group.rows.length + columns - 1) ~/ columns,
-          itemBuilder: (context, rowIndex) {
-            final start = rowIndex * columns;
-            final end = start + columns > group.rows.length
-                ? group.rows.length
-                : start + columns;
-            final isLastRow = end >= group.rows.length;
-            return Padding(
-              padding: EdgeInsets.only(bottom: isLastRow ? 0 : 2),
-              child: rowFor(group.rows.sublist(start, end)),
-            );
-          },
+        OrbitMasonrySliver(
+          layout: OrbitMasonryLayout.compute(
+            itemCount: group.rows.length,
+            columns: columns,
+            width: width,
+            spacing: 2,
+            aspectRatioAt: (index) {
+              final row = group.rows[index];
+              return aspects[row.id] ?? 1.0;
+            },
+          ),
+          itemBuilder: (context, index) => tileFor(group.rows[index]),
         ),
       ],
     ];

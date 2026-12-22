@@ -6,200 +6,539 @@
 <title>Orbit. Private files on your phone.</title>
 <link rel="icon" href="img/logo.png" type="image/png">
 <link rel="apple-touch-icon" href="img/logo.png">
-<meta name="description" content="Orbit is a private, local-first encrypted file vault for Android. Files are encrypted on your phone before storage, with optional backup to your own Telegram channel. Download the APK.">
-<meta name="theme-color" content="#0e1621">
+<meta name="description" content="Orbit 0.29.1 is a private, local-first encrypted file vault for Android. Clean gallery home, natural-shape photo grids without gaps, built-in video, audio, PDF, and Office viewers, on-device OCR, and optional backup to your own Telegram channel. No account. No server we run.">
+<meta name="theme-color" content="#131314" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Orbit">
 <meta property="og:title" content="Orbit. Private files on your phone.">
-<meta property="og:description" content="Private, local-first encrypted file vault for Android. No account. No server we run.">
+<meta property="og:description" content="Encrypted on your phone before storage. Natural-shape gallery, full viewers, optional Telegram backup, no account, no server we run.">
 <meta property="og:url" content="https://sachind6.github.io/orbit/">
-<meta property="og:image" content="https://sachind6.github.io/orbit/img/logo.png">
+<meta property="og:image" content="https://sachind6.github.io/orbit/img/library-dark.png">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Orbit. Private files on your phone.">
-<meta name="twitter:description" content="Private, local-first encrypted file vault for Android. No account. No server we run.">
+<meta name="twitter:description" content="Encrypted on your phone before storage. Natural-shape gallery, full viewers, optional Telegram backup, no account, no server we run.">
 <style>
   :root {
-    color-scheme: light;
+    color-scheme: light dark;
     --bg: #ffffff;
-    --surface: #f6f6f8;
-    --line: #e4e4ea;
-    --text: #111114;
-    --muted: #5c5c66;
-    --accent: #3d5afe;
-    --accent-text: #ffffff;
+    --surface: #f0f4f9;
+    --raised: #ffffff;
+    --line: #dde3ea;
+    --text: #1f1f1f;
+    --muted: #444746;
+    --accent: #0b57d0;
+    --on-accent: #ffffff;
+    --soft: #d3e3fd;
+    --shadow: 0 22px 60px rgba(16, 24, 40, 0.14);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #131314;
+      --surface: #1e1f20;
+      --raised: #282a2d;
+      --line: #444746;
+      --text: #e3e3e3;
+      --muted: #c4c7c5;
+      --accent: #a8c7fa;
+      --on-accent: #0a305f;
+      --soft: #333a45;
+      --shadow: 0 24px 70px rgba(0, 0, 0, 0.5);
+    }
   }
   * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
   body {
     margin: 0;
     background: var(--bg);
     color: var(--text);
     font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    line-height: 1.5;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
   }
-  main {
-    max-width: 680px;
-    margin: 0 auto;
-    padding: 48px 24px 64px;
+  a { color: var(--accent); }
+  a:focus-visible, button:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
   }
-  .mark {
+  img { max-width: 100%; height: auto; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 20px 0;
+  }
+  .brand {
     display: inline-flex;
     align-items: center;
-    gap: 12px;
-    font-weight: 650;
-    letter-spacing: 0.2px;
+    gap: 10px;
+    color: var(--text);
+    text-decoration: none;
     font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
   }
-  .mark img {
-    width: 30px;
-    height: 30px;
+  .brand img { width: 34px; height: 34px; border-radius: 10px; }
+  .nav { display: flex; align-items: center; gap: 18px; font-size: 14px; font-weight: 600; }
+  .nav a { color: var(--muted); text-decoration: none; }
+  .nav a:hover { color: var(--text); }
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(280px, 0.95fr);
+    gap: 40px;
+    align-items: center;
+    padding: 36px 0 52px;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 13px;
+    border-radius: 999px;
+    background: var(--soft);
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 700;
   }
   h1 {
-    font-size: clamp(34px, 7vw, 52px);
-    line-height: 1.08;
-    letter-spacing: -1.2px;
-    margin: 36px 0 16px;
+    font-size: clamp(40px, 6.4vw, 64px);
+    line-height: 1.03;
+    letter-spacing: -2.2px;
+    margin: 18px 0 16px;
+    font-weight: 800;
   }
   .lead {
     font-size: 19px;
+    line-height: 1.55;
     color: var(--muted);
-    max-width: 34em;
-    margin: 0 0 32px;
+    max-width: 46ch;
+    margin: 0 0 26px;
   }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
   .download {
-    display: block;
-    width: 100%;
-    max-width: 420px;
-    min-height: 60px;
-    padding: 18px 24px;
-    border-radius: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 56px;
+    padding: 14px 24px;
+    border-radius: 18px;
     background: var(--accent);
-    color: var(--accent-text);
-    font-size: 19px;
+    color: var(--on-accent);
+    font-size: 17px;
     font-weight: 700;
-    text-align: center;
     text-decoration: none;
     transition: transform 120ms ease, filter 120ms ease;
   }
-  .download:active { transform: scale(0.985); filter: brightness(0.95); }
-  .meta {
-    color: var(--muted);
-    font-size: 14px;
-    margin: 12px 0 0;
-  }
-  section {
-    border-top: 1px solid var(--line);
-    margin-top: 40px;
-    padding-top: 28px;
-  }
-  h2 {
-    font-size: 15px;
-    text-transform: uppercase;
-    letter-spacing: 1.4px;
-    color: var(--muted);
-    margin: 0 0 16px;
-  }
-  ol { margin: 0; padding-left: 22px; }
-  li { margin: 10px 0; }
-  .shots {
-    display: flex;
-    gap: 12px;
-    overflow-x: auto;
-    padding-bottom: 8px;
-    margin: 0 -4px;
-  }
-  .shots img {
-    flex: 0 0 auto;
+  .download:hover { filter: brightness(1.05); }
+  .download:active { transform: scale(0.985); }
+  .ghost {
+    display: inline-flex;
+    align-items: center;
+    min-height: 56px;
+    padding: 14px 20px;
     border-radius: 18px;
     border: 1px solid var(--line);
-    background: #000;
+    color: var(--text);
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 600;
   }
-  .warn {
+  .meta { color: var(--muted); font-size: 14px; margin: 14px 0 0; }
+  .hero-art {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  .phone {
+    margin: 0;
+    width: min(220px, 42%);
+    padding: 7px;
+    border-radius: 32px;
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 16px;
-    padding: 18px 20px;
-    margin-top: 28px;
+    box-shadow: var(--shadow);
+  }
+  .phone img { display: block; border-radius: 25px; }
+  .phone.secondary { margin-top: 42px; width: min(200px, 38%); }
+  .section {
+    padding: 52px 0;
+    border-top: 1px solid var(--line);
+  }
+  .kicker {
+    margin: 0 0 8px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.7px;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  h2 {
+    font-size: clamp(28px, 4vw, 40px);
+    line-height: 1.1;
+    letter-spacing: -0.9px;
+    margin: 0 0 12px;
+    font-weight: 750;
+  }
+  .section-lead {
     color: var(--muted);
+    font-size: 17px;
+    max-width: 62ch;
+    margin: 0 0 26px;
+  }
+  .features {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 14px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    padding: 20px;
+  }
+  .icon {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+    background: var(--soft);
+    color: var(--accent);
+    margin-bottom: 14px;
+  }
+  .icon svg { width: 22px; height: 22px; }
+  .card h3 {
+    font-size: 16px;
+    line-height: 1.3;
+    margin: 0 0 6px;
+    font-weight: 700;
+  }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; }
+  .screens {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+    gap: 16px;
+  }
+  .screens figure { margin: 0; }
+  .shot {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    padding: 8px;
+  }
+  .shot img { display: block; width: 100%; border-radius: 18px; }
+  figcaption {
+    margin-top: 9px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .split {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 28px;
+    align-items: start;
+  }
+  .checks {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+  }
+  .checks li {
+    position: relative;
+    padding-left: 26px;
+    color: var(--text);
     font-size: 15px;
+  }
+  .checks li::before {
+    content: "✓";
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: var(--accent);
+    font-weight: 800;
+  }
+  .steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
+    counter-reset: step;
+  }
+  .steps li {
+    counter-increment: step;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    padding: 18px 20px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .steps li::before {
+    content: counter(step);
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin-bottom: 12px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 800;
+    font-size: 14px;
+  }
+  .steps strong { display: block; color: var(--text); font-size: 15px; margin-bottom: 3px; }
+  .warn {
+    margin-top: 24px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    padding: 20px 22px;
+    color: var(--muted);
+    font-size: 14px;
   }
   .warn strong { color: var(--text); }
   .qr {
     display: flex;
     align-items: center;
-    gap: 18px;
+    gap: 22px;
     flex-wrap: wrap;
-    margin-top: 20px;
+    margin-top: 22px;
   }
   .qr img {
-    width: 132px;
-    height: 132px;
-    border-radius: 12px;
-    background: #fff;
-    padding: 8px;
+    width: 140px;
+    height: 140px;
+    border-radius: 18px;
+    background: #ffffff;
+    padding: 10px;
+    border: 1px solid var(--line);
   }
   footer {
+    border-top: 1px solid var(--line);
+    padding: 26px 0 44px;
     color: var(--muted);
-    font-size: 13px;
-    margin-top: 48px;
+    font-size: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    align-items: center;
   }
-  a { color: var(--accent); }
+  footer a { color: var(--muted); text-decoration: none; }
+  footer a:hover { color: var(--text); }
+  @media (max-width: 820px) {
+    .hero { grid-template-columns: 1fr; gap: 28px; padding-top: 20px; }
+    .hero-art { justify-content: flex-start; }
+    .phone { width: 190px; padding: 6px; border-radius: 28px; }
+    .phone img { border-radius: 22px; }
+    .phone.secondary { display: none; }
+  }
+  @media (max-width: 560px) {
+    .nav { display: none; }
+    .screens { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .wrap { padding: 0 16px; }
+    .section { padding: 42px 0; }
+    .download, .ghost { width: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { transition: none !important; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <div class="mark"><img src="img/logo.png" alt=""> Orbit</div>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#top"><img src="img/logo.png" alt=""> Orbit</a>
+    <nav class="nav" aria-label="Main">
+      <a href="#features">Features</a>
+      <a href="#screens">Screens</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/SachinD6/orbit">GitHub</a>
+    </nav>
+  </header>
 
-  <h1>Your files. Encrypted on your phone.</h1>
-  <p class="lead">Orbit is a private file vault for Android. Files are encrypted before they touch storage. Modern light and dark themes, dedicated photo pages with natural-size grids and file pages, swipeable photo viewing, English, Español, and हिन्दी, on-device OCR with tags, thumbnails for every file, full Office and document previews, and an encrypted vault that can back up to your own Telegram channel. No account. No server we run.</p>
+  <main id="top">
+    <section class="hero">
+      <div>
+        <span class="pill">Private file vault for Android</span>
+        <h1>Your files. Encrypted on your phone.</h1>
+        <p class="lead">Orbit keeps files in an encrypted vault that lives on your device. A clean gallery home, natural-shape photo grids, built-in video, audio, PDF, and Office viewers, on-device OCR, and a search bar one tap away. No account. No server we run.</p>
+        <div class="actions">
+          <a class="download" href="https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk">Download Orbit for Android</a>
+          <a class="ghost" href="https://github.com/SachinD6/orbit/blob/main/docs/INSTALL.md">Install help</a>
+        </div>
+        <p class="meta">Version 0.29.1. 55.7 MB. Android 8 or newer, 64-bit phone.</p>
+      </div>
+      <div class="hero-art">
+        <figure class="phone">
+          <picture>
+            <source srcset="img/library-dark.png" media="(prefers-color-scheme: dark)">
+            <img src="img/library.png" width="1080" height="2400" alt="Orbit 0.29.1 home screen with search pill, recent photo cards, category cards, and collections">
+          </picture>
+        </figure>
+        <figure class="phone secondary">
+          <picture>
+            <source srcset="img/inner-timeline-dark.png" media="(prefers-color-scheme: dark)">
+            <img src="img/images.png" width="1080" height="2400" alt="Images page in Orbit with natural-aspect tiles packed without blank gaps" loading="lazy">
+          </picture>
+        </figure>
+      </div>
+    </section>
 
-  <a class="download" href="https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk">Download Orbit for Android</a>
-  <p class="meta">Version 0.28.1. 55.7 MB. Android 8 or newer, 64-bit phone.</p>
+    <section class="section" id="features">
+      <p class="kicker">Why Orbit</p>
+      <h2>A file vault that stays on your phone.</h2>
+      <p class="section-lead">Files are split into blocks, sealed on the device, and listed from an encrypted local index. Telegram backup is optional and stores ciphertext in a channel you own.</p>
+      <div class="features">
+        <div class="card">
+          <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+          <h3>Encrypted before storage</h3>
+          <p>XChaCha20-Poly1305 seals every block on the phone. Names, folders, metadata, and thumbnails stay encrypted too.</p>
+        </div>
+        <div class="card">
+          <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="M12 12v9M4 7.5 12 12l8-4.5"/></svg></div>
+          <h3>Your own backup channel</h3>
+          <p>Sign in with your Telegram API credentials to mirror encrypted parts to a private channel. Restore on a new phone with your 24-word phrase.</p>
+        </div>
+        <div class="card">
+          <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="4.5" width="7" height="10" rx="1.5"/><rect x="13.5" y="4.5" width="7" height="6" rx="1.5"/><rect x="13.5" y="13" width="7" height="6.5" rx="1.5"/><rect x="3.5" y="17" width="7" height="2.5" rx="1"/></svg></div>
+          <h3>Natural-shape gallery</h3>
+          <p>The home screen has a search pill, recent photo cards, six category cards, and collections. Images and Recent pages pack each file at its own aspect ratio with no blank gaps.</p>
+        </div>
+        <div class="card">
+          <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></div>
+          <h3>Built-in viewers</h3>
+          <p>Stream video and audio by byte range, read PDFs with search and zoom, and preview DOC, DOCX, XLS, XLSX, PPT, PPTX, ODF, RTF, EPUB, SVG, and text.</p>
+        </div>
+        <div class="card">
+          <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h11l3 3v13H5z"/><path d="M8 10h8M8 14h6"/></svg></div>
+          <h3>Search, tags, and OCR</h3>
+          <p>Search names, tags, and text found by optional on-device OCR. Favorites, hidden items, Trash restore, folder rewind, archives, and storage overview are built in.</p>
+        </div>
+        <div class="card">
+          <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.4 2.4 4.6-4.8"/></svg></div>
+          <h3>No account or tracker</h3>
+          <p>There is no Orbit account, no analytics SDK, and no hosted backend. Startup update checks contact GitHub for new releases (no toggle yet); the vault itself works offline.</p>
+        </div>
+      </div>
+    </section>
 
-  <section>
-    <h2>A look inside</h2>
-    <div class="shots">
-      <img loading="lazy" src="img/library.png" width="170" alt="Orbit library with categories and files">
-      <img loading="lazy" src="img/images.png" width="170" alt="Dedicated Images page with photo grid">
-      <img loading="lazy" src="img/viewer.png" width="170" alt="Orbit image viewer with bottom actions">
-      <img loading="lazy" src="img/video.png" width="170" alt="Orbit video player">
-      <img loading="lazy" src="img/audio.png" width="170" alt="Orbit audio player">
-      <img loading="lazy" src="img/pdf.png" width="170" alt="Orbit continuous PDF viewer">
-      <img loading="lazy" src="img/health.png" width="170" alt="Orbit health scan">
-      <img loading="lazy" src="img/settings.png" width="170" alt="Orbit settings">
-      <img loading="lazy" src="img/library-dark.png" width="170" alt="Orbit library in dark mode">
-      <img loading="lazy" src="img/settings-dark.png" width="170" alt="Orbit settings in dark mode">
-      <img loading="lazy" src="img/transfers.png" width="170" alt="Orbit transfers">
-      <img loading="lazy" src="img/document.png" width="170" alt="DOCX preview inside Orbit">
-    </div>
-  </section>
+    <section class="section" id="screens">
+      <p class="kicker">A look inside</p>
+      <h2>Clean home. Full-feature vault.</h2>
+      <p class="section-lead">Screenshots from Orbit 0.29.1. Light and dark themes follow the system or a saved choice in Settings.</p>
+      <div class="screens">
+        <figure>
+          <div class="shot"><picture><source srcset="img/library-dark.png" media="(prefers-color-scheme: dark)"><img loading="lazy" src="img/library.png" width="1080" height="2400" alt="Orbit home screen with search pill, recent cards, and categories"></picture></div>
+          <figcaption>Home</figcaption>
+        </figure>
+        <figure>
+          <div class="shot"><picture><source srcset="img/inner-timeline-dark.png" media="(prefers-color-scheme: dark)"><img loading="lazy" src="img/images.png" width="1080" height="2400" alt="Images page with natural aspect tiles and no gaps"></picture></div>
+          <figcaption>Images masonry grid</figcaption>
+        </figure>
+        <figure>
+          <div class="shot"><img loading="lazy" src="img/viewer.png" width="1080" height="2400" alt="Orbit image viewer with swipe controls and actions"></div>
+          <figcaption>Image viewer</figcaption>
+        </figure>
+        <figure>
+          <div class="shot"><img loading="lazy" src="img/video.png" width="1080" height="2400" alt="Orbit video player with centered play button and grouped controls"></div>
+          <figcaption>Video player</figcaption>
+        </figure>
+        <figure>
+          <div class="shot"><img loading="lazy" src="img/audio.png" width="1080" height="2400" alt="Orbit audio player with artwork and transport controls"></div>
+          <figcaption>Audio player</figcaption>
+        </figure>
+        <figure>
+          <div class="shot"><img loading="lazy" src="img/document.png" width="1080" height="2400" alt="DOCX preview inside Orbit"></div>
+          <figcaption>Document preview</figcaption>
+        </figure>
+        <figure>
+          <div class="shot"><img loading="lazy" src="img/pdf.png" width="1080" height="2400" alt="PDF viewer inside Orbit"></div>
+          <figcaption>PDF viewer</figcaption>
+        </figure>
+        <figure>
+          <div class="shot"><picture><source srcset="img/settings-dark.png" media="(prefers-color-scheme: dark)"><img loading="lazy" src="img/settings.png" width="1080" height="2400" alt="Orbit settings screen"></picture></div>
+          <figcaption>Settings</figcaption>
+        </figure>
+        <figure>
+          <div class="shot"><img loading="lazy" src="img/health.png" width="1080" height="2400" alt="Orbit health screen with verified ring"></div>
+          <figcaption>Health check</figcaption>
+        </figure>
+        <figure>
+          <div class="shot"><img loading="lazy" src="img/transfers.png" width="1080" height="2400" alt="Orbit transfers screen"></div>
+          <figcaption>Transfers</figcaption>
+        </figure>
+        <figure>
+          <div class="shot"><img loading="lazy" src="img/recent.png" width="1080" height="2400" alt="Orbit recent files page with date grouping"></div>
+          <figcaption>Recent files</figcaption>
+        </figure>
+        <figure>
+          <div class="shot"><img loading="lazy" src="img/welcome.png" width="1080" height="2400" alt="Orbit welcome screen"></div>
+          <figcaption>Welcome</figcaption>
+        </figure>
+      </div>
+    </section>
 
-  <section>
-    <h2>How to install</h2>
-    <ol>
-      <li>Tap <strong>Download Orbit for Android</strong> above.</li>
-      <li>Open the downloaded file when it finishes.</li>
-      <li>If Android asks, allow installs from your browser.</li>
-      <li>Tap Install, then Open.</li>
-    </ol>
-  </section>
+    <section class="section">
+      <div class="split">
+        <div>
+          <p class="kicker">What works now</p>
+          <h2>Built for real files, not demos.</h2>
+          <ul class="checks">
+            <li>One-tap local vault, 24-word recovery phrase, and encrypted SQLCipher index.</li>
+            <li>Home search pill, recent photo cards, six category cards including Audio, and collections.</li>
+            <li>Natural-aspect masonry grids for Images, Recent, and category pages.</li>
+            <li>Video and audio range streaming through a loopback server.</li>
+            <li>PDF, Office, OpenDocument, RTF, EPUB, SVG, and text previews.</li>
+            <li>Trash restore, Undo, favorites, hidden items, tags, archives, and rewind.</li>
+            <li>English, Español, and हिन्दी interface with system, light, and dark themes.</li>
+            <li>In-app signed updates with SHA-256 verification.</li>
+          </ul>
+        </div>
+        <div>
+          <p class="kicker">Privacy</p>
+          <h2>Keys stay on the device.</h2>
+          <p class="section-lead">Every vault has its own 256-bit key, backed up as a 24-word recovery phrase. Each file version gets a fresh encryption key, and every block is sealed and authenticated on your phone so tampering is detected immediately.</p>
+          <p class="section-lead">Video and audio stream privately through an on-device loopback server that never writes unlocked media to disk. In-app updates download over HTTPS from GitHub and verify the SHA-256 checksum before Android's installer opens.</p>
+        </div>
+      </div>
+    </section>
 
-  <div class="warn">
-    <strong>This is an early preview.</strong> Create a local vault in one tap, import several files at once, and switch between light and dark themes. Sign in with Telegram during setup to store encrypted files in your own channel; the browser shortcut opens my.telegram.org and fills copied credentials. Live Telegram proof covers sign-in, channel setup, and single-part upload and read-back. Large transfers and restore on a new phone are still being tested, so keep your originals elsewhere. Local vaults stay on this phone only and uninstalling deletes them. If Play Protect warns about an unknown app, choose More details, then Install anyway.
-  </div>
-
-  <section>
-    <h2>Scan to install</h2>
-    <div class="qr">
-      <img src="download-qr.png" alt="QR code to download Orbit">
-      <div>Open the camera on your Android phone, point it at the code, and tap the link.</div>
-    </div>
-  </section>
+    <section class="section" id="install">
+      <p class="kicker">Install</p>
+      <h2>Four steps on your phone.</h2>
+      <ol class="steps">
+        <li><strong>Download the APK</strong>Tap Download Orbit for Android above, or scan the QR code below.</li>
+        <li><strong>Open the file</strong>Open the downloaded APK when it finishes.</li>
+        <li><strong>Allow the install</strong>If Android asks, allow installs from your browser or file manager.</li>
+        <li><strong>Open Orbit</strong>Tap Install, then Open. Create a local vault in one tap.</li>
+      </ol>
+      <div class="qr">
+        <img src="download-qr.png" width="140" height="140" alt="QR code to download Orbit">
+        <div>Open the camera on your Android phone, point it at the code, and tap the link.</div>
+      </div>
+      <div class="warn">
+        <strong>This is an early preview.</strong> Orbit 0.29.1 encrypts files on your phone before storage, and Android backup is off — so uninstalling deletes a local vault. Signing in with Telegram lets Orbit back up encrypted parts to your own private channel and restore on a new phone with your 24-word phrase. Keep copies of important files elsewhere. Live Telegram proof covers sign-in, channel setup, and single-part upload and read-back; large transfers, process-kill resume, rate limits, second-device restore, and restored remote video playback still need real-device testing. If Play Protect warns about an unknown app, choose More details, then Install anyway.
+      </div>
+    </section>
+  </main>
 
   <footer>
-    <a href="https://github.com/SachinD6/orbit">Source code</a> ·
-    <a href="https://github.com/SachinD6/orbit/blob/main/docs/INSTALL.md">Install help</a> ·
+    <a href="https://github.com/SachinD6/orbit">Source code</a>
+    <span aria-hidden="true">·</span>
+    <a href="https://github.com/SachinD6/orbit/blob/main/docs/INSTALL.md">Install help</a>
+    <span aria-hidden="true">·</span>
     <a href="https://github.com/SachinD6/orbit/releases">All releases</a>
+    <span aria-hidden="true">·</span>
+    <a href="https://github.com/SachinD6/orbit/blob/main/LICENSE">MIT license</a>
   </footer>
-</main>
+</div>
 </body>
 </html>
