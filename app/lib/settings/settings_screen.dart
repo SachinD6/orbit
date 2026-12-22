@@ -30,11 +30,7 @@ const String orbitSourceUrl = 'https://github.com/SachinD6/orbit';
 
 final telegramBackendProvider = FutureProvider<String>((ref) async {
   final store = ref.watch(telegramCredentialStoreProvider);
-  try {
-    return await store.readBackend() ?? vaultBackendLocal;
-  } on Object {
-    return vaultBackendLocal;
-  }
+  return await store.readBackend() ?? vaultBackendLocal;
 });
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -690,6 +686,7 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
   Future<void> _connectTelegramBackup() async {
     if (_busy) return;
     final l10n = context.l10n;
+    final navigator = Navigator.of(context, rootNavigator: true);
     final confirmed = await OrbitConfirmDialog.show(
       context,
       key: const ValueKey('settings-telegram-confirm-dialog'),
@@ -701,18 +698,27 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
     if (!confirmed || !mounted) return;
     final store = ref.read(telegramCredentialStoreProvider);
     final support = ref.read(appDirectoryProvider);
-    final result = await Navigator.of(context).push<TelegramSignInResult>(
+    final authFactory = ref.read(telegramAuthFactoryProvider);
+    final transportFactory = ref.read(telegramTransportFactoryProvider);
+    final result = await navigator.push<TelegramSignInResult>(
       OrbitPageRoute<TelegramSignInResult>(
         builder: (_) => TelegramSignInScreen(
           credentialStore: store,
-          authFactory: ref.read(telegramAuthFactoryProvider),
-          transportFactory: ref.read(telegramTransportFactoryProvider),
+          authFactory: authFactory,
+          transportFactory: transportFactory,
           supportDirectory: support,
           persistOnReady: false,
         ),
       ),
     );
     if (!mounted || result == null) return;
+    final session = ref.read(vaultSessionProvider);
+    final db = ref.read(databaseProvider);
+    final vaultRoot = ref.read(vaultServiceProvider).vaultRoot ?? support;
+    final localGateway = ref.read(telegramGatewayProvider);
+    final environmentOpener = ref.read(telegramEnvironmentOpenerProvider);
+    final reopen = ref.read(vaultReopenProvider);
+    final queue = ref.read(transferQueueProvider);
     setState(() => _migrating = true);
     final progress =
         ValueNotifier<({int done, int total})>((done: 0, total: 0));
@@ -761,19 +767,19 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
     );
     var migrated = false;
     try {
-      final session = ref.read(vaultSessionProvider);
       if (session == null) throw StateError('no vault session');
+      await queue.freezeForMigration();
       await migrateLocalVaultToTelegram(
         session: session,
-        db: ref.read(databaseProvider),
-        vaultRoot: ref.read(vaultServiceProvider).vaultRoot ?? support,
-        localGateway: ref.read(telegramGatewayProvider),
+        db: db,
+        vaultRoot: vaultRoot,
+        localGateway: localGateway,
         credentialStore: store,
         credentials: TelegramAppCredentials(
           apiId: result.apiId,
           apiHash: result.apiHash,
         ),
-        environmentOpener: ref.read(telegramEnvironmentOpenerProvider),
+        environmentOpener: environmentOpener,
         support: support,
         onProgress: (done, total) {
           progress.value = (done: done, total: total);
@@ -781,16 +787,18 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
       );
       migrated = true;
     } on Object {
-      if (!mounted) return;
-      OrbitToast.show(context, l10n.settingsTelegramMigrateFailed);
+      if (mounted) OrbitToast.show(context, l10n.settingsTelegramMigrateFailed);
     } finally {
-      if (dialogOpen && mounted) {
-        Navigator.of(context, rootNavigator: true).pop();
-      }
+      if (!migrated) queue.thaw();
+      if (dialogOpen && navigator.mounted) navigator.pop();
       if (mounted) setState(() => _migrating = false);
     }
-    if (!migrated || !mounted) return;
-    await ref.read(vaultReopenProvider)();
+    if (!migrated) return;
+    try {
+      await reopen();
+    } finally {
+      queue.thaw();
+    }
   }
 
   Future<void> _saveWifi(bool value) async {
@@ -882,9 +890,12 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
     final rules =
         ref.watch(backupRulesProvider).valueOrNull ?? const BackupRules();
     final cameraPath = rules.cameraFolderPath;
+    final telegramBackend = ref.watch(telegramBackendProvider);
     final telegramConnected =
-        (ref.watch(telegramBackendProvider).valueOrNull ?? vaultBackendLocal) ==
-            vaultBackendTelegram;
+        telegramBackend.valueOrNull == vaultBackendTelegram;
+    final telegramAvailable = !telegramBackend.isLoading &&
+        !telegramBackend.hasError &&
+        !telegramConnected;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -918,7 +929,7 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
                         )
                       : null,
                   busy: _migrating,
-                  onTap: telegramConnected || _migrating
+                  onTap: !telegramAvailable || _migrating
                       ? null
                       : _connectTelegramBackup,
                 ),

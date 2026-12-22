@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 import 'dart:ui' show SemanticsFlag;
 
@@ -293,6 +294,68 @@ void main() {
     await settleOpen(tester, opener);
 
     expect(await telegram.readBackend(), vaultBackendLocal);
+
+    await stopApp(tester);
+  });
+
+  testWidgets(
+      'backing out of Telegram confirmation keeps restore local and leaves '
+      'backend unset', (tester) async {
+    final support = tempSupport();
+    final key = generateMasterKey(random: Random(37));
+    final phrase = encodePhrase(key);
+    final seedStore = InMemorySecretStore();
+    await seedStore.writeMasterKey(key);
+    await pumpBootstrap(
+      tester,
+      store: seedStore,
+      support: support,
+      telegramCredentialStore: InMemoryTelegramCredentialStore(),
+    );
+    await readVaultService(tester).importFile(
+      null,
+      'local.txt',
+      utf8.encode('kept'),
+    );
+    await tester.pumpAndSettle();
+    await stopApp(tester);
+    await seedStore.deleteMasterKey();
+
+    final harness = TelegramSignInHarness();
+    addTearDown(harness.dispose);
+    final opener = await pumpBootstrap(
+      tester,
+      store: InMemorySecretStore(),
+      support: support,
+      telegramCredentialStore: harness.credentials,
+      telegramAuthFactory: harness.authFactory,
+      telegramTransportFactory: harness.transportFactory,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('telegram-sign-in')));
+    await tester.pumpAndSettle();
+    await driveTelegramSignIn(tester);
+    expect(
+      find.byKey(const ValueKey('telegram-confirm-title')),
+      findsOneWidget,
+    );
+    expect(harness.credentials.values, isEmpty);
+
+    await tester.tap(find.byKey(const ValueKey('telegram-confirm-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('telegram-sign-in')), findsOneWidget);
+    expect(harness.credentials.values, isEmpty);
+    expect(await harness.credentials.readBackend(), isNull);
+
+    await _openRestore(tester);
+    await _enterRestorePhrase(tester, phrase);
+    await tester.tap(find.byKey(const ValueKey('restore-vault-submit')));
+    await settleOpen(tester, opener);
+
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
+    expect(find.text('local.txt'), findsWidgets);
+    expect(await harness.credentials.readBackend(), vaultBackendLocal);
+    expect(find.byKey(const ValueKey('telegram-sign-in')), findsNothing);
 
     await stopApp(tester);
   });

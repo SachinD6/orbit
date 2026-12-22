@@ -95,6 +95,7 @@ class _Harness {
   TdlibAuth? auth;
   TelegramSignInResult? result;
   var returned = false;
+  bool? closedWhenReturned;
   int? requestedApiId;
   String? requestedApiHash;
 
@@ -159,6 +160,7 @@ Future<_Harness> _pumpSignIn(
                 ),
               );
               h.result = result;
+              h.closedWhenReturned = h.transport.closed;
               h.returned = true;
             },
             child: const Text('Open sign-in'),
@@ -303,10 +305,12 @@ void main() {
     await _pumpUntil(tester, find.byKey(const ValueKey('telegram-phone')));
     expect(find.byKey(const ValueKey('telegram-phone')), findsOneWidget);
     expect(
-      find.text('Orbit uses the Telegram API and is not affiliated with '
-          'Telegram.'),
+      find.text('Orbit is not affiliated with Telegram.'),
       findsOneWidget,
     );
+    for (final widget in tester.widgetList<Text>(find.byType(Text))) {
+      expect(widget.data ?? '', isNot(contains('API')));
+    }
     expect(harness.requestedApiId, 424242);
     expect(harness.requestedApiHash, _apiHash);
     expect(harness.transport.sent.first['@type'], 'setTdlibParameters');
@@ -337,6 +341,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(harness.returned, isTrue);
+    expect(harness.closedWhenReturned, isTrue);
     expect(harness.result!.apiId, 424242);
     expect(harness.result!.apiHash, _apiHash);
     expect(credentials.values[telegramApiIdStorageKey], '424242');
@@ -353,6 +358,7 @@ void main() {
     addTearDown(() {
       if (support.existsSync()) support.deleteSync(recursive: true);
     });
+    var attempts = 0;
     await tester.pumpWidget(
       MaterialApp(
         home: TelegramSignInScreen(
@@ -363,8 +369,10 @@ void main() {
             required apiId,
             required apiHash,
             required supportDirectory,
-          }) =>
-              throw const TdlibAuthException('boom'),
+          }) {
+            attempts++;
+            throw const TdlibAuthException('boom');
+          },
           supportDirectory: support,
           bundledCredentials: const TelegramAppCredentials(
             apiId: 424242,
@@ -379,8 +387,19 @@ void main() {
     expect(find.byKey(const ValueKey('telegram-api-hash')), findsNothing);
     expect(
         find.text('Could not connect to Telegram. Try again.'), findsOneWidget);
+    expect(
+      find.text('Orbit is not affiliated with Telegram.'),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('telegram-legal-disclosure')),
         findsOneWidget);
+    expect(credentials.values, isEmpty);
+    expect(attempts, 1);
+
+    await tester.tap(find.byKey(const ValueKey('telegram-retry')));
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+    expect(find.byKey(const ValueKey('telegram-api-id')), findsNothing);
     expect(credentials.values, isEmpty);
   });
 
@@ -552,6 +571,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(harness.returned, isTrue);
+    expect(harness.closedWhenReturned, isTrue);
     expect(harness.result, isNotNull);
     expect(harness.result!.apiId, 424242);
     expect(harness.result!.apiHash, _apiHash);
@@ -612,6 +632,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(harness.returned, isTrue);
+    expect(harness.closedWhenReturned, isTrue);
     expect(harness.result, isNotNull);
     expect(harness.result!.apiId, 424242);
     expect(credentials.values, isEmpty);
@@ -842,7 +863,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-        find.byKey(const ValueKey('restore-create-new-vault')), findsOneWidget);
+        find.byKey(const ValueKey('restore-create-new-vault')), findsNothing);
 
     await _stop(tester);
   });
@@ -932,6 +953,61 @@ void main() {
     expect((await harness.credentials.readCredentials())!.apiId, 424242);
 
     await _stop(tester);
+  });
+
+  testWidgets('unmounting at Telegram confirmation leaves backend unset',
+      (tester) async {
+    final harness = _Harness();
+    tester.view.physicalSize = const Size(600, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(harness.disposeDir);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OnboardingScreen(
+          secretStore: InMemorySecretStore(),
+          onVaultCreated: (_, __) {},
+          telegramCredentialStore: harness.credentials,
+          telegramAuthFactory: harness.authFactory,
+          telegramTransportFactory: harness.transportFactory,
+          supportDirectory: harness.support,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('telegram-sign-in')));
+    await tester.pumpAndSettle();
+    await _driveToPhone(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('telegram-phone')),
+      '+15551234567',
+    );
+    await tester.tap(find.byKey(const ValueKey('telegram-phone-submit')));
+    await tester.pump();
+    await _pumpUntil(tester, find.byKey(const ValueKey('telegram-code')));
+    await tester.enterText(
+      find.byKey(const ValueKey('telegram-code')),
+      '12345',
+    );
+    await tester.tap(find.byKey(const ValueKey('telegram-code-submit')));
+    await tester.pump();
+    await _pumpUntil(tester, find.byKey(const ValueKey('telegram-password')));
+    await tester.enterText(
+      find.byKey(const ValueKey('telegram-password')),
+      'correct horse',
+    );
+    await tester.tap(find.byKey(const ValueKey('telegram-password-submit')));
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(
+        find.byKey(const ValueKey('telegram-confirm-title')), findsOneWidget);
+    expect(harness.credentials.values, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+    expect(harness.credentials.values, isEmpty);
+    expect(await harness.credentials.readBackend(), isNull);
   });
 
   testWidgets('country picker defaults to +91 and prefixes the number',

@@ -150,6 +150,7 @@ Future<TelegramMigrationResult> migrateLocalVaultToTelegram({
       ),
     );
 
+    await credentialStore.clearParityChatId();
     await credentialStore.setPendingRestore();
     await credentialStore.saveCredentials(
       apiId: credentials.apiId,
@@ -157,7 +158,6 @@ Future<TelegramMigrationResult> migrateLocalVaultToTelegram({
       chatId: chatId,
       backend: vaultBackendTelegram,
     );
-    await credentialStore.clearParityChatId();
     return TelegramMigrationResult(chatId: chatId, partCount: total);
   } finally {
     try {

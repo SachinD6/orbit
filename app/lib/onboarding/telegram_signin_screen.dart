@@ -214,6 +214,19 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     });
   }
 
+  void _retryBundled() {
+    final bundled = _bundled;
+    if (bundled == null || _creatingAuth) return;
+    setState(() {
+      _bundledFailed = false;
+      _error = null;
+      _creatingAuth = true;
+      _pendingApiId = bundled.apiId;
+      _pendingApiHash = bundled.apiHash;
+    });
+    unawaited(_startBundledAuth(bundled));
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) unawaited(_fillFromClipboard());
@@ -272,14 +285,21 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
   Future<void> _disposeAuth() async {
     if (_authDisposed) return;
     _authDisposed = true;
-    await _authSubscription?.cancel();
+    final authSubscription = _authSubscription;
+    final routerSubscription = _routerSubscription;
+    final router = _router;
+    final auth = _auth;
     _authSubscription = null;
-    await _routerSubscription?.cancel();
     _routerSubscription = null;
-    _router?.close();
     _router = null;
-    await _auth?.dispose();
     _auth = null;
+    // Listener removal is synchronous on these broadcast streams. Do not
+    // await the cancel futures: their completed futures can sit in another
+    // zone under widget tests and stall the sign-in pop.
+    unawaited(authSubscription?.cancel());
+    unawaited(routerSubscription?.cancel());
+    await router?.close();
+    await auth?.dispose();
   }
 
   void _goBack() {
@@ -446,12 +466,14 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
         _showError(error);
       }
     } else if (state is AuthReady) {
-      unawaited(_finishReady());
+      // Defer past the synchronous stream callback so disposing the auth
+      // cannot close its state controller while it is firing.
+      unawaited(Future<void>.microtask(_finishReady));
     }
   }
 
   Future<void> _finishReady() async {
-    if (_completing) return;
+    if (!mounted || _completing) return;
     final apiId = _pendingApiId;
     final apiHash = _pendingApiHash;
     if (apiId == null || apiHash == null) {
@@ -476,9 +498,10 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
       }
     }
     if (!mounted) return;
-    Navigator.of(context).pop(
-      TelegramSignInResult(apiId: apiId, apiHash: apiHash),
-    );
+    final result = TelegramSignInResult(apiId: apiId, apiHash: apiHash);
+    await _disposeAuth();
+    if (!mounted) return;
+    Navigator.of(context).pop(result);
   }
 
   /// National number with the picked dial code applied. A number already
@@ -595,9 +618,9 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
             title: context.l10n.welcomeTelegramSignIn,
             subtitle: context.l10n.telegramCouldNotContinue,
             children: const [],
-            primaryKey: null,
-            primaryLabel: null,
-            onPrimary: null,
+            primaryKey: const ValueKey('telegram-retry'),
+            primaryLabel: context.l10n.actionRetry,
+            onPrimary: _retryBundled,
           );
         }
         return _waitingStep(context.l10n.telegramConnecting);

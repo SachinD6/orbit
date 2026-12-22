@@ -134,6 +134,9 @@ class VaultEnvironment {
         chatId = resolved.chatId;
         metadata = resolved.metadata;
       } else {
+        if (credentialStore != null) {
+          await credentialStore.clearPendingRestore();
+        }
         gateway = await LocalGateway.open(root);
         metadata = LocalMetadataGateway(root);
       }

@@ -1286,4 +1286,77 @@ void main() {
     expect(_payload(failed).staging, isFalse);
     expect(released, ['content://docs/too-big', 'content://docs/fail']);
   });
+
+  test(
+      'freezeForMigration waits for the active job, blocks a queued job, '
+      'and thaw resumes', () async {
+    final harness = await _openHarness();
+    final firstBytes = _patternBytes(32 * 1024, 3);
+    final secondBytes = _patternBytes(8 * 1024, 7);
+    final firstSource = _writeSource(harness, 'first.bin', firstBytes);
+    final secondSource = _writeSource(harness, 'second.bin', secondBytes);
+    final gateway = _ControlGateway(harness.gateway);
+    final firstStarted = Completer<void>();
+    final releaseFirst = Completer<void>();
+    gateway.beforeSend = (attempt) async {
+      if (attempt == 1) {
+        firstStarted.complete();
+        await releaseFirst.future;
+      }
+    };
+    final queue = harness.queue(gateway);
+    addTearDown(queue.dispose);
+
+    final firstId = await queue.enqueueUpload(
+      name: 'first.bin',
+      source: firstSource,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    await firstStarted.future;
+    var freezeDone = false;
+    final freeze = queue.freezeForMigration().whenComplete(() {
+      freezeDone = true;
+    });
+    await Future<void>.delayed(Duration.zero);
+    expect(freezeDone, isFalse);
+
+    final secondId = await queue.enqueueUpload(
+      name: 'second.bin',
+      source: secondSource,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(freezeDone, isFalse);
+    expect(gateway.sentPartNumbers, isEmpty);
+    final secondWhileFrozen =
+        (await harness.db.jobsNow()).firstWhere((row) => row.id == secondId);
+    expect(secondWhileFrozen.state, JobState.queued.index);
+
+    releaseFirst.complete();
+    await freeze;
+    expect(freezeDone, isTrue);
+    final rowsAfterFreeze = await harness.db.jobsNow();
+    expect(
+      rowsAfterFreeze.firstWhere((row) => row.id == firstId).state,
+      JobState.paused.index,
+    );
+    expect(
+      rowsAfterFreeze.firstWhere((row) => row.id == secondId).state,
+      JobState.queued.index,
+    );
+    expect(gateway.sentPartNumbers, [1]);
+
+    queue.thaw();
+    final rows = await _waitForAllComplete(harness.db, [firstId, secondId]);
+    final firstDone = _payload(
+      rows.firstWhere((row) => row.id == firstId),
+    );
+    final secondDone = _payload(
+      rows.firstWhere((row) => row.id == secondId),
+    );
+    expect(await harness.vault.readFileBytes(firstDone.nodeId), firstBytes);
+    expect(await harness.vault.readFileBytes(secondDone.nodeId), secondBytes);
+  });
 }

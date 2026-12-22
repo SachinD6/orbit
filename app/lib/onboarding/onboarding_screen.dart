@@ -35,6 +35,8 @@ class OnboardingScreen extends StatefulWidget {
 
 enum OnboardingStep { welcome, restore, telegramConfirm }
 
+const bool _orbitE2E = bool.fromEnvironment('ORBIT_E2E');
+
 class _OnboardingScreenState extends State<OnboardingScreen> {
   TelegramSignInResult? _pendingTelegram;
   final TextEditingController _restoreInput = TextEditingController();
@@ -60,6 +62,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     });
   }
 
+  Future<void> _startLocalCreate() {
+    _pendingTelegram = null;
+    return _createVault();
+  }
+
   Future<TelegramSignInResult?> _pushTelegramSignIn() {
     return Navigator.of(context).push<TelegramSignInResult>(
       OrbitPageRoute<TelegramSignInResult>(
@@ -69,6 +76,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           authFactory: widget.telegramAuthFactory,
           transportFactory: widget.telegramTransportFactory,
           supportDirectory: widget.supportDirectory,
+          persistOnReady: false,
         ),
       ),
     );
@@ -283,6 +291,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         OnboardingStep.welcome => WelcomeStep(
             onTelegramSignIn: _openTelegramSignIn,
             onRestore: () => _goTo(OnboardingStep.restore, forward: true),
+            onCreateVault: _orbitE2E ? _startLocalCreate : null,
             saving: _saving,
             error: _error,
           ),
@@ -302,7 +311,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             onRestore: _restoreVault,
             telegramConnected: _pendingTelegram != null,
             onTelegramSignIn: _connectTelegramForRestore,
-            onCreateNewVault: _pendingTelegram != null ? _createVault : null,
           ),
       };
 }

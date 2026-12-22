@@ -1,18 +1,56 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_models/models.dart';
 import 'package:orbit/main.dart';
 import 'package:orbit/ocr/ocr_settings.dart';
+import 'package:orbit/settings/settings_screen.dart';
 import 'package:orbit/telegram_gateway/fake_gateway.dart';
+import 'package:orbit/transfers/transfer_queue.dart';
 import 'package:orbit/ui/theme_store.dart';
 import 'package:orbit/vault/metadata_sync.dart';
 import 'package:orbit/vault/resilient_channel.dart';
 import 'package:orbit/vault/secret_store.dart';
 import 'package:orbit/vault/vault_environment.dart';
 import 'package:orbit/ui/tokens.dart';
+import 'package:path/path.dart' as p;
 
 import 'telegram_signin_harness.dart';
 import 'ui_harness.dart';
+
+class _TrackingTransferQueue extends TransferQueue {
+  _TrackingTransferQueue({
+    required super.db,
+    required super.vault,
+    required super.gateway,
+    required super.stagingRoot,
+    required super.session,
+  });
+
+  int freezes = 0;
+  int thaws = 0;
+
+  @override
+  Future<void> freezeForMigration() async {
+    freezes++;
+    await super.freezeForMigration();
+  }
+
+  @override
+  void thaw() {
+    thaws++;
+    super.thaw();
+  }
+}
+
+class _DelayedBackendStore extends InMemoryTelegramCredentialStore {
+  final Completer<String?> backend = Completer<String?>();
+
+  @override
+  Future<String?> readBackend() => backend.future;
+}
 
 void main() {
   testWidgets('settings groups actions and opens Trash and Health',
@@ -230,11 +268,29 @@ void main() {
     final store = InMemoryTelegramCredentialStore();
     final harness = TelegramSignInHarness();
     addTearDown(harness.dispose);
+    _TrackingTransferQueue? queue;
     var reopened = 0;
     await startUi(
       tester,
       telegramCredentialStore: store,
       overrides: [
+        transferQueueProvider.overrideWith((ref) {
+          final session = ref.watch(vaultSessionProvider)!;
+          final support = ref.watch(appDirectoryProvider);
+          final created = _TrackingTransferQueue(
+            db: ref.watch(databaseProvider),
+            vault: ref.watch(vaultServiceProvider),
+            gateway: ref.watch(telegramGatewayProvider),
+            stagingRoot: Directory(
+              p.join(support.path, 'orbit', session.vaultId, 'staging'),
+            ),
+            session: session,
+          );
+          ref.onDispose(created.dispose);
+          unawaited(created.start());
+          queue = created;
+          return created;
+        }),
         telegramAuthFactoryProvider.overrideWithValue(harness.authFactory),
         telegramTransportFactoryProvider
             .overrideWithValue(harness.transportFactory),
@@ -278,6 +334,132 @@ void main() {
     expect(reopened, 0);
     expect(await store.readBackend(), isNull);
     expect(await store.readPendingRestore(), isFalse);
+    expect(queue!.freezes, 1);
+    expect(queue!.thaws, 1);
+    await stopUi(tester);
+  });
+
+  testWidgets(
+      'migration finishing after Settings unmounts still reopens the vault',
+      (tester) async {
+    final store = InMemoryTelegramCredentialStore();
+    final harness = TelegramSignInHarness();
+    addTearDown(harness.dispose);
+    final migrationGate = Completer<void>();
+    var reopened = 0;
+    final target = FakeGateway(chatId: 'tg-unmount');
+    final metadata = InMemoryMetadataGateway();
+    await startUi(
+      tester,
+      telegramCredentialStore: store,
+      overrides: [
+        telegramAuthFactoryProvider.overrideWithValue(harness.authFactory),
+        telegramTransportFactoryProvider
+            .overrideWithValue(harness.transportFactory),
+        telegramEnvironmentOpenerProvider.overrideWithValue(({
+          required support,
+          required session,
+          required root,
+          required credentials,
+          required chatId,
+        }) async {
+          await migrationGate.future;
+          return TelegramGatewayBundle(
+            gateway: target,
+            buildMetadata: (_) => metadata,
+          );
+        }),
+        vaultReopenProvider.overrideWithValue(() async {
+          reopened++;
+        }),
+      ],
+    );
+    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pumpAndSettle();
+    final tile = find.byKey(const ValueKey('settings-telegram-backup'));
+    await tester.scrollUntilVisible(
+      tile,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-telegram-confirm')));
+    await tester.pumpAndSettle();
+    await driveTelegramSignIn(tester, settle: false);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Preparing your backup...'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    migrationGate.complete();
+    for (var i = 0; i < 40 && reopened == 0; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(reopened, 1);
+    expect(tester.takeException(), isNull);
+    await stopUi(tester);
+  });
+
+  testWidgets('Telegram backup tile is disabled while backend state loads',
+      (tester) async {
+    final store = _DelayedBackendStore();
+    await startUi(tester, telegramCredentialStore: store);
+    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pumpAndSettle();
+    final tile = find.byKey(const ValueKey('settings-telegram-backup'));
+    await tester.scrollUntilVisible(
+      tile,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('settings-telegram-confirm-dialog')),
+      findsNothing,
+    );
+
+    store.backend.complete(vaultBackendLocal);
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('settings-telegram-confirm-dialog')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await stopUi(tester);
+  });
+
+  testWidgets('Telegram backup tile is disabled when backend lookup fails',
+      (tester) async {
+    await startUi(
+      tester,
+      overrides: [
+        telegramBackendProvider.overrideWith((ref) async {
+          throw StateError('backend unavailable');
+        }),
+      ],
+    );
+    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pumpAndSettle();
+    final tile = find.byKey(const ValueKey('settings-telegram-backup'));
+    await tester.scrollUntilVisible(
+      tile,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('settings-telegram-confirm-dialog')),
+      findsNothing,
+    );
     await stopUi(tester);
   });
 

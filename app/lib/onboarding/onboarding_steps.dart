@@ -9,12 +9,16 @@ class WelcomeStep extends StatelessWidget {
     super.key,
     required this.onTelegramSignIn,
     required this.onRestore,
+    this.onCreateVault,
     this.saving = false,
     this.error,
   });
 
   final VoidCallback onTelegramSignIn;
   final VoidCallback onRestore;
+
+  /// E2E builds only. Normal builds never expose local-only vault creation.
+  final VoidCallback? onCreateVault;
   final bool saving;
   final String? error;
 
@@ -104,6 +108,17 @@ class WelcomeStep extends StatelessWidget {
             label: Text(l10n.welcomeRestoreVault),
           ),
         ),
+        if (onCreateVault != null) ...[
+          const SizedBox(height: OrbitSpacing.two),
+          _PrimaryButton(
+            key: const ValueKey('create-vault'),
+            label: l10n.welcomeCreateVault,
+            busyLabel: l10n.welcomeCreatingVault,
+            busy: saving,
+            icon: Icons.lock_rounded,
+            onPressed: saving ? null : onCreateVault,
+          ),
+        ],
         if (error != null) ...[
           const SizedBox(height: OrbitSpacing.three),
           _InlineError(
@@ -263,7 +278,6 @@ class RestoreStep extends StatelessWidget {
     required this.onRestore,
     this.telegramConnected = false,
     this.onTelegramSignIn,
-    this.onCreateNewVault,
   });
 
   final TextEditingController controller;
@@ -273,10 +287,6 @@ class RestoreStep extends StatelessWidget {
   final VoidCallback onRestore;
   final bool telegramConnected;
   final Future<void> Function()? onTelegramSignIn;
-
-  /// Shown once Telegram is connected so a first-time user can still start
-  /// a new vault instead of being forced into the phrase field.
-  final VoidCallback? onCreateNewVault;
 
   @override
   Widget build(BuildContext context) {
@@ -397,15 +407,6 @@ class RestoreStep extends StatelessWidget {
                           : l10n.restoreTelegramConnect,
                     ),
                   ),
-                  if (telegramConnected && onCreateNewVault != null) ...[
-                    const SizedBox(height: OrbitSpacing.two),
-                    OutlinedButton.icon(
-                      key: const ValueKey('restore-create-new-vault'),
-                      onPressed: saving ? null : onCreateNewVault,
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: Text(l10n.telegramCreateVault),
-                    ),
-                  ],
                 ],
               ),
             ),

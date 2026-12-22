@@ -539,6 +539,12 @@ class AppLocalizationsHi extends AppLocalizations {
   String get welcomeNoAccount => 'कोई Orbit खाता नहीं। कोई Orbit सर्वर नहीं।';
 
   @override
+  String get welcomeCreateVault => 'वॉल्ट बनाएँ';
+
+  @override
+  String get welcomeCreatingVault => 'वॉल्ट बनाया जा रहा है...';
+
+  @override
   String get welcomeRestoreVault => 'वॉल्ट पुनर्स्थापित करें';
 
   @override
@@ -650,7 +656,7 @@ class AppLocalizationsHi extends AppLocalizations {
   String get telegramCredentialsSubtitle => 'जारी रखने के लिए अपनी Telegram ऐप का विवरण दर्ज करें।';
 
   @override
-  String get telegramLegalDisclosure => 'Orbit Telegram API का उपयोग करता है और Telegram से संबद्ध नहीं है।';
+  String get telegramLegalDisclosure => 'Orbit Telegram से संबद्ध नहीं है।';
 
   @override
   String get telegramOpenApiPage => 'my.telegram.org खोलें';

@@ -539,6 +539,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get welcomeNoAccount => 'Sin cuenta de Orbit. Sin servidor de Orbit.';
 
   @override
+  String get welcomeCreateVault => 'Crear bóveda';
+
+  @override
+  String get welcomeCreatingVault => 'Creando bóveda...';
+
+  @override
   String get welcomeRestoreVault => 'Restaurar bóveda';
 
   @override
@@ -650,7 +656,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get telegramCredentialsSubtitle => 'Introduce los datos de tu propia app de Telegram para continuar.';
 
   @override
-  String get telegramLegalDisclosure => 'Orbit usa la API de Telegram y no está afiliado a Telegram.';
+  String get telegramLegalDisclosure => 'Orbit no está afiliado a Telegram.';
 
   @override
   String get telegramOpenApiPage => 'Abrir my.telegram.org';

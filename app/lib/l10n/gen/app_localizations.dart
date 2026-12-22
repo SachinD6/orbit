@@ -1057,6 +1057,18 @@ abstract class AppLocalizations {
   /// **'No Orbit account. No Orbit server.'**
   String get welcomeNoAccount;
 
+  /// No description provided for @welcomeCreateVault.
+  ///
+  /// In en, this message translates to:
+  /// **'Create vault'**
+  String get welcomeCreateVault;
+
+  /// No description provided for @welcomeCreatingVault.
+  ///
+  /// In en, this message translates to:
+  /// **'Creating vault...'**
+  String get welcomeCreatingVault;
+
   /// No description provided for @welcomeRestoreVault.
   ///
   /// In en, this message translates to:
@@ -1282,7 +1294,7 @@ abstract class AppLocalizations {
   /// No description provided for @telegramLegalDisclosure.
   ///
   /// In en, this message translates to:
-  /// **'Orbit uses the Telegram API and is not affiliated with Telegram.'**
+  /// **'Orbit is not affiliated with Telegram.'**
   String get telegramLegalDisclosure;
 
   /// No description provided for @telegramOpenApiPage.

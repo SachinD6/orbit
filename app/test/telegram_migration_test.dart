@@ -7,6 +7,7 @@ import 'package:orbit/core_models/models.dart';
 import 'package:orbit/core_transfer/transfer.dart';
 import 'package:orbit/telegram_gateway/fake_gateway.dart';
 import 'package:orbit/telegram_gateway/gateway.dart';
+import 'package:orbit/telegram_gateway/local_gateway.dart';
 import 'package:orbit/vault/local_metadata_gateway.dart';
 import 'package:orbit/vault/metadata_sync.dart';
 import 'package:orbit/vault/recovery_phrase.dart';
@@ -313,6 +314,41 @@ void main() {
     expect(await restoredVault.readFileBytes(bundledNodes[0]), bundledA);
     expect(await restoredVault.readFileBytes(bundledNodes[1]), bundledB);
     expect(await restoredVault.readFileBytes(bigNode), bigBytes);
+  }, skip: hostSqlCipherSkipReason);
+
+  test('opening a local vault clears a stale pending restore flag', () async {
+    final support = Directory.systemTemp.createTempSync('orbit-stale-pending-');
+    addTearDown(() {
+      if (support.existsSync()) support.deleteSync(recursive: true);
+    });
+    final session =
+        VaultSession.fromMasterKey(generateMasterKey(random: Random(23)));
+    final store = InMemoryTelegramCredentialStore();
+    await store.setPendingRestore();
+    var openerCalled = false;
+    Future<TelegramGatewayBundle> opener({
+      required Directory support,
+      required VaultSession session,
+      required Directory root,
+      required TelegramAppCredentials credentials,
+      required String? chatId,
+    }) async {
+      openerCalled = true;
+      throw StateError('telegram opener should not run');
+    }
+
+    final env = await VaultEnvironment.open(
+      support: support,
+      session: session,
+      credentialStore: store,
+      telegramEnvironmentOpener: opener,
+      intent: VaultOpenIntent.reopen,
+    );
+    addTearDown(env.close);
+
+    expect(openerCalled, isFalse);
+    expect(env.gateway, isA<LocalGateway>());
+    expect(await store.readPendingRestore(), isFalse);
   }, skip: hostSqlCipherSkipReason);
 
   test('pending restore without a clean reopen recovers on next open',

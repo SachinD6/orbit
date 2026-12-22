@@ -127,7 +127,10 @@ Future<void> pumpUntilFound(
   }
 }
 
-Future<void> driveTelegramSignIn(WidgetTester tester) async {
+Future<void> driveTelegramSignIn(
+  WidgetTester tester, {
+  bool settle = true,
+}) async {
   if (find.byKey(const ValueKey('telegram-api-id')).evaluate().isNotEmpty) {
     await tester.enterText(
       find.byKey(const ValueKey('telegram-api-id')),
@@ -166,5 +169,9 @@ Future<void> driveTelegramSignIn(WidgetTester tester) async {
       i++) {
     await tester.pump(const Duration(milliseconds: 60));
   }
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump(const Duration(milliseconds: 300));
+  }
 }
