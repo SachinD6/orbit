@@ -11,6 +11,7 @@ import 'package:orbit/vault/secret_store.dart';
 import 'package:path/path.dart' as p;
 
 import 'bootstrap_harness.dart';
+import 'telegram_signin_harness.dart';
 
 Future<void> _pumpLibrary(WidgetTester tester) async {
   final store = InMemorySecretStore();
@@ -32,24 +33,34 @@ Future<void> _createFolder(WidgetTester tester, String name) async {
 }
 
 void main() {
-  testWidgets('onboarding creates a vault in one tap without showing the seed',
+  testWidgets('onboarding signs in to Telegram and creates a vault',
       (tester) async {
     final store = InMemorySecretStore();
+    final harness = TelegramSignInHarness();
+    addTearDown(harness.dispose);
 
     final opener = await pumpBootstrap(
       tester,
       store: store,
       support: tempSupport(),
+      telegramCredentialStore: harness.credentials,
+      telegramAuthFactory: harness.authFactory,
+      telegramTransportFactory: harness.transportFactory,
     );
 
     expect(
-      find.text('Your private files, encrypted on your phone.'),
+      find.text('Save your files privately in your own Telegram account. '
+          'Everything stays encrypted.'),
       findsOneWidget,
     );
     expect(find.text('Save your recovery phrase'), findsNothing);
     expect(find.byKey(const ValueKey('phrase-word-0')), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('create-vault')));
+    await tester.tap(find.byKey(const ValueKey('telegram-sign-in')));
+    await tester.pumpAndSettle();
+    await driveTelegramSignIn(tester);
+    expect(find.text("You're connected"), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('telegram-create-vault')));
     await settleOpen(tester, opener);
 
     expect(find.byKey(const ValueKey('category-images')), findsOneWidget);

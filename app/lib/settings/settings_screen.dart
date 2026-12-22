@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -9,6 +10,7 @@ import '../health/health_screen.dart';
 import '../l10n/l10n.dart';
 import '../library/trash_screen.dart';
 import '../main.dart';
+import '../onboarding/telegram_signin_screen.dart';
 import '../security/app_lock_store.dart';
 import '../ui/components.dart';
 import '../ui/gallery.dart';
@@ -18,11 +20,22 @@ import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../updates/update_controller.dart';
 import '../updates/update_sheet.dart';
+import '../vault/secret_store.dart';
+import '../vault/telegram_migration.dart';
 import '../vault/vault_service.dart';
 import 'backup_rules.dart';
 import 'recovery_phrase_screen.dart';
 
 const String orbitSourceUrl = 'https://github.com/SachinD6/orbit';
+
+final telegramBackendProvider = FutureProvider<String>((ref) async {
+  final store = ref.watch(telegramCredentialStoreProvider);
+  try {
+    return await store.readBackend() ?? vaultBackendLocal;
+  } on Object {
+    return vaultBackendLocal;
+  }
+});
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -670,8 +683,115 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
   var _wifiBusy = false;
   var _chargingBusy = false;
   var _cameraBusy = false;
+  var _migrating = false;
 
-  bool get _busy => _wifiBusy || _chargingBusy || _cameraBusy;
+  bool get _busy => _wifiBusy || _chargingBusy || _cameraBusy || _migrating;
+
+  Future<void> _connectTelegramBackup() async {
+    if (_busy) return;
+    final l10n = context.l10n;
+    final confirmed = await OrbitConfirmDialog.show(
+      context,
+      key: const ValueKey('settings-telegram-confirm-dialog'),
+      confirmKey: const ValueKey('settings-telegram-confirm'),
+      title: l10n.settingsTelegramConfirmTitle,
+      body: l10n.settingsTelegramConfirmBody,
+      confirmLabel: l10n.settingsTelegramConfirmAction,
+    );
+    if (!confirmed || !mounted) return;
+    final store = ref.read(telegramCredentialStoreProvider);
+    final support = ref.read(appDirectoryProvider);
+    final result = await Navigator.of(context).push<TelegramSignInResult>(
+      OrbitPageRoute<TelegramSignInResult>(
+        builder: (_) => TelegramSignInScreen(
+          credentialStore: store,
+          authFactory: ref.read(telegramAuthFactoryProvider),
+          transportFactory: ref.read(telegramTransportFactoryProvider),
+          supportDirectory: support,
+          persistOnReady: false,
+        ),
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() => _migrating = true);
+    final progress =
+        ValueNotifier<({int done, int total})>((done: 0, total: 0));
+    var dialogOpen = true;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            key: const ValueKey('settings-telegram-progress-dialog'),
+            title: Text(dialogContext.l10n.settingsTelegramProgressTitle),
+            content: ValueListenableBuilder<({int done, int total})>(
+              valueListenable: progress,
+              builder: (context, value, _) {
+                final l10n = context.l10n;
+                final total = value.total;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(l10n.settingsTelegramProgressBody),
+                    const SizedBox(height: OrbitSpacing.three),
+                    LinearProgressIndicator(
+                      value: total > 0 ? value.done / total : 0,
+                    ),
+                    const SizedBox(height: OrbitSpacing.two),
+                    Text(
+                      total > 0
+                          ? l10n.settingsTelegramProgressCount(
+                              value.done,
+                              value.total,
+                            )
+                          : l10n.settingsTelegramProgressPreparing,
+                      key: const ValueKey('settings-telegram-progress-text'),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ).whenComplete(() => dialogOpen = false),
+    );
+    var migrated = false;
+    try {
+      final session = ref.read(vaultSessionProvider);
+      if (session == null) throw StateError('no vault session');
+      await migrateLocalVaultToTelegram(
+        session: session,
+        db: ref.read(databaseProvider),
+        vaultRoot: ref.read(vaultServiceProvider).vaultRoot ?? support,
+        localGateway: ref.read(telegramGatewayProvider),
+        credentialStore: store,
+        credentials: TelegramAppCredentials(
+          apiId: result.apiId,
+          apiHash: result.apiHash,
+        ),
+        environmentOpener: ref.read(telegramEnvironmentOpenerProvider),
+        support: support,
+        onProgress: (done, total) {
+          progress.value = (done: done, total: total);
+        },
+      );
+      migrated = true;
+    } on Object {
+      if (!mounted) return;
+      OrbitToast.show(context, l10n.settingsTelegramMigrateFailed);
+    } finally {
+      if (dialogOpen && mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+      if (mounted) setState(() => _migrating = false);
+    }
+    if (!migrated || !mounted) return;
+    await ref.read(vaultReopenProvider)();
+  }
 
   Future<void> _saveWifi(bool value) async {
     if (_busy) return;
@@ -762,6 +882,9 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
     final rules =
         ref.watch(backupRulesProvider).valueOrNull ?? const BackupRules();
     final cameraPath = rules.cameraFolderPath;
+    final telegramConnected =
+        (ref.watch(telegramBackendProvider).valueOrNull ?? vaultBackendLocal) ==
+            vaultBackendTelegram;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -771,6 +894,35 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
           child: OrbitCard(
             child: Column(
               children: [
+                _SettingsTile(
+                  key: const ValueKey('settings-telegram-backup'),
+                  icon: telegramConnected
+                      ? Icons.cloud_done_outlined
+                      : Icons.cloud_upload_outlined,
+                  tint: telegramConnected
+                      ? OrbitColors.success
+                      : OrbitColors.accent,
+                  title: telegramConnected
+                      ? l10n.settingsTelegramConnectedTitle
+                      : l10n.settingsTelegramBackupTitle,
+                  subtitle: telegramConnected
+                      ? l10n.settingsTelegramConnectedSubtitle
+                      : l10n.settingsTelegramBackupSubtitle,
+                  trailingIcon:
+                      telegramConnected ? null : Icons.chevron_right_rounded,
+                  trailing: telegramConnected
+                      ? Icon(
+                          Icons.check_circle_rounded,
+                          size: 20,
+                          color: OrbitColors.success,
+                        )
+                      : null,
+                  busy: _migrating,
+                  onTap: telegramConnected || _migrating
+                      ? null
+                      : _connectTelegramBackup,
+                ),
+                const OrbitRowDivider(indent: 64),
                 _BackupSwitchTile(
                   switchKey: const ValueKey('backup-wifi-only'),
                   icon: Icons.wifi_outlined,

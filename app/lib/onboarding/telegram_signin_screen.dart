@@ -129,6 +129,7 @@ class TelegramSignInScreen extends StatefulWidget {
     this.supportDirectory,
     this.openUrl,
     this.bundledCredentials,
+    this.persistOnReady = true,
   });
 
   final TelegramCredentialStore credentialStore;
@@ -140,6 +141,10 @@ class TelegramSignInScreen extends StatefulWidget {
   /// Overrides the build-time Orbit credentials in tests. Production leaves
   /// this null and reads [bundledTelegramCredentials].
   final TelegramAppCredentials? bundledCredentials;
+
+  /// Settings migration turns this off so credentials switch only after the
+  /// Telegram channel and metadata are ready.
+  final bool persistOnReady;
 
   @override
   State<TelegramSignInScreen> createState() => _TelegramSignInScreenState();
@@ -202,7 +207,10 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     if (!mounted) return;
     setState(() {
       _creatingAuth = false;
-      if (_auth == null) _bundledFailed = true;
+      if (_auth == null) {
+        _bundledFailed = true;
+        _error = null;
+      }
     });
   }
 
@@ -451,19 +459,21 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
       return;
     }
     _completing = true;
-    try {
-      await widget.credentialStore.saveCredentials(
-        apiId: apiId,
-        apiHash: apiHash,
-        backend: vaultBackendTelegram,
-      );
-      // Keep any stored chat id. VaultEnvironment.open trial-decrypts it
-      // and falls back to discovered channels before trusting it.
-    } on Object {
-      _completing = false;
-      if (!mounted) return;
-      _setError(context.l10n.telegramSaveCredentialsFailed);
-      return;
+    if (widget.persistOnReady) {
+      try {
+        await widget.credentialStore.saveCredentials(
+          apiId: apiId,
+          apiHash: apiHash,
+          backend: vaultBackendTelegram,
+        );
+        // Keep any stored chat id. VaultEnvironment.open trial-decrypts it
+        // and falls back to discovered channels before trusting it.
+      } on Object {
+        _completing = false;
+        if (!mounted) return;
+        _setError(context.l10n.telegramSaveCredentialsFailed);
+        return;
+      }
     }
     if (!mounted) return;
     Navigator.of(context).pop(
@@ -579,7 +589,17 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
 
   Widget _buildContent() {
     if (_auth == null) {
-      if (_bundled != null && !_bundledFailed) {
+      if (_bundled != null) {
+        if (_bundledFailed) {
+          return _stepShell(
+            title: context.l10n.welcomeTelegramSignIn,
+            subtitle: context.l10n.telegramCouldNotContinue,
+            children: const [],
+            primaryKey: null,
+            primaryLabel: null,
+            onPrimary: null,
+          );
+        }
         return _waitingStep(context.l10n.telegramConnecting);
       }
       return _credentialsStep();
@@ -914,6 +934,15 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
           key: const ValueKey('telegram-back'),
           onPressed: _completing ? null : _goBack,
           child: Text(l10n.actionBack),
+        ),
+        const SizedBox(height: OrbitSpacing.three),
+        Text(
+          l10n.telegramLegalDisclosure,
+          key: const ValueKey('telegram-legal-disclosure'),
+          textAlign: TextAlign.center,
+          style: textTheme.bodySmall?.copyWith(
+            color: OrbitColors.textSecondary,
+          ),
         ),
       ],
     );

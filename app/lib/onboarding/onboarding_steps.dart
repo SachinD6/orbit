@@ -7,16 +7,14 @@ import 'onboarding_theme.dart';
 class WelcomeStep extends StatelessWidget {
   const WelcomeStep({
     super.key,
-    required this.onCreateVault,
+    required this.onTelegramSignIn,
     required this.onRestore,
-    this.onTelegramSignIn,
     this.saving = false,
     this.error,
   });
 
-  final VoidCallback onCreateVault;
+  final VoidCallback onTelegramSignIn;
   final VoidCallback onRestore;
-  final VoidCallback? onTelegramSignIn;
   final bool saving;
   final String? error;
 
@@ -87,43 +85,127 @@ class WelcomeStep extends StatelessWidget {
         ),
         const Spacer(flex: 3),
         _PrimaryButton(
-          key: const ValueKey('create-vault'),
-          label: l10n.welcomeCreateVault,
-          busyLabel: l10n.welcomeCreatingVault,
+          key: const ValueKey('telegram-sign-in'),
+          label: l10n.welcomeTelegramSignIn,
           busy: saving,
-          icon: Icons.lock_rounded,
-          onPressed: saving ? null : onCreateVault,
+          icon: Icons.send_rounded,
+          onPressed: saving ? null : onTelegramSignIn,
         ),
-        const SizedBox(height: OrbitSpacing.three),
+        const SizedBox(height: OrbitSpacing.two),
         SizedBox(
           width: double.infinity,
-          child: OutlinedButton.icon(
+          child: TextButton.icon(
             key: const ValueKey('restore-instead'),
             onPressed: saving ? null : onRestore,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(double.infinity, 48),
+            ),
             icon: const Icon(Icons.settings_backup_restore_rounded, size: 18),
             label: Text(l10n.welcomeRestoreVault),
           ),
         ),
-        if (onTelegramSignIn != null) ...[
+        if (error != null) ...[
           const SizedBox(height: OrbitSpacing.three),
-          SizedBox(
-            width: double.infinity,
-            child: TextButton.icon(
-              key: const ValueKey('telegram-sign-in'),
-              onPressed: saving ? null : onTelegramSignIn,
-              icon: const Icon(Icons.send_rounded, size: 18),
-              label: Text(l10n.welcomeTelegramSignIn),
-            ),
-          ),
-          const SizedBox(height: OrbitSpacing.one),
-          Text(
-            l10n.welcomeTelegramOptional,
-            textAlign: TextAlign.center,
-            style: textTheme.bodySmall?.copyWith(
-              color: OrbitColors.textSecondary,
-            ),
+          _InlineError(
+            key: const ValueKey('create-error'),
+            text: error!,
           ),
         ],
+        const SizedBox(height: OrbitSpacing.four),
+      ],
+    );
+  }
+}
+
+class TelegramConfirmStep extends StatelessWidget {
+  const TelegramConfirmStep({
+    super.key,
+    required this.onBack,
+    required this.onCreateVault,
+    required this.onRestoreExisting,
+    this.saving = false,
+    this.error,
+  });
+
+  final VoidCallback onBack;
+  final VoidCallback onCreateVault;
+  final VoidCallback onRestoreExisting;
+  final bool saving;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final l10n = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Material(
+            color: OrbitColors.surfaceRaised,
+            shape: CircleBorder(
+              side: BorderSide(color: OrbitColors.hairline),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: IconButton(
+              key: const ValueKey('telegram-confirm-back'),
+              onPressed: saving ? null : onBack,
+              tooltip: l10n.restoreBackTooltip,
+              icon: const Icon(Icons.arrow_back_rounded, size: 21),
+            ),
+          ),
+        ),
+        const SizedBox(height: OrbitSpacing.three),
+        Center(
+          child: IconBadge(
+            icon: Icons.check_rounded,
+            color: OrbitColors.accent,
+            filled: true,
+            size: 44,
+          ),
+        ),
+        const SizedBox(height: OrbitSpacing.three),
+        Semantics(
+          header: true,
+          child: Text(
+            l10n.telegramConfirmTitle,
+            key: const ValueKey('telegram-confirm-title'),
+            textAlign: TextAlign.center,
+            style: textTheme.headlineSmall,
+          ),
+        ),
+        const SizedBox(height: OrbitSpacing.four),
+        _PrimaryButton(
+          key: const ValueKey('telegram-create-vault'),
+          label: l10n.telegramCreateVault,
+          busyLabel: l10n.telegramCreatingVault,
+          busy: saving,
+          icon: Icons.add_rounded,
+          onPressed: saving ? null : onCreateVault,
+        ),
+        const SizedBox(height: OrbitSpacing.one),
+        Text(
+          l10n.telegramCreateVaultHelper,
+          textAlign: TextAlign.center,
+          style: textTheme.bodySmall,
+        ),
+        const SizedBox(height: OrbitSpacing.four),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            key: const ValueKey('telegram-restore-existing'),
+            onPressed: saving ? null : onRestoreExisting,
+            icon: const Icon(Icons.settings_backup_restore_rounded, size: 18),
+            label: Text(l10n.telegramRestoreExisting),
+          ),
+        ),
+        const SizedBox(height: OrbitSpacing.one),
+        Text(
+          l10n.telegramRestoreExistingHelper,
+          textAlign: TextAlign.center,
+          style: textTheme.bodySmall,
+        ),
         if (error != null) ...[
           const SizedBox(height: OrbitSpacing.three),
           _InlineError(
@@ -321,7 +403,7 @@ class RestoreStep extends StatelessWidget {
                       key: const ValueKey('restore-create-new-vault'),
                       onPressed: saving ? null : onCreateNewVault,
                       icon: const Icon(Icons.add_rounded, size: 18),
-                      label: Text(l10n.welcomeCreateVault),
+                      label: Text(l10n.telegramCreateVault),
                     ),
                   ],
                 ],

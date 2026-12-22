@@ -274,6 +274,44 @@ class AppLocalizationsHi extends AppLocalizations {
   String get settingsBackupCameraRemove => 'हटाएँ';
 
   @override
+  String get settingsTelegramBackupTitle => 'Telegram में बैकअप';
+
+  @override
+  String get settingsTelegramBackupSubtitle => 'एन्क्रिप्टेड फ़ाइलें अपने निजी चैनल में सहेजें। वही रिकवरी वाक्यांश।';
+
+  @override
+  String get settingsTelegramConnectedTitle => 'Telegram बैकअप जुड़ा है';
+
+  @override
+  String get settingsTelegramConnectedSubtitle => 'एन्क्रिप्टेड फ़ाइलें आपके निजी Telegram चैनल में सहेजी जाती हैं।';
+
+  @override
+  String get settingsTelegramConfirmTitle => 'Telegram में बैकअप लें?';
+
+  @override
+  String get settingsTelegramConfirmBody => 'आप फ़ोन से साइन इन करेंगे। Orbit एक निजी चैनल बनाएगा, आपकी एन्क्रिप्टेड फ़ाइलें अपलोड करेगा और वही रिकवरी वाक्यांश रखेगा।';
+
+  @override
+  String get settingsTelegramConfirmAction => 'जारी रखें';
+
+  @override
+  String get settingsTelegramProgressTitle => 'Telegram में बैकअप बन रहा है';
+
+  @override
+  String get settingsTelegramProgressBody => 'एन्क्रिप्टेड फ़ाइलें अपलोड होने तक ऐप खुला रखें।';
+
+  @override
+  String get settingsTelegramProgressPreparing => 'आपका बैकअप तैयार हो रहा है...';
+
+  @override
+  String settingsTelegramProgressCount(int done, int total) {
+    return '$done / $total एन्क्रिप्टेड हिस्से';
+  }
+
+  @override
+  String get settingsTelegramMigrateFailed => 'Telegram में बैकअप नहीं बन सका। आपका वॉल्ट अभी भी इसी फ़ोन पर स्थानीय है। अपना कनेक्शन जाँचें और फिर से कोशिश करें।';
+
+  @override
   String get settingsDataSection => 'डेटा';
 
   @override
@@ -316,7 +354,7 @@ class AppLocalizationsHi extends AppLocalizations {
   String get settingsWhereFilesTitle => 'फ़ाइलें कहाँ रहती हैं';
 
   @override
-  String get settingsWhereFilesSubtitle => 'स्थानीय वॉल्ट इसी फ़ोन पर रहते हैं। सेटअप के दौरान Telegram से साइन इन करने पर एन्क्रिप्टेड फ़ाइलें आपके अपने चैनल में सहेजी जाती हैं।';
+  String get settingsWhereFilesSubtitle => 'स्थानीय वॉल्ट इसी फ़ोन पर रहते हैं। सेटअप के दौरान या सेटिंग्स में Telegram जोड़कर एन्क्रिप्टेड फ़ाइलें अपने चैनल में सहेजें।';
 
   @override
   String get settingsDesignGalleryTitle => 'डिज़ाइन गैलरी';
@@ -495,25 +533,16 @@ class AppLocalizationsHi extends AppLocalizations {
   String get restoreErrorBadChecksum => 'ये शब्द मान्य रिकवरी वाक्यांश नहीं बनाते।';
 
   @override
-  String get welcomeTagline => 'आपकी निजी फ़ाइलें, आपके फ़ोन पर एन्क्रिप्टेड।';
+  String get welcomeTagline => 'अपनी फ़ाइलें निजी तौर पर अपने Telegram खाते में सहेजें। सब कुछ एन्क्रिप्टेड रहता है।';
 
   @override
-  String get welcomeNoAccount => 'कोई खाता नहीं। कोई सर्वर नहीं।';
-
-  @override
-  String get welcomeCreateVault => 'वॉल्ट बनाएँ';
-
-  @override
-  String get welcomeCreatingVault => 'वॉल्ट बनाया जा रहा है...';
+  String get welcomeNoAccount => 'कोई Orbit खाता नहीं। कोई Orbit सर्वर नहीं।';
 
   @override
   String get welcomeRestoreVault => 'वॉल्ट पुनर्स्थापित करें';
 
   @override
   String get welcomeTelegramSignIn => 'Telegram से साइन इन करें';
-
-  @override
-  String get welcomeTelegramOptional => 'वैकल्पिक। केवल Telegram बैकअप के लिए।';
 
   @override
   String get restoreBackTooltip => 'स्वागत पर वापस जाएँ';
@@ -543,13 +572,31 @@ class AppLocalizationsHi extends AppLocalizations {
   String get restoreTelegramConnect => 'Telegram खाता जोड़ें';
 
   @override
+  String get telegramConfirmTitle => 'आप जुड़ गए हैं';
+
+  @override
+  String get telegramCreateVault => 'नया वॉल्ट बनाएँ';
+
+  @override
+  String get telegramCreatingVault => 'वॉल्ट बनाया जा रहा है...';
+
+  @override
+  String get telegramCreateVaultHelper => 'नई शुरुआत करें।';
+
+  @override
+  String get telegramRestoreExisting => 'मौजूदा वॉल्ट पुनर्स्थापित करें';
+
+  @override
+  String get telegramRestoreExistingHelper => 'अपना 24 शब्दों वाला रिकवरी वाक्यांश इस्तेमाल करें।';
+
+  @override
   String get telegramFilledFromClipboard => 'क्लिपबोर्ड से भरा गया।';
 
   @override
   String get telegramBrowserFailed => 'ब्राउज़र नहीं खुल सका। my.telegram.org/apps पर जाएँ';
 
   @override
-  String get telegramCouldNotContinue => 'Telegram आगे नहीं बढ़ सका। फिर से कोशिश करें।';
+  String get telegramCouldNotContinue => 'Telegram से कनेक्ट नहीं हो सका। फिर से कोशिश करें।';
 
   @override
   String get telegramEnterApiId => 'मान्य API ID दर्ज करें।';
@@ -558,10 +605,10 @@ class AppLocalizationsHi extends AppLocalizations {
   String get telegramEnterApiHash => 'अपना API हैश दर्ज करें।';
 
   @override
-  String get telegramMissingCredentials => 'Telegram साइन-इन में ऐप की क्रेडेंशियल्स नहीं हैं।';
+  String get telegramMissingCredentials => 'साइन-इन शुरू नहीं हो सका। फिर से कोशिश करें।';
 
   @override
-  String get telegramSaveCredentialsFailed => 'आपकी Telegram क्रेडेंशियल्स सहेजी नहीं जा सकीं। फिर से कोशिश करें।';
+  String get telegramSaveCredentialsFailed => 'आपका Telegram साइन-इन सहेजा नहीं जा सका। फिर से कोशिश करें।';
 
   @override
   String get telegramEnterPhone => 'अपना फ़ोन नंबर दर्ज करें।';
@@ -600,7 +647,10 @@ class AppLocalizationsHi extends AppLocalizations {
   String get telegramConnecting => 'Telegram से कनेक्ट हो रहा है...';
 
   @override
-  String get telegramCredentialsSubtitle => 'Orbit एक एन्क्रिप्टेड वॉल्ट को आपके स्वयं के चैनल में रखने के लिए Telegram API का उपयोग करता है। Orbit का Telegram से कोई संबंध नहीं है।';
+  String get telegramCredentialsSubtitle => 'जारी रखने के लिए अपनी Telegram ऐप का विवरण दर्ज करें।';
+
+  @override
+  String get telegramLegalDisclosure => 'Orbit Telegram API का उपयोग करता है और Telegram से संबद्ध नहीं है।';
 
   @override
   String get telegramOpenApiPage => 'my.telegram.org खोलें';

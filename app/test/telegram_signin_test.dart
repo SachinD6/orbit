@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,7 @@ import 'package:orbit/onboarding/onboarding_screen.dart';
 import 'package:orbit/onboarding/telegram_signin_screen.dart';
 import 'package:orbit/telegram_gateway/bundled_telegram_credentials.dart';
 import 'package:orbit/telegram_gateway/tdlib_auth.dart';
+import 'package:orbit/vault/recovery_phrase.dart';
 import 'package:orbit/vault/secret_store.dart';
 
 const _apiHash = 'super-secret-api-hash';
@@ -129,6 +131,7 @@ Future<_Harness> _pumpSignIn(
   required InMemoryTelegramCredentialStore credentials,
   _Harness? harness,
   TelegramAppCredentials? bundledCredentials,
+  bool persistOnReady = true,
 }) async {
   final h = harness ?? _Harness();
   tester.view.physicalSize = const Size(600, 1600);
@@ -151,6 +154,7 @@ Future<_Harness> _pumpSignIn(
                     transportFactory: h.transportFactory,
                     supportDirectory: h.support,
                     bundledCredentials: bundledCredentials,
+                    persistOnReady: persistOnReady,
                   ),
                 ),
               );
@@ -298,6 +302,11 @@ void main() {
     expect(find.byKey(const ValueKey('telegram-api-hash')), findsNothing);
     await _pumpUntil(tester, find.byKey(const ValueKey('telegram-phone')));
     expect(find.byKey(const ValueKey('telegram-phone')), findsOneWidget);
+    expect(
+      find.text('Orbit uses the Telegram API and is not affiliated with '
+          'Telegram.'),
+      findsOneWidget,
+    );
     expect(harness.requestedApiId, 424242);
     expect(harness.requestedApiHash, _apiHash);
     expect(harness.transport.sent.first['@type'], 'setTdlibParameters');
@@ -335,6 +344,44 @@ void main() {
     expect(credentials.values[telegramBackendStorageKey], 'telegram');
 
     await _stop(tester);
+  });
+
+  testWidgets('bundled builds never fall back to API ID or hash fields',
+      (tester) async {
+    final credentials = InMemoryTelegramCredentialStore();
+    final support = Directory.systemTemp.createTempSync('orbit-bundled-fail-');
+    addTearDown(() {
+      if (support.existsSync()) support.deleteSync(recursive: true);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TelegramSignInScreen(
+          credentialStore: credentials,
+          transportFactory: () => _ScriptedTransport(),
+          authFactory: ({
+            required transport,
+            required apiId,
+            required apiHash,
+            required supportDirectory,
+          }) =>
+              throw const TdlibAuthException('boom'),
+          supportDirectory: support,
+          bundledCredentials: const TelegramAppCredentials(
+            apiId: 424242,
+            apiHash: _apiHash,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('telegram-api-id')), findsNothing);
+    expect(find.byKey(const ValueKey('telegram-api-hash')), findsNothing);
+    expect(
+        find.text('Could not connect to Telegram. Try again.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('telegram-legal-disclosure')),
+        findsOneWidget);
+    expect(credentials.values, isEmpty);
   });
 
   testWidgets('open API page button opens my.telegram.org/apps',
@@ -533,6 +580,45 @@ void main() {
     await _stop(tester);
   });
 
+  testWidgets('persistOnReady false returns the result without saving',
+      (tester) async {
+    final credentials = InMemoryTelegramCredentialStore();
+    final harness = await _pumpSignIn(
+      tester,
+      credentials: credentials,
+      persistOnReady: false,
+    );
+
+    await _driveToPhone(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('telegram-phone')),
+      '+15551234567',
+    );
+    await tester.tap(find.byKey(const ValueKey('telegram-phone-submit')));
+    await tester.pump();
+    await _pumpUntil(tester, find.byKey(const ValueKey('telegram-code')));
+    await tester.enterText(
+        find.byKey(const ValueKey('telegram-code')), '12345');
+    await tester.tap(find.byKey(const ValueKey('telegram-code-submit')));
+    await tester.pump();
+    await _pumpUntil(tester, find.byKey(const ValueKey('telegram-password')));
+    await tester.enterText(
+      find.byKey(const ValueKey('telegram-password')),
+      'correct horse',
+    );
+    await tester.tap(find.byKey(const ValueKey('telegram-password-submit')));
+    await tester.pump();
+    await _pumpUntil(tester, find.byKey(const ValueKey('open-signin')));
+    await tester.pumpAndSettle();
+
+    expect(harness.returned, isTrue);
+    expect(harness.result, isNotNull);
+    expect(harness.result!.apiId, 424242);
+    expect(credentials.values, isEmpty);
+
+    await _stop(tester);
+  });
+
   testWidgets('backing out before ready saves nothing', (tester) async {
     final credentials = InMemoryTelegramCredentialStore();
     final harness = await _pumpSignIn(tester, credentials: credentials);
@@ -609,7 +695,7 @@ void main() {
     await _stop(tester);
   });
 
-  testWidgets('telegram sign-in creates the vault directly without a phrase',
+  testWidgets('telegram sign-in confirms before creating a Telegram vault',
       (tester) async {
     final harness = _Harness();
     final credentials = harness.credentials;
@@ -667,34 +753,28 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
 
-    // Sign-in alone must not silently create an empty vault. The user lands
-    // on Restore (enter the phrase) and can explicitly create a new vault.
+    // Sign-in alone must not silently create an empty vault.
     expect(created, isNull);
-    expect(find.byKey(const ValueKey('restore-phrase')), findsOneWidget);
-
-    // The connected detail reads as the step subtitle, above the phrase
-    // field, and creating a new vault is a proper button, not a text link.
-    final connectedDetail = find.text(
-      'Telegram account connected. Restore to open your vault.',
-    );
-    expect(connectedDetail, findsOneWidget);
     expect(
-      tester.getTopLeft(connectedDetail).dy,
-      lessThan(
-        tester.getTopLeft(find.byKey(const ValueKey('restore-phrase'))).dy,
+        find.byKey(const ValueKey('telegram-confirm-title')), findsOneWidget);
+    expect(find.text("You're connected"), findsOneWidget);
+    expect(find.text('Create new vault'), findsOneWidget);
+    expect(find.text('Restore existing vault'), findsOneWidget);
+    expect(find.text('Start fresh.'), findsOneWidget);
+    expect(find.text('Use your 24-word recovery phrase.'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('telegram-create-vault')),
+        matching: find.byWidgetPredicate((w) => w is FilledButton),
       ),
+      findsOneWidget,
     );
     expect(
-      tester.widget(
-        find.byKey(const ValueKey('restore-create-new-vault')),
-      ),
+      tester.widget(find.byKey(const ValueKey('telegram-restore-existing'))),
       isA<OutlinedButton>(),
     );
 
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('restore-create-new-vault')),
-    );
-    await tester.tap(find.byKey(const ValueKey('restore-create-new-vault')));
+    await tester.tap(find.byKey(const ValueKey('telegram-create-vault')));
     await tester.pumpAndSettle();
 
     expect(created, isNotNull);
@@ -705,6 +785,151 @@ void main() {
     expect(await credentials.readBackend(), vaultBackendTelegram);
     expect((await credentials.readCredentials())!.apiId, 424242);
     expect(await credentials.readChatId(), isNull);
+
+    await _stop(tester);
+  });
+
+  testWidgets('confirmation restore existing opens the phrase step',
+      (tester) async {
+    final harness = _Harness();
+    tester.view.physicalSize = const Size(600, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(harness.disposeDir);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OnboardingScreen(
+          secretStore: InMemorySecretStore(),
+          onVaultCreated: (_, __) {},
+          telegramCredentialStore: harness.credentials,
+          telegramAuthFactory: harness.authFactory,
+          telegramTransportFactory: harness.transportFactory,
+          supportDirectory: harness.support,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('telegram-sign-in')));
+    await tester.pumpAndSettle();
+    await _driveToPhone(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('telegram-phone')),
+      '+15551234567',
+    );
+    await tester.tap(find.byKey(const ValueKey('telegram-phone-submit')));
+    await tester.pump();
+    await _pumpUntil(tester, find.byKey(const ValueKey('telegram-code')));
+    await tester.enterText(
+        find.byKey(const ValueKey('telegram-code')), '12345');
+    await tester.tap(find.byKey(const ValueKey('telegram-code-submit')));
+    await tester.pump();
+    await _pumpUntil(tester, find.byKey(const ValueKey('telegram-password')));
+    await tester.enterText(
+      find.byKey(const ValueKey('telegram-password')),
+      'correct horse',
+    );
+    await tester.tap(find.byKey(const ValueKey('telegram-password-submit')));
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('telegram-restore-existing')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('restore-phrase')), findsOneWidget);
+    expect(
+      find.text('Telegram account connected. Restore to open your vault.'),
+      findsOneWidget,
+    );
+    expect(
+        find.byKey(const ValueKey('restore-create-new-vault')), findsOneWidget);
+
+    await _stop(tester);
+  });
+
+  testWidgets('restore can connect Telegram and then restore with the phrase',
+      (tester) async {
+    final harness = _Harness();
+    final secretStore = InMemorySecretStore();
+    VaultSession? created;
+    VaultOpenIntent? createdIntent;
+    tester.view.physicalSize = const Size(600, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(harness.disposeDir);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OnboardingScreen(
+          secretStore: secretStore,
+          onVaultCreated: (session, intent) {
+            created = session;
+            createdIntent = intent;
+          },
+          telegramCredentialStore: harness.credentials,
+          telegramAuthFactory: harness.authFactory,
+          telegramTransportFactory: harness.transportFactory,
+          supportDirectory: harness.support,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final restore = find.byKey(const ValueKey('restore-instead'));
+    await tester.ensureVisible(restore);
+    await tester.tap(restore);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('restore-telegram-sign-in')),
+    );
+    await tester.tap(find.byKey(const ValueKey('restore-telegram-sign-in')));
+    await tester.pumpAndSettle();
+
+    await _driveToPhone(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('telegram-phone')),
+      '+15551234567',
+    );
+    await tester.tap(find.byKey(const ValueKey('telegram-phone-submit')));
+    await tester.pump();
+    await _pumpUntil(tester, find.byKey(const ValueKey('telegram-code')));
+    await tester.enterText(
+        find.byKey(const ValueKey('telegram-code')), '12345');
+    await tester.tap(find.byKey(const ValueKey('telegram-code-submit')));
+    await tester.pump();
+    await _pumpUntil(tester, find.byKey(const ValueKey('telegram-password')));
+    await tester.enterText(
+      find.byKey(const ValueKey('telegram-password')),
+      'correct horse',
+    );
+    await tester.tap(find.byKey(const ValueKey('telegram-password-submit')));
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('restore-phrase')), findsOneWidget);
+    expect(
+      find.text('Telegram account connected. Restore to open your vault.'),
+      findsOneWidget,
+    );
+    final key = generateMasterKey(random: Random(33));
+    final phrase = encodePhrase(key);
+    await tester.enterText(
+      find.byKey(const ValueKey('restore-phrase')),
+      phrase,
+    );
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('restore-vault-submit')));
+    await tester.pumpAndSettle();
+
+    expect(created, isNotNull);
+    expect(createdIntent, VaultOpenIntent.restoreFromPhrase);
+    expect(await secretStore.exists(), isTrue);
+    expect(
+      await harness.credentials.readBackend(),
+      vaultBackendTelegram,
+    );
+    expect((await harness.credentials.readCredentials())!.apiId, 424242);
 
     await _stop(tester);
   });

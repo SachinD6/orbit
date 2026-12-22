@@ -137,7 +137,13 @@ class VaultEnvironment {
         gateway = await LocalGateway.open(root);
         metadata = LocalMetadataGateway(root);
       }
-      if (intent == VaultOpenIntent.restoreFromPhrase) {
+      // A local-to-Telegram migration sets this flag before switching stored
+      // credentials. Replaying restoreInto swaps local part refs for the
+      // Telegram refs even when the process died before the clean reopen.
+      final pendingRestore = credentials != null &&
+          intent == VaultOpenIntent.reopen &&
+          await credentialStore!.readPendingRestore();
+      if (intent == VaultOpenIntent.restoreFromPhrase || pendingRestore) {
         final restored = await MetadataSync(
           gateway: metadata,
           metadataKey: session.metadataKey,
@@ -149,6 +155,9 @@ class VaultEnvironment {
             backend:
                 credentials != null ? vaultBackendTelegram : vaultBackendLocal,
           );
+        }
+        if (pendingRestore) {
+          await credentialStore.clearPendingRestore();
         }
       }
       if (credentials != null) {

@@ -33,6 +33,7 @@ Future<UiApp> startUi(
   HybridClock Function()? clock,
   double width = 600,
   double height = 1600,
+  TelegramCredentialStore? telegramCredentialStore,
   List<Override> overrides = const [],
 }) async {
   tester.view.physicalSize = Size(width, height);
@@ -56,6 +57,9 @@ Future<UiApp> startUi(
         secretStoreProvider.overrideWithValue(store),
         databaseProvider.overrideWithValue(db),
         vaultSessionProvider.overrideWith((ref) => session),
+        telegramCredentialStoreProvider.overrideWithValue(
+          telegramCredentialStore ?? InMemoryTelegramCredentialStore(),
+        ),
         telegramGatewayProvider.overrideWithValue(gateway),
         metadataGatewayProvider.overrideWithValue(metadata),
         appDirectoryProvider.overrideWithValue(root),

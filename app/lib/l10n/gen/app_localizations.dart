@@ -559,6 +559,78 @@ abstract class AppLocalizations {
   /// **'Remove'**
   String get settingsBackupCameraRemove;
 
+  /// No description provided for @settingsTelegramBackupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Back up to Telegram'**
+  String get settingsTelegramBackupTitle;
+
+  /// No description provided for @settingsTelegramBackupSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Store encrypted files in your own private channel. Same recovery phrase.'**
+  String get settingsTelegramBackupSubtitle;
+
+  /// No description provided for @settingsTelegramConnectedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Telegram backup connected'**
+  String get settingsTelegramConnectedTitle;
+
+  /// No description provided for @settingsTelegramConnectedSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted files are stored in your own private Telegram channel.'**
+  String get settingsTelegramConnectedSubtitle;
+
+  /// No description provided for @settingsTelegramConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Back up to Telegram?'**
+  String get settingsTelegramConfirmTitle;
+
+  /// No description provided for @settingsTelegramConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You will sign in with your phone. Orbit will create a private channel, upload your encrypted files, and keep the same recovery phrase.'**
+  String get settingsTelegramConfirmBody;
+
+  /// No description provided for @settingsTelegramConfirmAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get settingsTelegramConfirmAction;
+
+  /// No description provided for @settingsTelegramProgressTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Backing up to Telegram'**
+  String get settingsTelegramProgressTitle;
+
+  /// No description provided for @settingsTelegramProgressBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the app open while encrypted files upload.'**
+  String get settingsTelegramProgressBody;
+
+  /// No description provided for @settingsTelegramProgressPreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing your backup...'**
+  String get settingsTelegramProgressPreparing;
+
+  /// No description provided for @settingsTelegramProgressCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total} encrypted parts'**
+  String settingsTelegramProgressCount(int done, int total);
+
+  /// No description provided for @settingsTelegramMigrateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not back up to Telegram. Your vault is still local on this phone. Check your connection and try again.'**
+  String get settingsTelegramMigrateFailed;
+
   /// No description provided for @settingsDataSection.
   ///
   /// In en, this message translates to:
@@ -646,7 +718,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsWhereFilesSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Local vaults stay on this phone. Signing in with Telegram during setup stores encrypted files in your own channel.'**
+  /// **'Local vaults stay on this phone. Connect Telegram during setup or in Settings to store encrypted files in your own channel.'**
   String get settingsWhereFilesSubtitle;
 
   /// No description provided for @settingsDesignGalleryTitle.
@@ -976,26 +1048,14 @@ abstract class AppLocalizations {
   /// No description provided for @welcomeTagline.
   ///
   /// In en, this message translates to:
-  /// **'Your private files, encrypted on your phone.'**
+  /// **'Save your files privately in your own Telegram account. Everything stays encrypted.'**
   String get welcomeTagline;
 
   /// No description provided for @welcomeNoAccount.
   ///
   /// In en, this message translates to:
-  /// **'No account. No server.'**
+  /// **'No Orbit account. No Orbit server.'**
   String get welcomeNoAccount;
-
-  /// No description provided for @welcomeCreateVault.
-  ///
-  /// In en, this message translates to:
-  /// **'Create vault'**
-  String get welcomeCreateVault;
-
-  /// No description provided for @welcomeCreatingVault.
-  ///
-  /// In en, this message translates to:
-  /// **'Creating vault...'**
-  String get welcomeCreatingVault;
 
   /// No description provided for @welcomeRestoreVault.
   ///
@@ -1008,12 +1068,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sign in with Telegram'**
   String get welcomeTelegramSignIn;
-
-  /// No description provided for @welcomeTelegramOptional.
-  ///
-  /// In en, this message translates to:
-  /// **'Optional. Only for Telegram backup.'**
-  String get welcomeTelegramOptional;
 
   /// No description provided for @restoreBackTooltip.
   ///
@@ -1069,6 +1123,42 @@ abstract class AppLocalizations {
   /// **'Connect Telegram account'**
   String get restoreTelegramConnect;
 
+  /// No description provided for @telegramConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re connected'**
+  String get telegramConfirmTitle;
+
+  /// No description provided for @telegramCreateVault.
+  ///
+  /// In en, this message translates to:
+  /// **'Create new vault'**
+  String get telegramCreateVault;
+
+  /// No description provided for @telegramCreatingVault.
+  ///
+  /// In en, this message translates to:
+  /// **'Creating vault...'**
+  String get telegramCreatingVault;
+
+  /// No description provided for @telegramCreateVaultHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Start fresh.'**
+  String get telegramCreateVaultHelper;
+
+  /// No description provided for @telegramRestoreExisting.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore existing vault'**
+  String get telegramRestoreExisting;
+
+  /// No description provided for @telegramRestoreExistingHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Use your 24-word recovery phrase.'**
+  String get telegramRestoreExistingHelper;
+
   /// No description provided for @telegramFilledFromClipboard.
   ///
   /// In en, this message translates to:
@@ -1084,7 +1174,7 @@ abstract class AppLocalizations {
   /// No description provided for @telegramCouldNotContinue.
   ///
   /// In en, this message translates to:
-  /// **'Telegram could not continue. Try again.'**
+  /// **'Could not connect to Telegram. Try again.'**
   String get telegramCouldNotContinue;
 
   /// No description provided for @telegramEnterApiId.
@@ -1102,13 +1192,13 @@ abstract class AppLocalizations {
   /// No description provided for @telegramMissingCredentials.
   ///
   /// In en, this message translates to:
-  /// **'Telegram sign-in is missing its app credentials.'**
+  /// **'Sign-in could not start. Try again.'**
   String get telegramMissingCredentials;
 
   /// No description provided for @telegramSaveCredentialsFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not save your Telegram credentials. Try again.'**
+  /// **'Could not save your Telegram sign-in. Try again.'**
   String get telegramSaveCredentialsFailed;
 
   /// No description provided for @telegramEnterPhone.
@@ -1186,8 +1276,14 @@ abstract class AppLocalizations {
   /// No description provided for @telegramCredentialsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Orbit uses the Telegram API to store an encrypted vault in a channel you own. Orbit is not affiliated with Telegram.'**
+  /// **'Enter your own Telegram app details to continue.'**
   String get telegramCredentialsSubtitle;
+
+  /// No description provided for @telegramLegalDisclosure.
+  ///
+  /// In en, this message translates to:
+  /// **'Orbit uses the Telegram API and is not affiliated with Telegram.'**
+  String get telegramLegalDisclosure;
 
   /// No description provided for @telegramOpenApiPage.
   ///

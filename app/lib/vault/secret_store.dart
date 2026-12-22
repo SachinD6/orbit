@@ -100,6 +100,7 @@ const String telegramParityChatIdStorageKey =
     'orbit_telegram_parity_chat_id_v1';
 const String telegramBackendStorageKey = 'orbit_backend_v1';
 const String telegramTdlibDbKeyStorageKey = 'orbit_tdlib_db_key_v1';
+const String telegramPendingRestoreStorageKey = 'orbit_pending_restore_v1';
 
 const String vaultBackendLocal = 'local';
 const String vaultBackendTelegram = 'telegram';
@@ -224,6 +225,15 @@ class TelegramCredentialStore {
     await writeValue(telegramBackendStorageKey, backend);
   }
 
+  Future<bool> readPendingRestore() async =>
+      await readValue(telegramPendingRestoreStorageKey) == '1';
+
+  Future<void> setPendingRestore() =>
+      writeValue(telegramPendingRestoreStorageKey, '1');
+
+  Future<void> clearPendingRestore() =>
+      deleteValue(telegramPendingRestoreStorageKey);
+
   /// Random 32 byte key for the TDLib database, generated once per install
   /// and stored as lowercase hex. It must stay stable across sign-in and
   /// later opens or TDLib cannot unlock its database. clear() keeps it on
@@ -259,6 +269,7 @@ class TelegramCredentialStore {
     await deleteValue(telegramChatIdStorageKey);
     await deleteValue(telegramParityChatIdStorageKey);
     await deleteValue(telegramBackendStorageKey);
+    await deleteValue(telegramPendingRestoreStorageKey);
   }
 }
 

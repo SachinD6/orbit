@@ -274,6 +274,44 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsBackupCameraRemove => 'Remove';
 
   @override
+  String get settingsTelegramBackupTitle => 'Back up to Telegram';
+
+  @override
+  String get settingsTelegramBackupSubtitle => 'Store encrypted files in your own private channel. Same recovery phrase.';
+
+  @override
+  String get settingsTelegramConnectedTitle => 'Telegram backup connected';
+
+  @override
+  String get settingsTelegramConnectedSubtitle => 'Encrypted files are stored in your own private Telegram channel.';
+
+  @override
+  String get settingsTelegramConfirmTitle => 'Back up to Telegram?';
+
+  @override
+  String get settingsTelegramConfirmBody => 'You will sign in with your phone. Orbit will create a private channel, upload your encrypted files, and keep the same recovery phrase.';
+
+  @override
+  String get settingsTelegramConfirmAction => 'Continue';
+
+  @override
+  String get settingsTelegramProgressTitle => 'Backing up to Telegram';
+
+  @override
+  String get settingsTelegramProgressBody => 'Keep the app open while encrypted files upload.';
+
+  @override
+  String get settingsTelegramProgressPreparing => 'Preparing your backup...';
+
+  @override
+  String settingsTelegramProgressCount(int done, int total) {
+    return '$done of $total encrypted parts';
+  }
+
+  @override
+  String get settingsTelegramMigrateFailed => 'Could not back up to Telegram. Your vault is still local on this phone. Check your connection and try again.';
+
+  @override
   String get settingsDataSection => 'Data';
 
   @override
@@ -316,7 +354,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsWhereFilesTitle => 'Where files live';
 
   @override
-  String get settingsWhereFilesSubtitle => 'Local vaults stay on this phone. Signing in with Telegram during setup stores encrypted files in your own channel.';
+  String get settingsWhereFilesSubtitle => 'Local vaults stay on this phone. Connect Telegram during setup or in Settings to store encrypted files in your own channel.';
 
   @override
   String get settingsDesignGalleryTitle => 'Design gallery';
@@ -495,25 +533,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restoreErrorBadChecksum => 'Those words do not form a valid recovery phrase.';
 
   @override
-  String get welcomeTagline => 'Your private files, encrypted on your phone.';
+  String get welcomeTagline => 'Save your files privately in your own Telegram account. Everything stays encrypted.';
 
   @override
-  String get welcomeNoAccount => 'No account. No server.';
-
-  @override
-  String get welcomeCreateVault => 'Create vault';
-
-  @override
-  String get welcomeCreatingVault => 'Creating vault...';
+  String get welcomeNoAccount => 'No Orbit account. No Orbit server.';
 
   @override
   String get welcomeRestoreVault => 'Restore vault';
 
   @override
   String get welcomeTelegramSignIn => 'Sign in with Telegram';
-
-  @override
-  String get welcomeTelegramOptional => 'Optional. Only for Telegram backup.';
 
   @override
   String get restoreBackTooltip => 'Back to welcome';
@@ -543,13 +572,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restoreTelegramConnect => 'Connect Telegram account';
 
   @override
+  String get telegramConfirmTitle => 'You\'re connected';
+
+  @override
+  String get telegramCreateVault => 'Create new vault';
+
+  @override
+  String get telegramCreatingVault => 'Creating vault...';
+
+  @override
+  String get telegramCreateVaultHelper => 'Start fresh.';
+
+  @override
+  String get telegramRestoreExisting => 'Restore existing vault';
+
+  @override
+  String get telegramRestoreExistingHelper => 'Use your 24-word recovery phrase.';
+
+  @override
   String get telegramFilledFromClipboard => 'Filled from clipboard.';
 
   @override
   String get telegramBrowserFailed => 'Could not open a browser. Visit my.telegram.org/apps';
 
   @override
-  String get telegramCouldNotContinue => 'Telegram could not continue. Try again.';
+  String get telegramCouldNotContinue => 'Could not connect to Telegram. Try again.';
 
   @override
   String get telegramEnterApiId => 'Enter a valid API ID.';
@@ -558,10 +605,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get telegramEnterApiHash => 'Enter your API hash.';
 
   @override
-  String get telegramMissingCredentials => 'Telegram sign-in is missing its app credentials.';
+  String get telegramMissingCredentials => 'Sign-in could not start. Try again.';
 
   @override
-  String get telegramSaveCredentialsFailed => 'Could not save your Telegram credentials. Try again.';
+  String get telegramSaveCredentialsFailed => 'Could not save your Telegram sign-in. Try again.';
 
   @override
   String get telegramEnterPhone => 'Enter your phone number.';
@@ -600,7 +647,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get telegramConnecting => 'Connecting to Telegram...';
 
   @override
-  String get telegramCredentialsSubtitle => 'Orbit uses the Telegram API to store an encrypted vault in a channel you own. Orbit is not affiliated with Telegram.';
+  String get telegramCredentialsSubtitle => 'Enter your own Telegram app details to continue.';
+
+  @override
+  String get telegramLegalDisclosure => 'Orbit uses the Telegram API and is not affiliated with Telegram.';
 
   @override
   String get telegramOpenApiPage => 'Open my.telegram.org';

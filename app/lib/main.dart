@@ -102,6 +102,27 @@ final ocrServiceProvider = Provider<OcrService>((ref) {
   return const OcrUnavailableService();
 });
 
+final telegramCredentialStoreProvider = Provider<TelegramCredentialStore>(
+  (ref) => TelegramCredentialStore(),
+);
+
+final telegramAuthFactoryProvider = Provider<TelegramAuthFactory?>(
+  (ref) => null,
+);
+
+final telegramTransportFactoryProvider =
+    Provider<TelegramTransportFactory?>((ref) => null);
+
+final telegramEnvironmentOpenerProvider = Provider<TelegramEnvironmentOpener>(
+  (ref) => buildTelegramEnvironment,
+);
+
+typedef VaultReopen = Future<void> Function();
+
+final vaultReopenProvider = Provider<VaultReopen>(
+  (ref) => throw StateError('vaultReopenProvider must be overridden'),
+);
+
 final telegramGatewayProvider = Provider<TelegramGateway>(
   (ref) => throw StateError('telegramGatewayProvider must be overridden'),
 );
@@ -977,12 +998,15 @@ class _BootstrapState extends State<Bootstrap> {
   VaultSession? _session;
   VaultEnvironment? _environment;
   VaultOpenIntent _openIntent = VaultOpenIntent.reopen;
+  late final TelegramCredentialStore _credentialStore;
   var _generation = 0;
   var _hasBuilt = false;
 
   @override
   void initState() {
     super.initState();
+    _credentialStore =
+        widget.telegramCredentialStore ?? TelegramCredentialStore();
     try {
       sweepStalePlaintextTemp(widget.supportDirectory);
     } on Object {
@@ -1056,8 +1080,7 @@ class _BootstrapState extends State<Bootstrap> {
               support: widget.supportDirectory,
               session: session,
               intent: _openIntent,
-              credentialStore:
-                  widget.telegramCredentialStore ?? TelegramCredentialStore(),
+              credentialStore: _credentialStore,
               telegramEnvironmentOpener:
                   widget.openTelegramEnvironment ?? buildTelegramEnvironment,
             )
@@ -1082,6 +1105,25 @@ class _BootstrapState extends State<Bootstrap> {
     final generation = ++_generation;
     _setState(const BootstrapLoading());
     return _open(session, generation);
+  }
+
+  Future<void> _reopenVault() async {
+    final session = _session;
+    if (session == null) return;
+    final generation = ++_generation;
+    _openIntent = VaultOpenIntent.reopen;
+    final previous = _environment;
+    _environment = null;
+    _setState(const BootstrapLoading());
+    if (previous != null) {
+      try {
+        await previous.close();
+      } on Object {
+        // Closing the old environment must not block opening the new one.
+      }
+    }
+    if (!mounted || generation != _generation) return;
+    await _open(session, generation);
   }
 
   Future<void> _handleVaultCreated(
@@ -1158,6 +1200,15 @@ class _BootstrapState extends State<Bootstrap> {
           secretStoreProvider.overrideWithValue(widget.secretStore),
           databaseProvider.overrideWithValue(environment.db),
           vaultSessionProvider.overrideWith((ref) => environment.session),
+          telegramCredentialStoreProvider.overrideWithValue(_credentialStore),
+          telegramAuthFactoryProvider
+              .overrideWithValue(widget.telegramAuthFactory),
+          telegramTransportFactoryProvider
+              .overrideWithValue(widget.telegramTransportFactory),
+          telegramEnvironmentOpenerProvider.overrideWithValue(
+            widget.openTelegramEnvironment ?? buildTelegramEnvironment,
+          ),
+          vaultReopenProvider.overrideWithValue(_reopenVault),
           telegramGatewayProvider.overrideWithValue(environment.gateway),
           if (environment.parityGateway != null)
             parityGatewayProvider.overrideWithValue(environment.parityGateway),

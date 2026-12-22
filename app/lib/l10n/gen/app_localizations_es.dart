@@ -274,6 +274,44 @@ class AppLocalizationsEs extends AppLocalizations {
   String get settingsBackupCameraRemove => 'Quitar';
 
   @override
+  String get settingsTelegramBackupTitle => 'Copia de seguridad en Telegram';
+
+  @override
+  String get settingsTelegramBackupSubtitle => 'Guarda archivos cifrados en tu propio canal privado. La misma frase de recuperación.';
+
+  @override
+  String get settingsTelegramConnectedTitle => 'Copia en Telegram conectada';
+
+  @override
+  String get settingsTelegramConnectedSubtitle => 'Los archivos cifrados se guardan en tu propio canal privado de Telegram.';
+
+  @override
+  String get settingsTelegramConfirmTitle => '¿Copia de seguridad en Telegram?';
+
+  @override
+  String get settingsTelegramConfirmBody => 'Iniciarás sesión con tu teléfono. Orbit creará un canal privado, subirá tus archivos cifrados y mantendrá la misma frase de recuperación.';
+
+  @override
+  String get settingsTelegramConfirmAction => 'Continuar';
+
+  @override
+  String get settingsTelegramProgressTitle => 'Creando copia en Telegram';
+
+  @override
+  String get settingsTelegramProgressBody => 'Mantén la app abierta mientras se suben los archivos cifrados.';
+
+  @override
+  String get settingsTelegramProgressPreparing => 'Preparando tu copia...';
+
+  @override
+  String settingsTelegramProgressCount(int done, int total) {
+    return '$done de $total partes cifradas';
+  }
+
+  @override
+  String get settingsTelegramMigrateFailed => 'No se pudo crear la copia en Telegram. Tu bóveda sigue siendo local en este teléfono. Comprueba tu conexión e inténtalo de nuevo.';
+
+  @override
   String get settingsDataSection => 'Datos';
 
   @override
@@ -316,7 +354,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get settingsWhereFilesTitle => 'Dónde viven los archivos';
 
   @override
-  String get settingsWhereFilesSubtitle => 'Las bóvedas locales se quedan en este teléfono. Al iniciar sesión con Telegram durante la configuración, los archivos cifrados se guardan en tu propio canal.';
+  String get settingsWhereFilesSubtitle => 'Las bóvedas locales se quedan en este teléfono. Conecta Telegram al configurar o en Ajustes para guardar archivos cifrados en tu propio canal.';
 
   @override
   String get settingsDesignGalleryTitle => 'Galería de diseño';
@@ -495,25 +533,16 @@ class AppLocalizationsEs extends AppLocalizations {
   String get restoreErrorBadChecksum => 'Esas palabras no forman una frase de recuperación válida.';
 
   @override
-  String get welcomeTagline => 'Tus archivos privados, cifrados en tu teléfono.';
+  String get welcomeTagline => 'Guarda tus archivos de forma privada en tu propia cuenta de Telegram. Todo sigue cifrado.';
 
   @override
-  String get welcomeNoAccount => 'Sin cuenta. Sin servidor.';
-
-  @override
-  String get welcomeCreateVault => 'Crear bóveda';
-
-  @override
-  String get welcomeCreatingVault => 'Creando bóveda...';
+  String get welcomeNoAccount => 'Sin cuenta de Orbit. Sin servidor de Orbit.';
 
   @override
   String get welcomeRestoreVault => 'Restaurar bóveda';
 
   @override
   String get welcomeTelegramSignIn => 'Iniciar sesión con Telegram';
-
-  @override
-  String get welcomeTelegramOptional => 'Opcional. Solo para la copia de seguridad en Telegram.';
 
   @override
   String get restoreBackTooltip => 'Volver a la bienvenida';
@@ -543,13 +572,31 @@ class AppLocalizationsEs extends AppLocalizations {
   String get restoreTelegramConnect => 'Conectar cuenta de Telegram';
 
   @override
+  String get telegramConfirmTitle => 'Ya estás conectado';
+
+  @override
+  String get telegramCreateVault => 'Crear bóveda nueva';
+
+  @override
+  String get telegramCreatingVault => 'Creando bóveda...';
+
+  @override
+  String get telegramCreateVaultHelper => 'Empezar de cero.';
+
+  @override
+  String get telegramRestoreExisting => 'Restaurar bóveda existente';
+
+  @override
+  String get telegramRestoreExistingHelper => 'Usa tu frase de recuperación de 24 palabras.';
+
+  @override
   String get telegramFilledFromClipboard => 'Rellenado desde el portapapeles.';
 
   @override
   String get telegramBrowserFailed => 'No se pudo abrir un navegador. Visita my.telegram.org/apps';
 
   @override
-  String get telegramCouldNotContinue => 'Telegram no pudo continuar. Inténtalo de nuevo.';
+  String get telegramCouldNotContinue => 'No se pudo conectar con Telegram. Inténtalo de nuevo.';
 
   @override
   String get telegramEnterApiId => 'Introduce un ID de API válido.';
@@ -558,10 +605,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get telegramEnterApiHash => 'Introduce tu hash de API.';
 
   @override
-  String get telegramMissingCredentials => 'Al inicio de sesión con Telegram le faltan las credenciales de la app.';
+  String get telegramMissingCredentials => 'No se pudo iniciar el inicio de sesión. Inténtalo de nuevo.';
 
   @override
-  String get telegramSaveCredentialsFailed => 'No se pudieron guardar tus credenciales de Telegram. Inténtalo de nuevo.';
+  String get telegramSaveCredentialsFailed => 'No se pudo guardar tu inicio de sesión de Telegram. Inténtalo de nuevo.';
 
   @override
   String get telegramEnterPhone => 'Introduce tu número de teléfono.';
@@ -600,7 +647,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get telegramConnecting => 'Conectando con Telegram...';
 
   @override
-  String get telegramCredentialsSubtitle => 'Orbit usa la API de Telegram para guardar una bóveda cifrada en un canal que te pertenece. Orbit no está afiliado a Telegram.';
+  String get telegramCredentialsSubtitle => 'Introduce los datos de tu propia app de Telegram para continuar.';
+
+  @override
+  String get telegramLegalDisclosure => 'Orbit usa la API de Telegram y no está afiliado a Telegram.';
 
   @override
   String get telegramOpenApiPage => 'Abrir my.telegram.org';
