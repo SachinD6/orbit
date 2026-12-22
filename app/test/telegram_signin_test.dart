@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/onboarding/onboarding_screen.dart';
 import 'package:orbit/onboarding/telegram_signin_screen.dart';
+import 'package:orbit/telegram_gateway/bundled_telegram_credentials.dart';
 import 'package:orbit/telegram_gateway/tdlib_auth.dart';
 import 'package:orbit/vault/secret_store.dart';
 
@@ -92,6 +93,8 @@ class _Harness {
   TdlibAuth? auth;
   TelegramSignInResult? result;
   var returned = false;
+  int? requestedApiId;
+  String? requestedApiHash;
 
   TelegramTransportFactory get transportFactory => () => transport;
 
@@ -100,6 +103,8 @@ class _Harness {
           required apiId,
           required apiHash,
           required supportDirectory}) {
+        requestedApiId = apiId;
+        requestedApiHash = apiHash;
         final created = TdlibAuth(
           transport: transport,
           parameters: TdlibParameters(
@@ -123,6 +128,7 @@ Future<_Harness> _pumpSignIn(
   WidgetTester tester, {
   required InMemoryTelegramCredentialStore credentials,
   _Harness? harness,
+  TelegramAppCredentials? bundledCredentials,
 }) async {
   final h = harness ?? _Harness();
   tester.view.physicalSize = const Size(600, 1600);
@@ -144,6 +150,7 @@ Future<_Harness> _pumpSignIn(
                     authFactory: h.authFactory,
                     transportFactory: h.transportFactory,
                     supportDirectory: h.support,
+                    bundledCredentials: bundledCredentials,
                   ),
                 ),
               );
@@ -258,6 +265,76 @@ void main() {
     expect(
         parseTelegramCredentialsFromClipboard('+919350925635').apiId, isNull);
     expect(parseTelegramCredentialsFromClipboard('hello').apiHash, isNull);
+  });
+
+  test('bundled credentials accept valid defines and reject missing ones', () {
+    expect(bundledTelegramCredentials(), isNull);
+    expect(bundledTelegramCredentials(apiId: 'abc', apiHash: _apiHash), isNull);
+    expect(bundledTelegramCredentials(apiId: '424242', apiHash: ''), isNull);
+    expect(bundledTelegramCredentials(apiId: '0', apiHash: _apiHash), isNull);
+
+    final parsed = bundledTelegramCredentials(
+      apiId: ' 424242 ',
+      apiHash: ' $_apiHash ',
+    );
+    expect(parsed!.apiId, 424242);
+    expect(parsed.apiHash, _apiHash);
+    expect(parsed.toString(), isNot(contains(_apiHash)));
+  });
+
+  testWidgets('bundled credentials skip the API fields and sign in by phone',
+      (tester) async {
+    final credentials = InMemoryTelegramCredentialStore();
+    final harness = await _pumpSignIn(
+      tester,
+      credentials: credentials,
+      bundledCredentials: const TelegramAppCredentials(
+        apiId: 424242,
+        apiHash: _apiHash,
+      ),
+    );
+
+    expect(find.byKey(const ValueKey('telegram-api-id')), findsNothing);
+    expect(find.byKey(const ValueKey('telegram-api-hash')), findsNothing);
+    await _pumpUntil(tester, find.byKey(const ValueKey('telegram-phone')));
+    expect(find.byKey(const ValueKey('telegram-phone')), findsOneWidget);
+    expect(harness.requestedApiId, 424242);
+    expect(harness.requestedApiHash, _apiHash);
+    expect(harness.transport.sent.first['@type'], 'setTdlibParameters');
+    expect(harness.transport.sent.first['api_id'], 424242);
+    expect(harness.transport.sent.first['api_hash'], _apiHash);
+    _expectNoHashInTextWidgets(tester);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('telegram-phone')),
+      '+15551234567',
+    );
+    await tester.tap(find.byKey(const ValueKey('telegram-phone-submit')));
+    await tester.pump();
+    await _pumpUntil(tester, find.byKey(const ValueKey('telegram-code')));
+    await tester.enterText(
+      find.byKey(const ValueKey('telegram-code')),
+      '12345',
+    );
+    await tester.tap(find.byKey(const ValueKey('telegram-code-submit')));
+    await tester.pump();
+    await _pumpUntil(tester, find.byKey(const ValueKey('telegram-password')));
+    await tester.enterText(
+      find.byKey(const ValueKey('telegram-password')),
+      'correct horse',
+    );
+    await tester.tap(find.byKey(const ValueKey('telegram-password-submit')));
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(harness.returned, isTrue);
+    expect(harness.result!.apiId, 424242);
+    expect(harness.result!.apiHash, _apiHash);
+    expect(credentials.values[telegramApiIdStorageKey], '424242');
+    expect(credentials.values[telegramApiHashStorageKey], _apiHash);
+    expect(credentials.values[telegramBackendStorageKey], 'telegram');
+
+    await _stop(tester);
   });
 
   testWidgets('open API page button opens my.telegram.org/apps',

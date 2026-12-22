@@ -23,6 +23,39 @@ Back up both files somewhere safe and offline. If the key is lost, future builds
 
 Never commit the keystore, the passwords, or `key.properties`.
 
+## Bundled Telegram API credentials
+
+Release builds compile Orbit's own Telegram API credentials into the app so
+users sign in with their phone number and code instead of creating their own
+API app at `my.telegram.org`. The release workflow reads them from two
+repository secrets:
+
+- `ORBIT_TELEGRAM_API_ID`
+- `ORBIT_TELEGRAM_API_HASH`
+
+Add or rotate them with `gh secret set ORBIT_TELEGRAM_API_ID` and
+`gh secret set ORBIT_TELEGRAM_API_HASH`. The workflow writes a temporary
+defines JSON under `$RUNNER_TEMP`, builds with `--dart-define-from-file`, and
+deletes it after the build. If either secret is missing, the release job fails
+before building.
+
+For a local signed build, create `~/.orbit-signing/telegram_api.json` with
+owner-only permissions (`chmod 600`) and pass it explicitly:
+
+```
+cd app
+flutter build apk --release --target-platform android-arm64,android-x64 \
+  --dart-define-from-file="$HOME/.orbit-signing/telegram_api.json"
+```
+
+Never commit that file. `.gitignore` ignores `telegram_api*.json`.
+
+`api_hash` is an app identifier that ships inside every Telegram client and
+can be extracted from any APK. GitHub secrets keep it out of git and CI logs,
+not out of the installed app. If the credential is abused, register a new
+Telegram API app, update both secrets, and publish a new signed build.
+Builds without the defines keep the manual API ID and hash onboarding step.
+
 ## Pre-live checklist (maintainer device)
 
 Run this before tagging. The release workflow rebuilds everything, but only a human on a real phone catches UX breakage.
