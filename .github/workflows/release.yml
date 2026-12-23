@@ -17,6 +17,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -25,14 +29,14 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ inputs.tag || github.ref }}
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '17'
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: '3.24.5'
           channel: stable
@@ -60,13 +64,12 @@ jobs:
           STORE_PASSWORD: ${{ secrets.ORBIT_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.ORBIT_KEY_PASSWORD }}
         run: |
-          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/orbit-release.jks"
-          cat > android/key.properties <<EOF
-          storeFile=$RUNNER_TEMP/orbit-release.jks
-          storePassword=$STORE_PASSWORD
-          keyAlias=orbit
-          keyPassword=$KEY_PASSWORD
-          EOF
+          umask 077
+          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/orbit-release.jks"
+          chmod 600 "$RUNNER_TEMP/orbit-release.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=orbit\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/orbit-release.jks" "$STORE_PASSWORD" "$KEY_PASSWORD" > android/key.properties
+          chmod 600 android/key.properties
       - name: Write Telegram API defines
         env:
           TELEGRAM_API_ID: ${{ secrets.ORBIT_TELEGRAM_API_ID }}
@@ -104,7 +107,12 @@ jobs:
       - name: Remove Telegram API defines file
         if: always()
         run: rm -f "$RUNNER_TEMP/telegram_api.json"
+      - name: Remove signing keystore and key.properties
+        if: always()
+        run: rm -f "$RUNNER_TEMP/orbit-release.jks" android/key.properties
       - name: Verify signer, ABIs, and version
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
           cp build/app/outputs/flutter-apk/app-release.apk ../Orbit.apk
@@ -122,13 +130,14 @@ jobs:
           if echo "$LIBS" | grep -qvE 'lib/(arm64-v8a|x86_64)/'; then
             echo "::error::release APK contains an unexpected ABI"; exit 1
           fi
-          BADGE=$("${ANDROID_HOME}/build-tools/35.0.0/aapt" dump badging ../Orbit.apk | head -1)
+          BADGE=$("${ANDROID_HOME}/build-tools/35.0.0/aapt" dump badging ../Orbit.apk | sed -n '1p')
           echo "$BADGE"
-          TAG="${{ inputs.tag || github.ref_name }}"
+          TAG="$RELEASE_TAG"
           echo "$BADGE" | grep -q "versionName='${TAG#v}'" \
             || { echo "::error::APK versionName does not match tag $TAG"; exit 1; }
-          sha256sum ../Orbit.apk
-      - uses: actions/upload-artifact@v7
+          (cd .. && sha256sum Orbit.apk > Orbit.apk.sha256)
+          cat ../Orbit.apk.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Orbit.apk
           path: Orbit.apk
@@ -137,9 +146,10 @@ jobs:
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
-          TAG="${{ inputs.tag || github.ref_name }}"
+          TAG="$RELEASE_TAG"
           VERSION="${TAG#v}"
           NOTES="../docs/RELEASE_NOTES_${VERSION}.md"
           if [ ! -f "$NOTES" ]; then
@@ -147,9 +157,9 @@ jobs:
             exit 1
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" ../Orbit.apk --clobber
+            gh release upload "$TAG" ../Orbit.apk ../Orbit.apk.sha256 --clobber
           else
-            gh release create "$TAG" ../Orbit.apk \
+            gh release create "$TAG" ../Orbit.apk ../Orbit.apk.sha256 \
               --title "Orbit ${VERSION}" \
               --notes-file "$NOTES" \
               --latest
@@ -157,11 +167,12 @@ jobs:
       - name: Stamp SHA-256 into release notes
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
-          TAG="${{ inputs.tag || github.ref_name }}"
+          TAG="$RELEASE_TAG"
           VERSION="${TAG#v}"
-          SHA=$(sha256sum ../Orbit.apk | cut -d' ' -f1)
+          SHA=$(cut -d' ' -f1 ../Orbit.apk.sha256)
           python3 - "$VERSION" "$SHA" <<'PY'
           import re, sys
           from pathlib import Path

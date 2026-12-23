@@ -345,11 +345,11 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
   }
 
   Color _categoryColor(String category) => switch (category) {
-        'images' => OrbitColors.accent,
-        'videos' => OrbitColors.accentAlt,
-        'audio' => OrbitColors.success,
-        'documents' => OrbitColors.warning,
-        _ => OrbitColors.textSecondary,
+        'images' => filterTint(FileFilter.images),
+        'videos' => filterTint(FileFilter.videos),
+        'audio' => filterTint(FileFilter.audio),
+        'documents' => filterTint(FileFilter.documents),
+        _ => filterTint(FileFilter.other),
       };
 
   Widget _breakdownRow(

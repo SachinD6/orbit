@@ -512,4 +512,77 @@ void main() {
       throwsA(isA<FormatException>()),
     );
   });
+
+  test('spoofed header zip bomb is stopped by bounded decompression stream',
+      () async {
+    final harness = await _harness();
+    final raw = _zipBytes([
+      ArchiveFile.bytes('bomb.bin', Uint8List(4096)),
+    ]);
+    final spoofed = _spoofZipUncompressedSize(raw, 10);
+    final zip = await harness.vault.importFile(null, 'bomb.zip', spoofed);
+    final out = await harness.vault.createFolder(null, 'Out');
+    final capped = ArchiveService(
+      db: harness.db,
+      vault: harness.vault,
+      maxEntryBytes: 128,
+      maxTotalUncompressedBytes: 1024,
+    );
+
+    final result = await capped.extractAll(zip, parentId: out);
+    expect(result.extractedFiles, 0);
+    expect(result.skippedEntries, 1);
+    expect(result.errors.single, contains('larger than'));
+    expect(await harness.vault.childrenOf(out), isEmpty);
+  });
+
+  test('cumulative decompressed byte cap aborts extraction across entries',
+      () async {
+    final harness = await _harness();
+    final raw = _zipBytes([
+      ArchiveFile.bytes('a.bin', Uint8List(600)),
+      ArchiveFile.bytes('b.bin', Uint8List(600)),
+    ]);
+    final zip = await harness.vault.importFile(null, 'multi-bomb.zip', raw);
+    final out = await harness.vault.createFolder(null, 'Out');
+    final capped = ArchiveService(
+      db: harness.db,
+      vault: harness.vault,
+      maxEntryBytes: 1000,
+      maxTotalUncompressedBytes: 1000,
+    );
+
+    await expectLater(
+      capped.extractAll(zip, parentId: out),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          contains('expands to more than'),
+        ),
+      ),
+    );
+  });
+}
+
+Uint8List _spoofZipUncompressedSize(Uint8List source, int fakeSize) {
+  final copy = Uint8List.fromList(source);
+  final data = ByteData.sublistView(copy);
+  for (var i = 0; i <= copy.length - 30; i++) {
+    // Local file header signature: PK\x03\x04
+    if (copy[i] == 0x50 &&
+        copy[i + 1] == 0x4b &&
+        copy[i + 2] == 0x03 &&
+        copy[i + 3] == 0x04) {
+      data.setUint32(i + 22, fakeSize, Endian.little);
+    }
+    // Central directory header signature: PK\x01\x02
+    if (copy[i] == 0x50 &&
+        copy[i + 1] == 0x4b &&
+        copy[i + 2] == 0x01 &&
+        copy[i + 3] == 0x02) {
+      data.setUint32(i + 24, fakeSize, Endian.little);
+    }
+  }
+  return copy;
 }

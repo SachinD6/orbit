@@ -2,6 +2,7 @@ package com.sachind6.orbit
 
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -22,9 +23,12 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.file.Files
 import java.util.Collections
 import java.util.UUID
 import java.util.WeakHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 class MainActivity : FlutterActivity() {
     private var shareChannel: MethodChannel? = null
@@ -41,10 +45,13 @@ class MainActivity : FlutterActivity() {
     private val handledIntents: MutableSet<Intent> =
         Collections.newSetFromMap(WeakHashMap<Intent, Boolean>())
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val shareExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "orbit-share-inbox").apply { isDaemon = true }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Thread { cleanupStaleCache() }.start()
+        submitBackground { cleanupStaleCache() }
         handleShareIntent(intent)
     }
 
@@ -103,6 +110,7 @@ class MainActivity : FlutterActivity() {
         outboundChannel = null
         dynamicColorChannel?.setMethodCallHandler(null)
         dynamicColorChannel = null
+        shareExecutor.shutdownNow()
         super.onDestroy()
     }
 
@@ -329,22 +337,89 @@ class MainActivity : FlutterActivity() {
     private fun cleanupSharedOut(): Boolean {
         return try {
             val root = outboundTempRoot() ?: return false
-            val children = root.listFiles() ?: return true
-            var allDeleted = true
-            for (child in children) {
-                try {
-                    val canonical = child.canonicalFile
-                    if (!canonical.path.startsWith(root.path + File.separator)) continue
-                    if (canonical.isFile && !canonical.delete()) {
-                        allDeleted = false
-                    }
-                } catch (_: Exception) {
-                    allDeleted = false
-                }
-            }
-            allDeleted
+            clearDirectoryNoFollow(root)
         } catch (_: Exception) {
             false
+        }
+    }
+
+    private fun isSymbolicLink(file: File): Boolean {
+        return try {
+            Files.isSymbolicLink(file.toPath())
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun clearDirectoryNoFollow(dir: File): Boolean {
+        if (!dir.exists() || isSymbolicLink(dir)) return true
+        val rootCanonical = try {
+            dir.canonicalFile.path
+        } catch (_: IOException) {
+            return false
+        }
+        val children = dir.listFiles() ?: return true
+        var allDeleted = true
+        for (child in children) {
+            if (!deleteEntryNoFollow(child, rootCanonical)) {
+                allDeleted = false
+            }
+        }
+        return allDeleted
+    }
+
+    private fun deleteEntryNoFollow(entry: File, rootCanonical: String): Boolean {
+        return try {
+            if (isSymbolicLink(entry)) {
+                return entry.delete()
+            }
+            val canonical = entry.canonicalFile
+            if (!canonical.path.startsWith(rootCanonical + File.separator)) {
+                return true
+            }
+            if (canonical.isDirectory) {
+                var ok = true
+                val children = canonical.listFiles() ?: emptyArray()
+                for (child in children) {
+                    if (!deleteEntryNoFollow(child, rootCanonical)) {
+                        ok = false
+                    }
+                }
+                if (!canonical.delete()) ok = false
+                ok
+            } else {
+                canonical.delete()
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun clearStaleEntriesNoFollow(dir: File, cutoff: Long) {
+        if (!dir.exists() || isSymbolicLink(dir)) return
+        val rootCanonical = try {
+            dir.canonicalFile.path
+        } catch (_: IOException) {
+            return
+        }
+        val children = dir.listFiles() ?: return
+        for (child in children) {
+            if (isSymbolicLink(child)) {
+                child.delete()
+                continue
+            }
+            if (child.lastModified() < cutoff) {
+                deleteEntryNoFollow(child, rootCanonical)
+            }
+        }
+    }
+
+    private fun submitBackground(task: () -> Unit) {
+        if (shareExecutor.isShutdown) return
+        try {
+            shareExecutor.execute(task)
+        } catch (_: RejectedExecutionException) {
+            // Activity is shutting down.
         }
     }
 
@@ -402,20 +477,18 @@ class MainActivity : FlutterActivity() {
     private fun cleanupStaleCache() {
         try {
             val cutoff = System.currentTimeMillis() - STALE_CACHE_MILLIS
+            for (name in IMMEDIATE_SWEEP_CACHE_DIRS) {
+                clearDirectoryNoFollow(File(cacheDir, name))
+            }
             for (name in STALE_CACHE_DIRS) {
-                val files = File(cacheDir, name).listFiles() ?: continue
-                for (file in files) {
-                    if (file.isFile && file.lastModified() < cutoff) {
-                        file.delete()
-                    }
-                }
+                clearStaleEntriesNoFollow(File(cacheDir, name), cutoff)
             }
             // Legacy PDF previews were written directly into the cache dir.
             val rootFiles = cacheDir.listFiles() ?: return
             for (file in rootFiles) {
-                if (file.isFile &&
-                    file.name.endsWith(".pdf", ignoreCase = true) &&
-                    file.lastModified() < cutoff
+                if (file.name.endsWith(".pdf", ignoreCase = true) &&
+                    (isSymbolicLink(file) ||
+                        (file.isFile && file.lastModified() < cutoff))
                 ) {
                     file.delete()
                 }
@@ -427,13 +500,16 @@ class MainActivity : FlutterActivity() {
 
     private fun handleShareIntent(intent: Intent?) {
         if (intent == null) return
+        if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
+            return
+        }
         if (!handledIntents.add(intent)) return
-        val uris = streamUris(intent)
+        val uris = streamUris(intent).take(MAX_SHARE_IN_FILES)
         if (uris.isEmpty()) return
-        Thread {
+        submitBackground {
             val payload = copySharedFiles(uris)
             mainHandler.post { deliver(payload) }
-        }.start()
+        }
     }
 
     private fun deliver(payload: List<Map<String, String>>) {
@@ -491,12 +567,28 @@ class MainActivity : FlutterActivity() {
         return uris?.toList() ?: emptyList()
     }
 
+    private fun isAllowedIncomingShareUri(uri: Uri): Boolean {
+        if (!uri.scheme.equals(ContentResolver.SCHEME_CONTENT, ignoreCase = true)) {
+            return false
+        }
+        val pkg = applicationContext.packageName.lowercase()
+        val forbidden = setOf("$pkg.outbound", "$pkg.updates")
+        val authority = uri.authority?.lowercase() ?: return false
+        if (authority in forbidden) return false
+        val host = uri.host?.lowercase()
+        if (host != null && host in forbidden) return false
+        return true
+    }
+
     private fun copySharedFiles(uris: List<Uri>): List<Map<String, String>> {
         val dir = File(cacheDir, "shared")
         if (!dir.exists()) dir.mkdirs()
         var acceptedBytes = 0L
         val results = mutableListOf<Map<String, String>>()
         for (uri in uris) {
+            if (!isAllowedIncomingShareUri(uri)) {
+                continue
+            }
             val (displayName, knownSize) = queryMetadata(uri)
             if (knownSize != null && knownSize >= 0 &&
                 knownSize > MAX_TOTAL_BYTES - acceptedBytes
@@ -593,12 +685,14 @@ class MainActivity : FlutterActivity() {
         private const val ENGINE_ID = "orbit-main-engine"
         private const val ORBIT_TMP_DIR = "orbit-tmp"
         private const val MAX_SHARE_FILES = 50
+        private const val MAX_SHARE_IN_FILES = 100
         private const val DEFAULT_MIME_TYPE = "application/octet-stream"
         private val MIME_PATTERN =
             Regex("^[A-Za-z0-9._+*-]+/[A-Za-z0-9._+*-]+\$")
         private val MAX_TOTAL_BYTES = 4L * 1024 * 1024 * 1024
         private const val STALE_CACHE_MILLIS = 24L * 60L * 60L * 1000L
-        private val STALE_CACHE_DIRS = listOf("shared", "picked")
+        private val IMMEDIATE_SWEEP_CACHE_DIRS = listOf("orbit-ocr", "orbit-pdf")
+        private val STALE_CACHE_DIRS = listOf("shared", "picked", "updates")
         private val ALLOWED_OPEN_URL_HOSTS = setOf("my.telegram.org")
     }
 }

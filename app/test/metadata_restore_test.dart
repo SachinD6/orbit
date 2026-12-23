@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:cryptography/cryptography.dart';
+import 'package:cryptography/dart.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_crypto/block_crypto.dart';
 import 'package:orbit/core_models/models.dart';
@@ -325,4 +327,129 @@ void main() {
     expect(result.hasSnapshot, isTrue);
     expect(result.foundNothing, isFalse);
   });
+
+  test('loadSummary reads gateway messages only once', () async {
+    final session =
+        VaultSession.fromMasterKey(generateMasterKey(random: Random(301)));
+    final inner = InMemoryMetadataGateway();
+    var loads = 0;
+    final counting = _CountingLoadGateway(inner, () => loads++);
+    final sync = MetadataSync(
+      gateway: counting,
+      metadataKey: session.metadataKey,
+      snapshotKey: session.snapshotKey,
+      vaultId: 'vault-summary',
+    );
+    await sync.appendOp(
+      const OrbitOp(
+        id: 'op-1',
+        clock: HybridClock(
+          physicalMillis: 1700000000001,
+          counter: 1,
+          deviceId: 'dev-1',
+        ),
+        deviceId: 'dev-1',
+        kind: OpKind.createFolder,
+        nodeId: 'n-1',
+        name: 'Docs',
+      ),
+    );
+    await sync.saveSnapshot(
+      const VaultSnapshot(nodes: [], versions: [], opCount: 1),
+    );
+
+    final summary = await sync.loadSummary();
+    expect(loads, 1);
+    expect(summary.ops, hasLength(1));
+    expect(summary.latestSnapshot, isNotNull);
+  });
+
+  test('snapshot decoding rejects out-of-bounds geometry and key length',
+      () async {
+    final session =
+        VaultSession.fromMasterKey(generateMasterKey(random: Random(302)));
+    const vaultId = 'vault-bounds';
+    final aad = Uint8List.fromList([
+      ...utf8.encode(vaultId),
+      metadataFormatVersion,
+    ]);
+    const cipher = DartXchacha20.poly1305Aead();
+
+    Future<void> expectRejected(Map<String, Object?> payload) async {
+      final gw = InMemoryMetadataGateway();
+      final box = cipher.encryptSync(
+        utf8.encode(jsonEncode(payload)),
+        secretKey: SecretKeyData(session.snapshotKey),
+        nonce: List<int>.filled(metadataNonceLength, 1),
+        aad: aad,
+      );
+      await gw.postMessage(box.concatenation());
+      final sync = MetadataSync(
+        gateway: gw,
+        metadataKey: session.metadataKey,
+        snapshotKey: session.snapshotKey,
+        vaultId: vaultId,
+      );
+      await expectLater(
+        sync.loadSummary(),
+        throwsA(isA<MetadataFormatError>()),
+      );
+    }
+
+    Map<String, Object?> versionJson({
+      int size = 10,
+      int block = 16,
+      int partBlock = 1,
+      int total = 1,
+      int keyLen = 72,
+    }) =>
+        {
+          't': 'snapshot',
+          'opCount': 0,
+          'nodes': const <Object?>[],
+          'versions': [
+            {
+              'id': 'v1',
+              'node': 'n1',
+              'size': size,
+              'block': block,
+              'partBlock': partBlock,
+              'total': total,
+              'key': base64Encode(Uint8List(keyLen)),
+              'dedup': 'abc',
+              'clock': [1, 0, 'd'],
+              'parts': const <Object?>[],
+            },
+          ],
+        };
+
+    await expectRejected({
+      't': 'snapshot',
+      'opCount': -1,
+      'nodes': const <Object?>[],
+      'versions': const <Object?>[],
+    });
+    await expectRejected(versionJson(size: -1));
+    await expectRejected(versionJson(block: 0));
+    await expectRejected(versionJson(partBlock: 0));
+    await expectRejected(versionJson(total: 0));
+    await expectRejected(versionJson(keyLen: 32));
+    await expectRejected(versionJson(keyLen: 56));
+  });
+}
+
+class _CountingLoadGateway implements MetadataGateway {
+  _CountingLoadGateway(this._inner, this._onLoad);
+
+  final MetadataGateway _inner;
+  final void Function() _onLoad;
+
+  @override
+  Future<void> postMessage(List<int> bytes) => _inner.postMessage(bytes);
+
+  @override
+  Future<List<Uint8List>> loadMessages() {
+    _onLoad();
+    return _inner.loadMessages();
+  }
 }

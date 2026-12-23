@@ -960,7 +960,7 @@ Future<bool> toggleFavoriteNode(
   }
 }
 
-Future<void> setFavoriteNodes(
+Future<bool> setFavoriteNodes(
   WidgetRef ref,
   ScaffoldMessengerState messenger,
   Iterable<String> nodeIds,
@@ -980,8 +980,10 @@ Future<void> setFavoriteNodes(
       favorite ? l10n.favoriteAdded : l10n.favoriteRemoved,
       bottomOffset: bottomOffset,
     );
+    return true;
   } on Object {
     _toast(messenger, l10n.favoriteUpdateFailed, bottomOffset: bottomOffset);
+    return false;
   } finally {
     onBusy?.call(false);
   }
@@ -1006,7 +1008,8 @@ Future<bool> _confirmOutbound(
   );
 }
 
-Future<Directory> _prepareShareDirectory(
+/// Clears any prior plaintext copies before writing new share/open-with files.
+Future<Directory> prepareShareDirectory(
   WidgetRef ref,
   ShareService share,
 ) async {
@@ -1024,6 +1027,34 @@ Future<Directory> _prepareShareDirectory(
   }
   await tempDir.create(recursive: true);
   return tempDir;
+}
+
+/// Deduplicates filenames case-insensitively within a share temp batch.
+String uniqueTempFileName(String rawName, Set<String> usedLower) {
+  final base = p.basename(rawName).trim();
+  final safe = base.isEmpty || base == '.' || base == '..' ? 'file' : base;
+  final stem = p.basenameWithoutExtension(safe);
+  final ext = p.extension(safe);
+  var candidate = safe;
+  var suffix = 2;
+  while (!usedLower.add(candidate.toLowerCase())) {
+    candidate = '$stem ($suffix)$ext';
+    suffix++;
+  }
+  return candidate;
+}
+
+Future<void> _deleteTempFilesQuietly(
+  VaultService vault,
+  List<File> files,
+) async {
+  for (final file in files) {
+    try {
+      await vault.deleteTempFile(file);
+    } on Object {
+      // Best effort cleanup; next share and startup sweep clear leftovers.
+    }
+  }
 }
 
 Future<void> _showOutboundError(
@@ -1072,26 +1103,31 @@ Future<bool> shareNodes(
   final share = ref.read(shareServiceProvider);
   final vault = ref.read(vaultServiceProvider);
   onBusy?.call(true);
+  final created = <File>[];
   try {
-    final tempDir = await _prepareShareDirectory(ref, share);
+    final tempDir = await prepareShareDirectory(ref, share);
     final out = <ShareFile>[];
+    final usedNames = <String>{};
     for (final row in files) {
       final file = await vault.decryptToTempFile(
         row.id,
         directory: tempDir,
-        fileName: row.name,
+        fileName: uniqueTempFileName(row.name, usedNames),
       );
+      created.add(file);
       out.add(
         ShareFile(path: file.path, mimeType: mimeTypeForName(row.name)),
       );
     }
     final shared = await share.shareFiles(out);
     if (!shared) {
+      await _deleteTempFilesQuietly(vault, created);
       _toast(messenger, l10n.shareUnavailable, bottomOffset: bottomOffset);
       return false;
     }
     return true;
   } on Object catch (error) {
+    await _deleteTempFilesQuietly(vault, created);
     await _showOutboundError(
       messenger,
       error,
@@ -1118,22 +1154,26 @@ Future<bool> openWithNode(
   final share = ref.read(shareServiceProvider);
   final vault = ref.read(vaultServiceProvider);
   onBusy?.call(true);
+  File? created;
   try {
-    final tempDir = await _prepareShareDirectory(ref, share);
+    final tempDir = await prepareShareDirectory(ref, share);
     final file = await vault.decryptToTempFile(
       row.id,
       directory: tempDir,
       fileName: row.name,
     );
+    created = file;
     final opened = await share.openFile(
       ShareFile(path: file.path, mimeType: mimeTypeForName(row.name)),
     );
     if (!opened) {
+      await _deleteTempFilesQuietly(vault, [file]);
       _toast(messenger, l10n.openFileNoApp, bottomOffset: bottomOffset);
       return false;
     }
     return true;
   } on Object catch (error) {
+    if (created != null) await _deleteTempFilesQuietly(vault, [created]);
     await _showOutboundError(
       messenger,
       error,

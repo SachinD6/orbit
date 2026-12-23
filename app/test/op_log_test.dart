@@ -100,6 +100,114 @@ void main() {
     expect(_clock(2000, 0, 'dev-a'), greaterThan(_clock(1000, 99, 'dev-z')));
   });
 
+  test('putVersion without versionId does not clear current version', () {
+    final reducer = OpReducer();
+    reducer.apply(
+      _op(
+        'put-1',
+        _clock(1000, 1),
+        OpKind.putVersion,
+        name: 'doc.txt',
+        versionId: 'v-1',
+      ),
+    );
+    reducer.apply(
+      _op(
+        'put-2',
+        _clock(2000, 1),
+        OpKind.putVersion,
+        name: 'doc-renamed.txt',
+        versionId: null,
+      ),
+    );
+    expect(reducer.currentVersionByNode['node-1'], 'v-1');
+    expect(reducer.nodes['node-1']!.name, 'doc-renamed.txt');
+  });
+
+  test('move ignores self-parenting and descendant cycles', () {
+    final reducer = OpReducer();
+    reducer.apply(
+      _op('a', _clock(1000, 1), OpKind.createFolder, nodeId: 'a', name: 'A'),
+    );
+    reducer.apply(
+      _op(
+        'b',
+        _clock(1000, 2),
+        OpKind.createFolder,
+        nodeId: 'b',
+        parentId: 'a',
+        name: 'B',
+      ),
+    );
+    reducer.apply(
+      _op(
+        'c',
+        _clock(1000, 3),
+        OpKind.createFolder,
+        nodeId: 'c',
+        parentId: 'b',
+        name: 'C',
+      ),
+    );
+
+    reducer.apply(
+      _op('self', _clock(2000, 1), OpKind.move, nodeId: 'a', parentId: 'a'),
+    );
+    expect(reducer.nodes['a']!.parentId, isNull);
+
+    reducer.apply(
+      _op('cycle', _clock(3000, 1), OpKind.move, nodeId: 'a', parentId: 'c'),
+    );
+    expect(reducer.nodes['a']!.parentId, isNull);
+
+    reducer.apply(
+      _op(
+        'valid',
+        _clock(4000, 1),
+        OpKind.move,
+        nodeId: 'c',
+        parentId: 'a',
+      ),
+    );
+    expect(reducer.nodes['c']!.parentId, 'a');
+  });
+
+  test('move terminates cleanly when parent graph already contains a cycle',
+      () {
+    final reducer = OpReducer();
+    reducer.seed([
+      OrbitNode(
+        id: 'x',
+        parentId: 'y',
+        name: 'X',
+        kind: NodeKind.folder,
+        createdClock: _clock(1000, 1),
+        updatedClock: _clock(1000, 1),
+      ),
+      OrbitNode(
+        id: 'y',
+        parentId: 'x',
+        name: 'Y',
+        kind: NodeKind.folder,
+        createdClock: _clock(1000, 1),
+        updatedClock: _clock(1000, 1),
+      ),
+      OrbitNode(
+        id: 'z',
+        parentId: null,
+        name: 'Z',
+        kind: NodeKind.folder,
+        createdClock: _clock(1000, 1),
+        updatedClock: _clock(1000, 1),
+      ),
+    ]);
+
+    reducer.apply(
+      _op('m', _clock(2000, 1), OpKind.move, nodeId: 'z', parentId: 'x'),
+    );
+    expect(reducer.nodes['z']!.parentId, 'x');
+  });
+
   test('job transition table', () {
     expect(canTransitionJob(JobState.queued, JobState.active), isTrue);
     expect(canTransitionJob(JobState.active, JobState.complete), isTrue);

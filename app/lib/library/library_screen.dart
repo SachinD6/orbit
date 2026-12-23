@@ -1837,9 +1837,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   child: OrbitIcon(
                     glyph,
                     size: 20,
-                    color: active
-                        ? (isDark ? const Color(0xFF0A0D14) : Colors.white)
-                        : iconColor,
+                    color: active ? OrbitColors.onAccent : iconColor,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -3573,18 +3571,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         : added == total
             ? l10n.libraryAddedFiles(added)
             : l10n.libraryAddedSomeFiles(added, total);
+    final combined = firstFailure == null
+        ? message
+        : '$message ${firstFailure.isEmpty ? l10n.shareAddFailed : firstFailure}';
     _toast(
-      message,
+      combined,
       actionLabel: l10n.actionView,
       onAction: () {
         ref.read(transfersOpenProvider.notifier).state = true;
       },
     );
-    if (firstFailure != null) {
-      _toast(
-        firstFailure.isEmpty ? l10n.shareAddFailed : firstFailure,
-      );
-    }
   }
 
   Future<void> _newFolder() async {

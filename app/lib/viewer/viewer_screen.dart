@@ -47,6 +47,8 @@ const _imageExtensions = {
 };
 
 const int _isolateThresholdBytes = 512 * 1024;
+const int _maxBytesCacheTotal = 64 * 1024 * 1024;
+const int _maxGalleryTransforms = 20;
 const double _zoomLockScale = 1.02;
 
 bool _isPdfName(String name) => p.extension(name).toLowerCase() == '.pdf';
@@ -97,6 +99,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   var _currentIndex = 0;
   PageController? _pageController;
   final Map<String, Future<Uint8List>> _bytesCache = {};
+  final Map<String, int> _bytesCacheSizes = {};
+  var _bytesCacheTotal = 0;
   final Map<String, TransformationController> _galleryTransforms = {};
   var _zoomed = false;
   var _suppressZoomSync = false;
@@ -631,12 +635,40 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   }
 
   Future<Uint8List> _bytesFor(GalleryEntry entry) {
-    return _bytesCache.putIfAbsent(entry.nodeId, () {
-      final future = ref.read(vaultServiceProvider).readFileBytes(entry.nodeId);
-      // Preloaded neighbours may fail before their page is built.
-      future.ignore();
-      return future;
-    });
+    final existing = _bytesCache.remove(entry.nodeId);
+    if (existing != null) {
+      _bytesCache[entry.nodeId] = existing;
+      return existing;
+    }
+    final future = ref.read(vaultServiceProvider).readFileBytes(entry.nodeId);
+    // Preloaded neighbours may fail before their page is built.
+    future.ignore();
+    _bytesCache[entry.nodeId] = future;
+    unawaited(future.then((bytes) {
+      if (!mounted || !identical(_bytesCache[entry.nodeId], future)) return;
+      final previous = _bytesCacheSizes[entry.nodeId];
+      if (previous != null) _bytesCacheTotal -= previous;
+      _bytesCacheSizes[entry.nodeId] = bytes.lengthInBytes;
+      _bytesCacheTotal += bytes.lengthInBytes;
+      _evictBytesOverBudget();
+    }, onError: (Object _) {}));
+    return future;
+  }
+
+  void _removeBytesEntry(String nodeId) {
+    _bytesCache.remove(nodeId);
+    final size = _bytesCacheSizes.remove(nodeId);
+    if (size != null) _bytesCacheTotal -= size;
+  }
+
+  void _evictBytesOverBudget() {
+    while (_bytesCacheTotal > _maxBytesCacheTotal && _bytesCache.length > 1) {
+      final oldestKey = _bytesCache.keys.firstWhere(
+        (key) => key != _currentEntry.nodeId,
+        orElse: () => _bytesCache.keys.first,
+      );
+      _removeBytesEntry(oldestKey);
+    }
   }
 
   void _preloadAround(int index) {
@@ -650,13 +682,22 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   void _trimBytesCache(int center) {
     if (_entries.isEmpty) {
       _bytesCache.clear();
+      _bytesCacheSizes.clear();
+      _bytesCacheTotal = 0;
       return;
     }
     final keep = <String>{
       for (var i = center - 2; i <= center + 2; i++)
         if (i >= 0 && i < _entries.length) _entries[i].nodeId,
     };
-    _bytesCache.removeWhere((nodeId, _) => !keep.contains(nodeId));
+    final toRemove = [
+      for (final nodeId in _bytesCache.keys)
+        if (!keep.contains(nodeId)) nodeId,
+    ];
+    for (final nodeId in toRemove) {
+      _removeBytesEntry(nodeId);
+    }
+    _evictBytesOverBudget();
   }
 
   void _onPageChanged(int index) {
@@ -711,11 +752,22 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   }
 
   TransformationController _transformFor(String nodeId) {
-    return _galleryTransforms.putIfAbsent(nodeId, () {
-      final controller = TransformationController();
-      controller.addListener(() => _onTransformChanged(controller));
-      return controller;
-    });
+    final existing = _galleryTransforms.remove(nodeId);
+    if (existing != null) {
+      _galleryTransforms[nodeId] = existing;
+      return existing;
+    }
+    final controller = TransformationController();
+    controller.addListener(() => _onTransformChanged(controller));
+    _galleryTransforms[nodeId] = controller;
+    while (_galleryTransforms.length > _maxGalleryTransforms) {
+      final oldestKey = _galleryTransforms.keys.firstWhere(
+        (key) => key != _currentEntry.nodeId && key != nodeId,
+        orElse: () => _galleryTransforms.keys.first,
+      );
+      _galleryTransforms.remove(oldestKey)?.dispose();
+    }
+    return controller;
   }
 
   void _onTransformChanged(TransformationController controller) {
@@ -1801,8 +1853,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     }
     _suppressZoomSync = true;
     _stopZoomAnimation();
-    _bytesCache.remove(nodeId);
-    _galleryTransforms[nodeId]?.value = Matrix4.identity();
+    _removeBytesEntry(nodeId);
+    _galleryTransforms.remove(nodeId)?.dispose();
     setState(() {
       _entries.removeAt(removedIndex);
       _currentIndex = nextIndex;
@@ -1830,34 +1882,18 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     String name,
     AppLocalizations l10n,
   ) async {
-    messenger.removeCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        duration: const Duration(minutes: 1),
-        content: Semantics(
-          label: l10n.actionRestore,
-          child: const SizedBox(
-            width: 20,
-            height: 20,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-        ),
-      ),
+    OrbitToast.showOn(
+      messenger,
+      l10n.actionRestore,
+      duration: const Duration(minutes: 1),
     );
     try {
       await service.restoreNode(nodeId);
-      messenger.removeCurrentSnackBar();
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.libraryRestored(name))),
-      );
+      OrbitToast.showOn(messenger, l10n.libraryRestored(name));
     } on VaultServiceException catch (error) {
-      messenger.removeCurrentSnackBar();
-      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+      OrbitToast.showOn(messenger, error.message);
     } on Object {
-      messenger.removeCurrentSnackBar();
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.viewerRestoreFailed)),
-      );
+      OrbitToast.showOn(messenger, l10n.viewerRestoreFailed);
     }
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,8 @@ import 'package:orbit/db/database.dart';
 import 'package:orbit/main.dart';
 import 'package:orbit/security/app_lock_service.dart';
 import 'package:orbit/security/app_lock_store.dart';
+import 'package:orbit/sharing/share_inbox.dart';
+import 'package:path/path.dart' as p;
 
 import 'ui_harness.dart';
 
@@ -19,6 +22,7 @@ class FakeAppLockService implements AppLockService {
   bool deviceSecure;
   final List<bool> authenticateResults;
   final List<bool> secureFlagCalls = [];
+  final List<String> copiedSensitive = [];
   int authenticateCalls = 0;
   Completer<bool>? pendingAuth;
 
@@ -43,6 +47,12 @@ class FakeAppLockService implements AppLockService {
   @override
   Future<bool> setSecureFlag(bool enabled) async {
     secureFlagCalls.add(enabled);
+    return true;
+  }
+
+  @override
+  Future<bool> copySensitiveText(String text) async {
+    copiedSensitive.add(text);
     return true;
   }
 }
@@ -347,6 +357,91 @@ void main() {
     expect(fake.secureFlagCalls.last, isTrue);
     expect(find.byType(AppShell), findsOneWidget);
     expect(find.byKey(const ValueKey('app-lock-screen')), findsNothing);
+    await stopUi(tester);
+  });
+
+  testWidgets('backward wall-clock jump locks immediately on resume',
+      (tester) async {
+    final db = await _seededDb(
+      const AppLockSettings(enabled: true, timeoutSeconds: 300),
+    );
+    final fake = FakeAppLockService(authenticateResults: [true, false]);
+    var now = DateTime(2026, 1, 1, 12);
+    await _startUi(tester, fake, db: db, clock: () => now);
+
+    expect(find.byType(AppShell), findsOneWidget);
+    expect(fake.authenticateCalls, 1);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    now = now.subtract(const Duration(minutes: 5));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('app-lock-screen')), findsOneWidget);
+    expect(find.byType(AppShell), findsNothing);
+    expect(fake.authenticateCalls, 2);
+    await stopUi(tester);
+  });
+
+  testWidgets('incoming shares queue while locked and flush on unlock',
+      (tester) async {
+    final db = await _seededDb(const AppLockSettings(enabled: true));
+    final fake = FakeAppLockService(authenticateResults: [false, true]);
+    final shares = StreamController<SharedFile>.broadcast();
+    addTearDown(shares.close);
+    final dir = Directory.systemTemp.createTempSync('orbit-lock-share-');
+    addTearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    final sharedFile = File(p.join(dir.path, 'secret.txt'))
+      ..writeAsStringSync('queued while locked');
+
+    await startUi(
+      tester,
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        appLockServiceProvider.overrideWithValue(fake),
+        sharedFilesProvider.overrideWith((ref) => shares.stream),
+      ],
+    );
+
+    expect(find.byKey(const ValueKey('app-lock-screen')), findsOneWidget);
+    expect(find.byType(AppShell), findsNothing);
+    // Ensure post-frame lock state sync has settled.
+    await tester.pump();
+
+    shares.add(SharedFile(path: sharedFile.path, name: 'secret.txt'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+
+    expect(await db.allNodes(), isEmpty);
+    expect(await db.jobsNow(), isEmpty);
+    expect(sharedFile.existsSync(), isTrue);
+    expect(find.text('Added to Transfers.'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('app-lock-unlock')));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
+      await tester.pump();
+      if ((await db.jobsNow()).isNotEmpty) break;
+    }
+
+    final jobs = await db.jobsNow();
+    expect(jobs, isNotEmpty);
+    expect(find.byType(AppShell), findsOneWidget);
+    // Let the transfer queue's 2s bundle idle flush timer fire before teardown.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
     await stopUi(tester);
   });
 }

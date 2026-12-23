@@ -62,7 +62,7 @@ Builds without the defines keep the manual API ID and hash onboarding step.
 Run this before tagging. The release workflow rebuilds everything, but only a human on a real phone catches UX breakage.
 
 1. `flutter analyze` and `flutter test --concurrency=1` clean in `app/`; `dart test` clean in `tool/orbit_cli/`.
-2. Build the signed release APK locally exactly as the workflow does: `flutter build apk --release --target-platform android-arm64,android-x64`.
+2. Build the signed release APK locally exactly as the workflow does: `flutter build apk --release --target-platform android-arm64,android-x64 --dart-define-from-file="$HOME/.orbit-signing/telegram_api.json"`.
 3. Install it **over** the current app on your phone (same signing key keeps the vault). Create a vault if needed, import a file of each main type, open it, rename it, delete it to Trash, restore it, then force-stop and reopen the app.
 4. Confirm the signer: `$ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs Orbit.apk` must say `CN=Orbit` with certificate SHA-256 `16c7f9a8ea21653625cf56ebc8fd95e7b4ce0cb9a63b574cfb44f83164bece23`.
 5. Confirm the APK contains only `arm64-v8a` and `x86_64` libraries, with `libtdjson.so` under `arm64-v8a` only.
@@ -82,7 +82,7 @@ Or trigger the **release** workflow manually from the Actions tab with an existi
 
 ```
 cd app
-flutter build apk --release --target-platform android-arm64,android-x64
+flutter build apk --release --target-platform android-arm64,android-x64 --dart-define-from-file="$HOME/.orbit-signing/telegram_api.json"
 cp build/app/outputs/flutter-apk/app-release.apk ../Orbit.apk
 sha256sum ../Orbit.apk
 gh release create v<version> ../Orbit.apk --title "Orbit <version>" --notes-file ../docs/RELEASE_NOTES_<version>.md --latest

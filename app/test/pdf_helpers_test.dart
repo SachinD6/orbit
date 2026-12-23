@@ -76,6 +76,11 @@ void main() {
     expect(isAllowedPdfLinkUri(Uri.parse('https://example.com/a')), isTrue);
     expect(isAllowedPdfLinkUri(Uri.parse('http://example.com')), isTrue);
     expect(isAllowedPdfLinkUri(Uri.parse('mailto:user@example.com')), isTrue);
+    expect(
+      isAllowedPdfLinkUri(Uri.parse('https://user:pass@example.com/a')),
+      isFalse,
+    );
+    expect(isAllowedPdfLinkUri(Uri.parse('http://user@example.com')), isFalse);
     expect(isAllowedPdfLinkUri(Uri.parse('https://')), isFalse);
     expect(isAllowedPdfLinkUri(Uri.parse('http:///path')), isFalse);
     expect(isAllowedPdfLinkUri(Uri.parse('mailto:')), isFalse);

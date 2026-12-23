@@ -292,12 +292,12 @@ class _PendingBundleMember {
 class _PendingSleep {
   _PendingSleep(this.completer);
 
-  final Completer<void> completer;
+  final Completer<bool> completer;
   Timer? timer;
 
   void cancel() {
     timer?.cancel();
-    if (!completer.isCompleted) completer.complete();
+    if (!completer.isCompleted) completer.complete(false);
   }
 }
 
@@ -420,6 +420,7 @@ class TransferQueue {
     _gateway,
     _sleep,
     maxConsecutiveFloodWaits,
+    isFrozen: () => _frozen,
   );
 
   /// Jobs ordered by createdAt then id.
@@ -443,6 +444,17 @@ class TransferQueue {
     }
     while (_workerFutures.isNotEmpty) {
       final pending = [..._workerFutures];
+      await Future.wait(
+        pending.map(
+          (future) => future.then<void>(
+            (_) {},
+            onError: (Object _, StackTrace __) {},
+          ),
+        ),
+      );
+    }
+    while (_stagingTasks.isNotEmpty) {
+      final pending = [..._stagingTasks.values];
       await Future.wait(
         pending.map(
           (future) => future.then<void>(
@@ -847,21 +859,21 @@ class TransferQueue {
     UploadJob payload, {
     bool deleteSource = false,
   }) {
-    final staged = _stageQueuedJob(
+    late final Future<void> tracked;
+    tracked = _stageQueuedJob(
       jobId: jobId,
       source: source,
       payload: payload,
-    );
-    _stagingTasks[jobId] = staged;
-    unawaited(
-      staged.catchError((Object error, StackTrace stack) async {
-        await _markStagingFailed(jobId, error);
-      }).whenComplete(() async {
+    ).catchError((Object error, StackTrace stack) async {
+      await _markStagingFailed(jobId, error);
+    }).whenComplete(() async {
+      if (identical(_stagingTasks[jobId], tracked)) {
         _stagingTasks.remove(jobId);
-        _stagingCancelled.remove(jobId);
-        if (deleteSource) await _deleteFileQuietly(source);
-      }),
-    );
+      }
+      _stagingCancelled.remove(jobId);
+      if (deleteSource) await _deleteFileQuietly(source);
+    });
+    _stagingTasks[jobId] = tracked;
   }
 
   Future<void> _insertQueuedJob(String jobId, UploadJob payload) {
@@ -953,15 +965,16 @@ class TransferQueue {
     UploadJob payload,
   ) {
     final staged = _stageUriJob(jobId, uri, payload);
-    _stagingTasks[jobId] = staged;
-    unawaited(
-      staged.catchError((Object error, StackTrace stack) async {
-        await _markStagingFailed(jobId, error);
-      }).whenComplete(() {
+    late final Future<void> tracked;
+    tracked = staged.catchError((Object error, StackTrace stack) async {
+      await _markStagingFailed(jobId, error);
+    }).whenComplete(() {
+      if (identical(_stagingTasks[jobId], tracked)) {
         _stagingTasks.remove(jobId);
-        _stagingCancelled.remove(jobId);
-      }),
-    );
+      }
+      _stagingCancelled.remove(jobId);
+    });
+    _stagingTasks[jobId] = tracked;
     return staged;
   }
 
@@ -978,6 +991,8 @@ class TransferQueue {
     final temp = File('${target.path}.tmp');
     await target.parent.create(recursive: true);
     final pendingWrites = <Future<void>>[];
+    var lastPersist = DateTime.fromMillisecondsSinceEpoch(0);
+    var lastCopied = 0;
     final String hash;
     try {
       hash = await stage(
@@ -986,6 +1001,13 @@ class TransferQueue {
         destinationPath: temp.path,
         hashKey: _session.dedupKey,
         onProgress: (copied) {
+          lastCopied = copied;
+          final now = DateTime.now();
+          if (copied < payload.size &&
+              now.difference(lastPersist).inMilliseconds < 250) {
+            return;
+          }
+          lastPersist = now;
           final write = _persistStagingProgress(jobId, payload, copied);
           pendingWrites.add(write);
         },
@@ -997,6 +1019,9 @@ class TransferQueue {
       }
       await _deleteStagingFiles(jobId);
       rethrow;
+    }
+    if (lastCopied > 0) {
+      pendingWrites.add(_persistStagingProgress(jobId, payload, lastCopied));
     }
     if (pendingWrites.isNotEmpty) {
       await Future.wait(pendingWrites);
@@ -1076,7 +1101,7 @@ class TransferQueue {
         : (copied * total / payload.size).round().clamp(0, total);
     final progress = payload.copyWith(bytesDone: scaled);
     await _synchronized(() async {
-      final row = _findJob(await _db.jobsNow(), jobId);
+      final row = await _db.jobById(jobId);
       if (row == null || JobState.values[row.state] != JobState.queued) return;
       await _db.updateJob(
         row.copyWith(
@@ -1226,6 +1251,7 @@ class TransferQueue {
         deferred = true;
       } else {
         final inputs = <({String? parentId, String name, List<int> bytes})>[];
+        final inputJobIds = <String>[];
         for (final member in members) {
           // A cancel during this flush drops the member before it is read.
           // A member already read is still uploaded but never completed.
@@ -1239,20 +1265,34 @@ class TransferQueue {
           inputs.add(
             (parentId: member.parentId, name: member.name, bytes: bytes),
           );
+          inputJobIds.add(member.jobId);
         }
-        if (inputs.isNotEmpty) {
-          await _vault.importFilesBundled(inputs, gateway: _floodGateway);
-        }
-        await _synchronized(() async {
-          final rows = await _db.jobsNow();
-          for (final member in members) {
-            await _completeBundledJob(rows, member.jobId);
+        if (_frozen) {
+          deferred = true;
+        } else {
+          final activeInputs =
+              <({String? parentId, String name, List<int> bytes})>[];
+          for (var i = 0; i < inputJobIds.length; i++) {
+            if (_cancelledBundleJobIds.contains(inputJobIds[i])) continue;
+            activeInputs.add(inputs[i]);
           }
-        });
-        for (final member in members) {
-          await _deleteStaged(member.jobId);
+          if (activeInputs.isNotEmpty) {
+            await _vault.importFilesBundled(
+              activeInputs,
+              gateway: _floodGateway,
+            );
+          }
+          await _synchronized(() async {
+            final rows = await _db.jobsNow();
+            for (final member in members) {
+              await _completeBundledJob(rows, member.jobId);
+            }
+          });
+          for (final member in members) {
+            await _deleteStaged(member.jobId);
+          }
+          await _pruneCompleteJobs();
         }
-        await _pruneCompleteJobs();
       }
     } on Object catch (error) {
       await _synchronized(() async {
@@ -1350,7 +1390,11 @@ class TransferQueue {
       }
       if (_frozen) return false;
       if (allowed) return true;
-      await _sleep(backupGatePollInterval);
+      final slept = await _sleep(backupGatePollInterval);
+      if (!slept) {
+        if (_frozen) return false;
+        throw const TransferCancelled();
+      }
     }
     throw const TransferCancelled();
   }
@@ -1818,7 +1862,11 @@ class TransferQueue {
           running.row.state != JobState.queued.index) {
         await _persistGateState(running, JobState.queued, reason);
       }
-      await _sleep(backupGatePollInterval);
+      final slept = await _sleep(backupGatePollInterval);
+      if (!slept) {
+        if (_frozen) throw const TransferPaused();
+        throw const TransferCancelled();
+      }
     }
   }
 
@@ -2021,15 +2069,27 @@ class TransferQueue {
     }
   }
 
+  static final RegExp _uriPattern = RegExp(r'(?:content|file)://[^\s]+');
+  static final RegExp _windowsPathPattern = RegExp(r'[A-Za-z]:\\[^\s]*');
+  static final RegExp _unixPathPattern = RegExp(r'/(?:[^\s/]+/)+[^\s/]*');
+  static final RegExp _whitespacePattern = RegExp(r'\s+');
+
   String _shortError(Object error) {
-    final message = switch (error) {
+    final raw = switch (error) {
       GatewayFailure(:final message) => message,
       FloodWaitException(:final waitSeconds) =>
         'Telegram asked to wait ${waitSeconds}s.',
       _ => error.toString(),
     };
-    if (message.length <= 160) return message;
-    return message.substring(0, 160);
+    final cleaned = raw
+        .replaceAll(_uriPattern, '<uri>')
+        .replaceAll(_windowsPathPattern, '<path>')
+        .replaceAll(_unixPathPattern, '<path>')
+        .replaceAll(_whitespacePattern, ' ')
+        .trim();
+    final safe = cleaned.isEmpty ? 'Transfer failed.' : cleaned;
+    if (safe.length <= 160) return safe;
+    return safe.substring(0, 160);
   }
 
   int _nowMillis() => DateTime.now().millisecondsSinceEpoch;
@@ -2072,13 +2132,16 @@ class TransferQueue {
     }
   }
 
-  Future<void> _sleep(Duration duration) {
+  Future<bool> _sleep(Duration duration) async {
     final injected = _injectedSleep;
-    if (injected != null) return injected(duration);
-    final pending = _PendingSleep(Completer<void>());
+    if (injected != null) {
+      await injected(duration);
+      return !_disposed && !_frozen;
+    }
+    final pending = _PendingSleep(Completer<bool>());
     pending.timer = Timer(duration, () {
       _sleepTimers.remove(pending);
-      if (!pending.completer.isCompleted) pending.completer.complete();
+      if (!pending.completer.isCompleted) pending.completer.complete(true);
     });
     _sleepTimers.add(pending);
     return pending.completer.future;
@@ -2196,11 +2259,18 @@ class _BackupGateGateway implements TelegramGateway {
 }
 
 class _FloodWaitGateway implements TelegramGateway {
-  _FloodWaitGateway(this._inner, this._sleep, this._maxConsecutiveWaits);
+  _FloodWaitGateway(
+    this._inner,
+    this._sleep,
+    this._maxConsecutiveWaits, {
+    required bool Function() isFrozen,
+  }) : _isFrozen = isFrozen;
 
   final TelegramGateway _inner;
-  final Future<void> Function(Duration) _sleep;
+  final Future<bool> Function(Duration) _sleep;
   final int _maxConsecutiveWaits;
+  final bool Function() _isFrozen;
+  DateTime? _floodWaitUntil;
 
   @override
   Future<String> createVaultChannel() => _inner.createVaultChannel();
@@ -2225,12 +2295,42 @@ class _FloodWaitGateway implements TelegramGateway {
   ) async {
     var consecutiveWaits = 0;
     while (true) {
+      final until = _floodWaitUntil;
+      if (until != null) {
+        final remaining = until.difference(DateTime.now());
+        if (remaining > Duration.zero) {
+          final completed = await _sleep(remaining);
+          if (!completed) {
+            if (_isFrozen()) throw const TransferPaused();
+            throw const TransferCancelled();
+          }
+          if (identical(_floodWaitUntil, until)) {
+            _floodWaitUntil = null;
+          }
+        } else {
+          _floodWaitUntil = null;
+        }
+      }
       try {
         return await _inner.sendPart(uploadId, partNumber, partCount, bytes);
       } on FloodWaitException catch (error) {
         consecutiveWaits++;
         if (consecutiveWaits > _maxConsecutiveWaits) rethrow;
-        await _sleep(Duration(seconds: error.waitSeconds));
+        final wait = Duration(seconds: error.waitSeconds);
+        final candidate = DateTime.now().add(wait);
+        final current = _floodWaitUntil;
+        final target = (current == null || candidate.isAfter(current))
+            ? candidate
+            : current;
+        _floodWaitUntil = target;
+        final completed = await _sleep(wait);
+        if (!completed) {
+          if (_isFrozen()) throw const TransferPaused();
+          throw const TransferCancelled();
+        }
+        if (identical(_floodWaitUntil, target)) {
+          _floodWaitUntil = null;
+        }
       }
     }
   }

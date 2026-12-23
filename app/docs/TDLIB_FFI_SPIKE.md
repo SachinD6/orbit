@@ -39,24 +39,27 @@ make install
 
 ## OpenSSL
 
-TDLib needs OpenSSL headers and libraries. OpenSSL 1.1.1w was built statically
-for both ABIs with NDK 27.1, API level 21. OpenSSL 1.1.1 is the version the
-official TDLib Android script defaults to.
+TDLib needs OpenSSL headers and libraries. The release `arm64-v8a` `libtdjson.so`
+statically links **OpenSSL 3.5.10 LTS** built with NDK 27.1, API level 21
+(tarball SHA-256
+`809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03`, verified
+before extraction). The local `debug` `x86_64` build should be rebuilt with the
+same script when updating emulator binaries.
 
 ```
 export ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.1.12297006
 export PATH=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH
-curl -sSL -o openssl.tar.gz https://github.com/openssl/openssl/archive/refs/tags/OpenSSL_1_1_1w.tar.gz
-tar xzf openssl.tar.gz
-cd openssl-OpenSSL_1_1_1w
-LDFLAGS=-Wl,-z,max-page-size=16384 ./Configure android-arm64 no-shared -U__ANDROID_API__ -D__ANDROID_API__=21
-make depend -s
-make -j3 -s
-mkdir -p ../openssl/arm64-v8a/lib
-cp libcrypto.a libssl.a ../openssl/arm64-v8a/lib/
-cp -r include ../openssl/arm64-v8a/
+curl -fsSL -o openssl-3.5.10.tar.gz https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
+echo "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03  openssl-3.5.10.tar.gz" | sha256sum -c -
+tar xzf openssl-3.5.10.tar.gz
+cd openssl-3.5.10
+LDFLAGS="-Wl,-z,max-page-size=16384" ./Configure android-arm64 no-shared no-tests -U__ANDROID_API__ -D__ANDROID_API__=21
+make -j8 -s build_libs
+mkdir -p ../openssl-3/arm64-v8a/lib
+cp libcrypto.a libssl.a ../openssl-3/arm64-v8a/lib/
+cp -r include ../openssl-3/arm64-v8a/
 make distclean
-# repeat with android-x86_64 for work/openssl/x86_64
+# repeat with android-x86_64 for work/openssl-3/x86_64
 ```
 
 ## Generated TL sources

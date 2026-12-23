@@ -56,7 +56,9 @@ List<PdfOutlineEntry> flattenPdfOutline(
 
 bool isAllowedPdfLinkUri(Uri uri) {
   final scheme = uri.scheme.toLowerCase();
-  if (scheme == 'http' || scheme == 'https') return uri.host.isNotEmpty;
+  if (scheme == 'http' || scheme == 'https') {
+    return uri.host.isNotEmpty && uri.userInfo.isEmpty;
+  }
   if (scheme == 'mailto') return uri.path.isNotEmpty;
   return false;
 }

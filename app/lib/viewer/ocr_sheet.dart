@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
+import '../ocr/mlkit_ocr_service.dart' show maxOcrPdfBytes;
 import '../ocr/ocr_service.dart';
 import '../ocr/tagging.dart';
 import '../ui/orbit_feedback.dart';
@@ -116,10 +117,26 @@ class _OcrSheetState extends ConsumerState<OcrSheet> {
     try {
       final OcrResult result;
       if (isOcrPdfName(widget.name)) {
-        pdfFile = await vault.decryptToTempFile(widget.nodeId);
+        final current = await ref
+            .read(databaseProvider)
+            .currentVersionWithParts(widget.nodeId);
+        if (current != null && current.version.size > maxOcrPdfBytes) {
+          throw const OcrException('The PDF is too large for on-device OCR.');
+        }
+        final pdfDir =
+            Directory(p.join(Directory.systemTemp.path, 'orbit-pdf'));
+        pdfDir.createSync(recursive: true);
+        pdfFile =
+            await vault.decryptToTempFile(widget.nodeId, directory: pdfDir);
         if (!mounted) return;
         result = await service.recognizePdf(pdfFile);
       } else {
+        final current = await ref
+            .read(databaseProvider)
+            .currentVersionWithParts(widget.nodeId);
+        if (current != null && current.version.size > maxOcrImageBytes) {
+          throw const OcrException('The image is too large for on-device OCR.');
+        }
         final bytes = await vault.readFileBytes(widget.nodeId);
         if (!mounted) return;
         result = await service.recognizeImage(bytes, name: widget.name);

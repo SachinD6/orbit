@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -71,12 +72,16 @@ Future<_HttpResult> _request(
   String method,
   String url, {
   String? range,
+  String? host,
 }) async {
   final client = HttpClient();
   try {
     final request = await client.openUrl(method, Uri.parse(url));
     if (range != null) {
       request.headers.set(HttpHeaders.rangeHeader, range);
+    }
+    if (host != null) {
+      request.headers.set(HttpHeaders.hostHeader, host);
     }
     final response = await request.close();
     return _HttpResult(
@@ -353,6 +358,119 @@ void main() {
       throwsA(isA<GatewayFailure>()),
     );
   });
+
+  test('sets security headers on success and error responses', () async {
+    final (result, gateway) = await _seedUpload();
+    _register(server, result, gateway);
+
+    final ok = await _request('GET', server.streamUrl(result.version.id));
+    final forbidden = await _request(
+      'GET',
+      '${server.baseUrl}/v/${'0' * 64}/${result.version.id}',
+    );
+    final notFound = await _request(
+      'GET',
+      '${server.baseUrl}/v/${server.token}/missing',
+    );
+    final badRange = await _request(
+      'GET',
+      server.streamUrl(result.version.id),
+      range: 'bytes=5000-6000',
+    );
+
+    for (final response in [ok, forbidden, notFound, badRange]) {
+      expect(response.headers.value('cache-control'), 'no-store');
+      expect(response.headers.value('x-content-type-options'), 'nosniff');
+      expect(response.headers.value('referrer-policy'), 'no-referrer');
+    }
+  });
+
+  test('rejects non-loopback Host headers and allows localhost', () async {
+    final (result, gateway) = await _seedUpload();
+    _register(server, result, gateway);
+    final url = server.streamUrl(result.version.id);
+
+    final allowed =
+        await _request('GET', url, host: 'localhost:${server.port}');
+    expect(allowed.statusCode, 200);
+
+    final badHost = await _request('GET', url, host: 'evil.example');
+    expect(badHost.statusCode, 403);
+    expect(badHost.headers.value('cache-control'), 'no-store');
+
+    final wrongPort = await _request(
+      'GET',
+      url,
+      host: '127.0.0.1:${server.port + 1}',
+    );
+    expect(wrongPort.statusCode, 403);
+  });
+
+  test('returns 503 when concurrent request limit is reached', () async {
+    final inner = FakeGateway();
+    final upload = await uploadFile(
+      plaintext: _plain(),
+      fileKey: _fileKey,
+      wrappingKey: _wrappingKey,
+      dedupSecret: _dedupSecret,
+      blockSize: 16,
+      partBlockCount: 2,
+      uploadId: 'up-concurrency',
+      nodeId: 'node-1',
+      gateway: inner,
+      clockFactory: _clock,
+    );
+    final gate = Completer<void>();
+    final entered = Completer<void>();
+    final blocking = _BlockingGateway(inner, gate, entered);
+    final limited = LocalStreamServer(maxConcurrentRequests: 1);
+    final source = GatewayBlockSource(
+      parts: upload.parts,
+      version: upload.version,
+      fileKey: _fileKey,
+      gateway: blocking,
+    );
+    limited.registerVersion(upload.version, source);
+    await limited.start();
+    try {
+      final url = limited.streamUrl(upload.version.id);
+      final first = _request('GET', url);
+      await entered.future;
+
+      final overflow = await _request('GET', url);
+      expect(overflow.statusCode, HttpStatus.serviceUnavailable);
+      expect(overflow.headers.value('cache-control'), 'no-store');
+
+      gate.complete();
+      final firstResult = await first;
+      expect(firstResult.statusCode, 200);
+
+      final after = await _request('GET', url);
+      expect(after.statusCode, 200);
+    } finally {
+      if (!gate.isCompleted) gate.complete();
+      await limited.stop();
+    }
+  });
+}
+
+class _BlockingGateway extends FakeGateway {
+  _BlockingGateway(this._inner, this._gate, this._entered);
+
+  final FakeGateway _inner;
+  final Completer<void> _gate;
+  final Completer<void> _entered;
+
+  @override
+  Future<Uint8List> downloadRange(
+    String remoteFileId,
+    int offset,
+    int limit,
+  ) async {
+    if (!_entered.isCompleted) _entered.complete();
+    await _gate.future;
+    return _inner.downloadRange(remoteFileId, offset, limit);
+  }
 }
 
 class _CountingGateway implements TelegramGateway {

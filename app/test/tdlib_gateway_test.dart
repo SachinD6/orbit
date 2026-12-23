@@ -1353,6 +1353,207 @@ void main() {
         ),
       );
     });
+
+    test('deleteMessages batches requests at 100 ids', () async {
+      final batches = <List<int>>[];
+      final harness = _Harness.make((request) {
+        if (request['@type'] == 'deleteMessages') {
+          batches.add(List<int>.from(request['message_ids'] as List));
+          return [
+            {'@type': 'ok'},
+          ];
+        }
+        return const [];
+      });
+      addTearDown(harness.dispose);
+      final metadata = TdlibMetadataGateway(
+        router: harness.router,
+        vaultChatId: '$_chatId',
+        tempDirectory: harness.tempDir,
+      );
+
+      await metadata.deleteMessages([for (var i = 1; i <= 250; i++) '$i']);
+      expect(batches.map((b) => b.length).toList(), [100, 100, 50]);
+    });
+  });
+
+  group('TdlibGateway reliability guards', () {
+    test('deletePartRefs batches requests at 100 message ids', () async {
+      final batches = <List<int>>[];
+      final harness = _Harness.make((request) {
+        if (request['@type'] == 'deleteMessages') {
+          batches.add(List<int>.from(request['message_ids'] as List));
+          return [
+            {'@type': 'ok'},
+          ];
+        }
+        return const [];
+      });
+      addTearDown(harness.dispose);
+
+      await harness.gateway.deletePartRefs([
+        for (var i = 1; i <= 250; i++) _partRef(chatId: '10', messageId: i),
+      ]);
+      expect(batches.map((b) => b.length).toList(), [100, 100, 50]);
+    });
+
+    test('readFilePart chunks large downloads into <= 2 MiB reads', () async {
+      const totalSize = maxReadFilePartBytes + 123;
+      final stored =
+          Uint8List.fromList(List<int>.generate(totalSize, (i) => i % 251));
+      final reads = <(int, int)>[];
+      final harness = _Harness.make((request) {
+        switch (request['@type']) {
+          case 'getRemoteFile':
+            return [_file(id: 88, remoteId: 'big-remote', size: totalSize)];
+          case 'downloadFile':
+            return [
+              _file(
+                id: 88,
+                size: totalSize,
+                prefix: totalSize,
+                downloadingDone: true,
+              ),
+            ];
+          case 'readFilePart':
+            final offset = request['offset'] as int;
+            final count = request['count'] as int;
+            reads.add((offset, count));
+            return [_filePart(stored.sublist(offset, offset + count))];
+          default:
+            return const [];
+        }
+      });
+      addTearDown(harness.dispose);
+
+      final bytes =
+          await harness.gateway.downloadRange('big-remote', 0, totalSize);
+      expect(bytes, stored);
+      expect(reads, [
+        (0, maxReadFilePartBytes),
+        (maxReadFilePartBytes, 123),
+      ]);
+    });
+
+    test('concurrent downloadRange refcounts cancelDownloadFile', () async {
+      final stored = [10, 20, 30, 40, 50, 60];
+      var readCount = 0;
+      var cancelCount = 0;
+      final transport = _FakeTransport();
+      final router = UpdateRouter(
+        const Stream<Map<String, dynamic>>.empty(),
+        sender: (request) => transport.send(jsonEncode(request)),
+      );
+      transport.router = router;
+      final pendingReads = <Map<String, dynamic>>[];
+      transport.responder = (request) {
+        switch (request['@type']) {
+          case 'getRemoteFile':
+            return [_file(id: 99, remoteId: 'shared-remote', size: 6)];
+          case 'downloadFile':
+            return [
+              _file(id: 99, size: 6, prefix: 6, downloadingActive: true),
+            ];
+          case 'getFileDownloadedPrefixSize':
+            return [
+              {'@type': 'fileDownloadedPrefixSize', 'size': 3},
+            ];
+          case 'readFilePart':
+            readCount++;
+            pendingReads.add(request);
+            return const [];
+          case 'cancelDownloadFile':
+            cancelCount++;
+            return [
+              {'@type': 'ok'},
+            ];
+          default:
+            return const [];
+        }
+      };
+      final tempDir = Directory.systemTemp.createTempSync('orbit-tdlib-ref-');
+      addTearDown(() async {
+        await router.close();
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+      final gateway = TdlibGateway(
+        router: router,
+        vaultId: _vaultId,
+        metadataKey: _key,
+        tempDirectory: tempDir,
+        blockInfoFor: _blockInfo,
+        vaultChatId: '$_chatId',
+        pollInterval: const Duration(milliseconds: 10),
+      );
+
+      final first = gateway.downloadRange('shared-remote', 0, 3);
+      final second = gateway.downloadRange('shared-remote', 3, 3);
+      for (var i = 0; i < 50 && readCount < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(readCount, 2);
+
+      // Complete first read while second is still active: must not cancel yet.
+      router.handleDecoded({
+        ..._filePart(stored.sublist(0, 3)),
+        '@extra': pendingReads[0]['@extra'],
+      });
+      expect(await first, [10, 20, 30]);
+      expect(cancelCount, 0);
+
+      // Complete second read: refcount drops to 0 and cancels once.
+      router.handleDecoded({
+        ..._filePart(stored.sublist(3, 6)),
+        '@extra': pendingReads[1]['@extra'],
+      });
+      expect(await second, [40, 50, 60]);
+      expect(cancelCount, 1);
+    });
+
+    test('listVaultChannelCandidates stops at maxPages', () async {
+      var pagesRequested = 0;
+      final harness = _Harness.make((request) {
+        if (request['@type'] == 'getChats') {
+          pagesRequested++;
+          return [
+            {
+              '@type': 'chats',
+              'chat_ids': [1000 + pagesRequested],
+            },
+          ];
+        }
+        if (request['@type'] == 'getChat') {
+          final id = request['chat_id'] as int;
+          return [
+            {
+              '@type': 'chat',
+              'id': id,
+              'title': 'Orbit Vault',
+              'type': {
+                '@type': 'chatTypeSupergroup',
+                'is_channel': true,
+              },
+              'positions': [
+                {
+                  '@type': 'chatPosition',
+                  'list': {'@type': 'chatListMain'},
+                  'order': 10000 - id,
+                },
+              ],
+            },
+          ];
+        }
+        return const [];
+      });
+      addTearDown(harness.dispose);
+
+      final result = await harness.gateway.listVaultChannelCandidates(
+        pageLimit: 1,
+        maxPages: 3,
+      );
+      expect(pagesRequested, 3);
+      expect(result, ['1001', '1002', '1003']);
+    });
   });
 }
 

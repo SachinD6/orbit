@@ -189,7 +189,8 @@ class UpdateRelease {
     if (!_isAllowedUpdateUri(downloadUri)) {
       throw const UpdateException('Release APK download link is not allowed.');
     }
-    final digest = _shaFromDigest(asset['digest']) ?? _shaFromBody(body);
+    final digest = _shaFromDigest(asset['digest']) ??
+        _shaFromBody(body, assetName: assetName);
     if (digest == null) {
       throw const UpdateException('Release APK has no SHA-256 checksum.');
     }
@@ -227,9 +228,13 @@ class UpdateRelease {
     return match?.group(1)?.toLowerCase();
   }
 
-  static String? _shaFromBody(String body) {
+  static String? _shaFromBody(String body, {String? assetName}) {
+    final trimmedName = assetName?.trim();
+    final target = (trimmedName != null && trimmedName.isNotEmpty)
+        ? RegExp.escape(trimmedName)
+        : r'Orbit\.apk';
     final match = RegExp(
-      r'SHA-256 of\s+`Orbit\.apk`\s*[:.]?\s*`?([0-9a-fA-F]{64})`?',
+      'SHA-256 of\\s+`$target`\\s*[:.]?\\s*`?([0-9a-fA-F]{64})`?',
       caseSensitive: false,
     ).firstMatch(body);
     return match?.group(1)?.toLowerCase();
@@ -336,6 +341,7 @@ class UpdateService {
     MethodChannel? channel,
     this.latestReleaseUrl = updateLatestReleaseUrl,
     this.streamTimeout = const Duration(seconds: 30),
+    this.maxDownloadDuration = const Duration(minutes: 15),
   })  : _http = httpClient ?? const IoUpdateHttpClient(),
         _temporaryDirectory = temporaryDirectory ?? getTemporaryDirectory,
         _channel = channel ?? const MethodChannel(updateChannelName);
@@ -351,6 +357,7 @@ class UpdateService {
   final MethodChannel _channel;
   final String latestReleaseUrl;
   final Duration streamTimeout;
+  final Duration maxDownloadDuration;
 
   Future<String?> getCurrentVersion() async {
     try {
@@ -401,10 +408,14 @@ class UpdateService {
     if (current == null) {
       throw const UpdateException('Current app version is not valid.');
     }
+    final releaseUri = Uri.tryParse(latestReleaseUrl);
+    if (releaseUri == null || !_isAllowedUpdateUri(releaseUri)) {
+      throw const UpdateException('Release check URL is not allowed.');
+    }
     UpdateHttpResponse? response;
     try {
       response = await _http.get(
-        Uri.parse(latestReleaseUrl),
+        releaseUri,
         headers: _releaseHeaders,
       );
       if (response.statusCode != 200) {
@@ -522,15 +533,29 @@ class UpdateService {
       }
       total = contentLength ?? total;
       sink = partial.openWrite();
-      await for (final chunk in response.body.timeout(streamTimeout)) {
-        if (chunk.isEmpty) continue;
-        if (received + chunk.length > maxBytes) {
-          throw const UpdateException('The update file is too large.');
+      final stopwatch = Stopwatch()..start();
+      final iterator = StreamIterator<List<int>>(response.body);
+      try {
+        while (true) {
+          final remaining = maxDownloadDuration - stopwatch.elapsed;
+          if (remaining <= Duration.zero) {
+            throw const UpdateException('Download timed out.');
+          }
+          final wait = remaining < streamTimeout ? remaining : streamTimeout;
+          final hasNext = await iterator.moveNext().timeout(wait);
+          if (!hasNext) break;
+          final chunk = iterator.current;
+          if (chunk.isEmpty) continue;
+          if (received + chunk.length > maxBytes) {
+            throw const UpdateException('The update file is too large.');
+          }
+          sink.add(chunk);
+          hash.add(chunk);
+          received += chunk.length;
+          onProgress?.call(received, total);
         }
-        sink.add(chunk);
-        hash.add(chunk);
-        received += chunk.length;
-        onProgress?.call(received, total);
+      } finally {
+        await iterator.cancel();
       }
       await sink.flush();
       await sink.close();

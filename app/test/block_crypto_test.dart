@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:cryptography/dart.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_crypto/block_crypto.dart';
 import 'package:orbit/core_models/models.dart';
@@ -84,6 +85,25 @@ void main() {
         throwsA(isA<CryptoFailure>()),
       );
     });
+
+    test('non-32-byte unwrapped key fails with explicit CryptoFailure', () {
+      final wrapKey = deriveOrbitKey(_fileKey, 'filewrap');
+      const cipher = DartXchacha20.poly1305Aead();
+      final shortBox = cipher.encryptSync(
+        List<int>.filled(16, 7),
+        secretKey: SecretKeyData(wrapKey),
+      );
+      expect(
+        () => unwrapFileKey(wrapKey, shortBox.concatenation()),
+        throwsA(
+          isA<CryptoFailure>().having(
+            (e) => e.message,
+            'message',
+            'unwrapped key must be 32 bytes',
+          ),
+        ),
+      );
+    });
   });
 
   group('tamper failures', () {
@@ -147,6 +167,43 @@ void main() {
       );
       expect(
         () => encryptBlock(_fileKey, 1, 2, const <int>[]),
+        throwsArgumentError,
+      );
+    });
+
+    test('empty block rejected on decrypt when totalBlocks != 1', () {
+      final emptyCipher = Uint8List(cipherBlockOverhead);
+      expect(
+        () => decryptBlock(_fileKey, 0, 2, emptyCipher),
+        throwsA(isA<CryptoFailure>()),
+      );
+    });
+
+    test('invalid block geometry is rejected', () {
+      final validCipher = encryptBlock(_fileKey, 0, 1, const [1, 2, 3]);
+      expect(() => aadForBlock(0, 0, false, 1), throwsArgumentError);
+      expect(() => aadForBlock(-1, 2, false, 1), throwsArgumentError);
+      expect(() => aadForBlock(2, 2, false, 1), throwsArgumentError);
+      expect(() => aadForBlock(0, 1, true, -1), throwsArgumentError);
+      expect(() => aadForBlock(0, 1, true, 0x100000000), throwsArgumentError);
+      expect(
+        () => encryptBlock(_fileKey, 0, 0, const [1]),
+        throwsArgumentError,
+      );
+      expect(
+        () => encryptBlock(_fileKey, 1, 1, const [1]),
+        throwsArgumentError,
+      );
+      expect(
+        () => decryptBlock(_fileKey, 0, 0, validCipher),
+        throwsArgumentError,
+      );
+      expect(
+        () => decryptBlock(_fileKey, -1, 1, validCipher),
+        throwsArgumentError,
+      );
+      expect(
+        () => decryptBlock(_fileKey, 1, 1, validCipher),
         throwsArgumentError,
       );
     });

@@ -75,7 +75,7 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
 
   @override
   Future<void> postMessage(List<int> bytes) async {
-    final file = _writeTemp(bytes);
+    final file = await _writeTemp(bytes);
     try {
       await sendTdlibDocument(
         router: _router,
@@ -139,12 +139,20 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
         if (int.tryParse(id) case final parsed? when parsed > 0) parsed,
     ];
     if (messageIds.isEmpty) return;
-    await _router.sendRequest({
-      '@type': 'deleteMessages',
-      'chat_id': _requireChatId(),
-      'message_ids': messageIds,
-      'revoke': true,
-    });
+    final chatId = _requireChatId();
+    for (var start = 0;
+        start < messageIds.length;
+        start += tdlibMaxDeleteBatchSize) {
+      final end = start + tdlibMaxDeleteBatchSize < messageIds.length
+          ? start + tdlibMaxDeleteBatchSize
+          : messageIds.length;
+      await _router.sendRequest({
+        '@type': 'deleteMessages',
+        'chat_id': chatId,
+        'message_ids': messageIds.sublist(start, end),
+        'revoke': true,
+      });
+    }
   }
 
   bool _isMetadataDocument(Map<String, dynamic> message) {
@@ -192,13 +200,13 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
     );
   }
 
-  File _writeTemp(List<int> bytes) {
+  Future<File> _writeTemp(List<int> bytes) async {
     final file = File(
       p.join(_tempDirectory.path, 'orbit-meta-${_randomHex()}.bin'),
     );
     try {
-      _tempDirectory.createSync(recursive: true);
-      file.writeAsBytesSync(bytes);
+      await _tempDirectory.create(recursive: true);
+      await file.writeAsBytes(bytes);
     } on FileSystemException {
       _deleteQuietly(file);
       throw const GatewayFailure('temp metadata write failed');

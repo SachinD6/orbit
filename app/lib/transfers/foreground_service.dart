@@ -174,7 +174,7 @@ class TransferForegroundService {
         continue;
       }
       final percent = (view.progress * 100).round().clamp(0, 100);
-      return '$_notificationTitle · $percent%';
+      return '$percent% complete';
     }
     return null;
   }

@@ -68,6 +68,31 @@ void main() {
     expect(nestedPdf.existsSync(), isTrue);
   });
 
+  test('startup sweep removes orbit-ocr and orbit-pdf directories', () {
+    final support = Directory.systemTemp.createTempSync('orbit-cleanup-ocr-');
+    addTearDown(() {
+      if (support.existsSync()) support.deleteSync(recursive: true);
+    });
+    final legacy = Directory.systemTemp.createTempSync('orbit-legacy-ocr-');
+    addTearDown(() {
+      if (legacy.existsSync()) legacy.deleteSync(recursive: true);
+    });
+    final ocrFile = File(p.join(legacy.path, 'orbit-ocr', 'page.png'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('png');
+    final pdfFile = File(p.join(legacy.path, 'orbit-pdf', 'doc-no-ext'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('pdf');
+    final keep = File(p.join(legacy.path, 'keep.txt'))
+      ..writeAsStringSync('text');
+
+    sweepStalePlaintextTemp(support, legacyTempDirectory: legacy);
+
+    expect(ocrFile.existsSync(), isFalse);
+    expect(pdfFile.existsSync(), isFalse);
+    expect(keep.existsSync(), isTrue);
+  });
+
   test('startup sweep tolerates a missing support tree', () {
     final support = Directory.systemTemp.createTempSync('orbit-cleanup-none-');
     addTearDown(() {

@@ -223,9 +223,10 @@ bool isTextPreviewName(String name) {
 }
 
 class _SniffResult {
-  const _SniffResult(this.kind);
+  const _SniffResult(this.kind, {this.archive});
 
   final String kind;
+  final Archive? archive;
 }
 
 DocumentPreview buildDocumentPreview(String fileName, Uint8List bytes) {
@@ -268,7 +269,14 @@ DocumentPreview buildDocumentPreview(String fileName, Uint8List bytes) {
         kind = 'unknown';
       }
     }
-    final preview = _extractByKind(kind, extension, fileName, badge, bytes);
+    final preview = _extractByKind(
+      kind,
+      extension,
+      fileName,
+      badge,
+      bytes,
+      archive: sniffed?.archive,
+    );
     return _attachNotice(preview, sniffNotice);
   } on _PreviewFailure catch (error) {
     return DocumentPreview(
@@ -305,8 +313,9 @@ DocumentPreview _extractByKind(
   String extension,
   String fileName,
   String badge,
-  Uint8List bytes,
-) {
+  Uint8List bytes, {
+  Archive? archive,
+}) {
   if (_legacyKinds.contains(kind)) {
     final result = readLegacyOffice(kind, bytes);
     if (result.text == null) {
@@ -325,17 +334,17 @@ DocumentPreview _extractByKind(
   }
   switch (kind) {
     case 'docx':
-      return _extractDocx(badge, bytes);
+      return _extractDocx(badge, bytes, archive: archive);
     case 'xlsx':
-      return _extractXlsx(badge, bytes);
+      return _extractXlsx(badge, bytes, archive: archive);
     case 'xlsb':
-      return _extractXlsb(badge, bytes);
+      return _extractXlsb(badge, bytes, archive: archive);
     case 'pptx':
-      return _extractPptx(badge, bytes);
+      return _extractPptx(badge, bytes, archive: archive);
     case 'rtf':
       return _extractRtf(badge, bytes);
     case 'epub':
-      return _extractEpub(badge, bytes);
+      return _extractEpub(badge, bytes, archive: archive);
     case 'text':
       return _extractText(fileName, extension, badge, bytes);
   }
@@ -343,7 +352,7 @@ DocumentPreview _extractByKind(
     return _extractOdf(kind, badge, bytes, flat: true);
   }
   if (_odfKinds.contains(kind)) {
-    return _extractOdf(kind, badge, bytes, flat: false);
+    return _extractOdf(kind, badge, bytes, flat: false, archive: archive);
   }
   return _extractUnknown(extension, badge, bytes);
 }
@@ -355,8 +364,19 @@ _SniffResult? _sniffBytes(Uint8List bytes, String? extensionKind) {
     return null;
   }
   if (_hasZipSignature(bytes)) {
-    final kind = _classifyZipBytes(bytes);
-    if (kind != null) return _SniffResult(kind);
+    final Archive archive;
+    try {
+      archive = _openArchive(bytes);
+    } on _PreviewFailure {
+      return null;
+    }
+    String? kind;
+    try {
+      kind = _classifyArchive(archive);
+    } on Object {
+      return null;
+    }
+    if (kind != null) return _SniffResult(kind, archive: archive);
     return null;
   }
   if (_hasRtfSignature(bytes)) return const _SniffResult('rtf');
@@ -366,20 +386,6 @@ _SniffResult? _sniffBytes(Uint8List bytes, String? extensionKind) {
   final flat = _detectFlatOdf(bytes);
   if (flat != null) return _SniffResult(flat);
   return null;
-}
-
-String? _classifyZipBytes(Uint8List bytes) {
-  final Archive archive;
-  try {
-    archive = _openArchive(bytes);
-  } on _PreviewFailure {
-    return null;
-  }
-  try {
-    return _classifyArchive(archive);
-  } on Object {
-    return null;
-  }
 }
 
 String? _classifyArchive(Archive archive) {
@@ -861,22 +867,99 @@ ArchiveFile? _findEntry(Archive archive, String path) {
   return null;
 }
 
+class _BoundedOutputStream extends OutputStream {
+  _BoundedOutputStream(this.maxBytes)
+      : _inner = OutputMemoryStream(byteOrder: ByteOrder.littleEndian),
+        super(byteOrder: ByteOrder.littleEndian);
+
+  final int maxBytes;
+  final OutputMemoryStream _inner;
+
+  Never _fail() =>
+      throw const _PreviewFailure('This document is too large to preview.');
+
+  void _checkAdd(int count) {
+    if (count < 0 || _inner.length + count > maxBytes) _fail();
+  }
+
+  @override
+  int get length => _inner.length;
+
+  @override
+  void clear() => _inner.clear();
+
+  @override
+  void flush() => _inner.flush();
+
+  @override
+  void reserve(int total) {
+    if (total > 0) _inner.reserve(total < maxBytes ? total : maxBytes);
+  }
+
+  @override
+  void writeByte(int value) {
+    _checkAdd(1);
+    _inner.writeByte(value);
+  }
+
+  @override
+  void writeBytes(List<int> bytes, {int? length}) {
+    final count = length ?? bytes.length;
+    _checkAdd(count);
+    _inner.writeBytes(bytes, length: count);
+  }
+
+  @override
+  void writeRange(Uint8List bytes, int start, int end) {
+    _checkAdd(end - start);
+    _inner.writeRange(bytes, start, end);
+  }
+
+  @override
+  void writeStream(InputStream stream) {
+    if (stream is InputMemoryStream) {
+      _checkAdd(stream.length);
+      _inner.writeStream(stream);
+      return;
+    }
+    while (!stream.isEOS) {
+      final remaining = maxBytes - _inner.length;
+      final chunkSize = remaining < 32768 ? remaining + 1 : 32768;
+      final chunk = stream.readBytes(chunkSize).toUint8List();
+      if (chunk.isEmpty) break;
+      writeBytes(chunk);
+    }
+  }
+
+  @override
+  void writeBackReference(int distance, int count) {
+    _checkAdd(count);
+    _inner.writeBackReference(distance, count);
+  }
+
+  @override
+  Uint8List subset(int start, [int? end]) => _inner.subset(start, end);
+
+  @override
+  Uint8List getBytes() => _inner.getBytes();
+}
+
 Uint8List _readEntry(ArchiveFile file, {int? maxBytes}) {
   final limit = maxBytes ?? maxArchiveEntryBytes;
   if (file.size > limit) {
     throw const _PreviewFailure('This document is too large to preview.');
   }
-  final Uint8List? data;
+  final output = _BoundedOutputStream(limit);
   try {
-    data = file.readBytes();
+    file.writeContent(output);
+  } on _PreviewFailure {
+    rethrow;
   } on Object {
     throw const _PreviewFailure(
       'Could not read this document. It may be damaged.',
     );
   }
-  if (data == null) {
-    throw const _PreviewFailure('Could not read this document.');
-  }
+  final data = output.getBytes();
   if (data.length > limit) {
     throw const _PreviewFailure('This document is too large to preview.');
   }
@@ -1072,10 +1155,14 @@ String _cleanInlineText(String text) {
 
 // DOCX
 
-DocumentPreview _extractDocx(String badge, Uint8List bytes) {
-  final archive = _openArchive(bytes);
-  final mainPath = _findMainPart(archive, 'word/document.xml');
-  final entry = mainPath == null ? null : _findEntry(archive, mainPath);
+DocumentPreview _extractDocx(
+  String badge,
+  Uint8List bytes, {
+  Archive? archive,
+}) {
+  final resolved = archive ?? _openArchive(bytes);
+  final mainPath = _findMainPart(resolved, 'word/document.xml');
+  final entry = mainPath == null ? null : _findEntry(resolved, mainPath);
   if (mainPath == null || entry == null) {
     throw const _PreviewFailure('Could not read this Word document.');
   }
@@ -1084,7 +1171,7 @@ DocumentPreview _extractDocx(String badge, Uint8List bytes) {
       _firstDescendant(document.rootElement, 'body') ?? document.rootElement;
   final sink = _TextSink();
   _appendDocxBlocks(body, sink);
-  _appendDocxRelatedParts(archive, mainPath, sink);
+  _appendDocxRelatedParts(resolved, mainPath, sink);
   return _finish(badge, sink);
 }
 
@@ -1211,11 +1298,15 @@ class _SheetRef {
   final String path;
 }
 
-DocumentPreview _extractXlsx(String badge, Uint8List bytes) {
-  final archive = _openArchive(bytes);
-  final workbookPath = _findMainPart(archive, 'xl/workbook.xml');
-  final shared = _xlsxSharedStrings(archive, workbookPath);
-  final sheets = _xlsxSheetRefs(archive, workbookPath);
+DocumentPreview _extractXlsx(
+  String badge,
+  Uint8List bytes, {
+  Archive? archive,
+}) {
+  final resolved = archive ?? _openArchive(bytes);
+  final workbookPath = _findMainPart(resolved, 'xl/workbook.xml');
+  final shared = _xlsxSharedStrings(resolved, workbookPath);
+  final sheets = _xlsxSheetRefs(resolved, workbookPath);
   if (sheets.isEmpty) {
     throw const _PreviewFailure('Could not read this spreadsheet.');
   }
@@ -1228,7 +1319,7 @@ DocumentPreview _extractXlsx(String badge, Uint8List bytes) {
       break;
     }
     final sheet = sheets[sheetIndex];
-    final entry = _findEntry(archive, sheet.path);
+    final entry = _findEntry(resolved, sheet.path);
     if (entry == null) continue;
     final XmlDocument document;
     try {
@@ -1440,10 +1531,14 @@ String _xlsxCellValue(XmlElement cell, List<String> shared) {
 String _cleanCellText(String text) =>
     text.replaceAll(RegExp(r'[\r\n\t]+'), ' ').trim();
 
-DocumentPreview _extractXlsb(String badge, Uint8List bytes) {
-  final archive = _openArchive(bytes);
+DocumentPreview _extractXlsb(
+  String badge,
+  Uint8List bytes, {
+  Archive? archive,
+}) {
+  final resolved = archive ?? _openArchive(bytes);
   final candidates = <String>[];
-  for (final file in archive.files) {
+  for (final file in resolved.files) {
     if (!file.isFile) continue;
     final name = _normalizeZipPath(file.name);
     final lower = name.toLowerCase();
@@ -1459,7 +1554,7 @@ DocumentPreview _extractXlsb(String badge, Uint8List bytes) {
   final sink = _TextSink();
   var found = false;
   for (final path in candidates.take(maxSpreadsheetSheets)) {
-    final entry = _findEntry(archive, path);
+    final entry = _findEntry(resolved, path);
     if (entry == null) continue;
     try {
       final lines = recoverLegacyTextLines(_readEntry(entry));
@@ -1484,10 +1579,14 @@ DocumentPreview _extractXlsb(String badge, Uint8List bytes) {
 
 // PPTX
 
-DocumentPreview _extractPptx(String badge, Uint8List bytes) {
-  final archive = _openArchive(bytes);
-  final presentationPath = _findMainPart(archive, 'ppt/presentation.xml');
-  final slides = _pptxSlidePaths(archive, presentationPath);
+DocumentPreview _extractPptx(
+  String badge,
+  Uint8List bytes, {
+  Archive? archive,
+}) {
+  final resolved = archive ?? _openArchive(bytes);
+  final presentationPath = _findMainPart(resolved, 'ppt/presentation.xml');
+  final slides = _pptxSlidePaths(resolved, presentationPath);
   if (slides.isEmpty) {
     throw const _PreviewFailure('Could not read this presentation.');
   }
@@ -1499,7 +1598,7 @@ DocumentPreview _extractPptx(String badge, Uint8List bytes) {
       omitted = true;
       break;
     }
-    final entry = _findEntry(archive, slides[index]);
+    final entry = _findEntry(resolved, slides[index]);
     if (entry == null) {
       skipped++;
       continue;
@@ -1507,7 +1606,7 @@ DocumentPreview _extractPptx(String badge, Uint8List bytes) {
     try {
       final document = _parseXml(_readEntry(entry));
       final lines = _pptxDocumentLines(document);
-      lines.addAll(_pptxRelatedLines(archive, slides[index]));
+      lines.addAll(_pptxRelatedLines(resolved, slides[index]));
       if (!sink.isEmpty) sink.line();
       sink.line('--- Slide ${index + 1} ---');
       for (final line in lines) {
@@ -1688,13 +1787,14 @@ DocumentPreview _extractOdf(
   String badge,
   Uint8List bytes, {
   required bool flat,
+  Archive? archive,
 }) {
   final XmlDocument document;
   if (flat) {
     document = _parseXml(bytes);
   } else {
-    final archive = _openArchive(bytes);
-    final entry = _findEntry(archive, 'content.xml');
+    final resolved = archive ?? _openArchive(bytes);
+    final entry = _findEntry(resolved, 'content.xml');
     if (entry == null) {
       throw const _PreviewFailure('Could not read this document.');
     }
@@ -2134,9 +2234,13 @@ const Set<String> _rtfSkipDestinations = {
 
 // EPUB
 
-DocumentPreview _extractEpub(String badge, Uint8List bytes) {
-  final archive = _openArchive(bytes);
-  final chapters = _epubChapterPaths(archive);
+DocumentPreview _extractEpub(
+  String badge,
+  Uint8List bytes, {
+  Archive? archive,
+}) {
+  final resolved = archive ?? _openArchive(bytes);
+  final chapters = _epubChapterPaths(resolved);
   if (chapters.isEmpty) {
     throw const _PreviewFailure('Could not read this book.');
   }
@@ -2148,7 +2252,7 @@ DocumentPreview _extractEpub(String badge, Uint8List bytes) {
       omitted = true;
       break;
     }
-    final entry = _findEntry(archive, path);
+    final entry = _findEntry(resolved, path);
     if (entry == null) continue;
     String text;
     try {
@@ -2426,23 +2530,127 @@ void _collectHtmlText(XmlNode node, StringBuffer out) {
   if (block) out.write('\n');
 }
 
-void _collectHtmlFallback(String source, StringBuffer out) {
-  var text = source.replaceAll(RegExp(r'<!--.*?-->', dotAll: true), ' ');
-  for (final tag in ['script', 'style', 'head']) {
-    text = text.replaceAll(
-      RegExp('<$tag\\b[^>]*>.*?</$tag>', caseSensitive: false, dotAll: true),
-      ' ',
-    );
+const Set<String> _htmlFallbackSkipTags = {'script', 'style', 'head'};
+
+const Set<String> _htmlFallbackBreakTags = {
+  'br',
+  '/p',
+  '/div',
+  '/h1',
+  '/h2',
+  '/h3',
+  '/h4',
+  '/h5',
+  '/h6',
+  '/li',
+  '/tr',
+  '/blockquote',
+};
+
+String _stripHtmlTagsLinear(String source) {
+  final out = StringBuffer();
+  final lower = source.toLowerCase();
+  final len = source.length;
+  var i = 0;
+  while (i < len) {
+    final lt = source.indexOf('<', i);
+    if (lt == -1) {
+      out.write(source.substring(i));
+      break;
+    }
+    if (lt > i) {
+      out.write(source.substring(i, lt));
+    }
+    if (lt + 4 <= len && source.startsWith('<!--', lt)) {
+      final endComment = source.indexOf('-->', lt + 4);
+      out.write(' ');
+      if (endComment == -1) break;
+      i = endComment + 3;
+      continue;
+    }
+    final gt = source.indexOf('>', lt + 1);
+    if (gt == -1) {
+      break;
+    }
+    final tagToken = _readHtmlTagToken(lower, lt + 1, gt);
+    if (_htmlFallbackSkipTags.contains(tagToken)) {
+      final selfClosing = _isSelfClosingTag(source, lt + 1, gt);
+      out.write(' ');
+      if (selfClosing) {
+        i = gt + 1;
+        continue;
+      }
+      final closeIndex = _findClosingTagEnd(lower, tagToken, gt + 1);
+      if (closeIndex == -1) break;
+      i = closeIndex;
+      continue;
+    }
+    out.write(_htmlFallbackBreakTags.contains(tagToken) ? '\n' : ' ');
+    i = gt + 1;
   }
-  text = text.replaceAll(
-    RegExp(
-      r'<(br|/p|/div|/h[1-6]|/li|/tr|/blockquote)\b[^>]*>',
-      caseSensitive: false,
-    ),
-    '\n',
-  );
-  text = text.replaceAll(RegExp(r'<[^>]+>'), ' ');
-  out.write(_decodeHtmlEntities(text));
+  return out.toString();
+}
+
+String _readHtmlTagToken(String lower, int start, int gt) {
+  var pos = start;
+  while (pos < gt) {
+    final c = lower.codeUnitAt(pos);
+    if (c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D) {
+      pos++;
+    } else {
+      break;
+    }
+  }
+  final tokenStart = pos;
+  if (pos < gt && lower.codeUnitAt(pos) == 0x2F) pos++;
+  while (pos < gt) {
+    final c = lower.codeUnitAt(pos);
+    final isAlpha = c >= 0x61 && c <= 0x7A;
+    final isDigit = c >= 0x30 && c <= 0x39;
+    if (isAlpha || isDigit) {
+      pos++;
+    } else {
+      break;
+    }
+  }
+  return lower.substring(tokenStart, pos);
+}
+
+bool _isSelfClosingTag(String source, int start, int gt) {
+  var pos = gt - 1;
+  while (pos >= start) {
+    final c = source.codeUnitAt(pos);
+    if (c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D) {
+      pos--;
+    } else {
+      return c == 0x2F;
+    }
+  }
+  return false;
+}
+
+int _findClosingTagEnd(String lower, String tag, int from) {
+  final needle = '</$tag';
+  var pos = from;
+  final len = lower.length;
+  while (pos < len) {
+    final hit = lower.indexOf(needle, pos);
+    if (hit == -1) return -1;
+    final after = hit + needle.length;
+    if (after >= len) return -1;
+    final c = lower.codeUnitAt(after);
+    if (c == 0x3E) return after + 1;
+    if (c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D || c == 0x2F) {
+      final gt = lower.indexOf('>', after);
+      return gt == -1 ? -1 : gt + 1;
+    }
+    pos = after;
+  }
+  return -1;
+}
+
+void _collectHtmlFallback(String source, StringBuffer out) {
+  out.write(_decodeHtmlEntities(_stripHtmlTagsLinear(source)));
 }
 
 String _decodeHtmlEntities(String text) {

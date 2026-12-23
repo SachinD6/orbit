@@ -50,7 +50,7 @@ Uint8List deriveOrbitKey(List<int> masterKey, String label) {
   return _hmac(prk, expandInput);
 }
 
-/// Wrap a 32 byte file key. Returns nonce || ciphertext || tag (56 bytes).
+/// Wrap a 32 byte file key. Returns nonce || ciphertext || tag (72 bytes).
 Uint8List wrapFileKey(List<int> wrappingKey, List<int> fileKey) {
   if (wrappingKey.length != 32) {
     throw ArgumentError.value(wrappingKey.length, 'wrappingKey');
@@ -69,20 +69,24 @@ Uint8List unwrapFileKey(List<int> wrappingKey, List<int> wrapped) {
   if (wrappingKey.length != 32) {
     throw ArgumentError.value(wrappingKey.length, 'wrappingKey');
   }
+  final List<int> plain;
   try {
     final box = SecretBox.fromConcatenation(
       wrapped,
       nonceLength: nonceLength,
       macLength: tagLength,
     );
-    final plain = _cipher.decryptSync(
+    plain = _cipher.decryptSync(
       box,
       secretKey: SecretKeyData(wrappingKey),
     );
-    return Uint8List.fromList(plain);
   } catch (_) {
     throw const CryptoFailure('unwrapFileKey authentication failed');
   }
+  if (plain.length != 32) {
+    throw const CryptoFailure('unwrapped key must be 32 bytes');
+  }
+  return Uint8List.fromList(plain);
 }
 
 /// First 24 bytes of HMAC-SHA256(fileKey, label || blockIndex u64 BE).
@@ -94,6 +98,18 @@ Uint8List nonceForBlock(List<int> fileKey, int blockIndex) {
   return Uint8List.sublistView(_hmac(fileKey, data), 0, nonceLength);
 }
 
+void _checkBlockGeometry(int blockIndex, int totalBlocks, int plainLength) {
+  if (totalBlocks <= 0) {
+    throw ArgumentError.value(totalBlocks, 'totalBlocks');
+  }
+  if (blockIndex < 0 || blockIndex >= totalBlocks) {
+    throw ArgumentError.value(blockIndex, 'blockIndex');
+  }
+  if (plainLength < 0 || plainLength > 0xFFFFFFFF) {
+    throw ArgumentError.value(plainLength, 'plainLength');
+  }
+}
+
 /// AAD layout: 0x01, index u64 BE, total u64 BE, final byte, length u32 BE.
 Uint8List aadForBlock(
   int blockIndex,
@@ -101,6 +117,7 @@ Uint8List aadForBlock(
   bool isFinal,
   int plainLength,
 ) {
+  _checkBlockGeometry(blockIndex, totalBlocks, plainLength);
   return Uint8List.fromList([
     1,
     ..._u64be(blockIndex),
@@ -137,6 +154,7 @@ Uint8List encryptBlock(
   List<int> plaintext, {
   BlockCipher? cipher,
 }) {
+  _checkBlockGeometry(blockIndex, totalBlocks, plaintext.length);
   final backend = cipher ?? defaultBlockCipher;
   final isFinal = _isFinalBlock(blockIndex, totalBlocks);
   if (plaintext.isEmpty && !(isFinal && totalBlocks == 1)) {
@@ -163,16 +181,31 @@ Uint8List decryptBlock(
   List<int> cipherBlock, {
   BlockCipher? cipher,
 }) {
+  if (totalBlocks <= 0) {
+    throw ArgumentError.value(totalBlocks, 'totalBlocks');
+  }
+  if (blockIndex < 0 || blockIndex >= totalBlocks) {
+    throw ArgumentError.value(blockIndex, 'blockIndex');
+  }
   if (cipherBlock.length < cipherBlockOverhead) {
     throw const CryptoFailure('cipher block too short');
+  }
+  final plainLength = cipherBlock.length - cipherBlockOverhead;
+  if (plainLength > 0xFFFFFFFF) {
+    throw ArgumentError.value(plainLength, 'plainLength');
+  }
+  if (plainLength == 0 && totalBlocks != 1) {
+    throw const CryptoFailure(
+      'empty plaintext only allowed as the sole final block',
+    );
   }
   final backend = cipher ?? defaultBlockCipher;
   final bytes =
       cipherBlock is Uint8List ? cipherBlock : Uint8List.fromList(cipherBlock);
   final isFinal = _isFinalBlock(blockIndex, totalBlocks);
-  final plainLength = cipherBlock.length - cipherBlockOverhead;
+  final Uint8List plain;
   try {
-    return backend.open(
+    plain = backend.open(
       key: fileKey,
       nonce: Uint8List.sublistView(bytes, 0, nonceLength),
       aad: aadForBlock(blockIndex, totalBlocks, isFinal, plainLength),
@@ -181,6 +214,12 @@ Uint8List decryptBlock(
   } catch (_) {
     throw CryptoFailure('block $blockIndex authentication failed');
   }
+  if (plain.isEmpty && totalBlocks != 1) {
+    throw const CryptoFailure(
+      'empty plaintext only allowed as the sole final block',
+    );
+  }
+  return plain;
 }
 
 /// Split [bytes] into blocks of at most [blockSize]. Empty input yields

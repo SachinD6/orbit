@@ -4,6 +4,37 @@
 
 Date: 2026-12-18. Snapshot: git HEAD `d7d4565` plus the local working tree, which other workers were editing during the review. Line numbers are from that snapshot and can drift. No source, config, or test files were changed by this audit. No builds or tests were run.
 
+## Remediation status (verified against current branch)
+
+The table below tracks which 2026-12-18 findings have been addressed on this branch and which remain open or partial.
+
+| ID | Status | Current state |
+|---|---|---|
+| H1 | Partial | App lock (`app/lib/security/`, `AppLockBridge.kt`, `_AppLockGate`) and `FLAG_SECURE` are implemented; `VaultSession.lock()` runs on `Bootstrap` dispose and start-over reset, while lock-screen UI gating still keeps session keys alive in memory until process exit and three-word phrase confirmation is not yet wired |
+| H2 | Resolved | `VaultService` tracks `_appliedOpIds` and skips compaction when unseen ops exist; `MetadataSync.compact()` preserves unseen ops and older snapshots referencing them |
+| H3 | Resolved | `validateReusedPartRef`, `verifyStoredPart`, and `verifySinglePart` verify reused and single-part uploads before acceptance/finalization |
+| M1 | Resolved | `UpdateService.download` requires a valid 64-hex `expectedSha256`, HTTPS allowlisted GitHub hosts, size limits, and timeouts |
+| M2 | Resolved | `OrbitVersion.parse` validates pre-release identifiers and `UpdateService.download` enforces containment under `cache/updates` |
+| M3 | Resolved | `app/lib/vault/startup_cleanup.dart` sweeps `<support>/orbit-tmp` and `<legacy>/orbit-ocr` / `orbit-pdf`, and `MainActivity.cleanupStaleCache` immediately sweeps `orbit-ocr` and `orbit-pdf` plus 24h cleanup for `shared`, `picked`, and `updates` |
+| M4 | Resolved | `main.dart` calls `telegramStore.deleteTdlibDatabaseKey()` during start-over reset |
+| M5 | Resolved | `tdlib_gateway.dart` and `metadata_gateway_tdlib.dart` enforce request timeouts and `maxPages` bounds on history scans |
+| M6 | Open | `MetadataSync._loadAll` still throws `MetadataFormatError` on any unauthenticated document; `TdlibMetadataGateway` skips non-metadata documents |
+| M7 | Partial | `sodium_memzero` is called in `sodium_crypto.dart` and `hmac_sha256.dart`, `orbit_recover.dart` zeroes keys in `finally`, and `VaultSession.lock()` runs on `Bootstrap` dispose and start-over reset; Dart heap copies still remain while unlocked or behind the UI-only app lock gate |
+| M8 | Resolved | `_migratePlaintext` atomically renames `tempFile` over the target before verifying and scrubbing sidecars |
+| L1 | Resolved | `UpdateController` checks `_isUsableApk` before launching the installer |
+| L2 | Open | `LocalGateway` still writes `gateway/index.json` in plaintext |
+| L3 | Partial | `LocalStreamServer.stop()` clears `_versions` and `openMediaStream` stops the server on setup error; `MediaView` still supports background playback |
+| L4 | Resolved | `README.md` and `THREAT_MODEL.md` disclose the startup `api.github.com` update check |
+| L5 | Resolved | `MainActivity.openAllowlistedUrl` restricts `openUrl` to `https` URLs |
+| L6 | Open | `UpdateBridge.installApk` still uses an implicit `ACTION_VIEW` intent (with canonical path check and `FileProvider` grant) |
+| L7 | Resolved | `DocumentPickerBridge` uses a bounded executor (`Executors.newFixedThreadPool(3)`), `ConcurrentHashMap`, `content://` scheme enforcement, and `releasePersistableUriPermission` |
+| L8 | Partial | `tdlib_ffi.dart` checks `raw == nullptr` and enforces a NUL-terminator bound; `tdlib_transport.dart` enforces a queue cap |
+| L9 | Open | Metadata AEAD entries do not yet include monotonic sequence / anti-rollback chaining |
+| L10 | Partial | Foreground notification uses a generic title with `VISIBILITY_PRIVATE`; recovery phrase copy uses `AppLockBridge.copySensitive` (`EXTRA_IS_SENSITIVE` + 60s auto-clear) |
+| L11 | Resolved | `network_security_config.xml` sets explicit `<base-config cleartextTrafficPermitted="false" />`; `VaultService` and `orbit_recover.dart` resolve symlinks and refuse symlink targets |
+| L12 | Partial | FloodWait retry wraps uploads and some TDLib calls; metadata writes remain outside `_FloodWaitGateway` |
+| L13 | Partial | Stale debug-key fallback note removed from `README.md` and workflow actions are SHA-pinned; CI still builds debug only |
+
 ## Scope and method
 
 Static reading and greps across the Android shell, Dart core, updater, crypto, storage, streaming server, TDLib gateway, CLI, CI, and security docs. Dependency source was inspected in the local pub cache for `archive 4.7.1` and `xml 6.5.0`. The review assumed a non-rooted device, working Android package signature enforcement, valid TLS, and an unlocked device when the user has authenticated with Android. A compromise of the GitHub repository or its API release metadata is treated as a precondition for release-meta findings, not as a routine attacker capability.

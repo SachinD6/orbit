@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart';
 
 import '../l10n/l10n.dart';
@@ -162,7 +163,9 @@ class _PdfViewState extends ConsumerState<PdfView> {
       final service = ref.read(vaultServiceProvider);
       deleter = widget.tempFileDeleter ?? service.deleteTempFile;
       _deleter = deleter;
-      file = await service.decryptToTempFile(widget.nodeId);
+      final pdfDir = Directory(p.join(Directory.systemTemp.path, 'orbit-pdf'));
+      pdfDir.createSync(recursive: true);
+      file = await service.decryptToTempFile(widget.nodeId, directory: pdfDir);
       if (!mounted || attempt != _attempt) {
         await _deleteQuietly(file, deleter);
         return;
@@ -715,7 +718,7 @@ class _PdfViewState extends ConsumerState<PdfView> {
       initialPageNumber: _rememberedPage,
       params: PdfViewerParams(
         margin: 16,
-        backgroundColor: const Color(0xFFE4E6EA),
+        backgroundColor: OrbitColors.surface,
         maxScale: 8,
         enableTextSelection: true,
         maxImageBytesCachedOnMemory: _maxPdfImageCacheBytes,

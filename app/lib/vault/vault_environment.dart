@@ -375,9 +375,9 @@ class VaultEnvironment {
       // An empty channel decrypts vacuously. Only authentication failures
       // move on to the next candidate; any other failure propagates so a
       // retry can still find the vault instead of provisioning over it.
-      final ops = await sync.loadOps();
-      if (ops.isNotEmpty) return _CandidateProbe.matchesWithContent;
-      return await sync.loadLatestSnapshot() != null
+      final summary = await sync.loadSummary();
+      if (summary.ops.isNotEmpty) return _CandidateProbe.matchesWithContent;
+      return summary.latestSnapshot != null
           ? _CandidateProbe.matchesWithContent
           : _CandidateProbe.authenticatesEmpty;
     } on MetadataFormatError {

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/ocr/mlkit_ocr_service.dart';
 import 'package:orbit/ocr/ocr_service.dart';
 import 'package:orbit/ocr/tagging.dart';
 
@@ -241,6 +242,31 @@ void main() {
         ),
       );
       expect(logs, isEmpty);
+    });
+  });
+
+  group('MlKitOcrService PDF guard', () {
+    test('rejects PDFs larger than 64 MiB before opening them', () async {
+      final dir = await Directory.systemTemp.createTemp('orbit-ocr-cap-');
+      final file = File('${dir.path}/oversized.pdf');
+      addTearDown(() async {
+        if (await dir.exists()) await dir.delete(recursive: true);
+      });
+      final raf = await file.open(mode: FileMode.write);
+      await raf.truncate(maxOcrPdfBytes + 1);
+      await raf.close();
+
+      final service = MlKitOcrService();
+      await expectLater(
+        service.recognizePdfImpl(file, maxPages: 1),
+        throwsA(
+          isA<OcrException>().having(
+            (error) => error.message,
+            'message',
+            contains('too large'),
+          ),
+        ),
+      );
     });
   });
 }

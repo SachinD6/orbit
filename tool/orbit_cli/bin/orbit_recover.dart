@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:orbit/core_crypto/block_crypto.dart';
@@ -10,6 +11,10 @@ import 'package:orbit/vault/local_metadata_gateway.dart';
 import 'package:orbit/vault/metadata_sync.dart';
 import 'package:orbit/vault/recovery_phrase.dart';
 import 'package:path/path.dart' as p;
+
+void _zeroBytes(Uint8List bytes) {
+  bytes.fillRange(0, bytes.length, 0);
+}
 
 // secret_store.dart holds VaultSession and deriveVaultId, but it imports
 // flutter_secure_storage, which reaches dart:ui and cannot load on the Dart
@@ -112,12 +117,36 @@ _Args _parseArgs(List<String> args) {
   return parsed;
 }
 
-String _absolute(String path) => p.normalize(Directory(path).absolute.path);
+bool _isSymlink(String path) =>
+    FileSystemEntity.typeSync(path, followLinks: false) ==
+    FileSystemEntityType.link;
+
+/// Resolves symlinks along [path], walking up to the nearest existing ancestor
+/// when the leaf (or intermediate directories) do not exist yet.
+String _canonicalize(String path) {
+  final abs = p.normalize(Directory(path).absolute.path);
+  final suffix = <String>[];
+  var current = abs;
+  while (true) {
+    final type = FileSystemEntity.typeSync(current, followLinks: false);
+    if (type != FileSystemEntityType.notFound) {
+      final resolved = File(current).resolveSymbolicLinksSync();
+      return suffix.isEmpty
+          ? p.normalize(resolved)
+          : p.normalize(p.joinAll([resolved, ...suffix.reversed]));
+    }
+    final parent = p.dirname(current);
+    if (parent == current) return abs;
+    suffix.add(p.basename(current));
+    current = parent;
+  }
+}
 
 bool _isInsideOrEqual(String parent, String child) {
-  final parentAbs = _absolute(parent);
-  final childAbs = _absolute(child);
-  return p.equals(parentAbs, childAbs) || p.isWithin(parentAbs, childAbs);
+  final parentCanon = _canonicalize(parent);
+  final childCanon = _canonicalize(child);
+  return p.equals(parentCanon, childCanon) ||
+      p.isWithin(parentCanon, childCanon);
 }
 
 // Same rules as VaultService export in app/lib/vault/vault_service.dart.
@@ -145,6 +174,9 @@ class _Exporter {
     required this.db,
     required this.gateway,
     required this.versionsByNode,
+    required this.versionsById,
+    required this.bundleIds,
+    required this.bundleEntriesByVersion,
     required this.filewrapKey,
     required this.overwrite,
   });
@@ -152,8 +184,12 @@ class _Exporter {
   final OrbitDatabase db;
   final LocalGateway gateway;
   final Map<String, VersionWithParts> versionsByNode;
+  final Map<String, VersionWithParts> versionsById;
+  final Set<String> bundleIds;
+  final Map<String, BundleEntryRow> bundleEntriesByVersion;
   final Uint8List filewrapKey;
   final bool overwrite;
+  final _random = Random.secure();
 
   final exported = <String>[];
   final failed = <String>[];
@@ -177,7 +213,12 @@ class _Exporter {
           failed.add(relative);
           continue;
         }
-        final childDirectory = Directory(p.join(directory.path, name));
+        final childPath = p.join(directory.path, name);
+        if (_isSymlink(childPath)) {
+          failed.add(relative);
+          continue;
+        }
+        final childDirectory = Directory(childPath);
         try {
           childDirectory.createSync(recursive: true);
         } on FileSystemException {
@@ -196,26 +237,218 @@ class _Exporter {
     }
   }
 
+  File _createTempFile(Directory parent) {
+    for (var attempt = 0; attempt < 16; attempt++) {
+      final token = List<int>.generate(8, (_) => _random.nextInt(256))
+          .map((b) => b.toRadixString(16).padLeft(2, '0'))
+          .join();
+      final candidate = File(p.join(parent.path, '.orbit-tmp-$token.part'));
+      if (FileSystemEntity.typeSync(candidate.path, followLinks: false) ==
+          FileSystemEntityType.notFound) {
+        return candidate;
+      }
+    }
+    throw const FileSystemException('cannot allocate temp output file');
+  }
+
+  PartRef _partContaining(List<PartRef> parts, int cipherOffset) {
+    for (final part in parts) {
+      if (cipherOffset >= part.offset &&
+          cipherOffset < part.offset + part.size) {
+        return part;
+      }
+    }
+    throw GatewayFailure('no part contains cipher offset $cipherOffset');
+  }
+
+  Future<Uint8List> _fetchCipherBlock({
+    required List<PartRef> parts,
+    required FileVersion version,
+    required int blockIndex,
+  }) async {
+    final cipherOffset = blockIndex * (version.blockSize + cipherBlockOverhead);
+    final plainLength =
+        plainBlockLengthFor(version.size, version.blockSize, blockIndex);
+    final cipherLength = plainLength + cipherBlockOverhead;
+    final part = _partContaining(parts, cipherOffset);
+    final intraOffset = cipherOffset - part.offset;
+    if (intraOffset < 0 || intraOffset + cipherLength > part.size) {
+      throw GatewayFailure('block $blockIndex exceeds part bounds');
+    }
+    final cipher = await gateway.downloadRange(
+      part.remoteFileId,
+      intraOffset,
+      cipherLength,
+    );
+    if (cipher.length != cipherLength) {
+      throw GatewayFailure('short read for block $blockIndex');
+    }
+    return cipher;
+  }
+
+  Future<int> _streamUnbundled(
+    VersionWithParts entry,
+    RandomAccessFile raf,
+  ) async {
+    final version = entry.version;
+    if (version.blockSize <= 0 ||
+        version.size < 0 ||
+        version.totalBlocks !=
+            totalBlocksFor(version.size, version.blockSize)) {
+      throw const FormatException('invalid version block geometry');
+    }
+    final fileKey = unwrapFileKey(filewrapKey, version.wrappedFileKey);
+    var written = 0;
+    try {
+      if (version.size == 0) return 0;
+      for (final blockIndex in blockIndicesOverlapping(
+        0,
+        version.size,
+        version.blockSize,
+        version.size,
+      )) {
+        final cipher = await _fetchCipherBlock(
+          parts: entry.parts,
+          version: version,
+          blockIndex: blockIndex,
+        );
+        final plain = decryptBlock(
+          fileKey,
+          blockIndex,
+          version.totalBlocks,
+          cipher,
+        );
+        raf.writeFromSync(plain);
+        written += plain.length;
+      }
+      return written;
+    } finally {
+      _zeroBytes(fileKey);
+    }
+  }
+
+  Future<int> _streamBundled(
+    BundleEntryRow row,
+    RandomAccessFile raf,
+  ) async {
+    if (!bundleIds.contains(row.bundleId)) {
+      throw StateError('bundle metadata missing');
+    }
+    final bundle = versionsById[row.bundleId];
+    if (bundle == null) {
+      throw StateError('bundle version missing');
+    }
+    final bundleVersion = bundle.version;
+    if (bundleVersion.blockSize <= 0 ||
+        bundleVersion.size < 0 ||
+        bundleVersion.totalBlocks !=
+            totalBlocksFor(bundleVersion.size, bundleVersion.blockSize)) {
+      throw const FormatException('invalid bundle block geometry');
+    }
+    if (row.bundleOffset < 0 ||
+        row.length < 0 ||
+        row.bundleOffset + row.length > bundleVersion.size) {
+      throw RangeError('bundle entry out of bounds');
+    }
+    final bundleKey = unwrapFileKey(filewrapKey, bundleVersion.wrappedFileKey);
+    final entry = BundleEntry(
+      versionId: row.versionId,
+      bundleOffset: row.bundleOffset,
+      length: row.length,
+    );
+    var written = 0;
+    try {
+      if (row.length == 0) return 0;
+      final entryEnd = row.bundleOffset + row.length;
+      for (final blockIndex in blockIndicesOverlapping(
+        row.bundleOffset,
+        row.length,
+        bundleVersion.blockSize,
+        bundleVersion.size,
+      )) {
+        final blockStart = blockIndex * bundleVersion.blockSize;
+        final blockEnd =
+            blockStart + bundleVersion.blockSize > bundleVersion.size
+                ? bundleVersion.size
+                : blockStart + bundleVersion.blockSize;
+        final sliceStart =
+            (row.bundleOffset > blockStart ? row.bundleOffset : blockStart) -
+                row.bundleOffset;
+        final sliceEnd =
+            (entryEnd < blockEnd ? entryEnd : blockEnd) - row.bundleOffset;
+        final cipher = await _fetchCipherBlock(
+          parts: bundle.parts,
+          version: bundleVersion,
+          blockIndex: blockIndex,
+        );
+        final plain = decryptBundleRange(
+          getCipherBlock: (index) {
+            if (index != blockIndex) {
+              throw StateError('unexpected bundle block index $index');
+            }
+            return cipher;
+          },
+          fileKey: bundleKey,
+          entry: entry,
+          start: sliceStart,
+          length: sliceEnd - sliceStart,
+          blockSize: bundleVersion.blockSize,
+          totalPlainSize: bundleVersion.size,
+        );
+        raf.writeFromSync(plain);
+        written += plain.length;
+      }
+      return written;
+    } finally {
+      _zeroBytes(bundleKey);
+    }
+  }
+
   Future<void> _exportFile(String nodeId, String relative, File file) async {
+    File? tempFile;
+    RandomAccessFile? raf;
     try {
       final entry = versionsByNode[nodeId];
       if (entry == null) {
         throw StateError('no version for node');
       }
+      if (_isSymlink(file.path)) {
+        throw const FileSystemException('refusing to write to symlink');
+      }
       if (file.existsSync() && !overwrite) {
         throw const FileSystemException('output file already exists');
       }
-      final fileKey = unwrapFileKey(filewrapKey, entry.version.wrappedFileKey);
-      final bytes = await reassemble(
-        parts: entry.parts,
-        version: entry.version,
-        fileKey: fileKey,
-        gateway: gateway,
-      );
-      file.writeAsBytesSync(bytes, flush: true);
+      tempFile = _createTempFile(file.parent);
+      raf = tempFile.openSync(mode: FileMode.writeOnly);
+      final bundleRow = bundleEntriesByVersion[entry.version.id];
+      final written = bundleRow != null
+          ? await _streamBundled(bundleRow, raf)
+          : await _streamUnbundled(entry, raf);
+      raf.flushSync();
+      raf.closeSync();
+      raf = null;
+      if (_isSymlink(file.path)) {
+        throw const FileSystemException('refusing to write to symlink');
+      }
+      tempFile.renameSync(file.path);
+      tempFile = null;
       exported.add(relative);
-      totalBytes += bytes.length;
+      totalBytes += written;
     } on Object {
+      if (raf != null) {
+        try {
+          raf.closeSync();
+        } on FileSystemException {
+          // Best-effort cleanup after failure.
+        }
+      }
+      if (tempFile != null) {
+        try {
+          if (tempFile.existsSync()) tempFile.deleteSync();
+        } on FileSystemException {
+          // Best-effort cleanup after failure.
+        }
+      }
       failed.add(relative);
     }
   }
@@ -310,7 +543,18 @@ Future<int> _run(List<String> args) async {
     stderr.writeln('error: --phrase-file, --data and --out are all required');
     return 2;
   }
-  if (_isInsideOrEqual(dataDir, outDir)) {
+  if (_isSymlink(outDir)) {
+    stderr.writeln('error: --out must not be a symlink');
+    return 2;
+  }
+  final bool insideData;
+  try {
+    insideData = _isInsideOrEqual(dataDir, outDir);
+  } on FileSystemException {
+    stderr.writeln('error: cannot resolve output path');
+    return 2;
+  }
+  if (insideData) {
     stderr.writeln('error: --out must be outside --data');
     return 2;
   }
@@ -332,12 +576,14 @@ Future<int> _run(List<String> args) async {
 
   final dataDirectory = Directory(dataDir);
   if (!dataDirectory.existsSync()) {
+    _zeroBytes(masterKey);
     stderr.writeln('error: data directory does not exist');
     return 2;
   }
   final hasGateway = Directory(p.join(dataDir, 'gateway')).existsSync();
   final hasMetadata = Directory(p.join(dataDir, 'metadata')).existsSync();
   if (!hasGateway && !hasMetadata) {
+    _zeroBytes(masterKey);
     stderr.writeln(
       'error: data directory has no gateway or metadata layout',
     );
@@ -345,6 +591,9 @@ Future<int> _run(List<String> args) async {
   }
 
   final db = OrbitDatabase.memory();
+  Uint8List? metadataKey;
+  Uint8List? snapshotKey;
+  Uint8List? filewrapKey;
   try {
     final LocalGateway gateway;
     try {
@@ -357,10 +606,14 @@ Future<int> _run(List<String> args) async {
       return 4;
     }
 
+    metadataKey = deriveOrbitKey(masterKey, 'metadata');
+    snapshotKey = deriveOrbitKey(masterKey, 'snapshot');
+    filewrapKey = deriveOrbitKey(masterKey, 'filewrap');
+
     final sync = MetadataSync(
       gateway: LocalMetadataGateway(dataDirectory),
-      metadataKey: deriveOrbitKey(masterKey, 'metadata'),
-      snapshotKey: deriveOrbitKey(masterKey, 'snapshot'),
+      metadataKey: metadataKey,
+      snapshotKey: snapshotKey,
       vaultId: _deriveVaultId(masterKey),
     );
     final RestoreResult restored;
@@ -379,14 +632,25 @@ Future<int> _run(List<String> args) async {
 
     final List<VersionWithParts> versions;
     final List<OrbitNode> nodes;
+    final List<BundleRow> bundles;
+    final List<BundleEntryRow> bundleEntries;
     try {
       versions = await db.allVersionsWithParts();
       nodes = await db.allNodes();
+      bundles = await db.allBundles();
+      bundleEntries = await db.allBundleEntries();
     } on FileSystemException {
       stderr.writeln('error: cannot read restored vault');
       return 4;
     }
 
+    final versionsById = <String, VersionWithParts>{
+      for (final entry in versions) entry.version.id: entry,
+    };
+    final bundleIds = <String>{for (final bundle in bundles) bundle.id};
+    final bundleEntriesByVersion = <String, BundleEntryRow>{
+      for (final entry in bundleEntries) entry.versionId: entry,
+    };
     final versionsByNode = <String, VersionWithParts>{};
     for (final entry in versions) {
       final current = versionsByNode[entry.version.nodeId];
@@ -412,7 +676,10 @@ Future<int> _run(List<String> args) async {
       db: db,
       gateway: gateway,
       versionsByNode: versionsByNode,
-      filewrapKey: deriveOrbitKey(masterKey, 'filewrap'),
+      versionsById: versionsById,
+      bundleIds: bundleIds,
+      bundleEntriesByVersion: bundleEntriesByVersion,
+      filewrapKey: filewrapKey,
       overwrite: parsed.overwrite,
     );
     await exporter.exportChildren(
@@ -424,7 +691,12 @@ Future<int> _run(List<String> args) async {
     );
 
     final skipped = _skippedPaths(nodes, exporter.visitedNodeIds);
-    final manifestFile = File(p.join(outDir, 'manifest.txt'));
+    final manifestPath = p.join(outDir, 'manifest.txt');
+    if (_isSymlink(manifestPath)) {
+      stderr.writeln('error: refusing to write manifest symlink');
+      return 4;
+    }
+    final manifestFile = File(manifestPath);
     try {
       manifestFile.writeAsStringSync(
         _manifestText(exporter.exported, skipped, exporter.failed),
@@ -443,6 +715,10 @@ Future<int> _run(List<String> args) async {
       ..writeln('Total bytes: ${exporter.totalBytes}');
     return 0;
   } finally {
+    _zeroBytes(masterKey);
+    if (metadataKey != null) _zeroBytes(metadataKey);
+    if (snapshotKey != null) _zeroBytes(snapshotKey);
+    if (filewrapKey != null) _zeroBytes(filewrapKey);
     await db.close();
   }
 }
