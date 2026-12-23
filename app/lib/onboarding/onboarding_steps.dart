@@ -240,29 +240,34 @@ class _LogoFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    Theme.of(context);
+    final isDark = OrbitColors.isDark;
     return Container(
-      width: 92,
-      height: 92,
+      width: 112,
+      height: 112,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.18),
-            blurRadius: reduceMotion ? 0 : 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        shape: BoxShape.circle,
+        color: OrbitColors.accent.withOpacity(isDark ? 0.10 : 0.07),
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Image.asset(
-          'assets/img/logo.png',
-          key: const ValueKey('welcome-logo'),
-          width: 92,
-          height: 92,
-          fit: BoxFit.cover,
-          excludeFromSemantics: true,
+      child: Container(
+        width: 88,
+        height: 88,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: OrbitColors.accent.withOpacity(isDark ? 0.18 : 0.12),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(OrbitRadii.medium),
+          child: Image.asset(
+            'assets/img/logo.png',
+            key: const ValueKey('welcome-logo'),
+            width: 64,
+            height: 64,
+            fit: BoxFit.cover,
+            excludeFromSemantics: true,
+          ),
         ),
       ),
     );

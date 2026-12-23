@@ -211,6 +211,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get themeSaveFailed => 'Could not save the appearance.';
 
   @override
+  String get settingsDynamicColorTitle => 'Dynamic color';
+
+  @override
+  String get settingsDynamicColorSubtitle => 'Match your wallpaper colors on Android 12 and newer.';
+
+  @override
+  String get settingsDynamicColorSemantics => 'Dynamic color from wallpaper';
+
+  @override
   String get settingsLanguageSection => 'Language';
 
   @override

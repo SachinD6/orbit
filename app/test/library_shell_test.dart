@@ -504,4 +504,40 @@ void main() {
     expect(find.byKey(ValueKey('category-item-$audio')), findsOneWidget);
     await stopUi(tester);
   });
+
+  testWidgets(
+      'vault storage pulse card opens storage and subfolder keeps import and new folder',
+      (tester) async {
+    final app = await startUi(tester, width: 390, height: 844);
+    final trips = await app.service.createFolder(null, 'Trips');
+    await app.service.importFile(null, 'notes.txt', utf8.encode('orbit'));
+    await tester.pumpAndSettle();
+
+    final pulse = find.byKey(const ValueKey('home-vault-pulse'));
+    expect(pulse, findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: pulse,
+        matching: find.text('Storage'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('storage-screen')), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+
+    final tripsRow = find.byKey(ValueKey('row-$trips'));
+    await tester.scrollUntilVisible(
+      tripsRow,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(tripsRow);
+    await tester.pumpAndSettle();
+    await tester.tap(tripsRow);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('import-fab')), findsOneWidget);
+    expect(find.byKey(const ValueKey('new-folder-fab')), findsOneWidget);
+    await stopUi(tester);
+  });
 }

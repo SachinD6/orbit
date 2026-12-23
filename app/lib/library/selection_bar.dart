@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../ui/liquid_glass.dart';
+import '../ui/motion.dart';
 import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 
@@ -38,6 +38,7 @@ class FileSelectionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     return Material(
       key: const ValueKey('selection-bar'),
       type: MaterialType.transparency,
@@ -53,20 +54,25 @@ class FileSelectionBar extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Flexible(
-              child: GlassSurface(
-                borderRadius: BorderRadius.circular(OrbitRadii.nav),
-                blur: 0,
-                tint: OrbitColors.toastBackground,
-                opacity: 0.96,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(
-                      OrbitColors.isDark ? 0.32 : 0.18,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: OrbitColors.toastBackground,
+                  borderRadius: BorderRadius.circular(OrbitRadii.nav),
+                  border: Border.all(
+                    color: Colors.white.withOpacity(
+                      OrbitColors.isDark ? 0.10 : 0.12,
                     ),
-                    blurRadius: 18,
-                    offset: const Offset(0, 6),
                   ),
-                ],
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(
+                        OrbitColors.isDark ? 0.36 : 0.20,
+                      ),
+                      blurRadius: 20,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: OrbitSpacing.two,
@@ -129,10 +135,10 @@ class _ActionButtonState extends State<_ActionButton> {
     final color =
         action.danger ? OrbitViewerColors.danger : OrbitColors.toastForeground;
     final enabled = widget.enabled && !widget.busy;
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
     final radius = BorderRadius.circular(OrbitRadii.medium);
     final labelStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
           color: color,
+          fontSize: 12,
           fontWeight: FontWeight.w600,
         );
     return Semantics(
@@ -143,9 +149,8 @@ class _ActionButtonState extends State<_ActionButton> {
       excludeSemantics: true,
       child: AnimatedScale(
         scale: _pressed && enabled ? 0.94 : 1.0,
-        duration:
-            reduceMotion ? Duration.zero : const Duration(milliseconds: 100),
-        curve: Curves.easeOutCubic,
+        duration: OrbitMotion.duration(context, OrbitMotion.fast),
+        curve: OrbitMotion.emphasizedDecelerate,
         child: Material(
           color: Colors.transparent,
           borderRadius: radius,

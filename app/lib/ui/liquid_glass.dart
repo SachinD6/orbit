@@ -49,13 +49,13 @@ class GlassSurface extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
                     colors: [
-                      Colors.white.withOpacity(darkGlass ? 0.14 : 0.50),
+                      Colors.white.withOpacity(darkGlass ? 0.09 : 0.32),
                       Colors.white.withOpacity(0),
                     ],
-                    stops: const [0, 0.55],
+                    stops: const [0.0, 0.45],
                   ),
                 ),
               ),
@@ -65,7 +65,7 @@ class GlassSurface extends StatelessWidget {
           padding: padding ?? EdgeInsets.zero,
           child: child,
         ),
-        if (!highContrast)
+        if (!highContrast && border == null)
           Positioned.fill(
             child: IgnorePointer(
               child: DecoratedBox(

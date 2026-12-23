@@ -9,6 +9,7 @@ import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
+import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 
@@ -203,6 +204,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
             key: selecting ? const ValueKey('trash-selection-count') : null,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+            style: selecting ? orbitTabularStyle() : null,
           ),
           actions: [
             if (selecting)
@@ -264,7 +266,9 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                                 child: Text(
                                   l10n.itemsCount(entries.length),
                                   key: const ValueKey('trash-count'),
-                                  style: Theme.of(context).textTheme.bodySmall,
+                                  style: orbitTabularStyle(
+                                    Theme.of(context).textTheme.bodySmall,
+                                  ),
                                 ),
                               ),
                             ),
@@ -401,7 +405,9 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
         side: BorderSide(
           color: selected
               ? OrbitColors.accent.withOpacity(0.55)
-              : OrbitColors.hairline.withOpacity(0.7),
+              : OrbitColors.hairline.withOpacity(
+                  OrbitColors.isDark ? 0.55 : 0.65,
+                ),
         ),
       ),
       child: InkWell(
@@ -449,7 +455,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                         const SizedBox(height: 3),
                         Text(
                           '$sizeLabel · ${l10n.trashDeletedOn(formatFullDate(entry.deletedMillis, l10n: l10n))}',
-                          style: theme.textTheme.bodySmall,
+                          style: orbitTabularStyle(theme.textTheme.bodySmall),
                         ),
                         const SizedBox(height: 2),
                         Text(

@@ -433,6 +433,24 @@ abstract class AppLocalizations {
   /// **'Could not save the appearance.'**
   String get themeSaveFailed;
 
+  /// No description provided for @settingsDynamicColorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dynamic color'**
+  String get settingsDynamicColorTitle;
+
+  /// No description provided for @settingsDynamicColorSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Match your wallpaper colors on Android 12 and newer.'**
+  String get settingsDynamicColorSubtitle;
+
+  /// No description provided for @settingsDynamicColorSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Dynamic color from wallpaper'**
+  String get settingsDynamicColorSemantics;
+
   /// No description provided for @settingsLanguageSection.
   ///
   /// In en, this message translates to:

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,7 +7,9 @@ import 'package:flutter/services.dart';
 import '../l10n/l10n.dart';
 import '../vault/thumbnail_cache.dart';
 import 'format.dart';
+import 'motion.dart';
 import 'orbit_icons.dart';
+import 'theme.dart';
 import 'tokens.dart';
 
 /// Rounded tonal icon badge used in cards, lists, and settings rows.
@@ -32,7 +35,8 @@ class IconBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(size * 0.32);
+    Theme.of(context);
+    final radius = BorderRadius.circular(size * 0.34);
     final background = filled
         ? OrbitColors.accent
         : color.withOpacity(OrbitColors.isDark ? 0.20 : 0.10);
@@ -79,6 +83,7 @@ class TypeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final visual = fileVisual(name, folder: folder);
     final radius = BorderRadius.circular(OrbitRadii.tile);
     final tint = folder ? OrbitColors.accent : visual.tint;
@@ -121,6 +126,7 @@ class ThumbnailImage extends StatefulWidget {
     this.borderRadius,
     this.loadThumbnail,
     this.onAspectRatio,
+    this.heroTag,
   });
 
   final String nodeId;
@@ -131,6 +137,7 @@ class ThumbnailImage extends StatefulWidget {
   final double? borderRadius;
   final ThumbnailLoader? loadThumbnail;
   final ValueChanged<double>? onAspectRatio;
+  final String? heroTag;
 
   double get tileWidth => width ?? size;
   double get tileHeight => height ?? size;
@@ -227,6 +234,7 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     return Semantics(
       container: true,
       label: widget.name,
@@ -252,7 +260,8 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
       height: height,
       decoration: BoxDecoration(
         color: OrbitColors.surface,
-        borderRadius: BorderRadius.circular(OrbitRadii.tile),
+        borderRadius:
+            BorderRadius.circular(widget.borderRadius ?? OrbitRadii.tile),
       ),
       alignment: Alignment.center,
       child: TypeTile(name: widget.name, size: height),
@@ -269,7 +278,7 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
       widget.borderRadius ?? OrbitRadii.tile,
     );
     final reduceMotion = MediaQuery.of(context).disableAnimations;
-    return Container(
+    final tile = Container(
       width: tileWidth,
       height: tileHeight,
       clipBehavior: Clip.antiAlias,
@@ -300,6 +309,9 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
         errorBuilder: (context, error, stackTrace) => _placeholder(context),
       ),
     );
+    final heroTag = widget.heroTag;
+    if (heroTag == null) return tile;
+    return Hero(tag: heroTag, child: tile);
   }
 
   Color? _averageColor(List<int> rgb) {
@@ -314,23 +326,34 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
   }
 }
 
-/// Grouped surface with one hairline border and no shadow.
+/// Grouped One UI focus block with a subtle hairline rim and no shadow.
 class OrbitCard extends StatelessWidget {
-  const OrbitCard({super.key, required this.child});
+  const OrbitCard({
+    super.key,
+    required this.child,
+    this.color,
+    this.padding,
+  });
 
   final Widget child;
+  final Color? color;
+  final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final radius = BorderRadius.circular(OrbitRadii.large);
+    final rimOpacity = OrbitColors.isDark ? 0.55 : 0.65;
+    final content =
+        padding == null ? child : Padding(padding: padding!, child: child);
     return Material(
-      color: OrbitColors.surfaceRaised,
+      color: color ?? OrbitColors.surfaceRaised,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: radius,
-        side: BorderSide(color: OrbitColors.hairline),
+        side: BorderSide(color: OrbitColors.hairline.withOpacity(rimOpacity)),
       ),
-      child: child,
+      child: content,
     );
   }
 }
@@ -368,7 +391,8 @@ class SectionHeading extends StatelessWidget {
       child: Text(
         label.toUpperCase(),
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              letterSpacing: 0.7,
+              fontSize: 12,
+              letterSpacing: 0.8,
               fontWeight: FontWeight.w700,
               color: OrbitColors.textSecondary,
             ),
@@ -409,7 +433,9 @@ class PageTitle extends StatelessWidget {
           if (onBack != null) ...[
             Material(
               color: OrbitColors.surfaceRaised,
-              shape: const CircleBorder(),
+              shape: CircleBorder(
+                side: BorderSide(color: OrbitColors.hairline),
+              ),
               clipBehavior: Clip.antiAlias,
               child: IconButton(
                 tooltip: context.l10n.actionBack,
@@ -564,6 +590,7 @@ class OrbitBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     return ColoredBox(color: OrbitColors.background, child: child);
   }
 }
@@ -603,16 +630,14 @@ class _OrbitPressableState extends State<OrbitPressable> {
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null;
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
     return Semantics(
       button: true,
       enabled: enabled,
       label: widget.semanticLabel,
       child: AnimatedScale(
         scale: _pressed && enabled ? widget.scale : 1.0,
-        duration:
-            reduceMotion ? Duration.zero : const Duration(milliseconds: 120),
-        curve: Curves.easeOutCubic,
+        duration: OrbitMotion.duration(context, OrbitMotion.fast),
+        curve: OrbitMotion.emphasizedDecelerate,
         child: Material(
           type: MaterialType.transparency,
           borderRadius: widget.borderRadius,
@@ -649,6 +674,7 @@ class OrbitPhotoTile extends StatelessWidget {
     this.selected = false,
     this.aspectRatio = 1.0,
     this.onAspectRatio,
+    this.heroTag,
   });
 
   final String nodeId;
@@ -662,9 +688,13 @@ class OrbitPhotoTile extends StatelessWidget {
   final bool selected;
   final double aspectRatio;
   final ValueChanged<double>? onAspectRatio;
+  final String? heroTag;
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
+    final radius = BorderRadius.circular(OrbitRadii.gridTile);
+    final animDuration = OrbitMotion.duration(context, OrbitMotion.fast);
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.maxWidth;
@@ -674,24 +704,36 @@ class OrbitPhotoTile extends StatelessWidget {
             GestureDetector(
               onLongPress: onLongPress,
               child: OrbitPressable(
-                borderRadius: BorderRadius.zero,
+                borderRadius: radius,
                 scale: 0.94,
                 haptic: false,
                 semanticLabel: name,
                 onTap: onTap,
-                child: ClipRect(
-                  child: SizedBox(
-                    width: size,
-                    height: size / clamped,
-                    child: ExcludeSemantics(
-                      child: ThumbnailImage(
-                        nodeId: nodeId,
-                        name: name,
-                        size: size,
+                child: AnimatedPadding(
+                  duration: animDuration,
+                  curve: OrbitMotion.emphasizedDecelerate,
+                  padding: EdgeInsets.all(selected ? 4 : 0),
+                  child: AnimatedScale(
+                    scale: selected ? 0.92 : 1.0,
+                    duration: animDuration,
+                    curve: OrbitMotion.emphasizedDecelerate,
+                    child: ClipRRect(
+                      borderRadius: radius,
+                      child: SizedBox(
+                        width: size,
                         height: size / clamped,
-                        borderRadius: 0,
-                        loadThumbnail: loadThumbnail,
-                        onAspectRatio: onAspectRatio,
+                        child: ExcludeSemantics(
+                          child: ThumbnailImage(
+                            nodeId: nodeId,
+                            name: name,
+                            size: size,
+                            height: size / clamped,
+                            borderRadius: OrbitRadii.gridTile,
+                            loadThumbnail: loadThumbnail,
+                            onAspectRatio: onAspectRatio,
+                            heroTag: heroTag,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -703,6 +745,7 @@ class OrbitPhotoTile extends StatelessWidget {
                 child: IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
+                      borderRadius: radius,
                       border: Border.all(color: OrbitColors.accent, width: 2.5),
                     ),
                   ),
@@ -722,6 +765,7 @@ class OrbitPhotoTile extends StatelessWidget {
                       selected ? OrbitGlyph.checkCircle : OrbitGlyph.circle,
                       key: ValueKey('select-check-$nodeId'),
                       size: 22,
+                      filled: selected,
                       color: selected
                           ? OrbitColors.accent
                           : OrbitColors.textSecondary,
@@ -734,32 +778,47 @@ class OrbitPhotoTile extends StatelessWidget {
                 top: 8,
                 right: 8,
                 child: IgnorePointer(
-                  child: Text(
-                    formatBytes(bytes!),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      shadows: [
-                        Shadow(
-                          color: Color(0x99000000),
-                          blurRadius: 4,
-                          offset: Offset(0, 1),
-                        ),
-                      ],
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.58),
+                      borderRadius: BorderRadius.circular(OrbitRadii.full),
+                    ),
+                    child: Text(
+                      formatBytes(bytes!),
+                      style: orbitTabularStyle(
+                        Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              height: 1.15,
+                            ),
+                      ),
                     ),
                   ),
                 ),
               ),
             if (isVideo)
-              const Positioned(
+              Positioned(
                 left: 8,
                 bottom: 8,
                 child: IgnorePointer(
-                  child: OrbitIcon(
-                    OrbitGlyph.play,
-                    color: Colors.white,
-                    size: 20,
+                  child: Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.52),
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: const OrbitIcon(
+                      OrbitGlyph.play,
+                      color: Colors.white,
+                      size: 15,
+                    ),
                   ),
                 ),
               ),
@@ -790,66 +849,97 @@ class OrbitFilterTabs extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final l10n = context.l10n;
+    const filters = FileFilter.values;
     return SizedBox(
       height: height,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsetsDirectional.only(start: 20),
+        padding: const EdgeInsets.symmetric(
+          horizontal: OrbitSpacing.page,
+          vertical: 6,
+        ),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            for (final filter in FileFilter.values)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: 24),
-                child: Semantics(
-                  button: true,
-                  selected: filter == active,
-                  label: localizedFilterLabel(filter, l10n),
-                  child: InkWell(
-                    key: ValueKey('timeline-tab-${filter.name}'),
-                    onTap: () => onSelect(filter),
-                    child: IntrinsicWidth(
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              localizedFilterLabel(filter, l10n),
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: filter == active
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
-                                color: filter == active
-                                    ? OrbitColors.accent
-                                    : OrbitColors.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            AnimatedContainer(
-                              duration: const Duration(milliseconds: 180),
-                              curve: Curves.easeOut,
-                              height: 3,
-                              decoration: BoxDecoration(
-                                color: filter == active
-                                    ? OrbitColors.accent
-                                    : Colors.transparent,
-                                borderRadius:
-                                    BorderRadius.circular(OrbitRadii.full),
-                              ),
-                            ),
-                          ],
-                        ),
+            for (var i = 0; i < filters.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              _buildPill(context, theme, l10n, filters[i]),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPill(
+    BuildContext context,
+    ThemeData theme,
+    AppLocalizations l10n,
+    FileFilter filter,
+  ) {
+    final isActive = filter == active;
+    final label = localizedFilterLabel(filter, l10n);
+    return Center(
+      child: Semantics(
+        button: true,
+        selected: isActive,
+        label: label,
+        child: AnimatedContainer(
+          duration: OrbitMotion.duration(context, OrbitMotion.medium),
+          curve: OrbitMotion.emphasizedDecelerate,
+          constraints: const BoxConstraints(minHeight: 36),
+          decoration: BoxDecoration(
+            color: isActive ? OrbitColors.accent : OrbitColors.surfaceRaised,
+            borderRadius: BorderRadius.circular(OrbitRadii.full),
+            border: Border.all(
+              color: isActive ? Colors.transparent : OrbitColors.hairline,
+            ),
+            boxShadow: isActive
+                ? [
+                    BoxShadow(
+                      color: OrbitColors.accent.withOpacity(
+                        OrbitColors.isDark ? 0.28 : 0.24,
                       ),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ]
+                : const [],
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              key: ValueKey('timeline-tab-${filter.name}'),
+              customBorder: const StadiumBorder(),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                onSelect(filter);
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                child: Center(
+                  widthFactor: 1.0,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      height: 1.2,
+                      color: isActive
+                          ? OrbitColors.onAccent
+                          : OrbitColors.textSecondary,
                     ),
                   ),
                 ),
               ),
-          ],
+            ),
+          ),
         ),
       ),
     );
@@ -872,6 +962,7 @@ class OrbitDateHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Semantics(
       header: true,
       child: Padding(
@@ -887,9 +978,10 @@ class OrbitDateHeader extends StatelessWidget {
               child: Text(
                 label,
                 key: textKey,
-                style: TextStyle(
-                  fontSize: 20,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 19,
                   fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
                   color: OrbitColors.textPrimary,
                 ),
               ),
@@ -901,6 +993,7 @@ class OrbitDateHeader extends StatelessWidget {
               icon: OrbitIcon(
                 allSelected ? OrbitGlyph.checkCircle : OrbitGlyph.circle,
                 size: 26,
+                filled: allSelected,
                 color:
                     allSelected ? OrbitColors.accent : OrbitColors.textPrimary,
               ),
@@ -960,7 +1053,7 @@ class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
     if (!_visible) setState(() => _visible = true);
   }
 
-  void _updateLabel() {
+  void _updateLabel({bool fromDrag = false}) {
     if (widget.sections.isEmpty) return;
     final box = context.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
@@ -974,7 +1067,12 @@ class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
       if (top <= widget.topOffset + 4) current = section;
     }
     final label = widget.labelFor(current.date);
-    if (label != _label) setState(() => _label = label);
+    if (label != _label) {
+      if (fromDrag && _label != null) {
+        HapticFeedback.selectionClick();
+      }
+      setState(() => _label = label);
+    }
   }
 
   void _onDrag(DragUpdateDetails details) {
@@ -988,11 +1086,12 @@ class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
             .clamp(0.0, max)
             .toDouble();
     controller.jumpTo(target);
-    _updateLabel();
+    _updateLabel(fromDrag: true);
   }
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final showPill = widget.sections.length >= 2;
     final label = _label ??
         (widget.sections.isEmpty
@@ -1016,8 +1115,8 @@ class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
             child: Center(
               child: AnimatedOpacity(
                 opacity: _visible ? 1 : 0,
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOut,
+                duration: OrbitMotion.duration(context, OrbitMotion.fast),
+                curve: OrbitMotion.emphasizedDecelerate,
                 child: IgnorePointer(
                   ignoring: !_visible,
                   child: GestureDetector(
@@ -1029,8 +1128,9 @@ class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
                         vertical: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: OrbitColors.surfaceRaised.withOpacity(0.92),
+                        color: OrbitColors.surfaceRaised.withOpacity(0.94),
                         borderRadius: BorderRadius.circular(OrbitRadii.full),
+                        border: Border.all(color: OrbitColors.hairline),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withOpacity(0.18),
@@ -1049,10 +1149,12 @@ class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
                           ),
                           Text(
                             label,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: OrbitColors.textPrimary,
+                            style: orbitTabularStyle(
+                              Theme.of(context).textTheme.labelMedium?.copyWith(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: OrbitColors.textPrimary,
+                                  ),
                             ),
                           ),
                           OrbitIcon(
@@ -1070,5 +1172,215 @@ class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
           ),
       ],
     );
+  }
+}
+
+/// One proportional category slice rendered inside [OrbitStorageDial].
+class OrbitStorageSegment {
+  const OrbitStorageSegment({required this.bytes, required this.color});
+
+  final int bytes;
+  final Color color;
+}
+
+/// Precision 260-degree open-bottom radial dial displaying total vault storage
+/// broken down by category with rounded glowing arcs and subtle dial ticks.
+class OrbitStorageDial extends StatelessWidget {
+  const OrbitStorageDial({
+    super.key,
+    required this.totalBytes,
+    required this.segments,
+    this.size = 94,
+    this.totalKey,
+  });
+
+  final int totalBytes;
+  final List<OrbitStorageSegment> segments;
+  final double size;
+  final Key? totalKey;
+
+  @override
+  Widget build(BuildContext context) {
+    Theme.of(context);
+    final isDark = OrbitColors.isDark;
+    final trackColor =
+        isDark ? OrbitColors.surface : OrbitColors.hairline.withOpacity(0.65);
+    final tickColor = OrbitColors.hairline.withOpacity(isDark ? 0.55 : 0.72);
+    final duration = OrbitMotion.duration(context, OrbitMotion.slow);
+    final fontSize = (size * 0.145).clamp(13.0, 17.0).toDouble();
+
+    return SizedBox(
+      width: size,
+      height: size * 0.90,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0, end: 1),
+        duration: duration,
+        curve: OrbitMotion.emphasizedDecelerate,
+        builder: (context, progress, _) => CustomPaint(
+          painter: _StorageDialPainter(
+            totalBytes: totalBytes,
+            segments: segments,
+            progress: progress,
+            trackColor: trackColor,
+            tickColor: tickColor,
+            isDark: isDark,
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  size * 0.21,
+                  size * 0.06,
+                  size * 0.21,
+                  size * 0.02,
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    formatBytes(totalBytes),
+                    key: totalKey,
+                    maxLines: 1,
+                    style: orbitTabularStyle(
+                      Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontSize: fontSize,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.4,
+                            color: OrbitColors.textPrimary,
+                          ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                bottom: 2,
+                child: ExcludeSemantics(
+                  child: OrbitIcon(
+                    OrbitGlyph.shieldCheck,
+                    size: (size * 0.16).clamp(14.0, 18.0).toDouble(),
+                    filled: true,
+                    color: OrbitColors.accent,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StorageDialPainter extends CustomPainter {
+  const _StorageDialPainter({
+    required this.totalBytes,
+    required this.segments,
+    required this.progress,
+    required this.trackColor,
+    required this.tickColor,
+    required this.isDark,
+  });
+
+  final int totalBytes;
+  final List<OrbitStorageSegment> segments;
+  final double progress;
+  final Color trackColor;
+  final Color tickColor;
+  final bool isDark;
+
+  static const double _startAngle = 140 * math.pi / 180;
+  static const double _sweepTotal = 260 * math.pi / 180;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 8.5;
+    final center = Offset(size.width / 2, size.height * 0.54);
+    final radius = math.min(size.width, size.height) / 2 - stroke / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    // Subtle radial dial ticks inside the 260-degree arc.
+    final tickPaint = Paint()
+      ..color = tickColor
+      ..strokeWidth = 1.2
+      ..strokeCap = StrokeCap.round;
+    const tickCount = 13;
+    final outerTick = radius - 9.0;
+    final innerTick = outerTick - 2.6;
+    for (var i = 0; i < tickCount; i++) {
+      final angle = _startAngle + _sweepTotal * (i / (tickCount - 1));
+      final cosA = math.cos(angle);
+      final sinA = math.sin(angle);
+      canvas.drawLine(
+        Offset(center.dx + cosA * innerTick, center.dy + sinA * innerTick),
+        Offset(center.dx + cosA * outerTick, center.dy + sinA * outerTick),
+        tickPaint,
+      );
+    }
+
+    // Recessed track arc.
+    final trackPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round
+      ..color = trackColor;
+    canvas.drawArc(rect, _startAngle, _sweepTotal, false, trackPaint);
+
+    final active = [
+      for (final segment in segments)
+        if (segment.bytes > 0) segment,
+    ];
+    if (active.isEmpty || totalBytes <= 0 || progress <= 0) return;
+
+    final gap = active.length > 1 ? 0.25 : 0.0;
+    final usable = math.max(0.0, _sweepTotal - gap * (active.length - 1));
+    final minSweep = math.min(0.08, usable / active.length);
+    final raw = [
+      for (final segment in active)
+        math.max(minSweep, usable * (segment.bytes / totalBytes)),
+    ];
+    final sum = raw.fold<double>(0, (a, b) => a + b);
+    final scale = sum > 0 ? usable / sum : 0.0;
+
+    var cursor = _startAngle;
+    for (var i = 0; i < active.length; i++) {
+      final fullSweep = raw[i] * scale;
+      final sweep = fullSweep * progress;
+      if (sweep > 0.001) {
+        final glowPaint = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke + 4.0
+          ..strokeCap = StrokeCap.round
+          ..color = active[i].color.withOpacity(isDark ? 0.20 : 0.12);
+        canvas.drawArc(rect, cursor, sweep, false, glowPaint);
+
+        final arcPaint = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..strokeCap = StrokeCap.round
+          ..color = active[i].color;
+        canvas.drawArc(rect, cursor, sweep, false, arcPaint);
+      }
+      cursor += fullSweep + gap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StorageDialPainter oldDelegate) =>
+      oldDelegate.totalBytes != totalBytes ||
+      oldDelegate.progress != progress ||
+      oldDelegate.trackColor != trackColor ||
+      oldDelegate.tickColor != tickColor ||
+      oldDelegate.isDark != isDark ||
+      oldDelegate.segments.length != segments.length ||
+      _segmentsChanged(oldDelegate.segments, segments);
+
+  static bool _segmentsChanged(
+    List<OrbitStorageSegment> a,
+    List<OrbitStorageSegment> b,
+  ) {
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].bytes != b[i].bytes || a[i].color != b[i].color) return true;
+    }
+    return false;
   }
 }

@@ -158,9 +158,20 @@ void main() {
     expect(find.byKey(const ValueKey('library-sort-button')), findsOneWidget);
     expect(find.byKey(const ValueKey('library-filter-button')), findsOneWidget);
 
-    await tester.ensureVisible(find.byKey(ValueKey('row-$docs')));
+    final docsRow = find.byKey(ValueKey('row-$docs'));
+    await tester.scrollUntilVisible(
+      docsRow,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(docsRow);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(ValueKey('row-$docs')));
+    await tester.tap(docsRow);
     await tester.pumpAndSettle();
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('library-title'))).data,
@@ -250,9 +261,20 @@ void main() {
     }
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.byKey(ValueKey('row-$folder')));
+    final folderRow = find.byKey(ValueKey('row-$folder'));
+    await tester.scrollUntilVisible(
+      folderRow,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(folderRow);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(ValueKey('row-$folder')));
+    await tester.tap(folderRow);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();

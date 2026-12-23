@@ -255,7 +255,9 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                 const SizedBox(height: OrbitSpacing.one),
                 Text(
                   l10n.filesCount(tag.count),
-                  style: Theme.of(sheetContext).textTheme.bodySmall,
+                  style: orbitTabularStyle(
+                    Theme.of(sheetContext).textTheme.bodySmall,
+                  ),
                 ),
                 const SizedBox(height: OrbitSpacing.three),
                 Flexible(
@@ -387,9 +389,11 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                                                       ? '—'
                                                       : formatBytes(
                                                           file.size!)),
-                                              style: Theme.of(sheetContext)
-                                                  .textTheme
-                                                  .bodySmall,
+                                              style: orbitTabularStyle(
+                                                Theme.of(sheetContext)
+                                                    .textTheme
+                                                    .bodySmall,
+                                              ),
                                             ),
                                           ],
                                         ),
@@ -583,7 +587,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                       const SizedBox(height: 2),
                       Text(
                         l10n.filesCount(tag.count),
-                        style: theme.textTheme.bodySmall,
+                        style: orbitTabularStyle(theme.textTheme.bodySmall),
                       ),
                     ],
                   ),

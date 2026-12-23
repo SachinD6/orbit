@@ -101,6 +101,7 @@ class _ViewerFilmstripState extends State<ViewerFilmstrip> {
             onPressed:
                 canGoBack ? () => _select(widget.currentIndex - 1) : null,
           ),
+          const SizedBox(width: 6),
           Expanded(
             child: ListView.builder(
               key: const ValueKey('viewer-filmstrip'),
@@ -120,6 +121,7 @@ class _ViewerFilmstripState extends State<ViewerFilmstrip> {
               ),
             ),
           ),
+          const SizedBox(width: 6),
           _ArrowButton(
             buttonKey: const ValueKey('viewer-next'),
             tooltip: l10n.viewerNextImage,

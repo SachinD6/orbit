@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../health/health_screen.dart';
 import '../l10n/l10n.dart';
+import '../library/storage_screen.dart';
 import '../library/trash_screen.dart';
 import '../main.dart';
 import '../onboarding/telegram_signin_screen.dart';
@@ -15,6 +16,7 @@ import '../security/app_lock_store.dart';
 import '../ui/components.dart';
 import '../ui/gallery.dart';
 import '../ui/locale_store.dart';
+import '../ui/motion.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
@@ -42,176 +44,211 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  final _scrollController = ScrollController();
   var _exporting = false;
   var _savingTheme = false;
+  var _savingDynamicColor = false;
   var _savingLocale = false;
   var _savingOcr = false;
   var _savingResilient = false;
 
   @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final l10n = context.l10n;
     final mode = ref.watch(themeModeProvider).valueOrNull ?? ThemeMode.system;
+    final dynamicColorEnabled =
+        ref.watch(dynamicColorEnabledProvider).valueOrNull ?? true;
     final localePreference =
         ref.watch(localeProvider).valueOrNull ?? localeSystem;
     final ocrEnabled = ref.watch(ocrEnabledProvider).valueOrNull ?? false;
     final resilientEnabled =
         ref.watch(resilientModeEnabledProvider).valueOrNull ?? false;
     final update = ref.watch(updateControllerProvider);
+    final headerMetrics = OrbitExpandableHeader.metricsFor(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
+        top: false,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final inset = constraints.maxWidth > 720
                 ? (constraints.maxWidth - 720) / 2
                 : 0.0;
-            return ListView(
-              padding: EdgeInsets.fromLTRB(inset, 0, inset, 112),
-              children: [
-                PageTitle(l10n.tabSettings),
-                _appearanceSection(mode),
-                _languageSection(localePreference),
-                const _SecuritySection(),
-                const _BackupSection(),
-                _section(
-                  l10n.settingsDataSection,
-                  children: [
-                    _BackupSwitchTile(
-                      switchKey: const ValueKey('settings-ocr-toggle'),
-                      glyph: OrbitGlyph.scan,
-                      tint: OrbitColors.accent,
-                      title: l10n.settingsOcrTitle,
-                      subtitle: l10n.settingsOcrSubtitle,
-                      semanticsLabel: l10n.settingsOcrSemantics,
-                      value: ocrEnabled,
-                      busy: _savingOcr,
-                      onChanged: _setOcrEnabled,
-                    ),
-                    _SettingsTile(
-                      key: const ValueKey('settings-trash'),
-                      glyph: OrbitGlyph.trash,
-                      tint: OrbitColors.danger,
-                      title: l10n.settingsTrashTitle,
-                      subtitle: l10n.settingsTrashSubtitle,
-                      onTap: _openTrash,
-                    ),
-                    _SettingsTile(
-                      key: const ValueKey('settings-transfers'),
-                      glyph: OrbitGlyph.swapVert,
-                      tint: OrbitColors.accent,
-                      title: l10n.transfersTitle,
-                      subtitle: l10n.settingsTransfersSubtitle,
-                      onTap: () =>
-                          ref.read(transfersOpenProvider.notifier).state = true,
-                    ),
-                    _SettingsTile(
-                      key: const ValueKey('settings-export'),
-                      glyph: OrbitGlyph.download,
-                      tint: OrbitColors.success,
-                      title: l10n.settingsExportTitle,
-                      subtitle: _exporting
-                          ? l10n.settingsExportSubtitleProgress
-                          : l10n.settingsExportSubtitle,
-                      busy: _exporting,
-                      onTap: _exporting ? null : _exportAll,
-                    ),
-                  ],
-                ),
-                _section(
-                  l10n.settingsVaultSection,
-                  children: [
-                    _SettingsTile(
-                      key: const ValueKey('settings-health'),
-                      glyph: OrbitGlyph.shieldCheck,
-                      tint: OrbitColors.success,
-                      title: l10n.settingsHealthTitle,
-                      subtitle: l10n.settingsHealthSubtitle,
-                      onTap: () => Navigator.of(context).push(
-                        OrbitPageRoute<void>(
-                          builder: (context) => const HealthScreen(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                _section(
-                  l10n.settingsAboutSection,
-                  children: [
-                    _SettingsTile(
-                      key: const ValueKey('settings-updates'),
-                      glyph: OrbitGlyph.download,
-                      tint: OrbitColors.accent,
-                      title: l10n.settingsUpdatesTitle,
-                      subtitle: localizedUpdateTileSubtitle(l10n, update),
-                      trailing: update.currentVersion == null
-                          ? null
-                          : Text(
-                              'v${displayOrbitVersion(update.currentVersion!)}',
-                              style: Theme.of(context).textTheme.labelMedium,
+            return OrbitExpandableHeaderSnap(
+              controller: _scrollController,
+              collapseExtent: headerMetrics.collapseExtent,
+              child: CustomScrollView(
+                controller: _scrollController,
+                slivers: [
+                  OrbitExpandableHeader(
+                    title: l10n.tabSettings,
+                    automaticallyImplyLeading: false,
+                    horizontalTitlePadding: OrbitSpacing.page + inset,
+                  ),
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(inset, 0, inset, 36),
+                    sliver: SliverList.list(
+                      children: [
+                        _vaultStatusHero(context),
+                        _appearanceSection(mode, dynamicColorEnabled),
+                        _languageSection(localePreference),
+                        const _SecuritySection(),
+                        const _BackupSection(),
+                        _section(
+                          l10n.settingsDataSection,
+                          children: [
+                            _BackupSwitchTile(
+                              switchKey: const ValueKey('settings-ocr-toggle'),
+                              glyph: OrbitGlyph.scan,
+                              tint: OrbitColors.accent,
+                              title: l10n.settingsOcrTitle,
+                              subtitle: l10n.settingsOcrSubtitle,
+                              semanticsLabel: l10n.settingsOcrSemantics,
+                              value: ocrEnabled,
+                              busy: _savingOcr,
+                              onChanged: _setOcrEnabled,
                             ),
-                      trailingIcon: update.currentVersion == null
-                          ? OrbitGlyph.chevronRight
-                          : null,
-                      onTap: _openUpdates,
-                    ),
-                    _SettingsTile(
-                      glyph: OrbitGlyph.info,
-                      tint: OrbitColors.accent,
-                      title: l10n.settingsWhereFilesTitle,
-                      subtitle: l10n.settingsWhereFilesSubtitle,
-                    ),
-                    _SettingsTile(
-                      key: const ValueKey('settings-design-gallery'),
-                      glyph: OrbitGlyph.palette,
-                      tint: OrbitColors.accent,
-                      title: l10n.settingsDesignGalleryTitle,
-                      subtitle: l10n.settingsDesignGallerySubtitle,
-                      onTap: () => Navigator.of(context).push(
-                        OrbitPageRoute<void>(
-                          builder: (context) => const DesignGalleryScreen(),
+                            _SettingsTile(
+                              key: const ValueKey('settings-trash'),
+                              glyph: OrbitGlyph.trash,
+                              tint: OrbitColors.danger,
+                              title: l10n.settingsTrashTitle,
+                              subtitle: l10n.settingsTrashSubtitle,
+                              onTap: _openTrash,
+                            ),
+                            _SettingsTile(
+                              key: const ValueKey('settings-transfers'),
+                              glyph: OrbitGlyph.swapVert,
+                              tint: OrbitColors.accent,
+                              title: l10n.transfersTitle,
+                              subtitle: l10n.settingsTransfersSubtitle,
+                              onTap: () => ref
+                                  .read(transfersOpenProvider.notifier)
+                                  .state = true,
+                            ),
+                            _SettingsTile(
+                              key: const ValueKey('settings-export'),
+                              glyph: OrbitGlyph.download,
+                              tint: OrbitColors.success,
+                              title: l10n.settingsExportTitle,
+                              subtitle: _exporting
+                                  ? l10n.settingsExportSubtitleProgress
+                                  : l10n.settingsExportSubtitle,
+                              busy: _exporting,
+                              onTap: _exporting ? null : _exportAll,
+                            ),
+                          ],
                         ),
-                      ),
+                        _section(
+                          l10n.settingsVaultSection,
+                          children: [
+                            _SettingsTile(
+                              key: const ValueKey('settings-health'),
+                              glyph: OrbitGlyph.shieldCheck,
+                              tint: OrbitColors.success,
+                              title: l10n.settingsHealthTitle,
+                              subtitle: l10n.settingsHealthSubtitle,
+                              onTap: () => Navigator.of(context).push(
+                                OrbitPageRoute<void>(
+                                  builder: (context) => const HealthScreen(),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        _section(
+                          l10n.settingsAboutSection,
+                          children: [
+                            _SettingsTile(
+                              key: const ValueKey('settings-updates'),
+                              glyph: OrbitGlyph.download,
+                              tint: OrbitColors.accent,
+                              title: l10n.settingsUpdatesTitle,
+                              subtitle:
+                                  localizedUpdateTileSubtitle(l10n, update),
+                              trailing: update.currentVersion == null
+                                  ? null
+                                  : Text(
+                                      'v${displayOrbitVersion(update.currentVersion!)}',
+                                      style: orbitTabularStyle(
+                                        Theme.of(context).textTheme.labelMedium,
+                                      ),
+                                    ),
+                              trailingIcon: update.currentVersion == null
+                                  ? OrbitGlyph.chevronRight
+                                  : null,
+                              onTap: _openUpdates,
+                            ),
+                            _SettingsTile(
+                              glyph: OrbitGlyph.info,
+                              tint: OrbitColors.accent,
+                              title: l10n.settingsWhereFilesTitle,
+                              subtitle: l10n.settingsWhereFilesSubtitle,
+                            ),
+                            _SettingsTile(
+                              key: const ValueKey('settings-design-gallery'),
+                              glyph: OrbitGlyph.palette,
+                              tint: OrbitColors.accent,
+                              title: l10n.settingsDesignGalleryTitle,
+                              subtitle: l10n.settingsDesignGallerySubtitle,
+                              onTap: () => Navigator.of(context).push(
+                                OrbitPageRoute<void>(
+                                  builder: (context) =>
+                                      const DesignGalleryScreen(),
+                                ),
+                              ),
+                            ),
+                            _SettingsTile(
+                              glyph: OrbitGlyph.code,
+                              tint: OrbitColors.accent,
+                              title: l10n.settingsSourceCodeTitle,
+                              subtitle: orbitSourceUrl,
+                              trailingIcon: OrbitGlyph.copy,
+                              onTap: _copySource,
+                            ),
+                            _SettingsTile(
+                              glyph: OrbitGlyph.balance,
+                              tint: OrbitColors.textSecondary,
+                              title: l10n.settingsMitTitle,
+                              subtitle: l10n.settingsMitSubtitle,
+                            ),
+                            _SettingsTile(
+                              glyph: OrbitGlyph.cloud,
+                              tint: OrbitColors.accent,
+                              title: l10n.settingsTelegramApiTitle,
+                              subtitle: l10n.settingsTelegramApiSubtitle,
+                            ),
+                          ],
+                        ),
+                        _section(
+                          l10n.settingsResilienceSection,
+                          children: [
+                            _BackupSwitchTile(
+                              switchKey:
+                                  const ValueKey('settings-resilient-toggle'),
+                              glyph: OrbitGlyph.shield,
+                              tint: OrbitColors.success,
+                              title: l10n.settingsResilientTitle,
+                              subtitle: l10n.settingsResilientSubtitle,
+                              semanticsLabel: l10n.settingsResilientSemantics,
+                              value: resilientEnabled,
+                              busy: _savingResilient,
+                              onChanged: _setResilientEnabled,
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                    _SettingsTile(
-                      glyph: OrbitGlyph.code,
-                      tint: OrbitColors.accent,
-                      title: l10n.settingsSourceCodeTitle,
-                      subtitle: orbitSourceUrl,
-                      trailingIcon: OrbitGlyph.copy,
-                      onTap: _copySource,
-                    ),
-                    _SettingsTile(
-                      glyph: OrbitGlyph.balance,
-                      tint: OrbitColors.textSecondary,
-                      title: l10n.settingsMitTitle,
-                      subtitle: l10n.settingsMitSubtitle,
-                    ),
-                    _SettingsTile(
-                      glyph: OrbitGlyph.cloud,
-                      tint: OrbitColors.accent,
-                      title: l10n.settingsTelegramApiTitle,
-                      subtitle: l10n.settingsTelegramApiSubtitle,
-                    ),
-                  ],
-                ),
-                _section(
-                  l10n.settingsResilienceSection,
-                  children: [
-                    _BackupSwitchTile(
-                      switchKey: const ValueKey('settings-resilient-toggle'),
-                      glyph: OrbitGlyph.shield,
-                      tint: OrbitColors.success,
-                      title: l10n.settingsResilientTitle,
-                      subtitle: l10n.settingsResilientSubtitle,
-                      semanticsLabel: l10n.settingsResilientSemantics,
-                      value: resilientEnabled,
-                      busy: _savingResilient,
-                      onChanged: _setResilientEnabled,
-                    ),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             );
           },
         ),
@@ -219,7 +256,142 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _appearanceSection(ThemeMode mode) {
+  Widget _vaultStatusHero(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = context.l10n;
+    final telegramConnected =
+        ref.watch(telegramBackendProvider).valueOrNull == vaultBackendTelegram;
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 20;
+    final tintWash = Color.alphaBlend(
+      OrbitColors.accent.withOpacity(OrbitColors.isDark ? 0.12 : 0.055),
+      OrbitColors.surfaceRaised,
+    );
+    final rimOpacity = OrbitColors.isDark ? 0.55 : 0.65;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        OrbitSpacing.page,
+        0,
+        OrbitSpacing.page,
+        2,
+      ),
+      child: Material(
+        color: tintWash,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(OrbitRadii.large),
+          side: BorderSide(color: OrbitColors.hairline.withOpacity(rimOpacity)),
+        ),
+        child: InkWell(
+          key: const ValueKey('settings-vault-hero'),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            Navigator.of(context).push(
+              OrbitPageRoute<void>(builder: (_) => const StorageScreen()),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                ExcludeSemantics(
+                  child: Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: OrbitColors.accent,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Center(
+                      child: OrbitIcon(
+                        OrbitGlyph.shieldCheck,
+                        size: 20,
+                        filled: true,
+                        color: OrbitColors.onAccent,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: OrbitSpacing.three),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        telegramConnected
+                            ? l10n.restoreTelegramConnected
+                            : l10n.libraryEncryptedOnPhone,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: OrbitColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        l10n.storageStoredInVault,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 12.5,
+                          color: OrbitColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: OrbitSpacing.two),
+                Container(
+                  padding: largeText
+                      ? const EdgeInsets.all(8)
+                      : const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                  decoration: ShapeDecoration(
+                    color: OrbitColors.accentSoft,
+                    shape: const StadiumBorder(),
+                  ),
+                  child: largeText
+                      ? OrbitIcon(
+                          OrbitGlyph.chevronRight,
+                          size: 14,
+                          color: OrbitColors.accent,
+                          semanticLabel: l10n.storageTitle,
+                        )
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              l10n.storageTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: OrbitColors.accent,
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            OrbitIcon(
+                              OrbitGlyph.chevronRight,
+                              size: 14,
+                              color: OrbitColors.accent,
+                            ),
+                          ],
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _appearanceSection(ThemeMode mode, bool dynamicColorEnabled) {
     final l10n = context.l10n;
     return _section(
       l10n.settingsAppearanceSection,
@@ -272,6 +444,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ],
           ),
+        ),
+        _BackupSwitchTile(
+          switchKey: const ValueKey('settings-dynamic-color-toggle'),
+          glyph: OrbitGlyph.palette,
+          tint: OrbitColors.accent,
+          title: l10n.settingsDynamicColorTitle,
+          titleTrailing: ExcludeSemantics(
+            child: Container(
+              width: 14,
+              height: 14,
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: OrbitColors.accentSoft,
+                shape: BoxShape.circle,
+              ),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: OrbitColors.accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+          ),
+          subtitle: l10n.settingsDynamicColorSubtitle,
+          semanticsLabel: l10n.settingsDynamicColorSemantics,
+          value: dynamicColorEnabled,
+          busy: _savingDynamicColor,
+          onChanged: _setDynamicColorEnabled,
         ),
       ],
     );
@@ -333,6 +533,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       OrbitToast.show(context, l10n.themeSaveFailed);
     } finally {
       if (mounted) setState(() => _savingTheme = false);
+    }
+  }
+
+  Future<void> _setDynamicColorEnabled(bool enabled) async {
+    if (_savingDynamicColor) return;
+    final l10n = context.l10n;
+    setState(() => _savingDynamicColor = true);
+    try {
+      await ref.read(dynamicColorStoreProvider).save(enabled);
+    } on Object {
+      if (!mounted) return;
+      OrbitToast.show(context, l10n.themeSaveFailed);
+    } finally {
+      if (mounted) setState(() => _savingDynamicColor = false);
     }
   }
 
@@ -565,6 +779,7 @@ class _SecuritySectionState extends ConsumerState<_SecuritySection> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final l10n = context.l10n;
     final settings = ref.watch(appLockSettingsProvider).valueOrNull ??
         const AppLockSettings();
@@ -756,7 +971,9 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
                             )
                           : l10n.settingsTelegramProgressPreparing,
                       key: const ValueKey('settings-telegram-progress-text'),
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: orbitTabularStyle(
+                        Theme.of(context).textTheme.bodySmall,
+                      ),
                     ),
                   ],
                 );
@@ -887,6 +1104,7 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final l10n = context.l10n;
     final rules =
         ref.watch(backupRulesProvider).valueOrNull ?? const BackupRules();
@@ -985,10 +1203,13 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
                                 vertical: 6,
                               ),
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              textStyle: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
+                              textStyle: Theme.of(context)
+                                  .textTheme
+                                  .labelMedium
+                                  ?.copyWith(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                             ),
                             child: Text(l10n.settingsBackupCameraRemove),
                           ),
@@ -1015,9 +1236,9 @@ class _SectionLabel extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         OrbitSpacing.page,
-        OrbitSpacing.three,
+        OrbitSpacing.two,
         OrbitSpacing.page,
-        6,
+        OrbitSpacing.one,
       ),
       child: Text(
         label.toUpperCase(),
@@ -1060,21 +1281,33 @@ class _SegmentedPills<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
     return Row(
       children: [
         Expanded(
-          child: Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: OrbitColors.surface,
-              borderRadius: BorderRadius.circular(OrbitRadii.full),
-            ),
-            child: Wrap(
-              spacing: OrbitSpacing.one,
-              runSpacing: OrbitSpacing.one,
-              children: [
-                for (final option in options) _pill(context, option),
-              ],
+          child: Material(
+            color: OrbitColors.surface,
+            borderRadius: BorderRadius.circular(OrbitRadii.full),
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: largeText
+                  ? Wrap(
+                      spacing: OrbitSpacing.one,
+                      runSpacing: OrbitSpacing.one,
+                      children: [
+                        for (final option in options) _pill(context, option),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        for (final option in options)
+                          Expanded(
+                            child: _pill(context, option, compactRow: true),
+                          ),
+                      ],
+                    ),
             ),
           ),
         ),
@@ -1090,10 +1323,42 @@ class _SegmentedPills<T> extends StatelessWidget {
     );
   }
 
-  Widget _pill(BuildContext context, _PillOption<T> option) {
+  Widget _pill(
+    BuildContext context,
+    _PillOption<T> option, {
+    bool compactRow = false,
+  }) {
     final selected = option.value == value;
     final enabled = !busy;
     final glyph = option.glyph;
+    final labelRow = Row(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (glyph != null) ...[
+          OrbitIcon(
+            glyph,
+            size: 16,
+            color: selected ? OrbitColors.onAccent : OrbitColors.textSecondary,
+          ),
+          const SizedBox(width: 5),
+        ],
+        Flexible(
+          child: Text(
+            option.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  fontSize: 13,
+                  height: 1.2,
+                  fontWeight: FontWeight.w600,
+                  color:
+                      selected ? OrbitColors.onAccent : OrbitColors.textPrimary,
+                ),
+          ),
+        ),
+      ],
+    );
     return Semantics(
       button: true,
       selected: selected,
@@ -1109,38 +1374,19 @@ class _SegmentedPills<T> extends StatelessWidget {
               }
             : null,
         child: AnimatedContainer(
-          duration: orbitFade(context),
-          curve: Curves.easeOut,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          duration: OrbitMotion.duration(context, OrbitMotion.medium),
+          curve: OrbitMotion.emphasized,
+          padding: EdgeInsets.symmetric(
+            horizontal: compactRow ? 6 : 14,
+            vertical: 9,
+          ),
           decoration: BoxDecoration(
             color: selected ? OrbitColors.accent : Colors.transparent,
             borderRadius: BorderRadius.circular(OrbitRadii.full),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (glyph != null) ...[
-                OrbitIcon(
-                  glyph,
-                  size: 15,
-                  color: selected
-                      ? OrbitColors.onAccent
-                      : OrbitColors.textSecondary,
-                ),
-                const SizedBox(width: 5),
-              ],
-              Text(
-                option.label,
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.2,
-                  fontWeight: FontWeight.w600,
-                  color:
-                      selected ? OrbitColors.onAccent : OrbitColors.textPrimary,
-                ),
-              ),
-            ],
-          ),
+          child: compactRow
+              ? FittedBox(fit: BoxFit.scaleDown, child: labelRow)
+              : labelRow,
         ),
       ),
     );
@@ -1153,6 +1399,7 @@ class _BackupSwitchTile extends StatelessWidget {
     required this.glyph,
     required this.tint,
     required this.title,
+    this.titleTrailing,
     required this.subtitle,
     required this.semanticsLabel,
     required this.value,
@@ -1165,6 +1412,7 @@ class _BackupSwitchTile extends StatelessWidget {
   final OrbitGlyph glyph;
   final Color tint;
   final String title;
+  final Widget? titleTrailing;
   final String subtitle;
   final String semanticsLabel;
   final bool value;
@@ -1194,7 +1442,21 @@ class _BackupSwitchTile extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: theme.textTheme.titleSmall),
+                    if (titleTrailing == null)
+                      Text(title, style: theme.textTheme.titleSmall)
+                    else
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              title,
+                              style: theme.textTheme.titleSmall,
+                            ),
+                          ),
+                          const SizedBox(width: OrbitSpacing.two),
+                          titleTrailing!,
+                        ],
+                      ),
                     const SizedBox(height: 2),
                     Text(subtitle, style: theme.textTheme.bodySmall),
                   ],

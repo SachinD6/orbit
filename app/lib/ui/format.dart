@@ -50,19 +50,21 @@ class FileVisual {
   final Color tint;
 }
 
-/// Category hues tuned to clear 4.5:1 on plain surfaces in both themes.
-/// Icon color only. Text keeps the theme text colors.
+/// Category hues tuned to clear 4.5:1 on the canvas, surface and raised
+/// focus blocks in both themes (`#F3F5F9`, `#E8EDF5`, `#FFFFFF` light and
+/// `#080808`, `#15171B`, `#1D2026` dark). Icon color only. Text keeps the
+/// theme text colors.
 Color categoryTint(kinds.FileCategory category) => switch (category) {
       kinds.FileCategory.images =>
-        OrbitColors.isDark ? const Color(0xFF7FB0F8) : const Color(0xFF2563EB),
+        OrbitColors.isDark ? const Color(0xFF7FB0F8) : const Color(0xFF1D4ED8),
       kinds.FileCategory.videos =>
         OrbitColors.isDark ? const Color(0xFFC4B5FD) : const Color(0xFF6D28D9),
       kinds.FileCategory.audio =>
-        OrbitColors.isDark ? const Color(0xFF67E8F9) : const Color(0xFF0E7490),
+        OrbitColors.isDark ? const Color(0xFF67E8F9) : const Color(0xFF0C6680),
       kinds.FileCategory.documents =>
-        OrbitColors.isDark ? const Color(0xFFF5B84B) : const Color(0xFFB45309),
+        OrbitColors.isDark ? const Color(0xFFF7BD52) : const Color(0xFF9A4406),
       kinds.FileCategory.other =>
-        OrbitColors.isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
+        OrbitColors.isDark ? const Color(0xFFA6B4C8) : const Color(0xFF475569),
     };
 
 OrbitGlyph fileGlyph(String name, {bool folder = false}) {

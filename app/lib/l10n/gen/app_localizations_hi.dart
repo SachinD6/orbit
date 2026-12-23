@@ -211,6 +211,15 @@ class AppLocalizationsHi extends AppLocalizations {
   String get themeSaveFailed => 'दिखावट सहेजी नहीं जा सकी।';
 
   @override
+  String get settingsDynamicColorTitle => 'डायनामिक रंग';
+
+  @override
+  String get settingsDynamicColorSubtitle => 'Android 12 और नए वर्ज़न पर आपके वॉलपेपर के रंग अपनाएं।';
+
+  @override
+  String get settingsDynamicColorSemantics => 'वॉलपेपर से डायनामिक रंग';
+
+  @override
   String get settingsLanguageSection => 'भाषा';
 
   @override

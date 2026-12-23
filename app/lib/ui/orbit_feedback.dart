@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
+import 'motion.dart';
 import 'tokens.dart';
 
 /// One fixed floating toast for every screen. Removes any current toast first
@@ -59,6 +60,8 @@ abstract final class OrbitToast {
 }
 
 /// Sleek confirmation used before destructive or irreversible actions.
+/// Anchors to the bottom edge on compact phones for one-handed reach and stays
+/// centered on wide screens.
 abstract final class OrbitConfirmDialog {
   static Future<bool> show(
     BuildContext context, {
@@ -72,10 +75,18 @@ abstract final class OrbitConfirmDialog {
     bool destructive = false,
   }) async {
     final l10n = context.l10n;
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    final dangerForeground = Theme.of(context).colorScheme.onError;
+
+    AlertDialog buildDialog(
+      BuildContext dialogContext, {
+      EdgeInsets? insetPadding,
+      AlignmentGeometry? alignment,
+    }) {
+      return AlertDialog(
         key: key,
+        alignment: alignment,
+        insetPadding: insetPadding,
         title: Text(title),
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360),
@@ -93,14 +104,62 @@ abstract final class OrbitConfirmDialog {
             style: destructive
                 ? FilledButton.styleFrom(
                     backgroundColor: OrbitColors.danger,
-                    foregroundColor: Colors.white,
+                    foregroundColor: dangerForeground,
                   )
                 : null,
             child: Text(confirmLabel),
           ),
         ],
-      ),
-    );
+      );
+    }
+
+    final bool? result;
+    if (compact) {
+      result = await showGeneralDialog<bool>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel:
+            MaterialLocalizations.of(context).modalBarrierDismissLabel,
+        barrierColor: Colors.black54,
+        transitionDuration: OrbitMotion.duration(context, OrbitMotion.medium),
+        pageBuilder: (dialogContext, _, __) => SafeArea(
+          top: false,
+          child: buildDialog(
+            dialogContext,
+            alignment: Alignment.bottomCenter,
+            insetPadding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+          ),
+        ),
+        transitionBuilder: (dialogContext, animation, _, child) {
+          if (MediaQuery.of(dialogContext).disableAnimations) return child;
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: OrbitMotion.emphasizedDecelerate,
+            reverseCurve: OrbitMotion.emphasizedAccelerate,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.14),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      );
+    } else {
+      result = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: buildDialog(dialogContext),
+          ),
+        ),
+      );
+    }
     return result ?? false;
   }
 }
@@ -126,6 +185,7 @@ class OrbitBusyButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final foreground = outlined ? OrbitColors.accent : OrbitColors.onAccent;
     final content = Row(
       mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
@@ -217,6 +277,7 @@ class OrbitSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     return Container(
       width: width,
       height: height,
