@@ -1041,4 +1041,10 @@ void main() {
     expect(harness.transport.sent.last['phone_number'], '+971501234567');
     await _stop(tester);
   });
+
+  test('country list includes worldwide dial codes', () {
+    expect(telegramCountries, contains((name: 'Peru', dial: '+51')));
+    expect(telegramCountries, contains((name: 'Honduras', dial: '+504')));
+    expect(telegramCountries, contains((name: 'Zimbabwe', dial: '+263')));
+  });
 }

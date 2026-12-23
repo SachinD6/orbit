@@ -38,7 +38,7 @@
 </p>
 
 > [!NOTE]
-> **What's new in Orbit 0.30.0:** a calmer photo viewer with a filmstrip and bottom action pill, drag-down dismiss, pinned date headers, grouped list rows, a floating selection bar, a compact video player with a More sheet, a new rounded line icon family, and cleaner in-app update notes. See the [0.30.0 release notes](docs/RELEASE_NOTES_0.30.0.md).
+> **What's new in Orbit 0.30.1:** the Telegram sign-in country code picker now covers every country and territory, including Peru (+51) and Honduras (+504). See the [0.30.1 release notes](docs/RELEASE_NOTES_0.30.1.md).
 
 ## Why Orbit
 
@@ -79,7 +79,7 @@ Screens are captured from the current Android build. The latest tagged release m
 3. If Android asks, allow installs from your browser or file manager. If Play Protect warns about an unknown app, choose **More details**, then **Install anyway**.
 4. Open Orbit, tap **Sign in with Telegram**, and enter your phone number and code. Then create a new vault or restore an existing one with your 24-word recovery phrase.
 
-**Requirements:** Android 8.0 or newer, a 64-bit phone, and free space for the app and your encrypted cache. Orbit 0.30.0 is 56.0 MB. Keep extra copies of anything you cannot afford to lose.
+**Requirements:** Android 8.0 or newer, a 64-bit phone, and free space for the app and your encrypted cache. Orbit 0.30.1 is 56.0 MB. Keep extra copies of anything you cannot afford to lose.
 
 ## Before you rely on it
 
