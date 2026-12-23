@@ -10,6 +10,8 @@ import '../main.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
+import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../vault/health_scan.dart';
 
@@ -218,14 +220,14 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                             _CountRow(
                               label: l10n.healthPartsChecked,
                               value: total,
-                              icon: Icons.fact_check_outlined,
+                              glyph: OrbitGlyph.shieldCheck,
                               tint: OrbitColors.accent,
                             ),
                             const OrbitRowDivider(indent: 64),
                             _CountRow(
                               label: l10n.healthMissing,
                               value: report?.missing ?? 0,
-                              icon: Icons.error_outline_rounded,
+                              glyph: OrbitGlyph.alert,
                               tint: (report?.missing ?? 0) > 0
                                   ? OrbitColors.danger
                                   : OrbitColors.textSecondary,
@@ -237,7 +239,7 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                             _CountRow(
                               label: l10n.healthUnreadable,
                               value: report?.unreadable ?? 0,
-                              icon: Icons.report_gmailerrorred_rounded,
+                              glyph: OrbitGlyph.warning,
                               tint: (report?.unreadable ?? 0) > 0
                                   ? OrbitColors.warning
                                   : OrbitColors.textSecondary,
@@ -385,7 +387,9 @@ class _HealthRing extends StatelessWidget {
                   children: [
                     Text(
                       value == null ? '—' : '$value%',
-                      style: Theme.of(context).textTheme.displaySmall,
+                      style: orbitTabularStyle(
+                        Theme.of(context).textTheme.displaySmall,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -451,14 +455,14 @@ class _CountRow extends StatelessWidget {
   const _CountRow({
     required this.label,
     required this.value,
-    required this.icon,
+    required this.glyph,
     required this.tint,
     this.color,
   });
 
   final String label;
   final int value;
-  final IconData icon;
+  final OrbitGlyph glyph;
   final Color tint;
   final Color? color;
 
@@ -473,7 +477,7 @@ class _CountRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            IconBadge(icon: icon, color: tint, size: 36),
+            IconBadge(glyph: glyph, color: tint, size: 36),
             const SizedBox(width: OrbitSpacing.three),
             Expanded(
               child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
@@ -481,10 +485,12 @@ class _CountRow extends StatelessWidget {
             const SizedBox(width: OrbitSpacing.two),
             Text(
               '$value',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: color ?? OrbitColors.textPrimary,
-                    fontWeight: FontWeight.w800,
-                  ),
+              style: orbitTabularStyle(
+                Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: color ?? OrbitColors.textPrimary,
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
             ),
           ],
         ),
@@ -515,7 +521,7 @@ class _IssueRow extends StatelessWidget {
       child: Row(
         children: [
           IconBadge(
-            icon: Icons.error_outline_rounded,
+            glyph: missing ? OrbitGlyph.alert : OrbitGlyph.warning,
             color: color,
             size: 36,
           ),

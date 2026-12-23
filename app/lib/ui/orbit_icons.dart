@@ -111,10 +111,11 @@ enum OrbitGlyph {
 
 const String _svgOpen =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
-    'fill="none" stroke="#FFFFFF" stroke-width="1.75" '
+    'fill="none" stroke="#FFFFFF" stroke-width="1.85" '
     'stroke-linecap="round" stroke-linejoin="round">';
 const String _svgClose = '</svg>';
 const String _whiteFill = 'fill="#FFFFFF" stroke="none"';
+const String _whiteEvenOdd = 'fill="#FFFFFF" fill-rule="evenodd" stroke="none"';
 
 String _body(OrbitGlyph glyph, {bool filled = false}) => switch (glyph) {
       OrbitGlyph.back => '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
@@ -132,13 +133,14 @@ String _body(OrbitGlyph glyph, {bool filled = false}) => switch (glyph) {
       OrbitGlyph.menu => '<path d="M4 7h16M4 12h16M4 17h16"/>',
       OrbitGlyph.add => '<path d="M12 5v14M5 12h14"/>',
       OrbitGlyph.heart => filled
-          ? '<path d="M12 20.3S4.5 15.7 4.5 9.8A3.9 3.9 0 0 1 12 7.6a3.9 3.9 0 0 1 7.5 2.2c0 5.9-7.5 10.5-7.5 10.5Z" fill="#FFFFFF"/>'
+          ? '<path d="M12 20.3S4.5 15.7 4.5 9.8A3.9 3.9 0 0 1 12 7.6a3.9 3.9 0 0 1 7.5 2.2c0 5.9-7.5 10.5-7.5 10.5Z" $_whiteFill/>'
           : '<path d="M12 20.3S4.5 15.7 4.5 9.8A3.9 3.9 0 0 1 12 7.6a3.9 3.9 0 0 1 7.5 2.2c0 5.9-7.5 10.5-7.5 10.5Z"/>',
       OrbitGlyph.star => filled
-          ? '<path d="M12 3.8l2.5 5.1 5.6.8-4 4 .9 5.5-5-2.7-5 2.7.9-5.5-4-4 5.6-.8L12 3.8Z" fill="#FFFFFF"/>'
+          ? '<path d="M12 3.8l2.5 5.1 5.6.8-4 4 .9 5.5-5-2.7-5 2.7.9-5.5-4-4 5.6-.8L12 3.8Z" $_whiteFill/>'
           : '<path d="M12 3.8l2.5 5.1 5.6.8-4 4 .9 5.5-5-2.7-5 2.7.9-5.5-4-4 5.6-.8L12 3.8Z"/>',
-      OrbitGlyph.bookmark =>
-        '<path d="M6.5 4h11a1 1 0 0 1 1 1v15l-6.5-4L5.5 20V5a1 1 0 0 1 1-1Z"/>',
+      OrbitGlyph.bookmark => filled
+          ? '<path d="M6.5 3.6h11a1.4 1.4 0 0 1 1.4 1.4v15.4a.5.5 0 0 1-.76.43L12 17.05l-6.14 3.78a.5.5 0 0 1-.76-.43V5a1.4 1.4 0 0 1 1.4-1.4Z" $_whiteFill/>'
+          : '<path d="M6.5 4h11a1 1 0 0 1 1 1v15l-6.5-4L5.5 20V5a1 1 0 0 1 1-1Z"/>',
       OrbitGlyph.rotate =>
         '<path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5M20 4v4.5h-4.5"/>',
       OrbitGlyph.loop =>
@@ -182,17 +184,29 @@ String _body(OrbitGlyph glyph, {bool filled = false}) => switch (glyph) {
         '<path d="M11 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19h11a1.5 1.5 0 0 0 1.5-1.5V13M14 4h6v6M20 4l-9 9"/>',
       OrbitGlyph.history =>
         '<path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.5M4 4.5v4h4M12 8v4.3l2.8 2"/>',
-      OrbitGlyph.image => '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/>'
-          '<circle cx="8.7" cy="9.4" r="1.5"/>'
-          '<path d="m4.5 17 4.7-4.4a1.4 1.4 0 0 1 1.9 0l2 1.9 1.6-1.5a1.4 1.4 0 0 1 1.9 0l3.2 3"/>',
-      OrbitGlyph.movie =>
-        '<path d="M4 7.5A1.5 1.5 0 0 1 5.5 6h8A1.5 1.5 0 0 1 15 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 4 16.5v-9ZM15 10.5l5-3v9l-5-3"/>',
-      OrbitGlyph.document =>
-        '<path d="M6.5 3.5h7L18 8v11a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5Z"/>'
-            '<path d="M13.5 3.5V8H18M8.5 12h7M8.5 15.5h5"/>',
-      OrbitGlyph.file =>
-        '<path d="M6.5 3.5h7L18 8v11a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5Z"/>'
-            '<path d="M13.5 3.5V8H18"/>',
+      OrbitGlyph.image => filled
+          ? '<path d="M6.5 4.5h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3Z'
+              'M7.15 9.1a1.55 1.55 0 1 0 3.1 0a1.55 1.55 0 1 0-3.1 0Z'
+              'M5.9 16.7l3.7-4.1a1 1 0 0 1 1.5 0l1.9 2.1 1.6-1.7a1 1 0 0 1 1.5 0l2.1 2.3a.85.85 0 0 1-.63 1.42H6.53a.85.85 0 0 1-.63-1.42Z" $_whiteEvenOdd/>'
+          : '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/>'
+              '<circle cx="8.7" cy="9.4" r="1.5"/>'
+              '<path d="m4.5 17 4.7-4.4a1.4 1.4 0 0 1 1.9 0l2 1.9 1.6-1.5a1.4 1.4 0 0 1 1.9 0l3.2 3"/>',
+      OrbitGlyph.movie => filled
+          ? '<rect x="3.2" y="5.5" width="12.2" height="13" rx="2.4" $_whiteFill/>'
+              '<path d="M16.4 9.7 20.6 7a.6.6 0 0 1 .9.5v9a.6.6 0 0 1-.9.5l-4.2-2.7V9.7Z" $_whiteFill/>'
+          : '<path d="M4 7.5A1.5 1.5 0 0 1 5.5 6h8A1.5 1.5 0 0 1 15 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 4 16.5v-9ZM15 10.5l5-3v9l-5-3"/>',
+      OrbitGlyph.document => filled
+          ? '<path d="M6.5 3.5h5.8v4a2 2 0 0 0 2 2h4.2V19a1.8 1.8 0 0 1-1.8 1.8H6.5A1.8 1.8 0 0 1 4.7 19V5.3a1.8 1.8 0 0 1 1.8-1.8Z'
+              'M8 12.6a.8.8 0 0 1 .8-.8h6.4a.8.8 0 0 1 0 1.6H8.8a.8.8 0 0 1-.8-.8Z'
+              'M8 16.1a.8.8 0 0 1 .8-.8h4.2a.8.8 0 0 1 0 1.6H8.8a.8.8 0 0 1-.8-.8Z" $_whiteEvenOdd/>'
+              '<path d="M13.9 3.7 18.3 8.1h-3.6a.8.8 0 0 1-.8-.8V3.7Z" $_whiteFill/>'
+          : '<path d="M6.5 3.5h7L18 8v11a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5Z"/>'
+              '<path d="M13.5 3.5V8H18M8.5 12h7M8.5 15.5h5"/>',
+      OrbitGlyph.file => filled
+          ? '<path d="M6.5 3.5h5.8v4a2 2 0 0 0 2 2h4.2V19a1.8 1.8 0 0 1-1.8 1.8H6.5A1.8 1.8 0 0 1 4.7 19V5.3a1.8 1.8 0 0 1 1.8-1.8Z" $_whiteFill/>'
+              '<path d="M13.9 3.7 18.3 8.1h-3.6a.8.8 0 0 1-.8-.8V3.7Z" $_whiteFill/>'
+          : '<path d="M6.5 3.5h7L18 8v11a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5Z"/>'
+              '<path d="M13.5 3.5V8H18"/>',
       OrbitGlyph.folderPlus =>
         '<path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.2h8a1.5 1.5 0 0 1 1.5 1.5v8.8a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5v-11ZM12 11v5M9.5 13.5h5"/>',
       OrbitGlyph.tag =>
@@ -210,14 +224,18 @@ String _body(OrbitGlyph glyph, {bool filled = false}) => switch (glyph) {
           '<circle cx="4" cy="6.5" r="1" $_whiteFill/>'
           '<circle cx="4" cy="12" r="1" $_whiteFill/>'
           '<circle cx="4" cy="17.5" r="1" $_whiteFill/>',
-      OrbitGlyph.lock =>
-        '<rect x="5" y="10.5" width="14" height="10" rx="2.2"/>'
-            '<path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2"/>',
+      OrbitGlyph.lock => filled
+          ? '<path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>'
+              '<path d="M7.3 10.2h9.4a2.5 2.5 0 0 1 2.5 2.5v5.6a2.5 2.5 0 0 1-2.5 2.5H7.3a2.5 2.5 0 0 1-2.5-2.5v-5.6a2.5 2.5 0 0 1 2.5-2.5Z'
+              'M10.6 14.3a1.4 1.4 0 1 1 2.8 0 1.4 1.4 0 0 1-.55 1.11v1.44a.85.85 0 0 1-1.7 0v-1.44a1.4 1.4 0 0 1-.55-1.11Z" $_whiteEvenOdd/>'
+          : '<rect x="5" y="10.5" width="14" height="10" rx="2.2"/>'
+              '<path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2"/>',
       OrbitGlyph.lockOpen =>
         '<rect x="5" y="10.5" width="14" height="10" rx="2.2"/>'
             '<path d="M8 10.5V8a4 4 0 0 1 7.4-2.1M12 14.5v2"/>',
-      OrbitGlyph.musicNote =>
-        '<path d="M9 17.5V6.2L19 4v11.3M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM19 15.3a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z"/>',
+      OrbitGlyph.musicNote => filled
+          ? '<path d="M19.8 4.4a1.1 1.1 0 0 0-1.3-.9l-9.2 2A1.1 1.1 0 0 0 8.4 6.6v8.2a3.3 3.3 0 1 0 2.1 3.1V9.3l7.2-1.6v5a3.3 3.3 0 1 0 2.1 3.1V4.4Z" $_whiteFill/>'
+          : '<path d="M9 17.5V6.2L19 4v11.3M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM19 15.3a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z"/>',
       OrbitGlyph.radioSelected => '<circle cx="12" cy="12" r="8.5"/>'
           '<circle cx="12" cy="12" r="3.8" fill="#FFFFFF" stroke="none"/>',
       OrbitGlyph.radioUnselected => '<circle cx="12" cy="12" r="8.5"/>',
@@ -275,41 +293,65 @@ String _body(OrbitGlyph glyph, {bool filled = false}) => switch (glyph) {
             '<path d="M17.5 10.5v3"/>',
       OrbitGlyph.close => '<path d="M6 6l12 12M18 6 6 18"/>',
       OrbitGlyph.check => '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
-      OrbitGlyph.checkCircle => '<circle cx="12" cy="12" r="8.5"/>'
-          '<path d="m8.3 12.2 2.6 2.6 4.9-5.2"/>',
+      OrbitGlyph.checkCircle => filled
+          ? '<path d="M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0Z'
+              'M7.6 12.4a1 1 0 0 1 1.4-1.4l1.9 1.9 4.2-4.4a1 1 0 0 1 1.4 1.4l-4.9 5.1a1 1 0 0 1-1.4 0L7.6 12.4Z" $_whiteEvenOdd/>'
+          : '<circle cx="12" cy="12" r="8.5"/>'
+              '<path d="m8.3 12.2 2.6 2.6 4.9-5.2"/>',
       OrbitGlyph.circle => '<circle cx="12" cy="12" r="8.5"/>',
-      OrbitGlyph.folder =>
-        '<path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.2h8a1.5 1.5 0 0 1 1.5 1.5v8.8a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5v-11Z"/>',
+      OrbitGlyph.folder => filled
+          ? '<path d="M3 7.4A2.2 2.2 0 0 1 5.2 5.2h3.9c.6 0 1.15.27 1.52.74l1.2 1.51c.19.24.48.38.78.38h6.2A2.2 2.2 0 0 1 21 10.03V17.6a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.6V7.4Z" $_whiteFill/>'
+          : '<path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.2h8a1.5 1.5 0 0 1 1.5 1.5v8.8a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5v-11Z"/>',
       OrbitGlyph.search =>
         '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
-      OrbitGlyph.library =>
-        '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/>'
-            '<circle cx="8.6" cy="9.3" r="1.5"/>'
-            '<path d="m4.5 17 4.7-4.4a1.4 1.4 0 0 1 1.9 0l2 1.9 1.5-1.4a1.4 1.4 0 0 1 1.9 0l2.7 2.6"/>',
-      OrbitGlyph.recent =>
-        '<circle cx="12" cy="12" r="8"/><path d="M12 7.8V12l2.9 1.8"/>',
-      OrbitGlyph.settings =>
-        '<path d="M4 7h9.5M18.5 7H20M4 12h3.5M12.5 12H20M4 17h7.5M16.5 17H20"/>'
-            '<circle cx="16" cy="7" r="2"/>'
-            '<circle cx="10" cy="12" r="2"/>'
-            '<circle cx="14" cy="17" r="2"/>',
+      OrbitGlyph.library => filled
+          ? '<path d="M6.5 4.5h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3Z'
+              'M7.15 9.1a1.55 1.55 0 1 0 3.1 0a1.55 1.55 0 1 0-3.1 0Z'
+              'M5.9 16.7l3.7-4.1a1 1 0 0 1 1.5 0l1.9 2.1 1.6-1.7a1 1 0 0 1 1.5 0l2.1 2.3a.85.85 0 0 1-.63 1.42H6.53a.85.85 0 0 1-.63-1.42Z" $_whiteEvenOdd/>'
+          : '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/>'
+              '<circle cx="8.6" cy="9.3" r="1.5"/>'
+              '<path d="m4.5 17 4.7-4.4a1.4 1.4 0 0 1 1.9 0l2 1.9 1.5-1.4a1.4 1.4 0 0 1 1.9 0l2.7 2.6"/>',
+      OrbitGlyph.recent => filled
+          ? '<path d="M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0Z'
+              'M11.15 7.6a.85.85 0 0 1 1.7 0v3.85l2.5 1.55a.85.85 0 0 1-.9 1.44l-2.9-1.8a.85.85 0 0 1-.4-.72V7.6Z" $_whiteEvenOdd/>'
+          : '<circle cx="12" cy="12" r="8"/><path d="M12 7.8V12l2.9 1.8"/>',
+      OrbitGlyph.settings => filled
+          ? '<path d="M4 7h9.5M18.5 7H20M4 12h3.5M12.5 12H20M4 17h7.5M16.5 17H20"/>'
+              '<circle cx="16" cy="7" r="2.7" $_whiteFill/>'
+              '<circle cx="10" cy="12" r="2.7" $_whiteFill/>'
+              '<circle cx="14" cy="17" r="2.7" $_whiteFill/>'
+          : '<path d="M4 7h9.5M18.5 7H20M4 12h3.5M12.5 12H20M4 17h7.5M16.5 17H20"/>'
+              '<circle cx="16" cy="7" r="2"/>'
+              '<circle cx="10" cy="12" r="2"/>'
+              '<circle cx="14" cy="17" r="2"/>',
       OrbitGlyph.move =>
         '<path d="M3.5 8.5V7A1.5 1.5 0 0 1 5 5.5h4l2 2.2h4.5a1.5 1.5 0 0 1 1.5 1.5V12"/>'
             '<path d="M3.5 8.5v8.7a1.5 1.5 0 0 0 1.5 1.5h4.5M13 17.5h7.5M17.5 14.5l3 3-3 3"/>',
       OrbitGlyph.copy => '<rect x="8" y="8" width="11.5" height="11.5" rx="2.5"/>'
           '<path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4H6.5A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/>',
-      OrbitGlyph.info => '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/>'
-          '<circle cx="12" cy="8" r="1" $_whiteFill/>',
-      OrbitGlyph.archive => '<rect x="4" y="4.5" width="16" height="4" rx="1.2"/>'
-          '<path d="M5.5 8.5V18a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5M10 12.5h4"/>',
+      OrbitGlyph.info => filled
+          ? '<path d="M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0Z'
+              'M10.9 8a1.1 1.1 0 1 0 2.2 0a1.1 1.1 0 1 0-2.2 0Z'
+              'M11.05 11.6a.95.95 0 0 1 1.9 0v4.4a.95.95 0 0 1-1.9 0v-4.4Z" $_whiteEvenOdd/>'
+          : '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/>'
+              '<circle cx="12" cy="8" r="1" $_whiteFill/>',
+      OrbitGlyph.archive => filled
+          ? '<rect x="3.5" y="4" width="17" height="4.4" rx="1.4" $_whiteFill/>'
+              '<path d="M5 9.6h14v8.2a2.2 2.2 0 0 1-2.2 2.2H7.2A2.2 2.2 0 0 1 5 17.8V9.6Z'
+              'M9.5 13.5a.9.9 0 0 1 .9-.9h3.2a.9.9 0 0 1 0 1.8h-3.2a.9.9 0 0 1-.9-.9Z" $_whiteEvenOdd/>'
+          : '<rect x="4" y="4.5" width="16" height="4" rx="1.2"/>'
+              '<path d="M5.5 8.5V18a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5M10 12.5h4"/>',
       OrbitGlyph.unarchive =>
         '<rect x="4" y="4.5" width="16" height="4" rx="1.2"/>'
             '<path d="M5.5 8.5V18a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5M12 16.5v-4M10 14.5l2-2 2 2"/>',
-      OrbitGlyph.cloud =>
-        '<path d="M7.5 18.5h9.5a4 4 0 0 0 .9-7.9A5.7 5.7 0 0 0 6.8 9.4 4.5 4.5 0 0 0 7.5 18.5Z"/>',
-      OrbitGlyph.cloudCheck =>
-        '<path d="M7.5 18.5h9.5a4 4 0 0 0 .9-7.9A5.7 5.7 0 0 0 6.8 9.4 4.5 4.5 0 0 0 7.5 18.5Z"/>'
-            '<path d="m9.5 13.7 1.7 1.7 3.3-3.5"/>',
+      OrbitGlyph.cloud => filled
+          ? '<path d="M7.5 19h9.5a4.4 4.4 0 0 0 1-8.68A6.2 6.2 0 0 0 6.3 9.1 4.9 4.9 0 0 0 7.5 19Z" $_whiteFill/>'
+          : '<path d="M7.5 18.5h9.5a4 4 0 0 0 .9-7.9A5.7 5.7 0 0 0 6.8 9.4 4.5 4.5 0 0 0 7.5 18.5Z"/>',
+      OrbitGlyph.cloudCheck => filled
+          ? '<path d="M7.5 19h9.5a4.4 4.4 0 0 0 1-8.68A6.2 6.2 0 0 0 6.3 9.1 4.9 4.9 0 0 0 7.5 19Z'
+              'M8.5 13.7a.9.9 0 0 1 1.3-1.3l1.3 1.3 2.9-3a.9.9 0 0 1 1.3 1.3l-3.6 3.7a.9.9 0 0 1-1.3 0L8.5 13.7Z" $_whiteEvenOdd/>'
+          : '<path d="M7.5 18.5h9.5a4 4 0 0 0 .9-7.9A5.7 5.7 0 0 0 6.8 9.4 4.5 4.5 0 0 0 7.5 18.5Z"/>'
+              '<path d="m9.5 13.7 1.7 1.7 3.3-3.5"/>',
       OrbitGlyph.wifi =>
         '<path d="M4 10a11.3 11.3 0 0 1 16 0M7 13.2a7 7 0 0 1 10 0M9.8 16.3a2.9 2.9 0 0 1 4.4 0"/>'
             '<circle cx="12" cy="19" r=".8" $_whiteFill/>',
@@ -325,15 +367,19 @@ String _body(OrbitGlyph glyph, {bool filled = false}) => switch (glyph) {
         '<path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4M13.5 5.5l-3 13"/>',
       OrbitGlyph.balance =>
         '<path d="M12 4.5v15M7 19.5h10M5.5 7.5h13M5.5 7.5 3 13.5a3 3 0 0 0 5 0L5.5 7.5ZM18.5 7.5 16 13.5a3 3 0 0 0 5 0l-2.5-6Z"/>',
-      OrbitGlyph.shield =>
-        '<path d="M12 3.5 19 6.5v5.2c0 4.3-2.8 7.6-7 8.8-4.2-1.2-7-4.5-7-8.8V6.5l7-3Z"/>',
-      OrbitGlyph.shieldCheck =>
-        '<path d="M12 3.5 19 6.5v5.2c0 4.3-2.8 7.6-7 8.8-4.2-1.2-7-4.5-7-8.8V6.5l7-3Z"/>'
-            '<path d="m8.8 12 2.2 2.2 4.2-4.4"/>',
+      OrbitGlyph.shield => filled
+          ? '<path d="M12 3.1 19.4 6.2v5.6c0 4.55-3.02 8.05-7.4 9.3-4.38-1.25-7.4-4.75-7.4-9.3V6.2L12 3.1Z" $_whiteFill/>'
+          : '<path d="M12 3.5 19 6.5v5.2c0 4.3-2.8 7.6-7 8.8-4.2-1.2-7-4.5-7-8.8V6.5l7-3Z"/>',
+      OrbitGlyph.shieldCheck => filled
+          ? '<path d="M12 3.1 19.4 6.2v5.6c0 4.55-3.02 8.05-7.4 9.3-4.38-1.25-7.4-4.75-7.4-9.3V6.2L12 3.1Z'
+              'M8.1 12.1a.9.9 0 0 1 1.3-1.3l1.6 1.6 3.7-3.9a.9.9 0 0 1 1.3 1.3l-4.3 4.5a.9.9 0 0 1-1.3 0L8.1 12.1Z" $_whiteEvenOdd/>'
+          : '<path d="M12 3.5 19 6.5v5.2c0 4.3-2.8 7.6-7 8.8-4.2-1.2-7-4.5-7-8.8V6.5l7-3Z"/>'
+              '<path d="m8.8 12 2.2 2.2 4.2-4.4"/>',
       OrbitGlyph.key => '<circle cx="8" cy="15" r="3.5"/>'
           '<path d="m10.5 12.5 8-8M15.5 7.5l2.5 2.5M13.5 9.5l2 2"/>',
       OrbitGlyph.fingerprint =>
-        '<path d="M5.2 10.5a8 8 0 0 1 13.6 0M7.2 13.5a5.5 5.5 0 0 1 9.6 0M9.2 16.5a3.2 3.2 0 0 1 5.6 0M11 19.5h2"/>',
+        '<path d="M12 10.5v5.5M9 12.5v3.8c0 1.4.4 2.7 1 3.7M15 11.5v4.2c0 1.6-.5 3.1-1.4 4.3"/>'
+            '<path d="M6.2 10.2a6 6 0 0 1 11.6 0M8.8 7.8a3.8 3.8 0 0 1 6.4 0M5.8 14.5c.2 1.8.8 3.5 1.8 4.8M18.2 13.5c-.1 1.6-.5 3.2-1.2 4.5"/>',
       OrbitGlyph.swapVert =>
         '<path d="M8 4.5v15M4.5 8 8 4.5 11.5 8M16 19.5v-15M12.5 16l3.5 3.5 3.5-3.5"/>',
       OrbitGlyph.priority => '<path d="M5 4h14M12 20V9M8 13l4-4 4 4"/>',

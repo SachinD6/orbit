@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 
 import 'components.dart';
 import 'liquid_glass.dart';
+import 'orbit_icons.dart';
+import 'theme.dart';
 import 'tokens.dart';
 
-/// Living reference for the palette, type scale, and shared components.
+/// Living reference for the palette, type scale, dual-state icons, and shared
+/// One UI x Material 3 focus-block components.
 class DesignGalleryScreen extends StatelessWidget {
   const DesignGalleryScreen({super.key});
 
@@ -25,23 +28,21 @@ class DesignGalleryScreen extends StatelessWidget {
               padding:
                   const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
               child: OrbitCard(
-                child: Padding(
-                  padding: const EdgeInsets.all(OrbitSpacing.three),
-                  child: Wrap(
-                    spacing: OrbitSpacing.three,
-                    runSpacing: OrbitSpacing.three,
-                    children: [
-                      _Swatch('Background', OrbitColors.background),
-                      _Swatch('Surface', OrbitColors.surface),
-                      _Swatch('Raised', OrbitColors.surfaceRaised),
-                      _Swatch('Accent', OrbitColors.accent),
-                      _Swatch('Soft accent', OrbitColors.accentSoft),
-                      _Swatch('Accent hover', OrbitColors.accentAlt),
-                      _Swatch('Danger', OrbitColors.danger),
-                      _Swatch('Success', OrbitColors.success),
-                      _Swatch('Warning', OrbitColors.warning),
-                    ],
-                  ),
+                padding: const EdgeInsets.all(OrbitSpacing.three),
+                child: Wrap(
+                  spacing: OrbitSpacing.three,
+                  runSpacing: OrbitSpacing.three,
+                  children: [
+                    _Swatch('Background', OrbitColors.background),
+                    _Swatch('Surface', OrbitColors.surface),
+                    _Swatch('Raised', OrbitColors.surfaceRaised),
+                    _Swatch('Accent', OrbitColors.accent),
+                    _Swatch('Soft accent', OrbitColors.accentSoft),
+                    _Swatch('Accent hover', OrbitColors.accentAlt),
+                    _Swatch('Danger', OrbitColors.danger),
+                    _Swatch('Success', OrbitColors.success),
+                    _Swatch('Warning', OrbitColors.warning),
+                  ],
                 ),
               ),
             ),
@@ -49,6 +50,27 @@ class DesignGalleryScreen extends StatelessWidget {
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
               child: _HeroPreview(),
+            ),
+            const SectionHeading('Dual-state icons'),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
+              child: OrbitCard(
+                padding: EdgeInsets.all(OrbitSpacing.four),
+                child: Wrap(
+                  spacing: OrbitSpacing.four,
+                  runSpacing: OrbitSpacing.three,
+                  children: [
+                    _IconPair(OrbitGlyph.library, 'Library'),
+                    _IconPair(OrbitGlyph.recent, 'Recent'),
+                    _IconPair(OrbitGlyph.settings, 'Settings'),
+                    _IconPair(OrbitGlyph.folder, 'Folder'),
+                    _IconPair(OrbitGlyph.shieldCheck, 'Shield'),
+                    _IconPair(OrbitGlyph.lock, 'Lock'),
+                    _IconPair(OrbitGlyph.cloudCheck, 'Cloud'),
+                    _IconPair(OrbitGlyph.heart, 'Heart'),
+                  ],
+                ),
+              ),
             ),
             const SectionHeading('Grouped rows'),
             Padding(
@@ -69,7 +91,7 @@ class DesignGalleryScreen extends StatelessWidget {
                           child: Row(
                             children: [
                               IconBadge(
-                                icon: Icons.lock_outline_rounded,
+                                glyph: OrbitGlyph.lock,
                                 color: OrbitColors.accent,
                                 size: 40,
                               ),
@@ -91,8 +113,8 @@ class DesignGalleryScreen extends StatelessWidget {
                                   ],
                                 ),
                               ),
-                              Icon(
-                                Icons.chevron_right_rounded,
+                              OrbitIcon(
+                                OrbitGlyph.chevronRight,
                                 size: 20,
                                 color: OrbitColors.textSecondary,
                               ),
@@ -112,7 +134,7 @@ class DesignGalleryScreen extends StatelessWidget {
                         child: Row(
                           children: [
                             IconBadge(
-                              icon: Icons.health_and_safety_outlined,
+                              glyph: OrbitGlyph.shieldCheck,
                               color: OrbitColors.success,
                               size: 40,
                             ),
@@ -171,27 +193,27 @@ class DesignGalleryScreen extends StatelessWidget {
               padding:
                   const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
               child: OrbitCard(
-                child: Padding(
-                  padding: const EdgeInsets.all(OrbitSpacing.four),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Display', style: theme.textTheme.displaySmall),
-                      const SizedBox(height: OrbitSpacing.two),
-                      Text('Headline', style: theme.textTheme.headlineSmall),
-                      const SizedBox(height: OrbitSpacing.two),
-                      Text('Title', style: theme.textTheme.titleMedium),
-                      const SizedBox(height: OrbitSpacing.two),
-                      Text(
-                        'Body text stays readable at 14 and 15 pixels with '
-                        'comfortable line height.',
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                      const SizedBox(height: OrbitSpacing.two),
-                      Text('Secondary detail',
-                          style: theme.textTheme.bodySmall),
-                    ],
-                  ),
+                padding: const EdgeInsets.all(OrbitSpacing.four),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Display', style: theme.textTheme.displaySmall),
+                    const SizedBox(height: OrbitSpacing.two),
+                    Text('Headline', style: theme.textTheme.headlineSmall),
+                    const SizedBox(height: OrbitSpacing.two),
+                    Text('Title', style: theme.textTheme.titleMedium),
+                    const SizedBox(height: OrbitSpacing.two),
+                    Text(
+                      'Body text stays readable at 14.5 pixels with '
+                      'comfortable line height.',
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: OrbitSpacing.two),
+                    Text(
+                      'Secondary detail · 128.4 MB',
+                      style: orbitTabularStyle(theme.textTheme.bodySmall),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -200,65 +222,68 @@ class DesignGalleryScreen extends StatelessWidget {
               padding:
                   const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
               child: OrbitCard(
-                child: Padding(
-                  padding: const EdgeInsets.all(OrbitSpacing.four),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: OrbitSpacing.three,
-                        runSpacing: OrbitSpacing.three,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          FilledButton(
-                            onPressed: () {},
-                            child: const Text('Primary'),
+                padding: const EdgeInsets.all(OrbitSpacing.four),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: OrbitSpacing.three,
+                      runSpacing: OrbitSpacing.three,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        FilledButton(
+                          onPressed: () {},
+                          child: const Text('Primary'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () {},
+                          child: const Text('Secondary'),
+                        ),
+                        TextButton(
+                          onPressed: () {},
+                          child: const Text('Text action'),
+                        ),
+                        IconButton(
+                          tooltip: 'Add',
+                          onPressed: () {},
+                          icon: const OrbitIcon(OrbitGlyph.add),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: OrbitSpacing.four),
+                    Wrap(
+                      spacing: OrbitSpacing.two,
+                      runSpacing: OrbitSpacing.two,
+                      children: [
+                        FilterChip(
+                          label: const Text('All'),
+                          selected: true,
+                          onSelected: (_) {},
+                        ),
+                        FilterChip(
+                          label: const Text('Images'),
+                          selected: false,
+                          onSelected: (_) {},
+                        ),
+                        ChoiceChip(
+                          avatar: const OrbitIcon(
+                            OrbitGlyph.moon,
+                            size: 18,
                           ),
-                          OutlinedButton(
-                            onPressed: () {},
-                            child: const Text('Secondary'),
-                          ),
-                          TextButton(
-                            onPressed: () {},
-                            child: const Text('Text action'),
-                          ),
-                          IconButton(
-                            tooltip: 'Add',
-                            onPressed: () {},
-                            icon: const Icon(Icons.add_rounded),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: OrbitSpacing.four),
-                      Wrap(
-                        spacing: OrbitSpacing.two,
-                        runSpacing: OrbitSpacing.two,
-                        children: [
-                          FilterChip(
-                            label: const Text('All'),
-                            selected: true,
-                            onSelected: (_) {},
-                          ),
-                          FilterChip(
-                            label: const Text('Images'),
-                            selected: false,
-                            onSelected: (_) {},
-                          ),
-                          ChoiceChip(
-                            avatar: const Icon(
-                              Icons.dark_mode_outlined,
-                              size: 18,
-                            ),
-                            label: const Text('Dark'),
-                            selected: true,
-                            onSelected: (_) {},
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                          label: const Text('Dark'),
+                          selected: true,
+                          onSelected: (_) {},
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
+            ),
+            const SectionHeading('Controls'),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
+              child: _ControlsPreview(),
             ),
             const SectionHeading('File tiles'),
             Padding(
@@ -266,54 +291,52 @@ class DesignGalleryScreen extends StatelessWidget {
                 horizontal: OrbitSpacing.four,
               ),
               child: OrbitCard(
-                child: Padding(
-                  padding: const EdgeInsets.all(OrbitSpacing.four),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Wrap(
-                        spacing: OrbitSpacing.four,
-                        runSpacing: OrbitSpacing.three,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          TypeTile(name: 'Folder', folder: true),
-                          TypeTile(name: 'photo.png'),
-                          TypeTile(name: 'clip.mp4'),
-                          TypeTile(name: 'song.mp3'),
-                          TypeTile(name: 'notes.txt'),
-                          TypeTile(name: 'data.bin'),
-                        ],
-                      ),
-                      const SizedBox(height: OrbitSpacing.four),
-                      Wrap(
-                        spacing: OrbitSpacing.three,
-                        runSpacing: OrbitSpacing.three,
-                        children: [
-                          IconBadge(
-                            icon: Icons.lock_rounded,
-                            color: OrbitColors.accent,
-                            filled: true,
-                            size: 44,
-                          ),
-                          IconBadge(
-                            icon: Icons.photo_outlined,
-                            color: OrbitColors.success,
-                            size: 44,
-                          ),
-                          IconBadge(
-                            icon: Icons.movie_outlined,
-                            color: OrbitColors.warning,
-                            size: 44,
-                          ),
-                          IconBadge(
-                            icon: Icons.music_note_outlined,
-                            color: OrbitColors.accent,
-                            size: 44,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                padding: const EdgeInsets.all(OrbitSpacing.four),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Wrap(
+                      spacing: OrbitSpacing.four,
+                      runSpacing: OrbitSpacing.three,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        TypeTile(name: 'Folder', folder: true),
+                        TypeTile(name: 'photo.png'),
+                        TypeTile(name: 'clip.mp4'),
+                        TypeTile(name: 'song.mp3'),
+                        TypeTile(name: 'notes.txt'),
+                        TypeTile(name: 'data.bin'),
+                      ],
+                    ),
+                    const SizedBox(height: OrbitSpacing.four),
+                    Wrap(
+                      spacing: OrbitSpacing.three,
+                      runSpacing: OrbitSpacing.three,
+                      children: [
+                        IconBadge(
+                          glyph: OrbitGlyph.lock,
+                          color: OrbitColors.accent,
+                          filled: true,
+                          size: 44,
+                        ),
+                        IconBadge(
+                          glyph: OrbitGlyph.image,
+                          color: OrbitColors.success,
+                          size: 44,
+                        ),
+                        IconBadge(
+                          glyph: OrbitGlyph.movie,
+                          color: OrbitColors.warning,
+                          size: 44,
+                        ),
+                        IconBadge(
+                          glyph: OrbitGlyph.musicNote,
+                          color: OrbitColors.accent,
+                          size: 44,
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -322,33 +345,31 @@ class DesignGalleryScreen extends StatelessWidget {
               padding:
                   const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
               child: OrbitCard(
-                child: Padding(
-                  padding: const EdgeInsets.all(OrbitSpacing.four),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(OrbitRadii.full),
-                        child: LinearProgressIndicator(
-                          value: 0.62,
-                          minHeight: 7,
-                          backgroundColor: OrbitColors.surface,
+                padding: const EdgeInsets.all(OrbitSpacing.four),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(OrbitRadii.full),
+                      child: LinearProgressIndicator(
+                        value: 0.62,
+                        minHeight: 7,
+                        backgroundColor: OrbitColors.surface,
+                      ),
+                    ),
+                    const SizedBox(height: OrbitSpacing.three),
+                    const Row(
+                      children: [
+                        SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         ),
-                      ),
-                      const SizedBox(height: OrbitSpacing.three),
-                      const Row(
-                        children: [
-                          SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                          SizedBox(width: OrbitSpacing.three),
-                          Expanded(child: Text('Working on it')),
-                        ],
-                      ),
-                    ],
-                  ),
+                        SizedBox(width: OrbitSpacing.three),
+                        Expanded(child: Text('Working on it')),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -365,7 +386,7 @@ class DesignGalleryScreen extends StatelessWidget {
             ),
             const SectionHeading('Empty state'),
             OrbitEmptyState(
-              icon: Icons.folder_open_outlined,
+              glyph: OrbitGlyph.folder,
               title: 'Nothing here yet',
               body: 'Plain words, one clear action, and plenty of breathing '
                   'room. This is the empty state pattern used across screens.',
@@ -379,23 +400,101 @@ class DesignGalleryScreen extends StatelessWidget {
   }
 }
 
+class _ControlsPreview extends StatefulWidget {
+  const _ControlsPreview();
+
+  @override
+  State<_ControlsPreview> createState() => _ControlsPreviewState();
+}
+
+class _ControlsPreviewState extends State<_ControlsPreview> {
+  var _enabled = true;
+  var _value = 0.6;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return OrbitCard(
+      padding: const EdgeInsets.all(OrbitSpacing.four),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Dynamic wallpaper color',
+                  style: theme.textTheme.titleSmall,
+                ),
+              ),
+              Switch(
+                value: _enabled,
+                onChanged: (value) => setState(() => _enabled = value),
+              ),
+            ],
+          ),
+          const SizedBox(height: OrbitSpacing.two),
+          Slider(
+            value: _value,
+            onChanged: (value) => setState(() => _value = value),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _IconPair extends StatelessWidget {
+  const _IconPair(this.glyph, this.label);
+
+  final OrbitGlyph glyph;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 66,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              OrbitIcon(glyph, size: 22, color: OrbitColors.textSecondary),
+              const SizedBox(width: 6),
+              OrbitIcon(
+                glyph,
+                size: 22,
+                filled: true,
+                color: OrbitColors.accent,
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _HeroPreview extends StatelessWidget {
   const _HeroPreview();
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
+    return OrbitCard(
       padding: const EdgeInsets.all(OrbitSpacing.four),
-      decoration: BoxDecoration(
-        color: OrbitColors.surfaceRaised,
-        borderRadius: BorderRadius.circular(OrbitRadii.xl),
-        border: Border.all(color: OrbitColors.hairline),
-      ),
       child: Row(
         children: [
           IconBadge(
-            icon: Icons.lock_rounded,
+            glyph: OrbitGlyph.lock,
             color: OrbitColors.accent,
             filled: true,
             size: 48,
@@ -413,13 +512,13 @@ class _HeroPreview extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   '12 files · 3 folders',
-                  style: theme.textTheme.bodySmall,
+                  style: orbitTabularStyle(theme.textTheme.bodySmall),
                 ),
               ],
             ),
           ),
-          Icon(
-            Icons.chevron_right_rounded,
+          OrbitIcon(
+            OrbitGlyph.chevronRight,
             color: OrbitColors.accent,
           ),
         ],
@@ -449,7 +548,7 @@ class _Swatch extends StatelessWidget {
             height: 46,
             decoration: BoxDecoration(
               color: color,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(OrbitRadii.tile),
               border: Border.all(color: OrbitColors.hairline),
             ),
             alignment: Alignment.center,
@@ -468,7 +567,7 @@ class _Swatch extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             _hex(color),
-            style: Theme.of(context).textTheme.labelSmall,
+            style: orbitTabularStyle(Theme.of(context).textTheme.labelSmall),
           ),
         ],
       ),

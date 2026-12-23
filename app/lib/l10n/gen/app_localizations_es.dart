@@ -211,6 +211,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String get themeSaveFailed => 'No se pudo guardar la apariencia.';
 
   @override
+  String get settingsDynamicColorTitle => 'Color dinámico';
+
+  @override
+  String get settingsDynamicColorSubtitle => 'Adapta los colores al fondo de pantalla en Android 12 o superior.';
+
+  @override
+  String get settingsDynamicColorSemantics => 'Color dinámico del fondo de pantalla';
+
+  @override
   String get settingsLanguageSection => 'Idioma';
 
   @override

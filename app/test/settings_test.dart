@@ -479,6 +479,19 @@ void main() {
     expect(await ThemeModeStore(app.db).load(), ThemeMode.dark);
     final settingsContext = tester.element(find.byType(Scaffold).first);
     expect(Theme.of(settingsContext).brightness, Brightness.dark);
+    final darkSearchBox = tester.widget<Container>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey('nav-search')),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    expect(OrbitColors.surfaceRaised, const Color(0xFF1D2026));
+    expect(
+      (darkSearchBox.decoration as BoxDecoration).color,
+      OrbitColors.surfaceRaised,
+    );
 
     await tester.tap(find.byKey(const ValueKey('theme-light')));
     await tester.pumpAndSettle();
@@ -486,6 +499,19 @@ void main() {
     expect(await ThemeModeStore(app.db).load(), ThemeMode.light);
     final lightContext = tester.element(find.byType(Scaffold).first);
     expect(Theme.of(lightContext).brightness, Brightness.light);
+    final lightSearchBox = tester.widget<Container>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey('nav-search')),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    expect(OrbitColors.surfaceRaised, const Color(0xFFFFFFFF));
+    expect(
+      (lightSearchBox.decoration as BoxDecoration).color,
+      OrbitColors.surfaceRaised,
+    );
     await stopUi(tester);
   });
 
@@ -568,6 +594,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<Switch>(toggle).value, isFalse);
     expect(await ResilientModeStore(app.db).load(), isFalse);
+    await stopUi(tester);
+  });
+
+  testWidgets('dynamic color toggle defaults on, toggles, and persists',
+      (tester) async {
+    addTearDown(() {
+      setOrbitDynamicSeed(null);
+      setOrbitDarkMode(false);
+    });
+    final app = await startUi(tester);
+    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pumpAndSettle();
+
+    final toggle = find.byKey(const ValueKey('settings-dynamic-color-toggle'));
+    expect(toggle, findsOneWidget);
+    expect(tester.widget<Switch>(toggle).value, isTrue);
+    expect(await DynamicColorStore(app.db).load(), isTrue);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(toggle).value, isFalse);
+    expect(await DynamicColorStore(app.db).load(), isFalse);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(toggle).value, isTrue);
+    expect(await DynamicColorStore(app.db).load(), isTrue);
+    await stopUi(tester);
+  });
+
+  testWidgets('vault status hero opens storage screen', (tester) async {
+    await startUi(tester);
+    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pumpAndSettle();
+
+    final hero = find.byKey(const ValueKey('settings-vault-hero'));
+    expect(hero, findsOneWidget);
+    await tester.tap(hero);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('storage-screen')), findsOneWidget);
     await stopUi(tester);
   });
 }

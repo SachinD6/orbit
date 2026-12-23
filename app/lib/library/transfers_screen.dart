@@ -12,6 +12,7 @@ import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
+import '../ui/theme.dart';
 import '../ui/tokens.dart';
 
 class TransfersScreen extends ConsumerStatefulWidget {
@@ -103,9 +104,11 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                       ),
                       child: Text(
                         l10n.transfersActiveCount(active.length),
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: OrbitColors.accent,
-                          fontWeight: FontWeight.w700,
+                        style: orbitTabularStyle(
+                          theme.textTheme.labelMedium?.copyWith(
+                            color: OrbitColors.accent,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ),
@@ -414,6 +417,18 @@ class _TransferJobCardState extends State<_TransferJobCard> {
                     ],
                   ),
                 ),
+                if (!job.staging) ...[
+                  const SizedBox(width: OrbitSpacing.two),
+                  Text(
+                    '${(progress * 100).round()}%',
+                    style: orbitTabularStyle(
+                      theme.textTheme.titleSmall?.copyWith(
+                        color: color,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
             if (view.state == JobState.failed &&
@@ -443,7 +458,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
                       job.partsDone,
                       job.partCount,
                     ),
-                    style: theme.textTheme.bodySmall,
+                    style: orbitTabularStyle(theme.textTheme.bodySmall),
                   ),
                 ),
                 Text(
@@ -451,7 +466,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
                     formatBytes(job.bytesDone),
                     formatBytes(job.bytesTotal),
                   ),
-                  style: theme.textTheme.bodySmall,
+                  style: orbitTabularStyle(theme.textTheme.bodySmall),
                 ),
               ],
             ),
@@ -460,9 +475,11 @@ class _TransferJobCardState extends State<_TransferJobCard> {
               Text(
                 _speedLabel(job),
                 key: ValueKey('transfer-speed-${view.id}'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: OrbitColors.accent,
-                  fontWeight: FontWeight.w600,
+                style: orbitTabularStyle(
+                  theme.textTheme.bodySmall?.copyWith(
+                    color: OrbitColors.accent,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
@@ -686,6 +703,7 @@ class _TransferProgressBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final value = progress.clamp(0.0, 1.0);
     return ClipRRect(
       borderRadius: BorderRadius.circular(OrbitRadii.full),
@@ -714,6 +732,7 @@ class _PartMap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     if (segments.isEmpty) return const SizedBox.shrink();
     if (segments.length > 80) return const SizedBox.shrink();
     final current = OrbitColors.accent.withOpacity(0.4);

@@ -35,6 +35,7 @@ class MainActivity : FlutterActivity() {
     private var thumbnailBridge: ThumbnailBridge? = null
     private var media3Bridge: OrbitMedia3Bridge? = null
     private var outboundChannel: MethodChannel? = null
+    private var dynamicColorChannel: MethodChannel? = null
     private var shareChannelReady = false
     private val pendingShares = mutableListOf<Map<String, String>>()
     private val handledIntents: MutableSet<Intent> =
@@ -100,6 +101,8 @@ class MainActivity : FlutterActivity() {
         thumbnailBridge = null
         outboundChannel?.setMethodCallHandler(null)
         outboundChannel = null
+        dynamicColorChannel?.setMethodCallHandler(null)
+        dynamicColorChannel = null
         super.onDestroy()
     }
 
@@ -155,6 +158,28 @@ class MainActivity : FlutterActivity() {
                 "openFile" -> openFileOut(call, result)
                 "cleanupShared" -> result.success(cleanupSharedOut())
                 else -> result.notImplemented()
+            }
+        }
+        dynamicColorChannel?.setMethodCallHandler(null)
+        val dynamicColor = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            DYNAMIC_COLOR_CHANNEL_NAME,
+        )
+        dynamicColorChannel = dynamicColor
+        dynamicColor.setMethodCallHandler { call, result ->
+            if (call.method == "getSeedColor") {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val color = try {
+                        getColor(android.R.color.system_accent1_500)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    result.success(color)
+                } else {
+                    result.success(null)
+                }
+            } else {
+                result.notImplemented()
             }
         }
         val channel = MethodChannel(
@@ -564,6 +589,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL_NAME = "orbit/share_inbox"
         private const val OUTBOUND_CHANNEL_NAME = "orbit/share_out"
+        private const val DYNAMIC_COLOR_CHANNEL_NAME = "orbit/dynamic_color"
         private const val ENGINE_ID = "orbit-main-engine"
         private const val ORBIT_TMP_DIR = "orbit-tmp"
         private const val MAX_SHARE_FILES = 50

@@ -48,58 +48,63 @@ class _OrbitPalette {
   final Color toastAction;
 }
 
-// Palette pairs are tuned so body, secondary, accent, danger, success and
-// warning text all clear WCAG AA (4.5:1) on every surface they sit on.
+// One UI focus blocks on a calm canvas. Body, secondary, accent, danger,
+// success and warning text all clear WCAG AA (4.5:1) on background, surface
+// and raised surface. White raised blocks sit on the cool #F3F5F9 canvas.
 const _lightPalette = _OrbitPalette(
-  background: Color(0xFFFFFFFF),
-  surface: Color(0xFFF0F4F9),
+  background: Color(0xFFF3F5F9),
+  surface: Color(0xFFE8EDF5),
   surfaceRaised: Color(0xFFFFFFFF),
-  hairline: Color(0xFFDDE3EA),
-  textPrimary: Color(0xFF1F1F1F),
-  textSecondary: Color(0xFF444746),
+  hairline: Color(0xFFE0E5EE),
+  textPrimary: Color(0xFF17191E),
+  textSecondary: Color(0xFF474D57),
   accent: Color(0xFF0B57D0),
   onAccent: Color(0xFFFFFFFF),
-  accentSoft: Color(0xFFD3E3FD),
-  accentAlt: Color(0xFF5B9BF5),
+  accentSoft: Color(0xFFDCE8FD),
+  accentAlt: Color(0xFF3E82F7),
   accentEdge: Color(0xFF7FB0F8),
   danger: Color(0xFFB3261E),
-  success: Color(0xFF0E7352),
-  warning: Color(0xFFA14A07),
+  success: Color(0xFF0D6B4B),
+  warning: Color(0xFF9A4406),
   heroStart: Color(0xFFFFFFFF),
-  heroMid: Color(0xFFF0F4F9),
-  heroEnd: Color(0xFFF0F4F9),
-  heroBorder: Color(0xFFDDE3EA),
-  toastBackground: Color(0xFF1F2933),
+  heroMid: Color(0xFFF3F5F9),
+  heroEnd: Color(0xFFE8EDF5),
+  heroBorder: Color(0xFFE0E5EE),
+  toastBackground: Color(0xFF1C2026),
   toastForeground: Color(0xFFFFFFFF),
-  toastAction: Color(0xFFA8C7FA),
+  toastAction: Color(0xFF8BB8FF),
 );
 
-// The dark accent is bright, so onAccent is deep blue instead of white.
+// One UI true dark: a #080808 OLED canvas with sculptural #1D2026 focus
+// blocks. The dark accent is bright, so onAccent is deep blue, not white.
 const _darkPalette = _OrbitPalette(
-  background: Color(0xFF131314),
-  surface: Color(0xFF1E1F20),
-  surfaceRaised: Color(0xFF282A2D),
-  hairline: Color(0xFF444746),
-  textPrimary: Color(0xFFE3E3E3),
-  textSecondary: Color(0xFFC4C7C5),
-  accent: Color(0xFFA8C7FA),
-  onAccent: Color(0xFF0A305F),
-  accentSoft: Color(0xFF333A45),
-  accentAlt: Color(0xFF8AB4F8),
-  accentEdge: Color(0xFFA8C7FA),
-  danger: Color(0xFFFF6B6B),
-  success: Color(0xFF4CD08A),
-  warning: Color(0xFFF5B84B),
-  heroStart: Color(0xFF2B2D30),
-  heroMid: Color(0xFF242628),
-  heroEnd: Color(0xFF1E1F20),
-  heroBorder: Color(0xFF444746),
-  toastBackground: Color(0xFF2E3033),
-  toastForeground: Color(0xFFE3E3E3),
-  toastAction: Color(0xFFA8C7FA),
+  background: Color(0xFF080808),
+  surface: Color(0xFF15171B),
+  surfaceRaised: Color(0xFF1D2026),
+  hairline: Color(0xFF2B2F38),
+  textPrimary: Color(0xFFF0F2F5),
+  textSecondary: Color(0xFFB2B8C2),
+  accent: Color(0xFF8BB8FF),
+  onAccent: Color(0xFF06254D),
+  accentSoft: Color(0xFF1C2B42),
+  accentAlt: Color(0xFF6EA5FA),
+  accentEdge: Color(0xFF8BB8FF),
+  danger: Color(0xFFFF7B76),
+  success: Color(0xFF52D692),
+  warning: Color(0xFFF7BD52),
+  heroStart: Color(0xFF232730),
+  heroMid: Color(0xFF1D2026),
+  heroEnd: Color(0xFF15171B),
+  heroBorder: Color(0xFF2B2F38),
+  toastBackground: Color(0xFF262A32),
+  toastForeground: Color(0xFFF0F2F5),
+  toastAction: Color(0xFF8BB8FF),
 );
 
 bool _orbitDark = false;
+Color? _orbitDynamicSeed;
+_OrbitPalette? _seededLight;
+_OrbitPalette? _seededDark;
 
 bool get orbitDarkMode => _orbitDark;
 
@@ -109,10 +114,144 @@ void setOrbitDarkMode(bool dark) {
   _orbitDark = dark;
 }
 
+/// Android 12+ wallpaper seed, or null for the default Orbit blue.
+Color? get orbitDynamicSeed => _orbitDynamicSeed;
+
+/// Sets the wallpaper seed read by [OrbitColors]. Null restores the default
+/// Orbit blue palette. Derived palettes are cached per seed.
+void setOrbitDynamicSeed(Color? seed) {
+  if (seed?.value == _orbitDynamicSeed?.value) return;
+  _orbitDynamicSeed = seed;
+  _seededLight = null;
+  _seededDark = null;
+}
+
+_OrbitPalette _activePalette() {
+  final seed = _orbitDynamicSeed;
+  if (seed == null) return _orbitDark ? _darkPalette : _lightPalette;
+  if (_orbitDark) {
+    return _seededDark ??= _derivePalette(seed, dark: true);
+  }
+  return _seededLight ??= _derivePalette(seed, dark: false);
+}
+
+double _contrastRatio(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  final hi = la > lb ? la : lb;
+  final lo = la > lb ? lb : la;
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+double _minContrast(Color foreground, List<Color> backgrounds) {
+  var lowest = double.infinity;
+  for (final background in backgrounds) {
+    final ratio = _contrastRatio(foreground, background);
+    if (ratio < lowest) lowest = ratio;
+  }
+  return lowest;
+}
+
+/// Steps HSL lightness in small increments until [foreground] clears
+/// [minRatio] on every color in [backgrounds]. Darkens on light backgrounds
+/// and lightens on dark ones. Deterministic for any input, and falls back to
+/// pure black or white, which always clear AA on these canvases.
+Color _ensureContrast(
+  Color foreground,
+  List<Color> backgrounds, {
+  double minRatio = 4.5,
+}) {
+  if (_minContrast(foreground, backgrounds) >= minRatio) return foreground;
+  var brightest = 0.0;
+  for (final background in backgrounds) {
+    final luminance = background.computeLuminance();
+    if (luminance > brightest) brightest = luminance;
+  }
+  final lighten = brightest < 0.18;
+  var hsl = HSLColor.fromColor(foreground.withAlpha(0xFF));
+  for (var step = 0; step < 120; step++) {
+    final next = (hsl.lightness + (lighten ? 0.01 : -0.01)).clamp(0.0, 1.0);
+    hsl = hsl.withLightness(next);
+    final candidate = hsl.toColor();
+    if (_minContrast(candidate, backgrounds) >= minRatio) return candidate;
+    if (next == 0.0 || next == 1.0) break;
+  }
+  return lighten ? Colors.white : Colors.black;
+}
+
+Color _mix(Color base, Color tint, double amount) =>
+    Color.lerp(base, tint, amount)!.withAlpha(0xFF);
+
+/// Builds a palette from a wallpaper seed. Surfaces take a light seed tint,
+/// the dark canvas stays deep OLED, and every foreground pair is pushed
+/// until it clears WCAG AA so arbitrary wallpapers never break contrast.
+_OrbitPalette _derivePalette(Color seed, {required bool dark}) {
+  final base = dark ? _darkPalette : _lightPalette;
+  final scheme = ColorScheme.fromSeed(
+    seedColor: seed,
+    brightness: dark ? Brightness.dark : Brightness.light,
+  );
+  final darkScheme = dark
+      ? scheme
+      : ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark);
+  // Light canvases take the tone-90 container so the calm canvas keeps its
+  // brightness; dark canvases take a whisper of the tone-80 primary so the
+  // OLED background stays near #080808.
+  final tint = dark ? scheme.primary : scheme.primaryContainer;
+
+  final background = _mix(base.background, tint, dark ? 0.02 : 0.18);
+  final surface = _mix(base.surface, tint, dark ? 0.03 : 0.18);
+  final surfaceRaised = _mix(base.surfaceRaised, tint, dark ? 0.035 : 0.10);
+  final surfaces = [background, surface, surfaceRaised];
+  final hairline = _mix(base.hairline, scheme.primary, 0.08);
+  final textTint = scheme.primary;
+
+  final accentSoft = dark
+      ? _mix(surfaceRaised, scheme.primary, 0.16)
+      : _mix(scheme.primaryContainer, surfaceRaised, 0.25);
+  final accent = _ensureContrast(scheme.primary, [...surfaces, accentSoft]);
+  final onAccent = _ensureContrast(scheme.onPrimary, [accent]);
+  final toastBackground = _mix(base.toastBackground, textTint, 0.05);
+
+  return _OrbitPalette(
+    background: background,
+    surface: surface,
+    surfaceRaised: surfaceRaised,
+    hairline: hairline,
+    textPrimary:
+        _ensureContrast(_mix(base.textPrimary, textTint, 0.06), surfaces),
+    textSecondary:
+        _ensureContrast(_mix(base.textSecondary, textTint, 0.10), surfaces),
+    accent: accent,
+    onAccent: onAccent,
+    accentSoft: accentSoft,
+    accentAlt: dark
+        ? _mix(accent, Colors.black, 0.12)
+        : _mix(accent, Colors.white, 0.22),
+    accentEdge: dark ? accent : _mix(accent, Colors.white, 0.45),
+    danger: _ensureContrast(base.danger, surfaces),
+    success: _ensureContrast(base.success, surfaces),
+    warning: _ensureContrast(base.warning, surfaces),
+    heroStart: dark ? _mix(base.heroStart, textTint, 0.04) : surfaceRaised,
+    heroMid: dark ? surfaceRaised : background,
+    heroEnd: surface,
+    heroBorder: hairline,
+    toastBackground: toastBackground,
+    toastForeground: _ensureContrast(base.toastForeground, [toastBackground]),
+    toastAction: _ensureContrast(darkScheme.primary, [toastBackground]),
+  );
+}
+
 /// Semantic colors. Light is the default; dark tokens use the same names.
 abstract final class OrbitColors {
   static bool get isDark => _orbitDark;
-  static _OrbitPalette get _p => _orbitDark ? _darkPalette : _lightPalette;
+  static _OrbitPalette get _p => _activePalette();
+
+  /// Current wallpaper seed, or null for the default Orbit blue palette.
+  static Color? get dynamicSeed => _orbitDynamicSeed;
+
+  /// Same as [setOrbitDynamicSeed].
+  static void setDynamicSeed(Color? seed) => setOrbitDynamicSeed(seed);
 
   static Color get background => _p.background;
   static Color get surface => _p.surface;
@@ -151,7 +290,7 @@ abstract final class OrbitColors {
         colors: [heroStart, heroEnd],
       );
 
-  /// Raised content surface. Clean cards stay flat, not tinted.
+  /// Raised content surface. Focus blocks stay flat, not tinted.
   static LinearGradient get cardGradient => LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
@@ -166,15 +305,17 @@ abstract final class OrbitColors {
       isDark ? Colors.white.withOpacity(0.16) : Colors.white.withOpacity(0.90);
 }
 
+/// One UI radius ramp: 26 focus blocks, 18 inner controls, 12 tiles, 10 grid.
 abstract final class OrbitRadii {
   static const small = 12.0;
-  static const medium = 16.0;
-  static const large = 24.0;
+  static const tile = 12.0;
+  static const gridTile = 10.0;
+  static const medium = 18.0;
+  static const large = 26.0;
   static const dialog = 28.0;
   static const xl = 28.0;
   static const sheet = 28.0;
-  static const tile = 16.0;
-  static const toast = 14.0;
+  static const toast = 16.0;
   static const nav = 32.0;
   static const full = 999.0;
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
+import '../ui/motion.dart';
 import '../ui/theme.dart';
 import '../vault/recovery_phrase.dart';
 import '../vault/secret_store.dart';
@@ -247,11 +248,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     ),
                     child: IntrinsicHeight(
                       child: AnimatedSwitcher(
-                        duration: reduceMotion
-                            ? Duration.zero
-                            : const Duration(milliseconds: 180),
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
+                        duration: OrbitMotion.duration(
+                          context,
+                          OrbitMotion.medium,
+                        ),
+                        switchInCurve: OrbitMotion.emphasizedDecelerate,
+                        switchOutCurve: OrbitMotion.emphasizedAccelerate,
                         layoutBuilder: (current, previous) => Stack(
                           alignment: Alignment.topCenter,
                           children: [

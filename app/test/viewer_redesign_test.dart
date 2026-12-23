@@ -269,4 +269,36 @@ void main() {
     expect(tester.takeException(), isNull);
     await stopUi(tester);
   });
+
+  testWidgets('drag up opens details and short upward drag snaps back',
+      (tester) async {
+    final app = await startUi(tester);
+    final entries = await _importGallery(app);
+    await tester.pumpAndSettle();
+    await _openViewer(
+      tester,
+      ViewerScreen(
+        nodeId: entries[0].nodeId,
+        name: entries[0].name,
+        gallery: entries,
+        initialIndex: 0,
+      ),
+    );
+
+    await tester.drag(
+      find.byKey(const ValueKey('viewer-pager')),
+      const Offset(0, -60),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('viewer-details-sheet')), findsNothing);
+    expect(find.byType(ViewerScreen), findsOneWidget);
+
+    await tester.drag(
+      find.byKey(const ValueKey('viewer-pager')),
+      const Offset(0, -200),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('viewer-details-sheet')), findsOneWidget);
+    await stopUi(tester);
+  });
 }

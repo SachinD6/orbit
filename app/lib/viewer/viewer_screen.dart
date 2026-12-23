@@ -5,6 +5,7 @@ import 'dart:isolate';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,8 +17,10 @@ import '../library/favorites_store.dart';
 import '../main.dart';
 import '../sharing/share_service.dart';
 import '../ui/liquid_glass.dart';
+import '../ui/motion.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
+import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 import 'document_preview.dart';
@@ -56,6 +59,7 @@ class ViewerScreen extends ConsumerStatefulWidget {
     this.gallery,
     this.initialIndex = 0,
     this.shareService,
+    this.heroTag,
   });
 
   final String nodeId;
@@ -67,6 +71,9 @@ class ViewerScreen extends ConsumerStatefulWidget {
 
   /// Overrides the native outbound share bridge in tests.
   final ShareService? shareService;
+
+  /// Optional Hero tag shared with the source thumbnail tile.
+  final String? heroTag;
 
   @override
   ConsumerState<ViewerScreen> createState() => _ViewerScreenState();
@@ -110,6 +117,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   double _dismissResetTo = 0;
   var _dismissCandidate = false;
   var _dismissDragging = false;
+  var _dismissUpward = false;
+  var _dismissSpringActive = false;
   var _dismissCompleting = false;
   var _restoreControlsAfterDismiss = false;
 
@@ -182,10 +191,14 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
 
   void _onDismissAnimation() {
     if (!mounted) return;
-    final curve = Curves.easeOutCubic.transform(_dismissController.value);
+    final t = _dismissSpringActive
+        ? _dismissController.value
+        : Curves.easeOutCubic.transform(
+            _dismissController.value.clamp(0.0, 1.0),
+          );
     setState(() {
       _dismissOffset =
-          _dismissResetFrom + (_dismissResetTo - _dismissResetFrom) * curve;
+          _dismissResetFrom + (_dismissResetTo - _dismissResetFrom) * t;
     });
   }
 
@@ -197,6 +210,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       _dismissPointer = null;
       if (_dismissDragging) {
         _dismissDragging = false;
+        _dismissUpward = false;
         _springBackDismiss();
       }
       return;
@@ -208,7 +222,11 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     _dismissVelocity = 0;
     _dismissCandidate = _dismissOffset == 0;
     _dismissDragging = false;
-    if (_dismissCandidate) _dismissController.stop();
+    _dismissUpward = false;
+    if (_dismissCandidate) {
+      _dismissSpringActive = false;
+      _dismissController.stop();
+    }
   }
 
   void _onDismissPointerMove(PointerMoveEvent event) {
@@ -218,14 +236,19 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     final delta = event.position - start;
     if (!_dismissDragging) {
       if (delta.distance < 10) return;
-      if (delta.dy <= 0 || delta.dy.abs() <= delta.dx.abs() * 1.15) {
+      if (delta.dy.abs() <= delta.dx.abs() * 1.15) {
         _dismissCandidate = false;
         return;
       }
       _dismissDragging = true;
-      _restoreControlsAfterDismiss = _controlsVisible;
-      if (_controlsVisible) {
-        setState(() => _controlsVisible = false);
+      _dismissUpward = delta.dy < 0;
+      if (!_dismissUpward) {
+        _restoreControlsAfterDismiss = _controlsVisible;
+        if (_controlsVisible) {
+          setState(() => _controlsVisible = false);
+        }
+      } else {
+        _restoreControlsAfterDismiss = false;
       }
     }
     final dt = (event.timeStamp - _dismissLastTime).inMicroseconds / 1e6;
@@ -237,7 +260,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     }
     _dismissLastY = event.position.dy;
     _dismissLastTime = event.timeStamp;
-    setState(() => _dismissOffset = delta.dy < 0 ? 0 : delta.dy);
+    final nextOffset = _dismissUpward
+        ? (delta.dy * 0.28).clamp(-72.0, 0.0)
+        : (delta.dy < 0 ? 0.0 : delta.dy);
+    setState(() => _dismissOffset = nextOffset);
   }
 
   void _onDismissPointerUp(PointerUpEvent event) {
@@ -254,8 +280,19 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     _dismissPointer = null;
     final wasDragging = _dismissDragging;
     _dismissDragging = false;
+    _dismissUpward = false;
     _dismissCandidate = false;
     if (!wasDragging || _dismissCompleting) return;
+    if (_dismissOffset < 0) {
+      final openDetails =
+          !cancelled && (_dismissOffset <= -36 || _dismissVelocity < -700);
+      _springBackDismiss();
+      if (openDetails) {
+        HapticFeedback.lightImpact();
+        unawaited(_showDetails(_currentEntry));
+      }
+      return;
+    }
     final threshold =
         (MediaQuery.sizeOf(context).height * 0.12).clamp(96.0, 180.0);
     final shouldDismiss =
@@ -275,7 +312,18 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     }
     _dismissResetFrom = _dismissOffset;
     _dismissResetTo = 0;
-    _dismissController.forward(from: 0);
+    _dismissSpringActive = true;
+    final simulation = SpringSimulation(
+      OrbitMotion.springSnappy,
+      0,
+      1,
+      0,
+    );
+    _dismissController.animateWith(simulation).whenComplete(() {
+      if (!mounted || !_dismissSpringActive) return;
+      _dismissSpringActive = false;
+      if (_dismissOffset != 0) setState(() => _dismissOffset = 0);
+    });
   }
 
   void _restoreControlsAfterDismissIfNeeded() {
@@ -289,6 +337,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   Future<void> _completeDismiss() async {
     if (_dismissCompleting) return;
     _dismissCompleting = true;
+    _dismissSpringActive = false;
     if (MediaQuery.of(context).disableAnimations) {
       Navigator.of(context).maybePop();
       return;
@@ -395,6 +444,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final darkChrome = _darkChrome;
     final iconBrightness =
         darkChrome || OrbitColors.isDark ? Brightness.light : Brightness.dark;
@@ -410,7 +460,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
             : _preview(context, bytes, canOcr);
     if (_isImage) {
       final height = MediaQuery.sizeOf(context).height;
-      final progress = (_dismissOffset / (height * 0.45)).clamp(0.0, 1.0);
+      final progress =
+          (_dismissOffset.clamp(0.0, double.infinity) / (height * 0.45))
+              .clamp(0.0, 1.0);
       body = Listener(
         behavior: HitTestBehavior.translucent,
         onPointerDown: _onDismissPointerDown,
@@ -503,7 +555,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     return PageView.builder(
       key: const ValueKey('viewer-pager'),
       controller: _pageController,
-      physics: _zoomed || _deleting || _dismissOffset > 0
+      physics: _zoomed || _deleting || _dismissOffset != 0
           ? const NeverScrollableScrollPhysics()
           : null,
       scrollBehavior: ScrollConfiguration.of(context).copyWith(
@@ -550,6 +602,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     Uint8List bytes,
   ) {
     final transform = _transformFor(entry.nodeId);
+    Widget image = _previewImage(context, bytes, entry.name);
+    if (widget.heroTag != null && entry.nodeId == widget.nodeId) {
+      image = Hero(tag: widget.heroTag!, child: image);
+    }
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => setState(() => _controlsVisible = !_controlsVisible),
@@ -566,7 +622,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
             child: RotatedBox(
               key: const ValueKey('viewer-image-rotation'),
               quarterTurns: _quarterTurns,
-              child: _previewImage(context, bytes, entry.name),
+              child: image,
             ),
           ),
         ),
@@ -1155,6 +1211,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   }
 
   Widget _topChrome(BuildContext context, bool canOcr) {
+    Theme.of(context);
     final l10n = context.l10n;
     final darkChrome = _darkChrome;
     final chrome = darkChrome || OrbitColors.isDark
@@ -1502,11 +1559,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
             child: Text(
               l10n.viewerPageIndicator(current, total),
               key: ValueKey('viewer-page-$current-$total'),
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                    height: 1.1,
-                  ),
+              style: orbitTabularStyle(
+                Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      height: 1.1,
+                    ),
+              ),
             ),
           ),
         ),
@@ -1604,6 +1663,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   }
 
   Widget _image(BuildContext context, Uint8List bytes) {
+    Widget image = _previewImage(context, bytes, _currentName);
+    if (widget.heroTag != null) {
+      image = Hero(tag: widget.heroTag!, child: image);
+    }
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => setState(() => _controlsVisible = !_controlsVisible),
@@ -1620,7 +1683,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
             child: RotatedBox(
               key: const ValueKey('viewer-image-rotation'),
               quarterTurns: _quarterTurns,
-              child: _previewImage(context, bytes, _currentName),
+              child: image,
             ),
           ),
         ),

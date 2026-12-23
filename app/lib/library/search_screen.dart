@@ -10,6 +10,7 @@ import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
+import '../ui/motion.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
@@ -377,7 +378,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
     final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
     final selecting = _selected.isNotEmpty;
     final visible = _currentVisible();
@@ -418,14 +418,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                     key: const ValueKey('search-selection-count'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
+                    style: orbitTabularStyle(
+                      theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   )
                 : AnimatedContainer(
-                    duration: reduceMotion
-                        ? Duration.zero
-                        : const Duration(milliseconds: 140),
+                    duration: OrbitMotion.duration(context, OrbitMotion.fast),
                     height: 46,
                     padding: const EdgeInsets.symmetric(
                       horizontal: OrbitSpacing.three,
@@ -586,54 +586,62 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
           if (_recentQueries.isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                OrbitSpacing.four,
+                OrbitSpacing.page,
                 0,
-                OrbitSpacing.four,
+                OrbitSpacing.page,
                 OrbitSpacing.six,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          l10n.searchRecent,
-                          style: theme.textTheme.labelSmall,
-                        ),
-                      ),
-                      TextButton(
-                        key: const ValueKey('search-recent-clear'),
-                        onPressed: _clearingRecent ? null : _clearRecent,
-                        child: _clearingRecent
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : Text(l10n.actionClear),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: OrbitSpacing.two),
-                  Wrap(
-                    spacing: OrbitSpacing.two,
-                    runSpacing: OrbitSpacing.two,
-                    children: [
-                      for (final query in _recentQueries)
-                        ActionChip(
-                          label: Text(
-                            query,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+              child: OrbitCard(
+                padding: const EdgeInsets.fromLTRB(
+                  OrbitSpacing.four,
+                  OrbitSpacing.two,
+                  OrbitSpacing.four,
+                  OrbitSpacing.four,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.searchRecent,
+                            style: theme.textTheme.labelSmall,
                           ),
-                          onPressed: () => _useQuery(query),
                         ),
-                    ],
-                  ),
-                ],
+                        TextButton(
+                          key: const ValueKey('search-recent-clear'),
+                          onPressed: _clearingRecent ? null : _clearRecent,
+                          child: _clearingRecent
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Text(l10n.actionClear),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: OrbitSpacing.two),
+                    Wrap(
+                      spacing: OrbitSpacing.two,
+                      runSpacing: OrbitSpacing.two,
+                      children: [
+                        for (final query in _recentQueries)
+                          ActionChip(
+                            label: Text(
+                              query,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onPressed: () => _useQuery(query),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
         ],
@@ -673,9 +681,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
                       padding: const EdgeInsets.fromLTRB(
+                        OrbitSpacing.page,
                         OrbitSpacing.two,
-                        OrbitSpacing.two,
-                        OrbitSpacing.two,
+                        OrbitSpacing.page,
                         OrbitSpacing.six,
                       ),
                       itemCount: filtered.length,
@@ -810,8 +818,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
           Text(
             l10n.searchResultsCount(count),
             key: const ValueKey('search-count'),
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w600,
+            style: orbitTabularStyle(
+              theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           if (_truncated)
@@ -888,11 +898,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     }
     return Padding(
       key: ValueKey('search-result-${row.id}'),
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Material(
-        color: selected ? OrbitColors.accentSoft : Colors.transparent,
-        borderRadius: BorderRadius.circular(OrbitRadii.medium),
-        clipBehavior: Clip.antiAlias,
+      padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
+      child: OrbitCard(
+        color: selected ? OrbitColors.accentSoft : OrbitColors.surfaceRaised,
         child: InkWell(
           onTap: () {
             if (selecting) {
@@ -912,7 +920,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
             constraints: const BoxConstraints(minHeight: 60),
             child: Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: OrbitSpacing.two,
+                horizontal: OrbitSpacing.three,
                 vertical: OrbitSpacing.two,
               ),
               child: Row(
@@ -951,7 +959,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.end,
-                                style: theme.textTheme.bodySmall,
+                                style: orbitTabularStyle(
+                                  theme.textTheme.bodySmall,
+                                ),
                               ),
                             ),
                           ],

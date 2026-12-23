@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/ui/components.dart';
 import 'package:orbit/ui/format.dart';
+import 'package:orbit/ui/motion.dart';
+import 'package:orbit/ui/orbit_feedback.dart';
 import 'package:orbit/ui/orbit_icons.dart';
 import 'package:orbit/ui/theme.dart';
 import 'package:orbit/ui/tokens.dart';
@@ -326,5 +328,167 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('notes.txt'), findsOneWidget);
     await stopUi(tester);
+  });
+
+  test('dynamic wallpaper seeds clear WCAG AA in light and true dark', () {
+    addTearDown(() {
+      setOrbitDynamicSeed(null);
+      setOrbitDarkMode(false);
+    });
+    const seeds = <Color>[
+      Color(0xFF2563EB), // blue
+      Color(0xFF16A34A), // green
+      Color(0xFF7C3AED), // purple
+      Color(0xFFDC2626), // red
+      Color(0xFFD97706), // amber
+      Color(0xFF0D9488), // teal
+    ];
+    for (final seed in seeds) {
+      setOrbitDynamicSeed(seed);
+      for (final dark in [false, true]) {
+        setOrbitDarkMode(dark);
+        if (dark) {
+          expect(OrbitColors.background.computeLuminance(), lessThan(0.02));
+        }
+        final surfaces = [
+          OrbitColors.background,
+          OrbitColors.surface,
+          OrbitColors.surfaceRaised,
+        ];
+        for (final surface in surfaces) {
+          for (final foreground in [
+            OrbitColors.textPrimary,
+            OrbitColors.textSecondary,
+            OrbitColors.accent,
+            OrbitColors.danger,
+            OrbitColors.success,
+            OrbitColors.warning,
+          ]) {
+            expect(
+              _contrast(foreground, surface),
+              greaterThanOrEqualTo(4.5),
+              reason: 'seed=$seed dark=$dark fg=$foreground surface=$surface',
+            );
+          }
+        }
+        expect(
+          _contrast(OrbitColors.onAccent, OrbitColors.accent),
+          greaterThanOrEqualTo(4.5),
+          reason: 'seed=$seed dark=$dark onAccent/accent',
+        );
+        expect(
+          _contrast(OrbitColors.accent, OrbitColors.accentSoft),
+          greaterThanOrEqualTo(4.5),
+          reason: 'seed=$seed dark=$dark accent/accentSoft',
+        );
+      }
+    }
+  });
+
+  testWidgets('confirm dialog anchors to bottom on phones and centers on wide',
+      (tester) async {
+    addTearDown(tester.view.reset);
+
+    Future<Rect> openAt(Size size) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: orbitTheme(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: FilledButton(
+                  onPressed: () => OrbitConfirmDialog.show(
+                    context,
+                    key: const ValueKey('confirm-layout-test'),
+                    title: 'Delete file?',
+                    body: 'This moves the file to Trash.',
+                    confirmLabel: 'Delete',
+                    destructive: true,
+                  ),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      final rect =
+          tester.getRect(find.byKey(const ValueKey('confirm-layout-test')));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      return rect;
+    }
+
+    final phoneRect = await openAt(const Size(360, 800));
+    expect(phoneRect.bottom, greaterThan(720),
+        reason: 'compact phones should anchor confirm dialogs at the bottom');
+
+    final wideRect = await openAt(const Size(900, 800));
+    expect((wideRect.center.dy - 400).abs(), lessThan(80),
+        reason: 'wide screens should center confirm dialogs');
+  });
+
+  testWidgets('expandable header fits 1x and 2x text and collapses on scroll',
+      (tester) async {
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+
+    for (final scale in [1.0, 2.0]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: orbitTheme(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) {
+                final metrics = OrbitExpandableHeader.metricsFor(
+                  context,
+                  hasSubtitle: true,
+                );
+                return OrbitExpandableHeaderSnap(
+                  controller: controller,
+                  collapseExtent: metrics.collapseExtent,
+                  child: CustomScrollView(
+                    controller: controller,
+                    slivers: [
+                      const OrbitExpandableHeader(
+                        title: 'Settings',
+                        subtitle: 'Orbit vault preferences',
+                        titleKey: ValueKey('expandable-title'),
+                      ),
+                      SliverList(
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) => ListTile(
+                            title: Text('Row $index'),
+                          ),
+                          childCount: 40,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('expandable-title')), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'scale=$scale initial');
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('expandable-title')), findsOneWidget);
+      expect(controller.offset, greaterThan(0));
+      expect(tester.takeException(), isNull, reason: 'scale=$scale scrolled');
+    }
   });
 }

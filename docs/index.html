@@ -3,90 +3,234 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Orbit. Private files, encrypted on your phone.</title>
+<title>Orbit — Private files, encrypted on your phone.</title>
 <link rel="icon" href="img/logo.png" type="image/png">
 <link rel="apple-touch-icon" href="img/logo.png">
-<meta name="description" content="Orbit encrypts photos, videos, and documents on your Android phone before storage. A natural-shape gallery, full viewers, viewer settings in a bottom sheet, and private backup in your own Telegram channel. No Orbit account. No server we run.">
-<meta name="theme-color" content="#0b1220" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="description" content="Orbit encrypts photos, videos, and documents on your Android phone before storage. Material 3 × One UI design, 260° radial storage dial, dynamic wallpaper color, natural-shape gallery, full viewers, and private backup in your own Telegram channel. No Orbit account. No server we run.">
+<meta name="theme-color" content="#F3F5F9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#080808" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Orbit">
-<meta property="og:title" content="Orbit. Private files, encrypted on your phone.">
-<meta property="og:description" content="A calm gallery and full viewers for your private files. Encrypted before storage. No Orbit account. No server we run.">
+<meta property="og:title" content="Orbit — Private files, encrypted on your phone.">
+<meta property="og:description" content="Encrypted before storage. Material 3 × One UI design, radial storage dial, natural-shape gallery, full viewers, and private Telegram backup.">
 <meta property="og:url" content="https://sachind6.github.io/orbit/">
-<meta property="og:image" content="https://sachind6.github.io/orbit/img/viewer.png">
+<meta property="og:image" content="https://sachind6.github.io/orbit/img/library.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Orbit. Private files, encrypted on your phone.">
-<meta name="twitter:description" content="Encrypted before storage. Gallery, viewers, video player, and details sheets built for private files.">
+<meta name="twitter:title" content="Orbit — Private files, encrypted on your phone.">
+<meta name="twitter:description" content="Encrypted before storage. Dynamic color, radial storage dial, gallery, viewers, and video player built for private files.">
 <style>
+  @font-face {
+    font-family: "OrbitSans";
+    src: url("fonts/PlusJakartaSans-Regular.ttf") format("truetype");
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: "OrbitSans";
+    src: url("fonts/PlusJakartaSans-Medium.ttf") format("truetype");
+    font-weight: 500;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: "OrbitSans";
+    src: url("fonts/PlusJakartaSans-SemiBold.ttf") format("truetype");
+    font-weight: 600;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: "OrbitSans";
+    src: url("fonts/PlusJakartaSans-Bold.ttf") format("truetype");
+    font-weight: 700 800;
+    font-style: normal;
+    font-display: swap;
+  }
+
   :root {
     color-scheme: light dark;
-    --bg: #ffffff;
-    --bg-soft: #f4f7fb;
-    --surface: #ffffff;
-    --surface-2: #eef3f9;
-    --line: #dce3ec;
-    --text: #111827;
-    --muted: #4b5565;
-    --accent: #0b57d0;
-    --accent-2: #3b82f6;
-    --on-accent: #ffffff;
-    --soft: #e3eefc;
-    --ink: #0b1220;
-    --shadow: 0 24px 70px rgba(15, 23, 42, 0.14);
-    --phone-shadow: 0 30px 60px rgba(15, 23, 42, 0.20);
+    /* One UI × Material 3 Light tokens (matching app/lib/ui/tokens.dart) */
+    --bg: #F3F5F9;
+    --surface: #E8EDF5;
+    --surface-raised: #FFFFFF;
+    --hairline: #E0E5EE;
+    --text: #17191E;
+    --muted: #474D57;
+    --accent: #0B57D0;
+    --accent-alt: #3E82F7;
+    --accent-soft: #DCE8FD;
+    --on-accent: #FFFFFF;
+    --danger: #B3261E;
+    --success: #0D6B4B;
+    --warning: #9A4406;
+    --cat-images: #1D4ED8;
+    --cat-videos: #6D28D9;
+    --cat-audio: #0C6680;
+    --cat-docs: #9A4406;
+    --cat-other: #475569;
+    --dock-bg: rgba(255, 255, 255, 0.86);
+    --dock-border: rgba(16, 24, 40, 0.08);
+    --dock-shadow: 0 12px 32px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(15, 23, 42, 0.05);
+    --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px rgba(15, 23, 42, 0.05);
+    --phone-shadow: 0 32px 64px rgba(15, 23, 42, 0.18), 0 8px 20px rgba(15, 23, 42, 0.08);
+    --dial-track: rgba(23, 25, 30, 0.08);
+    --dial-tick: rgba(23, 25, 30, 0.16);
+    --bezel: #101318;
+    --radius-sm: 12px;
+    --radius-md: 18px;
+    --radius-lg: 26px;
+    --radius-xl: 28px;
+    --radius-pill: 999px;
   }
+
   @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0b0d12;
-      --bg-soft: #11151d;
-      --surface: #151a22;
-      --surface-2: #1c2330;
-      --line: #273041;
-      --text: #f1f4f9;
-      --muted: #aab4c3;
-      --accent: #a8c7fa;
-      --accent-2: #7fa8ff;
-      --on-accent: #08172e;
-      --soft: #1a2946;
-      --ink: #06080d;
-      --shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
-      --phone-shadow: 0 34px 70px rgba(0, 0, 0, 0.55);
+    :root:not([data-theme="light"]) {
+      --bg: #080808;
+      --surface: #15171B;
+      --surface-raised: #1D2026;
+      --hairline: #2B2F38;
+      --text: #F0F2F5;
+      --muted: #B2B8C2;
+      --accent: #8BB8FF;
+      --accent-alt: #6EA5FA;
+      --accent-soft: #1C2B42;
+      --on-accent: #06254D;
+      --danger: #FF7B76;
+      --success: #52D692;
+      --warning: #F7BD52;
+      --cat-images: #7FB0F8;
+      --cat-videos: #C4B5FD;
+      --cat-audio: #67E8F9;
+      --cat-docs: #F7BD52;
+      --cat-other: #A6B4C8;
+      --dock-bg: rgba(29, 32, 38, 0.84);
+      --dock-border: rgba(255, 255, 255, 0.10);
+      --dock-shadow: 0 18px 44px rgba(0, 0, 0, 0.56), 0 2px 8px rgba(0, 0, 0, 0.36);
+      --card-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 16px 36px rgba(0, 0, 0, 0.32);
+      --phone-shadow: 0 36px 76px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      --dial-track: rgba(255, 255, 255, 0.09);
+      --dial-tick: rgba(255, 255, 255, 0.22);
+      --bezel: #0B0D12;
     }
   }
+
+  :root[data-theme="dark"] {
+    --bg: #080808;
+    --surface: #15171B;
+    --surface-raised: #1D2026;
+    --hairline: #2B2F38;
+    --text: #F0F2F5;
+    --muted: #B2B8C2;
+    --accent: #8BB8FF;
+    --accent-alt: #6EA5FA;
+    --accent-soft: #1C2B42;
+    --on-accent: #06254D;
+    --danger: #FF7B76;
+    --success: #52D692;
+    --warning: #F7BD52;
+    --cat-images: #7FB0F8;
+    --cat-videos: #C4B5FD;
+    --cat-audio: #67E8F9;
+    --cat-docs: #F7BD52;
+    --cat-other: #A6B4C8;
+    --dock-bg: rgba(29, 32, 38, 0.84);
+    --dock-border: rgba(255, 255, 255, 0.10);
+    --dock-shadow: 0 18px 44px rgba(0, 0, 0, 0.56), 0 2px 8px rgba(0, 0, 0, 0.36);
+    --card-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 16px 36px rgba(0, 0, 0, 0.32);
+    --phone-shadow: 0 36px 76px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    --dial-track: rgba(255, 255, 255, 0.09);
+    --dial-tick: rgba(255, 255, 255, 0.22);
+    --bezel: #0B0D12;
+  }
+
+  /* Dynamic color seed previews (mirrors Android 12+ wallpaper extraction) */
+  :root[data-seed="emerald"] {
+    --accent: #1F7A4D; --accent-alt: #2FA368; --accent-soft: #D7EFE2; --on-accent: #FFFFFF;
+    --bg: #F1F6F3; --surface: #E3EDE7; --hairline: #D5E3DB;
+  }
+  :root[data-seed="violet"] {
+    --accent: #6D28D9; --accent-alt: #8B5CF6; --accent-soft: #EDE6FE; --on-accent: #FFFFFF;
+    --bg: #F5F3FA; --surface: #EAE6F4; --hairline: #DCD6EB;
+  }
+  :root[data-seed="amber"] {
+    --accent: #9A4406; --accent-alt: #D97706; --accent-soft: #FDEBD6; --on-accent: #FFFFFF;
+    --bg: #F7F4F0; --surface: #EFE9E1; --hairline: #E4DBCE;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"])[data-seed="emerald"] {
+      --accent: #63D999; --accent-alt: #44BE7F; --accent-soft: #132C20; --on-accent: #042114;
+      --bg: #070A08; --surface: #131A16; --surface-raised: #1A231E; --hairline: #27352D;
+    }
+    :root:not([data-theme="light"])[data-seed="violet"] {
+      --accent: #C4B5FD; --accent-alt: #A78BFA; --accent-soft: #251C3A; --on-accent: #1C0A40;
+      --bg: #09080C; --surface: #16141E; --surface-raised: #1E1B28; --hairline: #2F2A3E;
+    }
+    :root:not([data-theme="light"])[data-seed="amber"] {
+      --accent: #F7BD52; --accent-alt: #E5A032; --accent-soft: #312412; --on-accent: #2C1602;
+      --bg: #0A0806; --surface: #1A1612; --surface-raised: #241F1A; --hairline: #362E25;
+    }
+  }
+  :root[data-theme="dark"][data-seed="emerald"] {
+    --accent: #63D999; --accent-alt: #44BE7F; --accent-soft: #132C20; --on-accent: #042114;
+    --bg: #070A08; --surface: #131A16; --surface-raised: #1A231E; --hairline: #27352D;
+  }
+  :root[data-theme="dark"][data-seed="violet"] {
+    --accent: #C4B5FD; --accent-alt: #A78BFA; --accent-soft: #251C3A; --on-accent: #1C0A40;
+    --bg: #09080C; --surface: #16141E; --surface-raised: #1E1B28; --hairline: #2F2A3E;
+  }
+  :root[data-theme="dark"][data-seed="amber"] {
+    --accent: #F7BD52; --accent-alt: #E5A032; --accent-soft: #312412; --on-accent: #2C1602;
+    --bg: #0A0806; --surface: #1A1612; --surface-raised: #241F1A; --hairline: #362E25;
+  }
+
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
+  html { scroll-behavior: smooth; overflow-x: clip; }
   body {
     margin: 0;
+    min-height: 100vh;
+    overflow-x: clip;
     background: var(--bg);
     color: var(--text);
-    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    line-height: 1.55;
+    font-family: "OrbitSans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
+    transition: background-color 240ms ease, color 240ms ease;
   }
   a { color: var(--accent); }
   a:focus-visible, button:focus-visible {
     outline: 3px solid var(--accent);
     outline-offset: 3px;
-    border-radius: 8px;
+    border-radius: 12px;
   }
   img { max-width: 100%; height: auto; display: block; }
-  .wrap { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .wrap { width: min(1140px, calc(100% - 40px)); margin: 0 auto; }
 
+  /* Floating One UI × M3 glass header capsule */
   .site-header {
     position: sticky;
-    top: 0;
-    z-index: 20;
-    background: color-mix(in srgb, var(--bg) 88%, transparent);
-    backdrop-filter: blur(14px);
-    border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+    top: 12px;
+    z-index: 40;
+    padding: 0 16px;
+    pointer-events: none;
   }
-  .nav-row {
+  .nav-capsule {
+    pointer-events: auto;
+    width: min(1140px, 100%);
+    margin: 0 auto;
+    min-height: 60px;
+    padding: 8px 10px 8px 14px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 18px;
-    min-height: 68px;
+    gap: 12px;
+    border-radius: var(--radius-pill);
+    background: var(--dock-bg);
+    border: 1px solid var(--dock-border);
+    box-shadow: var(--dock-shadow);
+    backdrop-filter: blur(20px) saturate(150%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
   }
   .brand {
     display: inline-flex;
@@ -94,42 +238,125 @@
     gap: 10px;
     color: var(--text);
     text-decoration: none;
-    font-size: 18px;
-    font-weight: 800;
-    letter-spacing: -0.3px;
+    font-size: 17px;
+    font-weight: 750;
+    letter-spacing: -0.35px;
+    flex-shrink: 0;
   }
-  .brand img { width: 34px; height: 34px; border-radius: 9px; }
-  .nav { display: flex; align-items: center; gap: 22px; font-size: 14px; font-weight: 600; }
-  .nav a { color: var(--muted); text-decoration: none; }
-  .nav a:hover { color: var(--text); }
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+    overflow: hidden;
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 22%, transparent);
+    flex-shrink: 0;
+  }
+  .brand-mark img { width: 100%; height: 100%; object-fit: cover; }
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .nav-links a {
+    color: var(--muted);
+    text-decoration: none;
+    padding: 8px 13px;
+    border-radius: var(--radius-pill);
+    transition: background-color 160ms ease, color 160ms ease;
+    white-space: nowrap;
+  }
+  .nav-links a:hover {
+    color: var(--text);
+    background: var(--surface);
+  }
+  .nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--hairline);
+    background: var(--surface-raised);
+    color: var(--text);
+    cursor: pointer;
+    transition: transform 140ms ease, background-color 160ms ease, border-color 160ms ease;
+  }
+  .icon-btn:hover { background: var(--surface); }
+  .icon-btn:active { transform: scale(0.93); }
+  .icon-btn svg { width: 18px; height: 18px; }
   .nav-cta {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
+    gap: 6px;
     min-height: 40px;
-    padding: 8px 16px;
-    border-radius: 999px;
+    padding: 8px 18px;
+    border-radius: var(--radius-pill);
     background: var(--accent);
-    color: var(--on-accent) !important;
+    color: var(--on-accent);
+    text-decoration: none;
+    font-size: 14px;
     font-weight: 700;
+    white-space: nowrap;
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 28%, transparent);
+    transition: transform 140ms ease, filter 160ms ease;
   }
+  .nav-cta:hover { filter: brightness(1.06); }
+  .nav-cta:active { transform: scale(0.96); }
+  .menu-toggle { display: none; }
 
+  /* Mobile slide-down nav drawer */
+  .mobile-menu {
+    display: none;
+    pointer-events: auto;
+    width: min(1140px, 100%);
+    margin: 8px auto 0;
+    padding: 10px;
+    border-radius: 24px;
+    background: var(--surface-raised);
+    border: 1px solid var(--hairline);
+    box-shadow: var(--dock-shadow);
+    flex-direction: column;
+    gap: 4px;
+  }
+  .mobile-menu.open { display: flex; }
+  .mobile-menu a {
+    padding: 12px 16px;
+    border-radius: 16px;
+    color: var(--text);
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .mobile-menu a:hover { background: var(--surface); }
+
+  /* Hero */
   .hero {
     display: grid;
-    grid-template-columns: minmax(0, 1.02fr) minmax(300px, 0.98fr);
-    gap: 44px;
+    grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+    gap: 40px;
     align-items: center;
-    padding: 64px 0 48px;
+    padding: 58px 0 40px;
     position: relative;
   }
   .hero::before {
     content: "";
     position: absolute;
-    inset: -80px -20vw auto;
-    height: 620px;
+    inset: -120px -12vw auto;
+    height: 640px;
     z-index: -1;
     background:
-      radial-gradient(520px 360px at 18% 22%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
-      radial-gradient(480px 340px at 82% 10%, color-mix(in srgb, #8b5cf6 12%, transparent), transparent 70%);
+      radial-gradient(540px 380px at 14% 26%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 72%),
+      radial-gradient(460px 340px at 84% 18%, color-mix(in srgb, var(--cat-videos) 12%, transparent), transparent 72%);
     pointer-events: none;
   }
   .eyebrow {
@@ -137,15 +364,15 @@
     align-items: center;
     gap: 8px;
     margin: 0;
-    padding: 7px 13px;
-    border-radius: 999px;
-    background: var(--soft);
+    padding: 7px 14px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft);
     color: var(--accent);
     font-size: 13px;
     font-weight: 700;
-    letter-spacing: 0.1px;
+    letter-spacing: 0.05px;
   }
-  .dot {
+  .eyebrow-dot {
     width: 7px;
     height: 7px;
     border-radius: 50%;
@@ -153,95 +380,315 @@
   }
   h1 {
     margin: 20px 0 18px;
-    font-size: clamp(42px, 6.2vw, 68px);
-    line-height: 1.02;
-    letter-spacing: -2.4px;
-    font-weight: 820;
+    font-size: clamp(38px, 5.8vw, 66px);
+    line-height: 1.05;
+    letter-spacing: -0.032em;
+    font-weight: 800;
   }
-  .lead {
+  .hero-lead {
     margin: 0 0 28px;
     max-width: 48ch;
     color: var(--muted);
-    font-size: 19px;
-    line-height: 1.55;
+    font-size: clamp(16px, 2vw, 19px);
+    line-height: 1.56;
   }
-  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-  .download {
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .btn-primary {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 10px;
-    min-height: 56px;
-    padding: 14px 24px;
-    border-radius: 16px;
+    min-height: 54px;
+    padding: 13px 26px;
+    border-radius: var(--radius-pill);
     background: var(--accent);
     color: var(--on-accent);
-    font-size: 16px;
-    font-weight: 750;
+    font-size: 15.5px;
+    font-weight: 700;
     text-decoration: none;
-    box-shadow: 0 14px 30px color-mix(in srgb, var(--accent) 28%, transparent);
-    transition: transform 120ms ease, filter 120ms ease;
+    box-shadow: 0 14px 32px color-mix(in srgb, var(--accent) 28%, transparent);
+    transition: transform 150ms cubic-bezier(0.2, 0.9, 0.3, 1.2), filter 160ms ease;
   }
-  .download:hover { filter: brightness(1.05); }
-  .download:active { transform: scale(0.985); }
-  .download svg, .ghost svg { width: 19px; height: 19px; }
-  .ghost {
+  .btn-primary:hover { filter: brightness(1.06); transform: translateY(-1px); }
+  .btn-primary:active { transform: scale(0.97); }
+  .btn-secondary {
     display: inline-flex;
     align-items: center;
-    gap: 9px;
-    min-height: 56px;
-    padding: 14px 20px;
-    border-radius: 16px;
-    border: 1px solid var(--line);
-    background: var(--surface);
+    justify-content: center;
+    gap: 8px;
+    min-height: 54px;
+    padding: 13px 22px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-raised);
     color: var(--text);
-    text-decoration: none;
+    border: 1px solid var(--hairline);
     font-size: 15px;
-    font-weight: 650;
+    font-weight: 600;
+    text-decoration: none;
+    box-shadow: var(--card-shadow);
+    transition: transform 150ms ease, background-color 160ms ease;
   }
-  .meta { margin: 16px 0 0; color: var(--muted); font-size: 13.5px; }
+  .btn-secondary:hover { background: var(--surface); }
+  .btn-secondary:active { transform: scale(0.97); }
+  .btn-primary svg, .btn-secondary svg { width: 19px; height: 19px; flex-shrink: 0; }
+  .meta {
+    margin: 18px 0 0;
+    color: var(--muted);
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
 
+  /* Hero phone cluster */
   .hero-art {
+    position: relative;
     display: flex;
     justify-content: center;
     align-items: center;
-    min-height: 540px;
+    padding: 12px 0 24px;
+    min-height: 520px;
   }
   .phone {
     margin: 0;
     padding: 7px;
-    border-radius: 34px;
-    background: #0b0d12;
-    border: 1px solid color-mix(in srgb, var(--line) 90%, white 10%);
+    border-radius: 36px;
+    background: var(--bezel);
+    border: 1px solid color-mix(in srgb, var(--hairline) 75%, white 18%);
     box-shadow: var(--phone-shadow);
   }
-  .phone img { border-radius: 27px; }
-  .hero-art .phone { width: 236px; position: relative; }
-  .hero-art .phone.front { z-index: 2; transform: rotate(-2deg); }
+  .phone img {
+    width: 100%;
+    height: auto;
+    border-radius: 29px;
+  }
+  .hero-art .phone.front {
+    width: min(252px, 56vw);
+    position: relative;
+    z-index: 3;
+    transform: rotate(-1.5deg);
+  }
   .hero-art .phone.back {
-    width: 210px;
-    margin-left: -36px;
-    transform: translateY(34px) rotate(4deg);
-    opacity: 0.96;
+    width: min(216px, 48vw);
+    margin-left: -46px;
+    transform: translateY(34px) rotate(4.5deg);
+    z-index: 2;
   }
 
+  /* Live M3 × One UI Bento showcase (Dial + Jewel Categories + Dynamic Color) */
+  .bento-wrap { padding: 14px 0 28px; }
+  .bento {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+    gap: 14px;
+  }
+  .panel {
+    background: var(--surface-raised);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-lg);
+    padding: 24px;
+    box-shadow: var(--card-shadow);
+  }
+  .dial-hero {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    background: linear-gradient(135deg, var(--surface-raised) 0%, color-mix(in srgb, var(--surface) 58%, var(--surface-raised)) 100%);
+  }
+  .dial-box {
+    width: 132px;
+    height: 132px;
+    flex: 0 0 132px;
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+  .dial-box svg { width: 132px; height: 132px; display: block; }
+  .dial-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding-bottom: 6px;
+    pointer-events: none;
+  }
+  .dial-center strong {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    line-height: 1.1;
+  }
+  .dial-center span {
+    margin-top: 2px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+  }
+  .dial-copy h2 {
+    margin: 0 0 6px;
+    font-size: 22px;
+    letter-spacing: -0.5px;
+    line-height: 1.2;
+    max-width: none;
+  }
+  .dial-copy p {
+    margin: 0 0 14px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .dot-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 16px;
+  }
+  .dot-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .dot-legend i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+
+  /* Interactive Dynamic Color swatch bar */
+  .seed-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .seed-label {
+    width: 100%;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+    letter-spacing: 0.2px;
+    margin-bottom: 1px;
+  }
+  .seed-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px 5px 7px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--hairline);
+    background: var(--surface-raised);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 140ms ease, border-color 160ms ease, background-color 160ms ease;
+  }
+  .seed-pill:hover { background: var(--surface); }
+  .seed-pill:active { transform: scale(0.95); }
+  .seed-pill[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+  .seed-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+
+  /* Jewel-tonal Categories 2x2 grid (matches new Orbit Home) */
+  .jewel-panel {
+    display: flex;
+    align-items: stretch;
+  }
+  .jewel-grid {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .jewel-card {
+    --jc: var(--cat-images);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 82px;
+    padding: 16px;
+    border-radius: 22px;
+    border: 1px solid color-mix(in srgb, var(--jc) 18%, var(--hairline));
+    background: linear-gradient(135deg, color-mix(in srgb, var(--jc) 10%, var(--surface-raised)) 0%, var(--surface-raised) 76%);
+    box-shadow: 0 6px 16px color-mix(in srgb, var(--jc) 6%, transparent);
+  }
+  .jewel-card.videos { --jc: var(--cat-videos); }
+  .jewel-card.audio { --jc: var(--cat-audio); }
+  .jewel-card.docs { --jc: var(--cat-docs); }
+  .jewel-badge {
+    width: 42px;
+    height: 42px;
+    flex: 0 0 42px;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    background: var(--jc);
+    color: #FFFFFF;
+    box-shadow: 0 6px 14px color-mix(in srgb, var(--jc) 32%, transparent);
+  }
+  :root[data-theme="dark"] .jewel-badge { color: #0B0D12; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .jewel-badge { color: #0B0D12; }
+  }
+  .jewel-badge svg { width: 20px; height: 20px; }
+  .jewel-meta { min-width: 0; }
+  .jewel-meta strong {
+    display: block;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.15px;
+    line-height: 1.25;
+  }
+  .jewel-meta span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  /* Proof tiles */
   .proof {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
-    padding: 10px 0 56px;
+    padding: 12px 0 64px;
   }
   .proof-item {
-    padding: 18px;
-    border: 1px solid var(--line);
-    border-radius: 20px;
-    background: var(--surface);
+    padding: 20px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-lg);
+    background: var(--surface-raised);
+    box-shadow: var(--card-shadow);
   }
-  .proof-item strong { display: block; font-size: 18px; letter-spacing: -0.2px; }
+  .proof-item strong { display: block; font-size: 16px; letter-spacing: -0.2px; }
   .proof-item span { display: block; margin-top: 4px; color: var(--muted); font-size: 13.5px; }
 
+  /* Sections */
   .section { padding: 72px 0; }
-  .section + .section { border-top: 1px solid var(--line); }
+  .section-alt {
+    background: color-mix(in srgb, var(--surface) 56%, var(--bg));
+    border-top: 1px solid var(--hairline);
+    border-bottom: 1px solid var(--hairline);
+  }
   .kicker {
     margin: 0 0 10px;
     color: var(--accent);
@@ -252,18 +699,20 @@
   }
   h2 {
     margin: 0 0 14px;
-    max-width: 22ch;
-    font-size: clamp(30px, 4.2vw, 46px);
-    line-height: 1.08;
+    max-width: 24ch;
+    font-size: clamp(28px, 4.2vw, 44px);
+    line-height: 1.09;
     letter-spacing: -1.2px;
     font-weight: 800;
   }
   .section-lead {
-    margin: 0 0 34px;
+    margin: 0 0 36px;
     max-width: 62ch;
     color: var(--muted);
-    font-size: 17px;
+    font-size: 16.5px;
+    line-height: 1.56;
   }
+
   .feature-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -271,288 +720,490 @@
   }
   .card {
     padding: 22px;
-    border-radius: 24px;
-    border: 1px solid var(--line);
-    background: var(--surface);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--hairline);
+    background: var(--surface-raised);
+    box-shadow: var(--card-shadow);
   }
-  .icon {
+  .icon-box {
     display: grid;
     place-items: center;
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
     margin-bottom: 16px;
-    border-radius: 13px;
-    background: var(--soft);
+    border-radius: 14px;
+    background: var(--accent-soft);
     color: var(--accent);
   }
-  .icon svg { width: 23px; height: 23px; }
-  .card h3 { margin: 0 0 7px; font-size: 16px; letter-spacing: -0.1px; }
-  .card p { margin: 0; color: var(--muted); font-size: 14px; }
+  .icon-box svg { width: 22px; height: 22px; }
+  .card h3 { margin: 0 0 7px; font-size: 16px; letter-spacing: -0.15px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
 
-  .showcase { background: var(--bg-soft); }
+  /* Split showcases */
   .split {
     display: grid;
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
     gap: 48px;
     align-items: center;
-    padding: 30px 0;
+    padding: 24px 0;
   }
-  .split + .split { margin-top: 56px; padding-top: 62px; border-top: 1px solid var(--line); }
+  .split + .split {
+    margin-top: 52px;
+    padding-top: 60px;
+    border-top: 1px solid var(--hairline);
+  }
   .split.reverse .split-copy { order: 2; }
   .split.reverse .shots { order: 1; }
   .split-copy h2 { max-width: 18ch; }
   .split-copy p { color: var(--muted); font-size: 16px; margin: 0 0 22px; }
   .checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
-  .checks li { display: flex; gap: 11px; color: var(--text); font-size: 15px; }
+  .checks li { display: flex; gap: 11px; color: var(--text); font-size: 15px; line-height: 1.48; }
   .checks svg { flex: 0 0 20px; width: 20px; height: 20px; margin-top: 2px; color: var(--accent); }
-  .shots { display: flex; justify-content: center; align-items: center; gap: 18px; }
-  .shots .phone { width: 224px; }
+  .shots { display: flex; justify-content: center; align-items: center; }
+  .shots .phone { width: min(232px, 46vw); position: relative; z-index: 2; }
   .shots .phone.tilt {
-    width: 194px;
-    margin-left: -20px;
-    transform: translateY(18px) rotate(3deg);
+    width: min(198px, 40vw);
+    margin-left: -26px;
+    transform: translateY(22px) rotate(3.5deg);
+    z-index: 1;
   }
-  .shots.single .phone { width: 246px; }
 
+  /* Filter tabs / Screen gallery */
   .screens-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 26px 20px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 24px 18px;
   }
-  .screens-grid figure { margin: 0; text-align: center; }
-  .screens-grid .phone { display: inline-block; width: min(100%, 228px); padding: 6px; border-radius: 30px; }
+  .screens-grid figure {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .screens-grid .phone {
+    width: 100%;
+    max-width: 240px;
+    padding: 6px;
+    border-radius: 30px;
+  }
   .screens-grid .phone img { border-radius: 24px; }
-  .screens-grid figcaption { margin-top: 12px; color: var(--muted); font-size: 13.5px; font-weight: 600; }
-  .note { margin: 22px 0 0; color: var(--muted); font-size: 13px; }
+  .screens-grid figcaption {
+    margin-top: 12px;
+    color: var(--text);
+    font-size: 13.5px;
+    font-weight: 700;
+  }
+  .screens-grid figcaption span {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    margin-top: 1px;
+  }
+  .note { margin: 26px 0 0; color: var(--muted); font-size: 13px; }
 
+  /* Grouped One UI install list */
   .steps {
     display: grid;
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-    gap: 26px;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    gap: 20px;
     align-items: start;
   }
-  .step-list { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; gap: 12px; }
-  .step-list li {
+  .step-group {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    counter-reset: step;
+    background: var(--surface-raised);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: var(--card-shadow);
+  }
+  .step-group li {
     counter-increment: step;
     display: grid;
-    grid-template-columns: 34px 1fr;
-    gap: 12px;
+    grid-template-columns: 36px 1fr;
+    gap: 14px;
     align-items: start;
-    padding: 16px 18px;
-    border: 1px solid var(--line);
-    border-radius: 18px;
-    background: var(--surface);
+    padding: 18px 20px;
     color: var(--muted);
     font-size: 14.5px;
+    position: relative;
   }
-  .step-list li::before {
-    content: counter(step);
+  .step-group li + li::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 70px;
+    right: 20px;
+    height: 1px;
+    background: var(--hairline);
+  }
+  .step-num {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 999px;
-    background: var(--soft);
+    width: 32px;
+    height: 32px;
+    border-radius: 11px;
+    background: var(--accent-soft);
     color: var(--accent);
     font-weight: 800;
-    font-size: 13px;
+    font-size: 13.5px;
   }
-  .step-list strong { display: block; color: var(--text); font-size: 15px; margin-bottom: 1px; }
+  .step-group strong { display: block; color: var(--text); font-size: 15.5px; margin-bottom: 2px; }
   .install-card {
-    padding: 22px;
-    border-radius: 24px;
-    border: 1px solid var(--line);
-    background: var(--surface);
+    padding: 24px;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--hairline);
+    background: var(--surface-raised);
+    box-shadow: var(--card-shadow);
   }
-  .install-card h3 { margin: 0 0 8px; font-size: 18px; }
-  .install-card p { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+  .install-card h3 { margin: 0 0 6px; font-size: 18px; letter-spacing: -0.2px; }
+  .install-card p { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
   .qr-row { display: flex; align-items: center; gap: 16px; }
-  .qr-row img { width: 128px; height: 128px; padding: 8px; border-radius: 16px; background: #ffffff; border: 1px solid var(--line); }
-  .qr-row span { color: var(--muted); font-size: 13.5px; }
+  .qr-row img {
+    width: 124px;
+    height: 124px;
+    flex: 0 0 124px;
+    padding: 8px;
+    border-radius: 18px;
+    background: #FFFFFF;
+    border: 1px solid var(--hairline);
+  }
+  .qr-row span { color: var(--muted); font-size: 13.5px; line-height: 1.5; }
   .warn {
-    margin-top: 22px;
+    margin-top: 20px;
     padding: 18px 20px;
-    border-radius: 20px;
-    border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
-    background: color-mix(in srgb, var(--soft) 72%, var(--surface));
+    border-radius: var(--radius-lg);
+    border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--hairline));
+    background: color-mix(in srgb, var(--accent-soft) 52%, var(--surface-raised));
     color: var(--muted);
     font-size: 14px;
+    line-height: 1.55;
   }
   .warn strong { color: var(--text); }
 
   footer {
-    border-top: 1px solid var(--line);
-    padding: 28px 0 40px;
+    border-top: 1px solid var(--hairline);
+    padding: 28px 0 42px;
     color: var(--muted);
-    font-size: 14px;
+    font-size: 13.5px;
   }
-  .footer-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
-  .footer-links { display: flex; flex-wrap: wrap; gap: 8px 16px; }
-  footer a { color: var(--muted); text-decoration: none; }
+  .footer-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .footer-links { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+  footer a { color: var(--muted); text-decoration: none; font-weight: 500; }
   footer a:hover { color: var(--text); }
 
-  @media (max-width: 940px) {
-    .hero { grid-template-columns: 1fr; padding-top: 44px; }
-    .hero-art { min-height: 480px; }
-    .proof, .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Responsive breakpoints */
+  @media (max-width: 1024px) {
+    .bento { grid-template-columns: 1fr; }
+    .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .screens-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: 1fr; padding-top: 40px; gap: 28px; }
+    .hero-art { min-height: 440px; }
+    .proof { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .split, .steps { grid-template-columns: 1fr; gap: 30px; }
     .split.reverse .split-copy { order: 1; }
     .split.reverse .shots { order: 2; }
   }
-  @media (max-width: 720px) {
-    .nav { display: none; }
-    .screens-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .hero-art .phone { width: 190px; }
-    .hero-art .phone.back { width: 170px; margin-left: -24px; }
-    .shots .phone { width: 190px; }
-    .shots .phone.tilt { width: 164px; }
+  @media (max-width: 760px) {
+    .nav-links { display: none; }
+    .menu-toggle { display: grid; }
+    .screens-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 14px; }
   }
-  @media (max-width: 480px) {
-    .wrap { width: min(100% - 28px, 1120px); }
-    .proof, .feature-grid, .screens-grid { grid-template-columns: 1fr; }
-    .hero-art { min-height: 420px; }
-    .screens-grid .phone { width: min(100%, 240px); }
+  @media (max-width: 560px) {
+    .wrap { width: calc(100% - 28px); }
+    .site-header { top: 8px; padding: 0 10px; }
+    .nav-capsule { min-height: 54px; padding: 6px 8px 6px 12px; }
+    .nav-cta { padding: 7px 14px; font-size: 13.5px; min-height: 36px; }
+    .icon-btn { width: 36px; height: 36px; }
+    .dial-hero { flex-direction: column; align-items: flex-start; gap: 18px; }
+    .dial-box { width: 116px; height: 116px; flex-basis: 116px; }
+    .dial-box svg { width: 116px; height: 116px; }
+    .jewel-grid { grid-template-columns: 1fr; }
+    .proof, .feature-grid { grid-template-columns: 1fr; }
+    .hero-art { min-height: 360px; padding-left: 6px; padding-right: 6px; }
+    .hero-art .phone.front { width: 51vw; max-width: 214px; }
+    .hero-art .phone.back { width: 43vw; max-width: 178px; margin-left: -40px; }
+    .shots .phone { width: 50vw; max-width: 200px; }
+    .shots .phone.tilt { width: 42vw; max-width: 170px; margin-left: -22px; }
+    .qr-row { flex-direction: column; align-items: flex-start; }
+  }
+  @media (max-width: 380px) {
+    h1 { letter-spacing: -1.4px; }
+    .actions { flex-direction: column; align-items: stretch; }
+    .btn-primary, .btn-secondary { width: 100%; }
+    .screens-grid { grid-template-columns: 1fr; }
+    .screens-grid .phone { max-width: 248px; }
   }
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
-    * { transition: none !important; }
+    *, *::before, *::after { transition: none !important; }
   }
 </style>
 </head>
 <body>
 <header class="site-header">
-  <div class="wrap nav-row">
+  <div class="nav-capsule">
     <a class="brand" href="#top" aria-label="Orbit home">
-      <img src="img/logo.png" width="34" height="34" alt="">
+      <span class="brand-mark"><img src="img/logo.png" width="34" height="34" alt=""></span>
       Orbit
     </a>
-    <nav class="nav" aria-label="Main">
+    <nav class="nav-links" aria-label="Main">
+      <a href="#design">Design</a>
       <a href="#features">Features</a>
       <a href="#viewer">Viewer</a>
       <a href="#screens">Screens</a>
       <a href="#install">Install</a>
-      <a class="nav-cta" href="https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk">Download</a>
     </nav>
+    <div class="nav-actions">
+      <button class="icon-btn" id="themeToggle" type="button" aria-label="Toggle light and dark theme" title="Switch light/dark theme">
+        <svg id="themeIconMoon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/></svg>
+        <svg id="themeIconSun" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6"/></svg>
+      </button>
+      <a class="nav-cta" href="https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk">Download</a>
+      <button class="icon-btn menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="mobileMenu" aria-label="Toggle navigation menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></svg>
+      </button>
+    </div>
   </div>
+  <nav class="mobile-menu" id="mobileMenu" aria-label="Mobile">
+    <a href="#design">Design</a>
+    <a href="#features">Features</a>
+    <a href="#viewer">Viewer</a>
+    <a href="#screens">Screens</a>
+    <a href="#install">Install</a>
+  </nav>
 </header>
 
 <main id="top">
   <section class="hero wrap">
     <div class="hero-copy">
-      <p class="eyebrow"><span class="dot" aria-hidden="true"></span> Private file vault for Android</p>
+      <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span> Orbit 0.31.0 · Material 3 × One UI</p>
       <h1>Your files,<br>locked on your phone.</h1>
-      <p class="lead">Orbit encrypts photos, videos, and documents before storage, then gives them a calm gallery, full viewers, and a video player that gets out of the way. No Orbit account. No server we run.</p>
+      <p class="hero-lead">Encrypt photos, videos, and documents before storage — wrapped in a calm, tactile Material 3 × One UI design with dynamic wallpaper color, a radial storage dial, and a viewer made for one hand.</p>
       <div class="actions">
-        <a class="download" href="https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>
+        <a class="btn-primary" href="https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11.5M7.5 11 12 15.5l4.5-4.5M5 19.5h14"/></svg>
           Download Orbit for Android
         </a>
-        <a class="ghost" href="https://github.com/SachinD6/orbit">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4 1.2-4-2-6-2.5M15 21v-3.4a3 3 0 0 0-.8-2.3c2.8-.3 5.8-1.4 5.8-6.3a4.8 4.8 0 0 0-1.3-3.4 4.4 4.4 0 0 0-.1-3.3s-1.4-.4-4.4 1.6a10.8 10.8 0 0 0-5.6 0C5.6 1.9 4.2 2.3 4.2 2.3a4.4 4.4 0 0 0-.1 3.3A4.8 4.8 0 0 0 2.8 9c0 4.9 3 6 5.8 6.3a3 3 0 0 0-.8 2.3V21"/></svg>
+        <a class="btn-secondary" href="https://github.com/SachinD6/orbit">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4 1.2-4-2-6-2.5M15 21v-3.4a3 3 0 0 0-.8-2.3c2.8-.3 5.8-1.4 5.8-6.3a4.8 4.8 0 0 0-1.3-3.4 4.4 4.4 0 0 0-.1-3.3s-1.4-.4-4.4 1.6a10.8 10.8 0 0 0-5.6 0C5.6 1.9 4.2 2.3 4.2 2.3a4.4 4.4 0 0 0-.1 3.3A4.8 4.8 0 0 0 2.8 9c0 4.9 3 6 5.8 6.3a3 3 0 0 0-.8 2.3V21"/></svg>
           View source
         </a>
       </div>
-      <p class="meta">Version 0.30.1 · 56.0 MB · Android 8 or newer · 64-bit phone · No account · No analytics SDK<span id="downloads" hidden></span></p>
+      <p class="meta tabular">Version 0.31.0 · 56.4 MB · Android 8+ · 64-bit · No account · No analytics SDK<span id="downloads" hidden></span></p>
     </div>
-    <div class="hero-art" aria-label="Orbit screenshots">
-      <figure class="phone back">
+    <div class="hero-art" aria-label="Orbit 0.31.0 app screenshots">
+      <figure class="phone front">
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="img/library-dark.png">
-          <img src="img/library.png" width="1080" height="2400" alt="Orbit home screen with recent photos, six category cards, and collections">
+          <img id="heroHomeImg" src="img/library.png" width="975" height="2110" alt="Orbit 0.31.0 home screen with 260-degree radial storage dial, editorial recent cards, and jewel-tonal categories">
         </picture>
       </figure>
-      <figure class="phone front">
-        <img src="img/viewer.png" width="1080" height="2400" alt="Orbit photo viewer with a thumbnail filmstrip, floating top controls, and a bottom action pill">
+      <figure class="phone back">
+        <img src="img/viewer.png" width="975" height="2110" alt="Orbit dark photo viewer with balanced glass controls and thumbnail filmstrip">
       </figure>
     </div>
   </section>
 
+  <!-- Live M3 × One UI interactive Bento -->
+  <section class="bento-wrap wrap" id="design" aria-label="Orbit 0.31.0 design system preview">
+    <div class="bento">
+      <div class="panel dial-hero">
+        <div class="dial-box" aria-hidden="true">
+          <svg viewBox="0 0 132 132" fill="none">
+            <!-- 260-degree open-bottom track -->
+            <path d="M 32 106 A 52 52 0 1 1 100 106" stroke="var(--dial-track)" stroke-width="10" stroke-linecap="round"/>
+            <!-- Proportional jewel category arcs with round-cap breathing room -->
+            <path d="M 32 106 A 52 52 0 0 1 60 15" stroke="var(--cat-images)" stroke-width="10" stroke-linecap="round"/>
+            <path d="M 73 15 A 52 52 0 0 1 104 32" stroke="var(--cat-videos)" stroke-width="10" stroke-linecap="round"/>
+            <path d="M 111 45 A 52 52 0 0 1 116 74" stroke="var(--cat-audio)" stroke-width="10" stroke-linecap="round"/>
+            <path d="M 112 88 A 52 52 0 0 1 100 106" stroke="var(--cat-docs)" stroke-width="10" stroke-linecap="round"/>
+            <!-- Subtle inner tick marks -->
+            <g stroke="var(--dial-tick)" stroke-width="1.5" stroke-linecap="round">
+              <line x1="66" y1="25" x2="66" y2="29"/>
+              <line x1="87" y1="30" x2="85" y2="34"/>
+              <line x1="102" y1="45" x2="98" y2="48"/>
+              <line x1="107" y1="66" x2="103" y2="66"/>
+              <line x1="101" y1="86" x2="97" y2="84"/>
+              <line x1="45" y1="30" x2="47" y2="34"/>
+              <line x1="30" y1="45" x2="34" y2="48"/>
+              <line x1="25" y1="66" x2="29" y2="66"/>
+              <line x1="31" y1="86" x2="35" y2="84"/>
+            </g>
+            <!-- Shield anchor at the open mouth -->
+            <path d="M66 104l-6.5 2.6v4.6c0 4.3 2.8 7.5 6.5 8.8 3.7-1.3 6.5-4.5 6.5-8.8v-4.6L66 104Z" stroke="var(--accent)" stroke-width="1.75" stroke-linejoin="round" fill="var(--accent-soft)"/>
+            <path d="m63.3 111.7 1.9 1.9 3.6-3.8" stroke="var(--accent)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <div class="dial-center tabular">
+            <strong>260°</strong>
+            <span>Vault dial</span>
+          </div>
+        </div>
+        <div class="dial-copy">
+          <h2>Material 3 × One UI, live.</h2>
+          <p>Tap a wallpaper swatch to preview how Orbit adapts on Android 12+ while keeping every text pair WCAG AA legible and true-dark OLED sharp.</p>
+          <div class="dot-legend">
+            <span><i style="background:var(--cat-images)"></i>Images</span>
+            <span><i style="background:var(--cat-videos)"></i>Videos</span>
+            <span><i style="background:var(--cat-audio)"></i>Audio</span>
+            <span><i style="background:var(--cat-docs)"></i>Docs</span>
+          </div>
+          <div class="seed-row" role="group" aria-label="Dynamic color preview">
+            <span class="seed-label">Wallpaper seed:</span>
+            <button class="seed-pill" type="button" data-seed="blue" aria-pressed="true"><span class="seed-swatch" style="background:#0B57D0"></span>Blue</button>
+            <button class="seed-pill" type="button" data-seed="emerald" aria-pressed="false"><span class="seed-swatch" style="background:#1F7A4D"></span>Emerald</button>
+            <button class="seed-pill" type="button" data-seed="violet" aria-pressed="false"><span class="seed-swatch" style="background:#6D28D9"></span>Violet</button>
+            <button class="seed-pill" type="button" data-seed="amber" aria-pressed="false"><span class="seed-swatch" style="background:#9A4406"></span>Amber</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel jewel-panel" aria-label="Jewel-tonal category cards">
+        <div class="jewel-grid">
+          <div class="jewel-card">
+            <div class="jewel-badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3.2"/><circle cx="8.8" cy="9.4" r="1.5"/><path d="m4.5 17 4.7-4.4a1.4 1.4 0 0 1 1.9 0l2 1.9 1.6-1.5a1.4 1.4 0 0 1 1.9 0l3.2 3"/></svg>
+            </div>
+            <div class="jewel-meta">
+              <strong>Images</strong>
+              <span class="tabular">Masonry · Natural shape</span>
+            </div>
+          </div>
+          <div class="jewel-card videos">
+            <div class="jewel-badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5.5" width="17" height="13" rx="3"/><path d="m10 9.4 5 2.6-5 2.6V9.4Z"/></svg>
+            </div>
+            <div class="jewel-meta">
+              <strong>Videos</strong>
+              <span class="tabular">Streamed · Zero plaintext</span>
+            </div>
+          </div>
+          <div class="jewel-card audio">
+            <div class="jewel-badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17.5V6.5l10-2v11"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></svg>
+            </div>
+            <div class="jewel-meta">
+              <strong>Audio</strong>
+              <span class="tabular">Background · Speed & tracks</span>
+            </div>
+          </div>
+          <div class="jewel-card docs">
+            <div class="jewel-badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3.8H7.5a2 2 0 0 0-2 2v12.4a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8.8L14 3.8Z"/><path d="M14 3.8v5h5M8.5 13h7M8.5 16.5h4.5"/></svg>
+            </div>
+            <div class="jewel-meta">
+              <strong>Documents</strong>
+              <span class="tabular">PDF · Office · On-device OCR</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="proof wrap" aria-label="Privacy at a glance">
-    <div class="proof-item"><strong>No Orbit account</strong><span>Sign in with your own Telegram account, or open a local vault.</span></div>
-    <div class="proof-item"><strong>No analytics SDK</strong><span>No telemetry, ads, or crash tracking inside the app.</span></div>
-    <div class="proof-item"><strong>Encrypted first</strong><span>Files, names, thumbnails, and folders are locked before storage.</span></div>
-    <div class="proof-item"><strong>24 words to restore</strong><span>Your recovery phrase restores the vault on a new phone.</span></div>
+    <div class="proof-item"><strong>No Orbit account</strong><span>Sign in with your own Telegram account, or keep a local vault.</span></div>
+    <div class="proof-item"><strong>No analytics SDK</strong><span>Zero telemetry, ads, fonts CDN, or crash tracking anywhere.</span></div>
+    <div class="proof-item"><strong>Encrypted first</strong><span>Files, names, thumbnails, and metadata are locked before storage.</span></div>
+    <div class="proof-item"><strong>24 words to restore</strong><span>Your recovery phrase brings the vault back on a new phone.</span></div>
   </section>
 
   <section class="section wrap" id="features">
     <p class="kicker">Built for real files</p>
     <h2>A gallery that feels native. A vault that stays private.</h2>
-    <p class="section-lead">Orbit is not a camera roll with a lock screen. Every part of the app is built around encrypted local files, fast browsing, and controls that sit where your thumb already is.</p>
+    <p class="section-lead">Every surface pairs One UI’s thumb-friendly focus blocks with Material 3 tonal hierarchy, spring physics, and bundled Plus Jakarta Sans typography — with full Devanagari support for Hindi.</p>
     <div class="feature-grid">
       <article class="card">
-        <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="8.7" cy="9.4" r="1.5"/><path d="m4.5 17 4.7-4.4a1.4 1.4 0 0 1 1.9 0l2 1.9 1.6-1.5a1.4 1.4 0 0 1 1.9 0l3.2 3"/></svg></div>
+        <div class="icon-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 17.5A8 8 0 1 1 18.5 17.5"/><path d="M12 12l4-4"/><circle cx="12" cy="12" r="1.4"/></svg></div>
+        <h3>260° Storage dial</h3>
+        <p>See Images, Videos, Audio, Documents, and Other at a glance on both Home and Storage with glowing proportional arcs.</p>
+      </article>
+      <article class="card">
+        <div class="icon-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="8.7" cy="9.4" r="1.5"/><path d="m4.5 17 4.7-4.4a1.4 1.4 0 0 1 1.9 0l2 1.9 1.6-1.5a1.4 1.4 0 0 1 1.9 0l3.2 3"/></svg></div>
         <h3>Natural-shape gallery</h3>
-        <p>A gap-free masonry grid for images, pinned date headers, grouped list rows, and a draggable month scrubber.</p>
+        <p>4dp masonry gutters, M3 Expressive tonal filter pills, pinned date headers, grouped list cards, and a month scrubber.</p>
       </article>
       <article class="card">
-        <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 12s3.3-5.8 9.2-5.8S21.2 12 21.2 12s-3.3 5.8-9.2 5.8S2.8 12 2.8 12Z"/><circle cx="12" cy="12" r="2.7"/></svg></div>
-        <h3>Viewer made for thumbs</h3>
-        <p>Floating controls, a thumbnail filmstrip, one bottom action pill, details in a sheet, and swipe down to close.</p>
+        <div class="icon-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9 4 4 0 0 1-4.5-4.5A4 4 0 0 1 12 3Z"/><circle cx="8.5" cy="10.5" r="1"/><circle cx="10.5" cy="15.5" r="1"/><circle cx="15" cy="14" r="1"/></svg></div>
+        <h3>Android 12+ dynamic color</h3>
+        <p>Orbit pulls your wallpaper accent automatically and clamps every text pair to WCAG AA contrast — or toggle back to Orbit Blue.</p>
       </article>
       <article class="card">
-        <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.2v13.6a.5.5 0 0 0 .76.43l10.6-6.8a.5.5 0 0 0 0-.86L8.76 4.77A.5.5 0 0 0 8 5.2Z"/></svg></div>
-        <h3>Encrypted streaming player</h3>
-        <p>Pause and seek without writing a full plaintext video to disk. Subtitles, tracks, speed, PiP, and background audio.</p>
-      </article>
-      <article class="card">
-        <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2"/></svg></div>
-        <h3>Private backup, owned by you</h3>
-        <p>New vaults store encrypted parts in a private Telegram channel you control. No Orbit server in the middle.</p>
+        <div class="icon-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.4"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2"/></svg></div>
+        <h3>Private Telegram backup</h3>
+        <p>New vaults save encrypted parts in a private Telegram channel you own. No Orbit server ever sits in the middle.</p>
       </article>
     </div>
   </section>
 
-  <section class="showcase section" id="viewer">
+  <section class="section section-alt" id="viewer">
     <div class="wrap">
       <article class="split">
         <div class="split-copy">
-          <p class="kicker">Viewer</p>
-          <h2>Look first. Actions stay within reach.</h2>
-          <p>The photo stays edge to edge while the controls float above it like glass. The things you reach for most live at the bottom.</p>
+          <p class="kicker">Editorial Home &amp; Dial</p>
+          <h2>Everything important fits right above your thumb.</h2>
+          <p>The redesigned Home pairs a two-tier header and clean search pill with a compact radial dial card, magazine-style Recent strip, and jewel-tonal Categories that stay visible above the floating dock.</p>
           <ul class="checks">
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>A thumbnail filmstrip shows where you are and jumps anywhere on tap.</span></li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Favorite, rotate, details, share, and delete sit in one bottom pill.</span></li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Secondary actions open in an anchored dark menu with dotted separators.</span></li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Drag down to dismiss. A short drag springs back, and zoomed photos stay put.</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Integrated + Import and New folder actions sit cleanly beside your vault dial.</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>True-dark #080808 OLED canvas with sculptural #1D2026 focus blocks.</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Unified Sort | Filter | View capsule above grouped One UI file rows.</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Matching light and dark Android launch screens with zero white flash.</span></li>
           </ul>
         </div>
         <div class="shots">
-          <figure class="phone"><img src="img/viewer.png" width="1080" height="2400" loading="lazy" alt="Orbit viewer with filmstrip and bottom action pill"></figure>
-          <figure class="phone tilt"><img src="img/details.png" width="1080" height="2400" loading="lazy" alt="Orbit details sheet with preview, date, file facts, and rename"></figure>
+          <figure class="phone">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="img/library-dark.png">
+              <img src="img/library.png" width="975" height="2110" loading="lazy" alt="Orbit 0.31.0 Home screen with dial and jewel-tonal categories">
+            </picture>
+          </figure>
+          <figure class="phone tilt"><img src="img/storage.png" width="975" height="2110" loading="lazy" alt="Orbit Storage screen with 108dp radial dial and category breakdown"></figure>
         </div>
       </article>
 
       <article class="split reverse">
         <div class="split-copy">
-          <p class="kicker">Gallery</p>
-          <h2>Every photo keeps its own shape.</h2>
-          <p>The masonry grid packs images at their natural aspect ratio into the shortest column, so tall screenshots and wide landscapes sit together without blank bands.</p>
+          <p class="kicker">Viewer</p>
+          <h2>Look first. Actions stay within reach.</h2>
+          <p>Photos float edge to edge on pure black while balanced single-rim glass chrome fades away. Drag up to peek at details with spring snap-back, or drag down to close.</p>
           <ul class="checks">
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Six categories with real counts and sizes, plus recent photo cards.</span></li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Pinned date headers, select-all per day, grouped list rows, and a month scrubber.</span></li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Search names, tags, and text pulled from photos and PDFs by on-device OCR.</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Thumbnail filmstrip with crisp spacing jumps anywhere on tap.</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Favorite, rotate, details, share, and delete sit inside one bottom pill.</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Bottom-anchored One UI confirmation dialogs keep destructive taps reachable.</span></li>
           </ul>
         </div>
         <div class="shots">
-          <figure class="phone tilt"><img src="img/library.png" width="1080" height="2400" loading="lazy" alt="Orbit home screen"></figure>
-          <figure class="phone"><img src="img/images.png" width="1080" height="2400" loading="lazy" alt="Orbit Images masonry grid"></figure>
+          <figure class="phone"><img src="img/viewer.png" width="975" height="2110" loading="lazy" alt="Orbit photo viewer with balanced glass controls and filmstrip"></figure>
+          <figure class="phone tilt"><img src="img/details.png" width="1080" height="2400" loading="lazy" alt="Orbit details sheet with preview, date, file facts, and rename"></figure>
         </div>
       </article>
 
       <article class="split">
         <div class="split-copy">
-          <p class="kicker">Playback and settings</p>
-          <h2>Video controls that stay out of the frame.</h2>
-          <p>Stream straight from the encrypted vault, then shape the player around how you watch. Viewer settings live in a bottom sheet you can reach with one hand.</p>
+          <p class="kicker">Playback &amp; Gallery</p>
+          <h2>Encrypted streaming without clutter.</h2>
+          <p>Videos and audio stream straight through a private loopback server without writing a full plaintext copy to disk. Viewer settings sit in a one-hand bottom sheet.</p>
           <ul class="checks">
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Autoplay and loop toggles save to the encrypted settings table.</span></li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>One compact bottom pill for play, mute, speed, tracks, and More; fit, orientation, background, PiP, lock, and fullscreen live in a bottom sheet.</span></li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Brightness and volume gestures with thin line icons across every control.</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Speed, subtitles, tracks, PiP, background playback, and fit/orientation sheets.</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Brightness and volume edge gestures with clean rounded line icons.</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Search names, tags, and on-device OCR text from photos and PDFs.</span></li>
           </ul>
         </div>
         <div class="shots">
-          <figure class="phone"><img src="img/video.png" width="1080" height="2400" loading="lazy" alt="Orbit video player with custom line icons"></figure>
-          <figure class="phone tilt"><img src="img/viewer-settings.png" width="1080" height="2400" loading="lazy" alt="Orbit viewer settings bottom sheet"></figure>
+          <figure class="phone"><img src="img/video.png" width="1080" height="2400" loading="lazy" alt="Orbit video player with compact bottom pill"></figure>
+          <figure class="phone tilt"><img src="img/recent.png" width="975" height="2110" loading="lazy" alt="Orbit Recent screen with M3 Expressive filter pills and masonry grid"></figure>
         </div>
       </article>
     </div>
@@ -560,46 +1211,48 @@
 
   <section class="section wrap" id="screens">
     <p class="kicker">Screens</p>
-    <h2>Clean home. Full-feature vault.</h2>
-    <p class="section-lead">Captured from the current Android build. Light and dark themes follow the system or a saved choice in Settings.</p>
+    <h2>Every surface, redesigned together.</h2>
+    <p class="section-lead">Light, true-dark OLED, and dynamic wallpaper color modes share one cohesive Material 3 × One UI design system. Switch the site theme above to compare.</p>
     <div class="screens-grid">
-      <figure><div class="phone"><img src="img/welcome.png" width="1080" height="2400" loading="lazy" alt="Orbit welcome screen"></div><figcaption>Welcome</figcaption></figure>
-      <figure>
-        <div class="phone"><picture><source media="(prefers-color-scheme: dark)" srcset="img/library-dark.png"><img src="img/library.png" width="1080" height="2400" loading="lazy" alt="Orbit home screen"></picture></div>
-        <figcaption>Home</figcaption>
-      </figure>
-      <figure><div class="phone"><img src="img/images.png" width="1080" height="2400" loading="lazy" alt="Images grid"></div><figcaption>Images</figcaption></figure>
-      <figure><div class="phone"><img src="img/list.png" width="1080" height="2400" loading="lazy" alt="Grouped file list with pinned date header"></div><figcaption>List</figcaption></figure>
-      <figure><div class="phone"><img src="img/viewer.png" width="1080" height="2400" loading="lazy" alt="Image viewer"></div><figcaption>Viewer</figcaption></figure>
-      <figure><div class="phone"><img src="img/details.png" width="1080" height="2400" loading="lazy" alt="File details"></div><figcaption>Details</figcaption></figure>
-      <figure><div class="phone"><img src="img/video.png" width="1080" height="2400" loading="lazy" alt="Video player"></div><figcaption>Video</figcaption></figure>
-      <figure><div class="phone"><img src="img/video-more.png" width="1080" height="2400" loading="lazy" alt="Video options bottom sheet"></div><figcaption>Player options</figcaption></figure>
-      <figure><div class="phone"><img src="img/viewer-settings.png" width="1080" height="2400" loading="lazy" alt="Viewer settings"></div><figcaption>Viewer settings</figcaption></figure>
+      <figure><div class="phone"><img src="img/welcome.png" width="975" height="2110" loading="lazy" alt="Orbit welcome screen with concentric expressive halo rings"></div><figcaption>Welcome<span>Concentric halo rings</span></figcaption></figure>
+      <figure><div class="phone"><img src="img/library.png" width="975" height="2110" loading="lazy" alt="Orbit Home light mode"></div><figcaption>Home · Light<span>Dial &amp; jewel categories</span></figcaption></figure>
+      <figure><div class="phone"><img src="img/library-dark.png" width="975" height="2110" loading="lazy" alt="Orbit Home true-dark OLED mode"></div><figcaption>Home · OLED Dark<span>#080808 canvas</span></figcaption></figure>
+      <figure><div class="phone"><img src="img/library-dynamic.png" width="975" height="2110" loading="lazy" alt="Orbit Home with emerald wallpaper dynamic color"></div><figcaption>Dynamic Color<span>Android 12+ seed</span></figcaption></figure>
+      <figure><div class="phone"><img src="img/storage.png" width="975" height="2110" loading="lazy" alt="Orbit Storage screen with radial dial"></div><figcaption>Storage<span>108dp radial dial</span></figcaption></figure>
+      <figure><div class="phone"><img src="img/recent.png" width="975" height="2110" loading="lazy" alt="Orbit Recent screen masonry grid"></div><figcaption>Recent<span>Expressive filter pills</span></figcaption></figure>
+      <figure><div class="phone"><img src="img/list.png" width="975" height="2110" loading="lazy" alt="Orbit Home scrolled grouped file list"></div><figcaption>Grouped List<span>One UI rows &amp; capsule</span></figcaption></figure>
+      <figure><div class="phone"><img src="img/settings.png" width="975" height="2110" loading="lazy" alt="Orbit Settings light mode"></div><figcaption>Settings · Light<span>Vault status hero</span></figcaption></figure>
+      <figure><div class="phone"><img src="img/settings-dark.png" width="975" height="2110" loading="lazy" alt="Orbit Settings true-dark OLED mode"></div><figcaption>Settings · Dark<span>Devanagari &amp; seed dot</span></figcaption></figure>
+      <figure><div class="phone"><img src="img/confirm-dialog.png" width="975" height="2110" loading="lazy" alt="Orbit bottom-anchored confirmation dialog"></div><figcaption>Confirm Dialog<span>Thumb-zone anchored</span></figcaption></figure>
+      <figure><div class="phone"><img src="img/viewer.png" width="975" height="2110" loading="lazy" alt="Orbit dark photo viewer"></div><figcaption>Viewer<span>Single-rim glass chrome</span></figcaption></figure>
+      <figure><div class="phone"><img src="img/video.png" width="1080" height="2400" loading="lazy" alt="Orbit video player"></div><figcaption>Video Player<span>Encrypted streaming</span></figcaption></figure>
     </div>
-    <p class="note">Screens are from Orbit 0.30.0 on Android 14. The latest tagged release may be one step behind main while a new build is prepared.</p>
+    <p class="note">Screens reflect Orbit 0.31.0 (video player and details captures from the unchanged 0.30.x Android build).</p>
   </section>
 
-  <section class="section wrap" id="install">
-    <p class="kicker">Install</p>
-    <h2>Four steps on your phone.</h2>
-    <div class="steps">
-      <ol class="step-list">
-        <li><div><strong>Download the APK</strong>Tap Download Orbit for Android above, or scan the QR code.</div></li>
-        <li><div><strong>Open the file</strong>Open the downloaded APK when it finishes.</div></li>
-        <li><div><strong>Allow the install</strong>If Android asks, allow installs from your browser or file manager. If Play Protect warns about an unknown app, choose More details, then Install anyway.</div></li>
-        <li><div><strong>Create or restore</strong>Open Orbit, sign in with Telegram using your phone number and code, then create a new vault or restore one with your 24-word phrase. Existing local vaults can move to Telegram from Settings.</div></li>
-      </ol>
-      <div class="install-card">
-        <h3>Scan to download</h3>
-        <p>Point your Android camera at the code and tap the link.</p>
-        <div class="qr-row">
-          <img src="download-qr.png" width="140" height="140" alt="QR code to download Orbit">
-          <span>Android 8.0 or newer · 64-bit phone · MIT licensed · Keep extra copies of important files.</span>
+  <section class="section section-alt" id="install">
+    <div class="wrap">
+      <p class="kicker">Install</p>
+      <h2>Four steps on your phone.</h2>
+      <div class="steps">
+        <ol class="step-group">
+          <li><span class="step-num tabular" aria-hidden="true">1</span><div><strong>Download the APK</strong>Tap Download Orbit for Android above, or scan the QR code.</div></li>
+          <li><span class="step-num tabular" aria-hidden="true">2</span><div><strong>Open the file</strong>Launch the downloaded Orbit.apk when it finishes.</div></li>
+          <li><span class="step-num tabular" aria-hidden="true">3</span><div><strong>Allow the install</strong>If Android asks, allow installs from your browser or file manager. If Play Protect warns about an unknown app, choose More details, then Install anyway.</div></li>
+          <li><span class="step-num tabular" aria-hidden="true">4</span><div><strong>Create or restore</strong>Sign in with Telegram using your phone number and code, then create a new vault or restore one with your 24-word phrase. Existing vaults update right in place.</div></li>
+        </ol>
+        <div class="install-card">
+          <h3>Scan to download</h3>
+          <p>Point your Android camera at the code and tap the link.</p>
+          <div class="qr-row">
+            <img src="download-qr.png" width="140" height="140" alt="QR code to download Orbit">
+            <span>Android 8.0 or newer · 64-bit phone · Same Orbit signing key (updates keep your vault) · MIT licensed.</span>
+          </div>
         </div>
       </div>
-    </div>
-    <div class="warn">
-      <strong>This is an early preview.</strong> Files are encrypted on your phone before storage, and new vaults keep the encrypted parts in your own private Telegram channel. Android backup and device transfer stay off. Existing local vaults remain readable and can move to Telegram from Settings. Sharing writes a temporary unlocked copy that Orbit clears before the next share and on startup. Keep copies of important files elsewhere. Live Telegram checks cover sign-in, channel setup, and single-part upload and read-back; large transfers, process-kill resume, rate limits, second-device restore, and restored remote video playback still need real-device testing. There is no independent security audit yet.
+      <div class="warn">
+        <strong>This is an early preview.</strong> Files are encrypted on your phone before storage, and new vaults keep the encrypted parts in your own private Telegram channel. Android backup and device transfer stay off. Existing local vaults remain readable and can move to Telegram from Settings. Sharing writes a temporary unlocked copy that Orbit clears before the next share and on startup. Keep extra copies of important files elsewhere. Live Telegram checks cover sign-in, channel setup, and single-part upload and read-back; large transfers, process-kill resume, rate limits, second-device restore, and restored remote video playback still need real-device testing. There is no independent security audit yet.
+      </div>
     </div>
   </section>
 </main>
@@ -619,19 +1272,92 @@
 </footer>
 
 <script>
-fetch('https://api.github.com/repos/SachinD6/orbit/releases?per_page=100')
-  .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
-  .then(function (releases) {
-    var count = releases.reduce(function (sum, release) {
-      return sum + release.assets.reduce(function (n, asset) {
-        return n + (asset.name === 'Orbit.apk' ? asset.download_count : 0);
+(function () {
+  var root = document.documentElement;
+  var toggle = document.getElementById('themeToggle');
+  var moon = document.getElementById('themeIconMoon');
+  var sun = document.getElementById('themeIconSun');
+  var heroHome = document.getElementById('heroHomeImg');
+  var mediaDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+
+  function isDarkActive() {
+    if (root.dataset.theme === 'dark') return true;
+    if (root.dataset.theme === 'light') return false;
+    return !!(mediaDark && mediaDark.matches);
+  }
+
+  function syncThemeUI() {
+    var dark = isDarkActive();
+    moon.style.display = dark ? 'none' : 'block';
+    sun.style.display = dark ? 'block' : 'none';
+    if (heroHome) {
+      var target = dark ? 'img/library-dark.png' : 'img/library.png';
+      var picSource = heroHome.parentElement && heroHome.parentElement.querySelector('source');
+      if (root.dataset.theme) {
+        if (picSource) picSource.srcset = target;
+        heroHome.src = target;
+      }
+    }
+  }
+
+  toggle.addEventListener('click', function () {
+    root.dataset.theme = isDarkActive() ? 'light' : 'dark';
+    syncThemeUI();
+  });
+  if (mediaDark && mediaDark.addEventListener) {
+    mediaDark.addEventListener('change', syncThemeUI);
+  }
+  syncThemeUI();
+
+  // Dynamic color seed pills
+  var seeds = document.querySelectorAll('.seed-pill');
+  seeds.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var seed = btn.dataset.seed;
+      if (seed === 'blue') {
+        delete root.dataset.seed;
+      } else {
+        root.dataset.seed = seed;
+      }
+      seeds.forEach(function (b) {
+        b.setAttribute('aria-pressed', String(b === btn));
+      });
+    });
+  });
+
+  // Mobile nav menu
+  var menuToggle = document.getElementById('menuToggle');
+  var mobileMenu = document.getElementById('mobileMenu');
+  if (menuToggle && mobileMenu) {
+    menuToggle.addEventListener('click', function () {
+      var open = mobileMenu.classList.toggle('open');
+      menuToggle.setAttribute('aria-expanded', String(open));
+    });
+    mobileMenu.querySelectorAll('a').forEach(function (link) {
+      link.addEventListener('click', function () {
+        mobileMenu.classList.remove('open');
+        menuToggle.setAttribute('aria-expanded', 'false');
+      });
+    });
+  }
+
+  // Live download count from GitHub Releases API (no cookies, no tracking)
+  fetch('https://api.github.com/repos/SachinD6/orbit/releases?per_page=100')
+    .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+    .then(function (releases) {
+      var count = releases.reduce(function (sum, release) {
+        return sum + release.assets.reduce(function (n, asset) {
+          return n + (asset.name === 'Orbit.apk' ? asset.download_count : 0);
+        }, 0);
       }, 0);
-    }, 0);
-    var el = document.getElementById('downloads');
-    el.textContent = ' · ' + count.toLocaleString() + ' downloads';
-    el.hidden = false;
-  })
-  .catch(function () {});
+      var el = document.getElementById('downloads');
+      if (el && count > 0) {
+        el.textContent = ' · ' + count.toLocaleString() + ' downloads';
+        el.hidden = false;
+      }
+    })
+    .catch(function () {});
+})();
 </script>
 </body>
 </html>

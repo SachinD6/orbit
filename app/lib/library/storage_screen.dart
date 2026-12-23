@@ -10,6 +10,7 @@ import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
+import '../ui/theme.dart';
 import '../ui/tokens.dart';
 
 class StorageScreen extends ConsumerStatefulWidget {
@@ -80,6 +81,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final l10n = context.l10n;
     return Scaffold(
       key: const ValueKey('storage-screen'),
@@ -185,35 +187,65 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     final theme = Theme.of(context);
     final l10n = context.l10n;
     final summary = data.summary;
+    final segments = <OrbitStorageSegment>[
+      OrbitStorageSegment(
+        bytes: summary.categoryBytes['images'] ?? 0,
+        color: filterTint(FileFilter.images),
+      ),
+      OrbitStorageSegment(
+        bytes: summary.categoryBytes['videos'] ?? 0,
+        color: filterTint(FileFilter.videos),
+      ),
+      OrbitStorageSegment(
+        bytes: summary.categoryBytes['audio'] ?? 0,
+        color: filterTint(FileFilter.audio),
+      ),
+      OrbitStorageSegment(
+        bytes: summary.categoryBytes['documents'] ?? 0,
+        color: filterTint(FileFilter.documents),
+      ),
+      OrbitStorageSegment(
+        bytes: summary.categoryBytes['other'] ?? 0,
+        color: filterTint(FileFilter.other),
+      ),
+    ];
     return OrbitCard(
       child: Padding(
         padding: const EdgeInsets.all(OrbitSpacing.four),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: [
-            Text(
-              l10n.storageStoredInVault,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: OrbitColors.textSecondary,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.6,
-              ),
+            OrbitStorageDial(
+              totalBytes: summary.liveBytes,
+              segments: segments,
+              size: 108,
+              totalKey: const ValueKey('storage-total'),
             ),
-            const SizedBox(height: OrbitSpacing.one),
-            Text(
-              formatBytes(summary.liveBytes),
-              key: const ValueKey('storage-total'),
-              style: theme.textTheme.displaySmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.8,
-              ),
-            ),
-            const SizedBox(height: OrbitSpacing.two),
-            Text(
-              '${l10n.filesCount(data.counts.files)} · '
-              '${l10n.foldersCount(data.counts.folders)}',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: OrbitColors.textSecondary,
+            const SizedBox(width: OrbitSpacing.four),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    l10n.storageStoredInVault,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: OrbitColors.textSecondary,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                  const SizedBox(height: OrbitSpacing.two),
+                  Text(
+                    '${l10n.filesCount(data.counts.files)} · '
+                    '${l10n.foldersCount(data.counts.folders)}',
+                    style: orbitTabularStyle(
+                      theme.textTheme.bodyMedium?.copyWith(
+                        color: OrbitColors.textPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -259,8 +291,10 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
             Text(
               formatBytes(summary.trashBytes),
               key: const ValueKey('storage-trash-size'),
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
+              style: orbitTabularStyle(
+                theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ],
@@ -344,15 +378,17 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
             const SizedBox(width: OrbitSpacing.two),
             Text(
               formatBytes(bytes),
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w600,
+              style: orbitTabularStyle(
+                theme.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
         ),
         const SizedBox(height: OrbitSpacing.one),
         ClipRRect(
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: BorderRadius.circular(OrbitRadii.full),
           child: LinearProgressIndicator(
             value: ratio,
             minHeight: 8,
@@ -482,8 +518,10 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
                       const SizedBox(width: OrbitSpacing.three),
                       Text(
                         formatBytes(entry.size),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w600,
+                        style: orbitTabularStyle(
+                          theme.textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ],
@@ -545,14 +583,18 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
           children: [
             Text(
               l10n.storageCopiesEach(group.count, formatBytes(group.size)),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
+              style: orbitTabularStyle(
+                theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
             Text(
               l10n.storageReclaim(formatBytes(group.wastedBytes)),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: OrbitColors.textSecondary,
+              style: orbitTabularStyle(
+                theme.textTheme.bodySmall?.copyWith(
+                  color: OrbitColors.textSecondary,
+                ),
               ),
             ),
           ],
@@ -597,8 +639,10 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
                 const SizedBox(width: OrbitSpacing.three),
                 Text(
                   formatBytes(file.size),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w600,
+                  style: orbitTabularStyle(
+                    theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],

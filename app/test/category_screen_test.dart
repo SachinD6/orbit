@@ -569,6 +569,7 @@ void main() {
     ]) {
       final tile = find.byKey(ValueKey('category-$name'));
       await tester.ensureVisible(tile);
+      await tester.pumpAndSettle();
       await tester.tap(tile);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
@@ -841,8 +842,8 @@ void main() {
         stacked++;
         expect(
           tiles[i].top - tiles[i - 1].bottom,
-          closeTo(2, 0.01),
-          reason: 'tiles should touch across the 2dp grid gap',
+          closeTo(4, 0.01),
+          reason: 'tiles should touch across the 4dp grid gap',
         );
         expect(tiles[i].width, closeTo(tiles[i - 1].width, 0.01));
       }

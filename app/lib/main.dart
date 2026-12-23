@@ -66,6 +66,20 @@ final themeModeProvider = StreamProvider<ThemeMode>(
   (ref) => ref.watch(themeModeStoreProvider).watch(),
 );
 
+final dynamicColorStoreProvider = Provider<DynamicColorStore>(
+  (ref) => DynamicColorStore(ref.watch(databaseProvider)),
+);
+
+final dynamicColorEnabledProvider = StreamProvider<bool>(
+  (ref) => ref.watch(dynamicColorStoreProvider).watch(),
+);
+
+final platformDynamicSeedProvider = FutureProvider<Color?>(
+  (ref) => Platform.isAndroid
+      ? OrbitDynamicColorBridge.getSeedColor()
+      : Future<Color?>.value(null),
+);
+
 final localeStoreProvider = Provider<LocaleStore>(
   (ref) => LocaleStore(ref.watch(databaseProvider)),
 );
@@ -652,6 +666,12 @@ class _OrbitAppState extends ConsumerState<OrbitApp>
             Brightness.dark;
     final dark =
         mode == ThemeMode.dark || (mode == ThemeMode.system && platformDark);
+    final dynamicEnabled =
+        ref.watch(dynamicColorEnabledProvider).valueOrNull ?? true;
+    final seed = ref.watch(platformDynamicSeedProvider).valueOrNull;
+    final dynamicSeed = dynamicEnabled ? seed : null;
+    final theme = orbitTheme(dark: dark, dynamicSeed: dynamicSeed);
+    final overlayStyle = orbitOverlayStyle(dark: dark);
     return MaterialApp(
       scaffoldMessengerKey: _shareScaffoldMessengerKey,
       title: 'Orbit',
@@ -660,10 +680,10 @@ class _OrbitAppState extends ConsumerState<OrbitApp>
       supportedLocales: AppLocalizations.supportedLocales,
       localeResolutionCallback: resolveAppLocale,
       locale: locale,
-      theme: orbitTheme(dark: dark),
+      theme: theme,
       themeMode: ThemeMode.light,
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
-        value: orbitOverlayStyle(dark: dark),
+        value: overlayStyle,
         child: session == null
             ? (child ?? const SizedBox.shrink())
             : _AppLockGate(child: child ?? const SizedBox.shrink()),
