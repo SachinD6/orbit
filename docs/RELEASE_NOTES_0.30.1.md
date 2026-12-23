@@ -12,11 +12,11 @@ of countries.
 
 ## Verification
 
-- Release APK: 56,019,871 bytes (56.0 MB), versionCode 39, versionName 0.30.1,
+- Release APK: 56,019,799 bytes (56.0 MB), versionCode 39, versionName 0.30.1,
   signed with the Orbit release key (`CN=Orbit`, certificate SHA-256
   `16c7f9a8ea21653625cf56ebc8fd95e7b4ce0cb9a63b574cfb44f83164bece23`),
   arm64-v8a and x86_64, `libtdjson.so` arm64 only, minSdk 26.
-- SHA-256 of `Orbit.apk`: f127befc29cf876daaaae6bbdff69fbfd7ba51da03de99d2610cee2d237ca69a
+- SHA-256 of `Orbit.apk`: c2040a573ba9001e73644fc9d1d4ba4ef342be61a9ef51fc0d3341e4668320ae
 - Built-in credential check: both `ORBIT_TELEGRAM_API_ID` and
   `ORBIT_TELEGRAM_API_HASH` are present in `lib/arm64-v8a/libapp.so`.
 - Full app suite: 863 tests passed, 2 skipped by design
