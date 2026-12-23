@@ -31,11 +31,11 @@ typography.
 
 ## Verification
 
-- Release APK: 56,355,208 bytes (56.4 MB), versionCode 40, versionName 0.31.0,
+- Release APK: 56,355,104 bytes (56.4 MB), versionCode 40, versionName 0.31.0,
   signed with the Orbit release key (`CN=Orbit`, certificate SHA-256
   `16c7f9a8ea21653625cf56ebc8fd95e7b4ce0cb9a63b574cfb44f83164bece23`),
   arm64-v8a and x86_64, `libtdjson.so` arm64 only, minSdk 26, targetSdk 34.
-- SHA-256 of `Orbit.apk`: da03be41ef527f12742c6685dfbcee72e4a08037ff773891a76783be02a64e04
+- SHA-256 of `Orbit.apk`: 91e4b50c2872dedd449c8d1134a238ea52837d57a946a1993ce67df517f9872f
 - Built-in credential check: both `ORBIT_TELEGRAM_API_ID` and
   `ORBIT_TELEGRAM_API_HASH` are present in `lib/arm64-v8a/libapp.so`.
 - Full app suite: 870 tests passed, 2 skipped by design
