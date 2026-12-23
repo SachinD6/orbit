@@ -11,6 +11,7 @@ import '../main.dart';
 import '../ocr/ocr_service.dart';
 import '../ocr/tagging.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 
 const Set<String> _ocrImageExtensions = {
@@ -310,7 +311,7 @@ class _OcrSheetState extends ConsumerState<OcrSheet> {
   ) {
     return Row(
       children: [
-        Icon(Icons.document_scanner_outlined, color: OrbitColors.accent),
+        OrbitIcon(OrbitGlyph.scan, color: OrbitColors.accent),
         const SizedBox(width: OrbitSpacing.two),
         Expanded(
           child: Text(l10n.ocrSheetTitle, style: theme.textTheme.titleLarge),
@@ -319,7 +320,7 @@ class _OcrSheetState extends ConsumerState<OcrSheet> {
           key: const ValueKey('ocr-close'),
           tooltip: l10n.actionClose,
           onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.close_rounded),
+          icon: const OrbitIcon(OrbitGlyph.close),
         ),
       ],
     );
@@ -338,7 +339,7 @@ class _OcrSheetState extends ConsumerState<OcrSheet> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.lock_outline, size: 16, color: OrbitColors.accent),
+          OrbitIcon(OrbitGlyph.lock, size: 16, color: OrbitColors.accent),
           const SizedBox(width: OrbitSpacing.two),
           Expanded(
             child: Text(l10n.ocrNotice, style: theme.textTheme.bodySmall),
@@ -489,7 +490,7 @@ class _OcrSheetState extends ConsumerState<OcrSheet> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  deleteIcon: const Icon(Icons.close_rounded, size: 18),
+                  deleteIcon: const OrbitIcon(OrbitGlyph.close, size: 18),
                   deleteButtonTooltipMessage:
                       l10n.ocrRemoveTagSemantics(entry.tag),
                   onDeleted:
@@ -533,7 +534,7 @@ class _OcrSheetState extends ConsumerState<OcrSheet> {
                         color: OrbitColors.onAccent,
                       ),
                     )
-                  : const Icon(Icons.add_rounded),
+                  : const OrbitIcon(OrbitGlyph.add),
             ),
           ],
         ),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../ui/liquid_glass.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 
 class SelectionAction {
@@ -10,10 +12,14 @@ class SelectionAction {
     required this.label,
     required this.onTap,
     this.danger = false,
+    this.glyph,
+    this.filledGlyph = false,
   });
 
   final Key key;
   final IconData icon;
+  final OrbitGlyph? glyph;
+  final bool filledGlyph;
   final String label;
   final VoidCallback onTap;
   final bool danger;
@@ -34,34 +40,55 @@ class FileSelectionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       key: const ValueKey('selection-bar'),
-      color: OrbitColors.surfaceRaised,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: OrbitColors.hairline.withOpacity(0.5)),
-          ),
+      type: MaterialType.transparency,
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(
+          OrbitSpacing.three,
+          0,
+          OrbitSpacing.three,
+          OrbitSpacing.three,
         ),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: OrbitSpacing.two,
-              vertical: OrbitSpacing.one,
-            ),
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              spacing: OrbitSpacing.one,
-              runSpacing: OrbitSpacing.one,
-              children: [
-                for (final action in actions)
-                  _ActionButton(
-                    action: action,
-                    busy: action.key == busyKey,
-                    enabled: busyKey == null,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(
+              child: GlassSurface(
+                borderRadius: BorderRadius.circular(OrbitRadii.nav),
+                blur: 0,
+                tint: OrbitColors.toastBackground,
+                opacity: 0.96,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(
+                      OrbitColors.isDark ? 0.32 : 0.18,
+                    ),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
                   ),
-              ],
+                ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: OrbitSpacing.two,
+                    vertical: OrbitSpacing.one + 2,
+                  ),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: OrbitSpacing.one,
+                    runSpacing: OrbitSpacing.one,
+                    children: [
+                      for (final action in actions)
+                        _ActionButton(
+                          action: action,
+                          busy: action.key == busyKey,
+                          enabled: busyKey == null,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -99,7 +126,8 @@ class _ActionButtonState extends State<_ActionButton> {
   @override
   Widget build(BuildContext context) {
     final action = widget.action;
-    final color = action.danger ? OrbitColors.danger : OrbitColors.textPrimary;
+    final color =
+        action.danger ? OrbitViewerColors.danger : OrbitColors.toastForeground;
     final enabled = widget.enabled && !widget.busy;
     final reduceMotion = MediaQuery.of(context).disableAnimations;
     final radius = BorderRadius.circular(OrbitRadii.medium);
@@ -133,7 +161,7 @@ class _ActionButtonState extends State<_ActionButton> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(
                 minWidth: 64,
-                maxWidth: 104,
+                maxWidth: 132,
                 minHeight: 52,
               ),
               child: Padding(
@@ -153,6 +181,13 @@ class _ActionButtonState extends State<_ActionButton> {
                           strokeWidth: 2,
                           color: color,
                         ),
+                      )
+                    else if (action.glyph != null)
+                      OrbitIcon(
+                        action.glyph!,
+                        size: 22,
+                        color: color,
+                        filled: action.filledGlyph,
                       )
                     else
                       Icon(action.icon, size: 22, color: color),

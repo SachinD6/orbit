@@ -871,6 +871,12 @@ abstract class AppLocalizations {
   /// **'What\'s new'**
   String get updateWhatsNew;
 
+  /// No description provided for @updateHighlightsFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Bug fixes and performance improvements.'**
+  String get updateHighlightsFallback;
+
   /// No description provided for @updateVersionOnly.
   ///
   /// In en, this message translates to:
@@ -3858,6 +3864,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Dimensions'**
   String get viewerDetailsDimensions;
+
+  /// No description provided for @viewerSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Viewer settings'**
+  String get viewerSettingsTitle;
+
+  /// No description provided for @viewerThumbnailSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Show image {current} of {total}, {name}'**
+  String viewerThumbnailSemantics(int current, int total, String name);
+
+  /// No description provided for @viewerSettingsTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Viewer settings'**
+  String get viewerSettingsTooltip;
+
+  /// No description provided for @viewerFilmstripTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Thumbnail strip'**
+  String get viewerFilmstripTitle;
+
+  /// No description provided for @viewerFilmstripBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Show nearby thumbnails above the actions.'**
+  String get viewerFilmstripBody;
+
+  /// No description provided for @viewerAutoplayTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Autoplay videos'**
+  String get viewerAutoplayTitle;
+
+  /// No description provided for @viewerAutoplayBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Start videos as soon as they open.'**
+  String get viewerAutoplayBody;
+
+  /// No description provided for @viewerLoopTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Loop videos'**
+  String get viewerLoopTitle;
+
+  /// No description provided for @viewerLoopBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart a video when it ends.'**
+  String get viewerLoopBody;
+
+  /// No description provided for @viewerSettingsSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save viewer settings.'**
+  String get viewerSettingsSaveFailed;
 
   /// No description provided for @viewerFileStillSafeInVault.
   ///

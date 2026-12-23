@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../ui/components.dart';
+import '../ui/orbit_icons.dart';
 import 'onboarding_theme.dart';
 
 class WelcomeStep extends StatelessWidget {
@@ -67,8 +68,8 @@ class WelcomeStep extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 ExcludeSemantics(
-                  child: Icon(
-                    Icons.lock_outline_rounded,
+                  child: OrbitIcon(
+                    OrbitGlyph.lock,
                     size: 14,
                     color: OrbitColors.accent,
                   ),
@@ -92,7 +93,7 @@ class WelcomeStep extends StatelessWidget {
           key: const ValueKey('telegram-sign-in'),
           label: l10n.welcomeTelegramSignIn,
           busy: saving,
-          icon: Icons.send_rounded,
+          glyph: OrbitGlyph.send,
           onPressed: saving ? null : onTelegramSignIn,
         ),
         const SizedBox(height: OrbitSpacing.two),
@@ -104,7 +105,7 @@ class WelcomeStep extends StatelessWidget {
             style: TextButton.styleFrom(
               minimumSize: const Size(double.infinity, 48),
             ),
-            icon: const Icon(Icons.settings_backup_restore_rounded, size: 18),
+            icon: const OrbitIcon(OrbitGlyph.restore, size: 18),
             label: Text(l10n.welcomeRestoreVault),
           ),
         ),
@@ -115,7 +116,7 @@ class WelcomeStep extends StatelessWidget {
             label: l10n.welcomeCreateVault,
             busyLabel: l10n.welcomeCreatingVault,
             busy: saving,
-            icon: Icons.lock_rounded,
+            glyph: OrbitGlyph.lock,
             onPressed: saving ? null : onCreateVault,
           ),
         ],
@@ -167,14 +168,14 @@ class TelegramConfirmStep extends StatelessWidget {
               key: const ValueKey('telegram-confirm-back'),
               onPressed: saving ? null : onBack,
               tooltip: l10n.restoreBackTooltip,
-              icon: const Icon(Icons.arrow_back_rounded, size: 21),
+              icon: const OrbitIcon(OrbitGlyph.back, size: 21),
             ),
           ),
         ),
         const SizedBox(height: OrbitSpacing.three),
         Center(
           child: IconBadge(
-            icon: Icons.check_rounded,
+            glyph: OrbitGlyph.check,
             color: OrbitColors.accent,
             filled: true,
             size: 44,
@@ -196,7 +197,7 @@ class TelegramConfirmStep extends StatelessWidget {
           label: l10n.telegramCreateVault,
           busyLabel: l10n.telegramCreatingVault,
           busy: saving,
-          icon: Icons.add_rounded,
+          glyph: OrbitGlyph.add,
           onPressed: saving ? null : onCreateVault,
         ),
         const SizedBox(height: OrbitSpacing.one),
@@ -211,7 +212,7 @@ class TelegramConfirmStep extends StatelessWidget {
           child: OutlinedButton.icon(
             key: const ValueKey('telegram-restore-existing'),
             onPressed: saving ? null : onRestoreExisting,
-            icon: const Icon(Icons.settings_backup_restore_rounded, size: 18),
+            icon: const OrbitIcon(OrbitGlyph.restore, size: 18),
             label: Text(l10n.telegramRestoreExisting),
           ),
         ),
@@ -239,22 +240,22 @@ class _LogoFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
     return Container(
       width: 92,
       height: 92,
       decoration: BoxDecoration(
-        gradient: OrbitColors.accentGradient,
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: OrbitColors.accent.withOpacity(0.35),
-            blurRadius: 24,
+            color: Colors.black.withOpacity(0.18),
+            blurRadius: reduceMotion ? 0 : 24,
             offset: const Offset(0, 10),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(24),
         child: Image.asset(
           'assets/img/logo.png',
           key: const ValueKey('welcome-logo'),
@@ -307,7 +308,7 @@ class RestoreStep extends StatelessWidget {
               key: const ValueKey('restore-back'),
               onPressed: saving ? null : onBack,
               tooltip: l10n.restoreBackTooltip,
-              icon: const Icon(Icons.arrow_back_rounded, size: 21),
+              icon: const OrbitIcon(OrbitGlyph.back, size: 21),
             ),
           ),
         ),
@@ -357,7 +358,7 @@ class RestoreStep extends StatelessWidget {
           label: l10n.welcomeRestoreVault,
           busyLabel: l10n.restoringVault,
           busy: saving,
-          icon: Icons.settings_backup_restore_rounded,
+          glyph: OrbitGlyph.restore,
           onPressed: saving ? null : onRestore,
         ),
         const SizedBox(height: OrbitSpacing.one),
@@ -375,9 +376,9 @@ class RestoreStep extends StatelessWidget {
                 children: [
                   Center(
                     child: IconBadge(
-                      icon: telegramConnected
-                          ? Icons.check_rounded
-                          : Icons.send_rounded,
+                      glyph: telegramConnected
+                          ? OrbitGlyph.check
+                          : OrbitGlyph.send,
                       color: OrbitColors.accent,
                       filled: true,
                       size: 40,
@@ -395,10 +396,10 @@ class RestoreStep extends StatelessWidget {
                   OutlinedButton.icon(
                     key: const ValueKey('restore-telegram-sign-in'),
                     onPressed: saving ? null : onTelegramSignIn,
-                    icon: Icon(
+                    icon: OrbitIcon(
                       telegramConnected
-                          ? Icons.check_circle_rounded
-                          : Icons.send_rounded,
+                          ? OrbitGlyph.checkCircle
+                          : OrbitGlyph.send,
                       size: 17,
                     ),
                     label: Text(
@@ -438,8 +439,8 @@ class _InlineError extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ExcludeSemantics(
-              child: Icon(
-                Icons.error_outline_rounded,
+              child: OrbitIcon(
+                OrbitGlyph.alert,
                 size: 18,
                 color: OrbitColors.danger,
               ),
@@ -467,25 +468,26 @@ class _PrimaryButton extends StatelessWidget {
     required this.label,
     this.busyLabel,
     this.busy = false,
-    this.icon,
+    this.glyph,
     required this.onPressed,
   });
 
   final String label;
   final String? busyLabel;
   final bool busy;
-  final IconData? icon;
+  final OrbitGlyph? glyph;
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
+    final glyph = this.glyph;
     return SizedBox(
       width: double.infinity,
       child: FilledButton.icon(
         onPressed: busy ? null : onPressed,
-        icon: busy || icon == null
+        icon: busy || glyph == null
             ? const SizedBox(height: 18, width: 18)
-            : Icon(icon, size: 18),
+            : OrbitIcon(glyph, size: 18),
         label: busy
             ? Row(
                 mainAxisSize: MainAxisSize.min,

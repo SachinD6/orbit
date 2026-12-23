@@ -8,6 +8,7 @@ import '../main.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 
@@ -185,7 +186,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                   key: const ValueKey('selection-close'),
                   tooltip: l10n.actionCloseSelection,
                   onPressed: _clearSelection,
-                  icon: const Icon(Icons.close_rounded),
+                  icon: const OrbitIcon(OrbitGlyph.close),
                 )
               : IconButton(
                   tooltip: l10n.actionBack,
@@ -193,7 +194,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                     HapticFeedback.selectionClick();
                     Navigator.of(context).maybePop();
                   },
-                  icon: const Icon(Icons.arrow_back_rounded),
+                  icon: const OrbitIcon(OrbitGlyph.back),
                 ),
           title: Text(
             selecting
@@ -231,7 +232,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                         height: 18,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.delete_sweep_outlined),
+                    : const OrbitIcon(OrbitGlyph.trash),
               ),
             const SizedBox(width: OrbitSpacing.two),
           ],
@@ -245,7 +246,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                   : entries == null || entries.isEmpty
                       ? OrbitEmptyState(
                           key: const ValueKey('trash-empty-state'),
-                          icon: Icons.delete_outline,
+                          glyph: OrbitGlyph.trash,
                           title: l10n.trashEmptyTitle,
                           body: l10n.trashEmptyBody,
                         )
@@ -316,7 +317,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                 });
                 _reload();
               },
-              icon: const Icon(Icons.refresh_rounded),
+              icon: const OrbitIcon(OrbitGlyph.rotate),
               label: Text(l10n.actionRetry),
             ),
           ],
@@ -355,7 +356,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                         height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.restore_rounded),
+                    : const OrbitIcon(OrbitGlyph.restore),
                 label: Text(l10n.actionRestore),
               ),
               TextButton.icon(
@@ -370,7 +371,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                         height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.delete_outline_rounded),
+                    : const OrbitIcon(OrbitGlyph.trash),
                 label: Text(l10n.trashPurge),
               ),
             ],
@@ -478,7 +479,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                             height: 16,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(Icons.restore_rounded, size: 18),
+                        : const OrbitIcon(OrbitGlyph.restore, size: 18),
                     label: Text(l10n.actionRestore),
                   ),
                   TextButton.icon(
@@ -493,7 +494,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                             height: 16,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(Icons.delete_outline_rounded, size: 18),
+                        : const OrbitIcon(OrbitGlyph.trash, size: 18),
                     label: Text(l10n.trashPurge),
                   ),
                 ],

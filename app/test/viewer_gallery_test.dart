@@ -60,7 +60,7 @@ void main() {
 
     expect(find.byKey(const ValueKey('viewer-pager')), findsOneWidget);
     expect(find.byKey(const ValueKey('viewer-page-indicator')), findsOneWidget);
-    expect(find.text('one.png'), findsOneWidget);
+    expect(_imageNamed('one.png'), findsOneWidget);
     expect(find.text('1 of 3'), findsOneWidget);
 
     await tester.drag(
@@ -68,7 +68,7 @@ void main() {
       const Offset(-400, 0),
     );
     await tester.pumpAndSettle();
-    expect(find.text('two.png'), findsOneWidget);
+    expect(_imageNamed('two.png'), findsOneWidget);
     expect(find.text('2 of 3'), findsOneWidget);
 
     await tester.drag(
@@ -76,7 +76,7 @@ void main() {
       const Offset(400, 0),
     );
     await tester.pumpAndSettle();
-    expect(find.text('one.png'), findsOneWidget);
+    expect(_imageNamed('one.png'), findsOneWidget);
     expect(find.text('1 of 3'), findsOneWidget);
 
     await stopUi(tester);
@@ -98,7 +98,7 @@ void main() {
       ),
     );
 
-    expect(find.text('two.png'), findsOneWidget);
+    expect(_imageNamed('two.png'), findsOneWidget);
     expect(find.text('2 of 3'), findsOneWidget);
 
     final image = _imageNamed('two.png');
@@ -132,7 +132,7 @@ void main() {
       const Offset(-400, 0),
     );
     await tester.pumpAndSettle();
-    expect(find.text('two.png'), findsOneWidget);
+    expect(_imageNamed('two.png'), findsOneWidget);
     expect(find.text('2 of 3'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('viewer-reset-zoom')));
@@ -150,7 +150,7 @@ void main() {
       const Offset(-400, 0),
     );
     await tester.pumpAndSettle();
-    expect(find.text('three.png'), findsOneWidget);
+    expect(_imageNamed('three.png'), findsOneWidget);
     expect(find.text('3 of 3'), findsOneWidget);
 
     await stopUi(tester);
@@ -185,20 +185,20 @@ void main() {
 
     await tester.tap(next);
     await tester.pumpAndSettle();
-    expect(find.text('two.png'), findsOneWidget);
+    expect(_imageNamed('two.png'), findsOneWidget);
     expect(find.text('2 of 3'), findsOneWidget);
     expect(tester.widget<IconButton>(prev).onPressed, isNotNull);
     expect(tester.widget<IconButton>(next).onPressed, isNotNull);
 
     await tester.tap(next);
     await tester.pumpAndSettle();
-    expect(find.text('three.png'), findsOneWidget);
+    expect(_imageNamed('three.png'), findsOneWidget);
     expect(find.text('3 of 3'), findsOneWidget);
     expect(tester.widget<IconButton>(next).onPressed, isNull);
 
     await tester.tap(prev);
     await tester.pumpAndSettle();
-    expect(find.text('two.png'), findsOneWidget);
+    expect(_imageNamed('two.png'), findsOneWidget);
 
     final image = _imageNamed('two.png');
     await tester.tap(image);
@@ -258,7 +258,7 @@ void main() {
         initialIndex: 0,
       ),
     );
-    expect(find.text('three.png'), findsOneWidget);
+    expect(_imageNamed('three.png'), findsOneWidget);
     expect(find.text('3 of 3'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Delete'));
@@ -282,8 +282,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('viewer-pager')), findsOneWidget);
-    expect(find.text('three.png'), findsNothing);
-    expect(find.text('two.png'), findsOneWidget);
+    expect(_imageNamed('three.png'), findsNothing);
+    expect(_imageNamed('two.png'), findsOneWidget);
     expect(find.text('2 of 2'), findsOneWidget);
     expect(find.text('Moved to Trash.'), findsOneWidget);
 

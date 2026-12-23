@@ -256,7 +256,7 @@ void main() {
       tester.widget<SelectableText>(find.byType(SelectableText)).data,
       'hello orbit',
     );
-    expect(find.text('notes.txt'), findsOneWidget);
+    expect(find.byKey(const ValueKey('viewer-more')), findsOneWidget);
 
     await tester.tap(find.byTooltip('Delete'));
     await tester.pumpAndSettle();

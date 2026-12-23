@@ -438,6 +438,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get updateWhatsNew => 'Novedades';
 
   @override
+  String get updateHighlightsFallback => 'Correcciones de errores y mejoras de rendimiento.';
+
+  @override
   String updateVersionOnly(String version) {
     return 'Versión $version';
   }
@@ -2100,6 +2103,38 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get viewerDetailsDimensions => 'Dimensiones';
+
+  @override
+  String get viewerSettingsTitle => 'Ajustes del visor';
+
+  @override
+  String viewerThumbnailSemantics(int current, int total, String name) {
+    return 'Mostrar imagen $current de $total, $name';
+  }
+
+  @override
+  String get viewerSettingsTooltip => 'Ajustes del visor';
+
+  @override
+  String get viewerFilmstripTitle => 'Tira de miniaturas';
+
+  @override
+  String get viewerFilmstripBody => 'Muestra miniaturas cercanas encima de las acciones.';
+
+  @override
+  String get viewerAutoplayTitle => 'Reproducir videos automáticamente';
+
+  @override
+  String get viewerAutoplayBody => 'Inicia los videos en cuanto se abren.';
+
+  @override
+  String get viewerLoopTitle => 'Repetir videos';
+
+  @override
+  String get viewerLoopBody => 'Reinicia un video cuando termina.';
+
+  @override
+  String get viewerSettingsSaveFailed => 'No se pudieron guardar los ajustes del visor.';
 
   @override
   String get viewerFileStillSafeInVault => 'El archivo sigue a salvo en tu bóveda.';

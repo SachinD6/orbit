@@ -11,6 +11,7 @@ import '../main.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../viewer/gallery_entry.dart';
@@ -401,7 +402,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                     key: const ValueKey('selection-close'),
                     tooltip: l10n.actionCloseSelection,
                     onPressed: () => setState(_selected.clear),
-                    icon: const Icon(Icons.close_rounded),
+                    icon: const OrbitIcon(OrbitGlyph.close),
                   )
                 : IconButton(
                     tooltip: l10n.actionBack,
@@ -409,7 +410,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                       HapticFeedback.selectionClick();
                       Navigator.of(context).maybePop();
                     },
-                    icon: const Icon(Icons.arrow_back_rounded),
+                    icon: const OrbitIcon(OrbitGlyph.back),
                   ),
             title: selecting
                 ? Text(
@@ -441,8 +442,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                     ),
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.search_rounded,
+                        OrbitIcon(
+                          OrbitGlyph.search,
                           size: 20,
                           color: _focused
                               ? OrbitColors.accent
@@ -499,7 +500,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                           _controller.clear();
                           _onChanged('');
                         },
-                        icon: const Icon(Icons.close_rounded),
+                        icon: const OrbitIcon(OrbitGlyph.close),
                       ),
                     const SizedBox(width: OrbitSpacing.two),
                   ],
@@ -534,25 +535,25 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
               TextButton.icon(
                 key: const ValueKey('search-batch-delete'),
                 onPressed: _batchDelete,
-                icon: const Icon(Icons.delete_outline_rounded),
+                icon: const OrbitIcon(OrbitGlyph.trash),
                 label: Text(l10n.actionDelete),
               ),
               TextButton.icon(
                 key: const ValueKey('search-batch-share'),
                 onPressed: _batchShare,
-                icon: const Icon(Icons.ios_share_rounded),
+                icon: const OrbitIcon(OrbitGlyph.share),
                 label: Text(l10n.actionShare),
               ),
               TextButton.icon(
                 key: const ValueKey('search-batch-favorite'),
                 onPressed: _batchFavorite,
-                icon: const Icon(Icons.star_border_rounded),
+                icon: const OrbitIcon(OrbitGlyph.star),
                 label: Text(l10n.actionFavorite),
               ),
               TextButton.icon(
                 key: const ValueKey('search-batch-hide'),
                 onPressed: _batchHide,
-                icon: const Icon(Icons.visibility_off_outlined),
+                icon: const OrbitIcon(OrbitGlyph.visibilityOff),
                 label: Text(l10n.actionHide),
               ),
             ],
@@ -577,7 +578,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
           if (widget.scopeFolderId != null) _scopeBar(context),
           Expanded(
             child: OrbitEmptyState(
-              icon: Icons.search,
+              glyph: OrbitGlyph.search,
               title: l10n.searchEmptyTitle,
               body: l10n.searchEmptyBody,
             ),
@@ -644,7 +645,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
           if (widget.scopeFolderId != null) _scopeBar(context),
           Expanded(
             child: OrbitEmptyState(
-              icon: Icons.search_off,
+              glyph: OrbitGlyph.searchOff,
               title: l10n.searchFailedTitle,
               body: l10n.searchFailedBody,
             ),
@@ -664,7 +665,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
               ? const Center(child: OrbitLoadingBlock())
               : filtered.isEmpty
                   ? OrbitEmptyState(
-                      icon: Icons.search_off,
+                      glyph: OrbitGlyph.searchOff,
                       title: l10n.searchNoMatchesTitle,
                       body: l10n.searchNoMatchesBody,
                     )
@@ -874,8 +875,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                 ),
               ),
               child: selected
-                  ? Icon(
-                      Icons.check_rounded,
+                  ? OrbitIcon(
+                      OrbitGlyph.check,
                       size: 15,
                       color: OrbitColors.onAccent,
                     )
@@ -959,8 +960,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                     ),
                   ),
                   if (!selecting && folder)
-                    Icon(
-                      Icons.chevron_right_rounded,
+                    OrbitIcon(
+                      OrbitGlyph.chevronRight,
                       size: 22,
                       color: OrbitColors.textSecondary,
                     ),
@@ -969,7 +970,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                       key: ValueKey('search-menu-${row.id}'),
                       tooltip: l10n.libraryMoreActionsTooltip(row.name),
                       onPressed: () => _openMenu(row),
-                      icon: const Icon(Icons.more_vert, size: 20),
+                      icon: const OrbitIcon(OrbitGlyph.more, size: 20),
                     ),
                 ],
               ),

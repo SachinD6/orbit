@@ -940,6 +940,44 @@ void main() {
       expect(plain, contains('Faster sync docs'));
       expect(plain, isNot(contains('**')));
     });
+
+    test('friendly notes hide verification, hashes, tests, and code lines', () {
+      final notes = friendlyReleaseNotes('''
+# Orbit 0.29.3
+
+Orbit 0.29.3 makes first-run onboarding simpler.
+
+## What changed
+
+### Simpler onboarding
+
+- **Sign in with Telegram** is now the primary action.
+- Sign-in closes its `TDLib` client before handing control back.
+- Existing local vaults stay readable and can move from Settings.
+
+## Verification
+
+- Release APK: 55,733,071 bytes, versionCode 37, arm64-v8a.
+- SHA-256 of `Orbit.apk`: a1a36e1aeb8ce9170142401d7489b54151d03f48c301cd54a4b39590d98176c9
+- Full app suite: 847 tests pass, 2 skipped by design.
+''');
+      expect(notes, contains('Simpler onboarding'));
+      expect(
+        notes,
+        contains('Orbit 0.29.3 makes first-run onboarding simpler.'),
+      );
+      expect(notes, isNot(contains('# Orbit 0.29.3')));
+      expect(
+        notes,
+        contains('• Sign in with Telegram is now the primary action.'),
+      );
+      expect(notes, contains('Existing local vaults stay readable'));
+      expect(notes, isNot(contains('TDLib')));
+      expect(notes, isNot(contains('Verification')));
+      expect(notes, isNot(contains('SHA-256')));
+      expect(notes, isNot(contains('versionCode')));
+      expect(notes, isNot(contains('847')));
+    });
   });
 
   group('update widgets', () {
@@ -1035,6 +1073,55 @@ void main() {
       expect(service.checkCalls, 2);
       expect(find.byKey(const ValueKey('update-sheet')), findsNothing);
 
+      await stopUi(tester);
+    });
+
+    testWidgets('sheet hides technical details and falls back for empty notes',
+        (tester) async {
+      final service = FakeUpdateService(
+        release: makeRelease(
+          body: '''
+# Orbit 0.19.0
+
+- **Faster** sync and a calmer viewer.
+
+## Verification
+
+- SHA-256 of `Orbit.apk`: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- Full app suite: 900 tests pass, 2 skipped.
+''',
+        ),
+      );
+      await startUi(
+        tester,
+        overrides: [updateServiceProvider.overrideWithValue(service)],
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('update-banner')));
+      await tester.pumpAndSettle();
+      final notes =
+          tester.widget<Text>(find.byKey(const ValueKey('update-notes')));
+      expect(notes.data, contains('Faster sync and a calmer viewer.'));
+      expect(notes.data, isNot(contains('SHA-256')));
+      expect(notes.data, isNot(contains('tests pass')));
+      expect(find.textContaining('Verification'), findsNothing);
+      await stopUi(tester);
+
+      final technicalOnly = FakeUpdateService(
+        release: makeRelease(
+          body: '## Verification\n\n- SHA-256 of Orbit.apk: ${'a' * 64}',
+        ),
+      );
+      await startUi(
+        tester,
+        overrides: [updateServiceProvider.overrideWithValue(technicalOnly)],
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('update-banner')));
+      await tester.pumpAndSettle();
+      expect(
+          find.text('Bug fixes and performance improvements.'), findsOneWidget);
+      expect(find.textContaining('SHA-256'), findsNothing);
       await stopUi(tester);
     });
 

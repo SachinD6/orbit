@@ -6,6 +6,7 @@ import '../main.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 import 'archive_service.dart';
@@ -72,7 +73,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
         leading: IconButton(
           key: const ValueKey('archive-back'),
           tooltip: l10n.actionBack,
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: const OrbitIcon(OrbitGlyph.back),
           onPressed: () => Navigator.of(context).maybePop(),
         ),
         title: Text(
@@ -125,7 +126,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
             hasScrollBody: false,
             child: OrbitEmptyState(
               key: const ValueKey('archive-empty'),
-              icon: Icons.archive_outlined,
+              glyph: OrbitGlyph.archive,
               title: l10n.archiveEmptyTitle,
               body: l10n.archiveEmptyBody,
             ),
@@ -183,17 +184,17 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
               children: [
                 _stat(
                   context,
-                  Icons.insert_drive_file_outlined,
+                  OrbitGlyph.file,
                   l10n.filesCount(files),
                 ),
                 _stat(
                   context,
-                  Icons.folder_outlined,
+                  OrbitGlyph.folder,
                   l10n.foldersCount(folders),
                 ),
                 _stat(
                   context,
-                  Icons.sd_storage_outlined,
+                  OrbitGlyph.storage,
                   formatBytes(totalSize),
                 ),
               ],
@@ -204,12 +205,12 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
     );
   }
 
-  Widget _stat(BuildContext context, IconData icon, String label) {
+  Widget _stat(BuildContext context, OrbitGlyph glyph, String label) {
     final theme = Theme.of(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 16, color: OrbitColors.textSecondary),
+        OrbitIcon(glyph, size: 16, color: OrbitColors.textSecondary),
         const SizedBox(width: OrbitSpacing.one),
         Text(
           label,
@@ -298,8 +299,8 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
             children: [
               Row(
                 children: [
-                  Icon(
-                    Icons.check_circle_outline_rounded,
+                  OrbitIcon(
+                    OrbitGlyph.checkCircle,
                     color: OrbitColors.success,
                     size: 22,
                   ),
@@ -365,8 +366,8 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
           key: const ValueKey('archive-error'),
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.error_outline_rounded,
+            OrbitIcon(
+              OrbitGlyph.alert,
               size: 48,
               color: OrbitColors.danger,
             ),
@@ -388,7 +389,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
             FilledButton.icon(
               key: const ValueKey('archive-retry'),
               onPressed: _retry,
-              icon: const Icon(Icons.refresh_rounded),
+              icon: const OrbitIcon(OrbitGlyph.rotate),
               label: Text(l10n.actionRetry),
             ),
           ],
@@ -444,7 +445,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                       ),
                     )
                   else
-                    const Icon(Icons.unarchive_outlined),
+                    const OrbitIcon(OrbitGlyph.unarchive),
                   const SizedBox(width: OrbitSpacing.two),
                   Flexible(
                     child: Text(

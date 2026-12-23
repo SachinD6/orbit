@@ -9,6 +9,7 @@ import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 import 'library_file_actions.dart';
@@ -175,7 +176,7 @@ class _MoveCopyPickerState extends ConsumerState<MoveCopyPicker> {
       appBar: AppBar(
         leading: IconButton(
           tooltip: l10n.actionBack,
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: const OrbitIcon(OrbitGlyph.back),
           onPressed: () => Navigator.of(context).maybePop(),
         ),
         title: Text(moving ? l10n.pickerMoveToTitle : l10n.pickerCopyToTitle),
@@ -195,8 +196,8 @@ class _MoveCopyPickerState extends ConsumerState<MoveCopyPicker> {
                   _crumb(l10n.tabLibrary, 0, selected: _path.isEmpty),
                   for (var i = 0; i < _path.length; i++) ...[
                     Center(
-                      child: Icon(
-                        Icons.chevron_right_rounded,
+                      child: OrbitIcon(
+                        OrbitGlyph.chevronRight,
                         size: 18,
                         color: OrbitColors.textSecondary,
                       ),
@@ -230,8 +231,7 @@ class _MoveCopyPickerState extends ConsumerState<MoveCopyPicker> {
                   OutlinedButton.icon(
                     key: const ValueKey('picker-new-folder'),
                     onPressed: _newFolder,
-                    icon:
-                        const Icon(Icons.create_new_folder_outlined, size: 18),
+                    icon: const OrbitIcon(OrbitGlyph.folderPlus, size: 18),
                     label: Text(l10n.libraryNewFolder),
                   ),
                 ],
@@ -294,8 +294,8 @@ class _MoveCopyPickerState extends ConsumerState<MoveCopyPicker> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              trailing: const Icon(
-                                Icons.chevron_right_rounded,
+                              trailing: const OrbitIcon(
+                                OrbitGlyph.chevronRight,
                               ),
                               onTap: () => _openFolder(folder),
                             );

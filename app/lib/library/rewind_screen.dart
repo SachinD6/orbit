@@ -10,6 +10,7 @@ import '../main.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 import 'rewind_view.dart';
@@ -82,7 +83,7 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
       appBar: AppBar(
         leading: IconButton(
           tooltip: l10n.actionBack,
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: const OrbitIcon(OrbitGlyph.back),
           onPressed: () {
             HapticFeedback.selectionClick();
             Navigator.of(context).maybePop();
@@ -113,7 +114,7 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
     if (!_loaded) return const Center(child: OrbitLoadingBlock());
     if (_ops.isEmpty) {
       return OrbitEmptyState(
-        icon: Icons.history,
+        glyph: OrbitGlyph.history,
         title: l10n.rewindEmptyTitle,
         body: l10n.rewindEmptyBody,
       );
@@ -299,7 +300,7 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Icon(Icons.restore_rounded, size: 18),
+              : const OrbitIcon(OrbitGlyph.restore, size: 18),
           label: Text(l10n.actionRestore),
         ),
       ];
@@ -315,7 +316,7 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
                 height: 16,
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
-            : const Icon(Icons.history_rounded, size: 18),
+            : const OrbitIcon(OrbitGlyph.history, size: 18),
         label: Text(l10n.rewindRestoreName),
       ),
     ];
@@ -344,7 +345,7 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   IconBadge(
-                    icon: Icons.history_rounded,
+                    glyph: OrbitGlyph.history,
                     color: OrbitColors.accent,
                     filled: true,
                     size: 34,

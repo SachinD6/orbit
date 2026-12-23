@@ -9,6 +9,7 @@ import 'package:orbit/core_models/models.dart';
 import 'package:orbit/db/database.dart';
 import 'package:orbit/library/category_screen.dart';
 import 'package:orbit/ui/format.dart';
+import 'package:orbit/ui/orbit_icons.dart';
 import 'package:orbit/vault/media_thumbnail_bridge.dart';
 import 'package:orbit/viewer/gallery_entry.dart';
 import 'package:orbit/viewer/viewer_screen.dart';
@@ -427,7 +428,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('category-item-$audio')), findsOneWidget);
     expect(find.text('song.mp3'), findsOneWidget);
-    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is OrbitIcon && widget.glyph == OrbitGlyph.play,
+      ),
+      findsOneWidget,
+    );
     await backToLibrary();
 
     await openCategory('other');
@@ -730,6 +736,61 @@ void main() {
       find.byKey(ValueKey('select-check-$landscape')),
       findsOneWidget,
     );
+    expect(tester.takeException(), isNull);
+
+    await stopUi(tester);
+  });
+
+  testWidgets('category timeline pins date headers in grid and list modes',
+      (tester) async {
+    final app = await startUi(tester, width: 390, height: 700);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final old = now - const Duration(days: 2).inMilliseconds;
+    await app.db.saveNodes([
+      _node('new-img', 'new.png', NodeKind.fileNode, physical: now),
+      for (var i = 0; i < 40; i++)
+        _node(
+          'old-img-$i',
+          'old-$i.png',
+          NodeKind.fileNode,
+          physical: old - i,
+        ),
+    ]);
+    await tester.pumpAndSettle();
+
+    final navigator =
+        tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      navigator.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => const CategoryScreen(filter: FileFilter.images),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final oldHeading = categoryDateHeading(old);
+    final scrollView = find.descendant(
+      of: find.byKey(const ValueKey('category-page')),
+      matching: find.byType(CustomScrollView),
+    );
+
+    await tester.fling(scrollView, const Offset(0, -900), 1200);
+    await tester.pumpAndSettle();
+    final gridHeader = find.byKey(ValueKey('category-date-$oldHeading'));
+    expect(gridHeader, findsOneWidget);
+    final gridTop = tester.getTopLeft(gridHeader).dy;
+    expect(gridTop, greaterThan(80));
+    expect(gridTop, lessThan(230));
+
+    await tester.tap(find.byKey(const ValueKey('category-view-toggle')));
+    await tester.pumpAndSettle();
+    await tester.fling(scrollView, const Offset(0, -600), 800);
+    await tester.pumpAndSettle();
+    final listHeader = find.byKey(ValueKey('category-date-$oldHeading'));
+    expect(listHeader, findsOneWidget);
+    final listTop = tester.getTopLeft(listHeader).dy;
+    expect(listTop, greaterThan(80));
+    expect(listTop, lessThan(230));
     expect(tester.takeException(), isNull);
 
     await stopUi(tester);

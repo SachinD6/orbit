@@ -16,6 +16,7 @@ import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/masonry_grid.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 import '../ui/theme.dart';
 import '../vault/vault_service.dart';
@@ -24,6 +25,7 @@ import '../viewer/viewer_screen.dart';
 import 'category_screen.dart';
 import 'favorites_store.dart';
 import 'library_view_store.dart';
+import 'selection_bar.dart';
 
 /// Live hidden-node ids. Recent and Search filter rows through this stream so
 /// hiding an item removes it from both lists right away.
@@ -112,18 +114,22 @@ Future<NodeAction?> showNodeActionSheet(
 
       Widget actionTile(
         NodeAction action,
-        IconData icon,
         String label, {
+        OrbitGlyph? glyph,
+        IconData? icon,
+        bool filled = false,
         Color? color,
       }) {
+        final tint = color ?? OrbitColors.textPrimary;
         return ListTile(
           key: ValueKey('node-action-${action.name}'),
           dense: true,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: OrbitSpacing.two,
           ),
-          leading:
-              Icon(icon, size: 22, color: color ?? OrbitColors.textPrimary),
+          leading: glyph != null
+              ? OrbitIcon(glyph, size: 22, color: tint, filled: filled)
+              : Icon(icon, size: 22, color: tint),
           title: Text(
             label,
             style: theme.textTheme.bodyLarge?.copyWith(
@@ -197,51 +203,52 @@ Future<NodeAction?> showNodeActionSheet(
                 if (!folder)
                   actionTile(
                     NodeAction.openWith,
-                    Icons.open_in_new_rounded,
                     l10n.actionOpenWith,
+                    glyph: OrbitGlyph.openInNew,
                   ),
                 if (!folder)
                   actionTile(
                     NodeAction.share,
-                    Icons.ios_share_rounded,
                     l10n.actionShare,
+                    glyph: OrbitGlyph.share,
                   ),
                 actionTile(
                   NodeAction.rename,
-                  Icons.edit_outlined,
                   l10n.actionRename,
+                  glyph: OrbitGlyph.edit,
                 ),
                 actionTile(
                   NodeAction.details,
-                  Icons.info_outline_rounded,
                   l10n.actionDetails,
+                  glyph: OrbitGlyph.details,
                 ),
                 if (!folder)
                   actionTile(
                     NodeAction.saveCopy,
-                    Icons.download_outlined,
                     l10n.librarySaveCopy,
+                    glyph: OrbitGlyph.download,
                   ),
                 actionTile(
                   NodeAction.favorite,
-                  isFavorite ? Icons.star_rounded : Icons.star_border_rounded,
                   isFavorite ? l10n.favoriteRemoveShort : l10n.actionFavorite,
+                  glyph: OrbitGlyph.heart,
+                  filled: isFavorite,
                 ),
                 actionTile(
                   NodeAction.hide,
-                  Icons.visibility_off_outlined,
                   l10n.actionHide,
+                  icon: Icons.visibility_off_outlined,
                 ),
                 actionTile(
                   NodeAction.history,
-                  Icons.history_rounded,
                   l10n.actionHistory,
+                  glyph: OrbitGlyph.history,
                 ),
                 Divider(height: 1, color: OrbitColors.hairline),
                 actionTile(
                   NodeAction.delete,
-                  Icons.delete_outline_rounded,
                   l10n.actionDelete,
+                  glyph: OrbitGlyph.trash,
                   color: OrbitColors.danger,
                 ),
               ],
@@ -489,25 +496,25 @@ void _showDetails(
           : (extension.isEmpty
               ? l10n.commonFile
               : l10n.detailsFileType(extension));
-      final rows = <(IconData, String, String)>[
+      final rows = <(OrbitGlyph, String, String)>[
         (
-          folder ? Icons.folder_outlined : Icons.insert_drive_file_outlined,
+          folder ? OrbitGlyph.folder : OrbitGlyph.library,
           l10n.detailsType,
           type,
         ),
         (
-          Icons.saved_search_outlined,
+          OrbitGlyph.details,
           l10n.detailsSize,
           folder || size == null ? '—' : formatBytes(size),
         ),
-        (Icons.folder_outlined, l10n.detailsLocation, location),
+        (OrbitGlyph.folder, l10n.detailsLocation, location),
         (
-          Icons.schedule_outlined,
+          OrbitGlyph.recent,
           l10n.detailsModified,
           formatFullDate(row.updatedPhysical, l10n: l10n),
         ),
         (
-          Icons.lock_outline,
+          OrbitGlyph.lock,
           l10n.detailsStored,
           l10n.detailsEncryptedBeforeStorage,
         ),
@@ -571,7 +578,11 @@ void _showDetails(
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(entry.$1, size: 20, color: OrbitColors.accent),
+                            OrbitIcon(
+                              entry.$1,
+                              size: 20,
+                              color: OrbitColors.accent,
+                            ),
                             const SizedBox(width: OrbitSpacing.three),
                             Text(
                               entry.$2,
@@ -711,7 +722,7 @@ Future<void> _showHistory(
                             key: ValueKey('history-op-$index'),
                             dense: true,
                             contentPadding: EdgeInsets.zero,
-                            leading: Icon(
+                            leading: OrbitIcon(
                               _historyIcon(op.kind),
                               color: OrbitColors.accent,
                             ),
@@ -734,14 +745,14 @@ Future<void> _showHistory(
   );
 }
 
-IconData _historyIcon(OpKind kind) => switch (kind) {
-      OpKind.createFolder => Icons.create_new_folder_outlined,
-      OpKind.putVersion => Icons.upload_file_outlined,
-      OpKind.rename => Icons.edit_outlined,
-      OpKind.move => Icons.drive_file_move_outlined,
-      OpKind.deleteTombstone => Icons.delete_outline_rounded,
-      OpKind.restore => Icons.restore_rounded,
-      OpKind.purge => Icons.delete_forever_outlined,
+OrbitGlyph _historyIcon(OpKind kind) => switch (kind) {
+      OpKind.createFolder => OrbitGlyph.folder,
+      OpKind.putVersion => OrbitGlyph.download,
+      OpKind.rename => OrbitGlyph.edit,
+      OpKind.move => OrbitGlyph.folder,
+      OpKind.deleteTombstone => OrbitGlyph.trash,
+      OpKind.restore => OrbitGlyph.restore,
+      OpKind.purge => OrbitGlyph.trash,
     };
 
 String _historyLabel(OrbitOp op, AppLocalizations l10n) => switch (op.kind) {
@@ -1144,7 +1155,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                             key: const ValueKey('selection-close'),
                             tooltip: l10n.actionCloseSelection,
                             onPressed: _clearSelection,
-                            icon: const Icon(Icons.close_rounded),
+                            icon: const OrbitIcon(OrbitGlyph.close),
                           )
                         : null,
                     flexibleSpace: DecoratedBox(
@@ -1234,8 +1245,8 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
             ? context.l10n.libraryShowListTooltip
             : context.l10n.libraryShowGridTooltip,
         onPressed: () => setState(() => _grid = !_grid),
-        icon: Icon(
-          _grid ? Icons.view_list_rounded : Icons.grid_view_rounded,
+        icon: OrbitIcon(
+          _grid ? OrbitGlyph.subtitles : OrbitGlyph.library,
           size: 21,
         ),
       ),
@@ -1244,54 +1255,37 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
 
   Widget _selectionBar(BuildContext context) {
     final l10n = context.l10n;
-    return Material(
-      key: const ValueKey('selection-bar'),
-      color: OrbitColors.surfaceRaised,
-      child: Container(
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: OrbitColors.hairline.withOpacity(0.7)),
-          ),
+    return FileSelectionBar(
+      actions: [
+        SelectionAction(
+          key: const ValueKey('recent-batch-delete'),
+          icon: Icons.delete_outline_rounded,
+          glyph: OrbitGlyph.trash,
+          label: l10n.actionDelete,
+          danger: true,
+          onTap: _batchDelete,
         ),
-        child: SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(
-              horizontal: OrbitSpacing.three,
-              vertical: OrbitSpacing.two,
-            ),
-            child: Row(
-              children: [
-                TextButton.icon(
-                  key: const ValueKey('recent-batch-delete'),
-                  onPressed: _batchDelete,
-                  icon: const Icon(Icons.delete_outline_rounded),
-                  label: Text(l10n.actionDelete),
-                ),
-                TextButton.icon(
-                  key: const ValueKey('recent-batch-share'),
-                  onPressed: _batchShare,
-                  icon: const Icon(Icons.ios_share_rounded),
-                  label: Text(l10n.actionShare),
-                ),
-                TextButton.icon(
-                  key: const ValueKey('recent-batch-favorite'),
-                  onPressed: _batchFavorite,
-                  icon: const Icon(Icons.star_border_rounded),
-                  label: Text(l10n.actionFavorite),
-                ),
-                TextButton.icon(
-                  key: const ValueKey('recent-batch-hide'),
-                  onPressed: _batchHide,
-                  icon: const Icon(Icons.visibility_off_outlined),
-                  label: Text(l10n.actionHide),
-                ),
-              ],
-            ),
-          ),
+        SelectionAction(
+          key: const ValueKey('recent-batch-share'),
+          icon: Icons.ios_share_rounded,
+          glyph: OrbitGlyph.share,
+          label: l10n.actionShare,
+          onTap: _batchShare,
         ),
-      ),
+        SelectionAction(
+          key: const ValueKey('recent-batch-favorite'),
+          icon: Icons.star_border_rounded,
+          glyph: OrbitGlyph.heart,
+          label: l10n.actionFavorite,
+          onTap: _batchFavorite,
+        ),
+        SelectionAction(
+          key: const ValueKey('recent-batch-hide'),
+          icon: Icons.visibility_off_outlined,
+          label: l10n.actionHide,
+          onTap: _batchHide,
+        ),
+      ],
     );
   }
 
@@ -1367,6 +1361,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
         : _listSlivers(
             context,
             groups,
+            sizes,
             loadThumbnail,
             gallery,
             galleryIndex,
@@ -1374,15 +1369,14 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
           );
   }
 
-  Widget _header(RecentGroup group) {
-    return SliverToBoxAdapter(
-      child: OrbitDateHeader(
-        key: _headerKeyFor(group.title),
-        label: group.title,
-        textKey: ValueKey('recent-group-${group.title}'),
-        allSelected: group.rows.every((row) => _selected.contains(row.id)),
-        onToggle: () => _toggleSection(group.rows),
-      ),
+  Widget _header(BuildContext context, RecentGroup group) {
+    return buildTimelineDateHeader(
+      headerKey: _headerKeyFor(group.title),
+      label: group.title,
+      textKey: ValueKey('recent-group-${group.title}'),
+      allSelected: group.rows.every((row) => _selected.contains(row.id)),
+      onToggle: () => _toggleSection(group.rows),
+      extent: timelineDateHeaderExtent(context),
     );
   }
 
@@ -1424,7 +1418,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
 
     return [
       for (final group in groups) ...[
-        _header(group),
+        _header(context, group),
         OrbitMasonrySliver(
           layout: OrbitMasonryLayout.compute(
             itemCount: group.rows.length,
@@ -1445,6 +1439,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
   List<Widget> _listSlivers(
     BuildContext context,
     List<RecentGroup> groups,
+    Map<String, int> sizes,
     ThumbnailLoader loadThumbnail,
     List<GalleryEntry> gallery,
     Map<String, int> galleryIndex,
@@ -1452,10 +1447,15 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
   ) {
     return [
       for (final group in groups) ...[
-        _header(group),
+        _header(context, group),
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
+            padding: const EdgeInsets.fromLTRB(
+              OrbitSpacing.four,
+              0,
+              OrbitSpacing.four,
+              OrbitSpacing.two,
+            ),
             child: OrbitCard(
               child: Column(
                 children: [
@@ -1464,6 +1464,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                     _row(
                       context,
                       group.rows[i],
+                      sizes[group.rows[i].id],
                       loadThumbnail,
                       gallery,
                       galleryIndex,
@@ -1482,6 +1483,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
   Widget _row(
     BuildContext context,
     NodeRow row,
+    int? size,
     ThumbnailLoader loadThumbnail,
     List<GalleryEntry> gallery,
     Map<String, int> galleryIndex,
@@ -1497,7 +1499,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
             nodeId: row.id,
             name: row.name,
             size: 44,
-            borderRadius: 4,
+            borderRadius: OrbitRadii.small,
             loadThumbnail: loadThumbnail,
           );
     if (selecting) {
@@ -1508,32 +1510,17 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
           Positioned(
             right: -5,
             bottom: -5,
-            child: Container(
+            child: TimelineSelectionCheck(
               key: ValueKey('recent-check-${row.id}'),
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                color:
-                    selected ? OrbitColors.accent : OrbitColors.surfaceRaised,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color:
-                      selected ? OrbitColors.accent : OrbitColors.textSecondary,
-                  width: 1.5,
-                ),
-              ),
-              child: selected
-                  ? Icon(
-                      Icons.check_rounded,
-                      size: 15,
-                      color: OrbitColors.onAccent,
-                    )
-                  : null,
+              selected: selected,
             ),
           ),
         ],
       );
     }
+    final time = timelineTimeLabel(row.updatedPhysical, l10n);
+    final meta =
+        !folder && size != null ? '${formatBytes(size)} · $time' : time;
     return Ink(
       color: selected ? OrbitColors.accentSoft : Colors.transparent,
       child: InkWell(
@@ -1567,7 +1554,9 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        _timeLabel(row.updatedPhysical, l10n),
+                        meta,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
@@ -1578,7 +1567,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                     key: ValueKey('recent-menu-${row.id}'),
                     tooltip: l10n.libraryMoreActionsTooltip(row.name),
                     onPressed: () => _openMenu(row),
-                    icon: const Icon(Icons.more_vert, size: 20),
+                    icon: const OrbitIcon(OrbitGlyph.more, size: 20),
                   ),
               ],
             ),
@@ -1586,13 +1575,5 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
         ),
       ),
     );
-  }
-
-  String _timeLabel(int millis, AppLocalizations l10n) {
-    final time = DateTime.fromMillisecondsSinceEpoch(millis);
-    final now = DateTime.now();
-    final sameDay =
-        time.year == now.year && time.month == now.month && time.day == now.day;
-    return sameDay ? formatClock(time) : relativeDate(millis, l10n: l10n);
   }
 }

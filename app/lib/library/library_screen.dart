@@ -17,6 +17,7 @@ import '../transfers/transfers_button.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 import '../vault/thumbnail_cache.dart';
 import '../vault/vault_service.dart';
@@ -399,7 +400,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           hoverElevation: 0,
           highlightElevation: 0,
           onPressed: _newFolder,
-          child: const Icon(Icons.create_new_folder_outlined, size: 20),
+          child: const OrbitIcon(OrbitGlyph.folderPlus, size: 20),
         ),
         const SizedBox(height: OrbitSpacing.two),
         FloatingActionButton.extended(
@@ -418,7 +419,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     color: OrbitColors.onAccent,
                   ),
                 )
-              : const Icon(Icons.add_rounded, size: 20),
+              : const OrbitIcon(OrbitGlyph.add, size: 20),
           label: Text(l10n.libraryImport),
         ),
       ],
@@ -704,14 +705,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               key: const ValueKey('selection-close'),
               tooltip: l10n.actionCloseSelection,
               onPressed: _endSelection,
-              icon: const Icon(Icons.close_rounded),
+              icon: const OrbitIcon(OrbitGlyph.close),
             )
           : path.isEmpty
               ? null
               : IconButton(
                   tooltip: l10n.actionBack,
                   onPressed: () => _jumpTo(path, path.length - 1),
-                  icon: const Icon(Icons.arrow_back_rounded),
+                  icon: const OrbitIcon(OrbitGlyph.back),
                 ),
       titleSpacing: isRoot ? OrbitSpacing.page : 0,
       title: isRoot
@@ -749,7 +750,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 child: PopupMenuButton<_LibraryAction>(
                   key: const ValueKey('library-more'),
                   tooltip: l10n.libraryOptionsTooltip,
-                  icon: const Icon(Icons.more_horiz_rounded),
+                  icon: const OrbitIcon(OrbitGlyph.moreHorizontal),
                   onSelected: _onLibraryMenu,
                   itemBuilder: _libraryMenuItems,
                 ),
@@ -783,7 +784,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 key: const ValueKey('library-more'),
                 tooltip: l10n.libraryOptionsTooltip,
                 padding: EdgeInsets.zero,
-                icon: const Icon(Icons.menu_rounded, size: 23),
+                icon: const OrbitIcon(OrbitGlyph.menu, size: 23),
                 onSelected: _onLibraryMenu,
                 itemBuilder: _libraryMenuItems,
               ),
@@ -823,7 +824,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               key: const ValueKey('home-search-icon'),
               tooltip: l10n.librarySearchTooltip,
               onPressed: _openSearch,
-              icon: const Icon(Icons.search_rounded, size: 24),
+              icon: const OrbitIcon(OrbitGlyph.search, size: 24),
             ),
           ),
           const SizedBox(width: OrbitSpacing.one),
@@ -837,7 +838,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     PopupMenuItem<_LibraryAction> item({
       required Key key,
       required _LibraryAction action,
-      required IconData icon,
+      required OrbitGlyph glyph,
       required String label,
     }) {
       return PopupMenuItem(
@@ -845,7 +846,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         value: action,
         child: Row(
           children: [
-            Icon(icon, size: 20),
+            OrbitIcon(glyph, size: 20),
             const SizedBox(width: 12),
             Flexible(
               child: Text(
@@ -863,44 +864,44 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       item(
         key: const ValueKey('library-menu-new-folder'),
         action: _LibraryAction.newFolder,
-        icon: Icons.create_new_folder_outlined,
+        glyph: OrbitGlyph.folderPlus,
         label: l10n.libraryNewFolder,
       ),
       item(
         key: const ValueKey('library-menu-rewind'),
         action: _LibraryAction.rewind,
-        icon: Icons.history,
+        glyph: OrbitGlyph.history,
         label: l10n.libraryRewindThisFolder,
       ),
       const PopupMenuDivider(),
       item(
         key: const ValueKey('library-menu-favorites'),
         action: _LibraryAction.favorites,
-        icon: Icons.star_outline_rounded,
+        glyph: OrbitGlyph.star,
         label: l10n.favoritesTitle,
       ),
       item(
         key: const ValueKey('library-menu-hidden'),
         action: _LibraryAction.hidden,
-        icon: Icons.visibility_off_outlined,
+        glyph: OrbitGlyph.visibilityOff,
         label: l10n.hiddenItemsTitle,
       ),
       item(
         key: const ValueKey('library-menu-storage'),
         action: _LibraryAction.storage,
-        icon: Icons.storage_rounded,
+        glyph: OrbitGlyph.storage,
         label: l10n.storageTitle,
       ),
       item(
         key: const ValueKey('library-menu-tags'),
         action: _LibraryAction.tags,
-        icon: Icons.sell_outlined,
+        glyph: OrbitGlyph.tag,
         label: l10n.ocrTagsLabel,
       ),
       item(
         key: const ValueKey('library-menu-health'),
         action: _LibraryAction.health,
-        icon: Icons.health_and_safety_outlined,
+        glyph: OrbitGlyph.shieldCheck,
         label: l10n.settingsHealthTitle,
       ),
     ];
@@ -1086,8 +1087,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.schedule_outlined,
+                    OrbitIcon(
+                      OrbitGlyph.recent,
                       size: 28,
                       color: OrbitColors.accent,
                     ),
@@ -1176,8 +1177,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         color: Colors.black.withOpacity(0.45),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(
-                        Icons.play_arrow_rounded,
+                      child: const OrbitIcon(
+                        OrbitGlyph.play,
                         color: Colors.white,
                         size: 22,
                       ),
@@ -1213,7 +1214,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Widget _wideRowCard({
     required Key key,
     required double width,
-    required IconData icon,
+    required OrbitGlyph glyph,
     required Color iconColor,
     required String label,
     String? subtitle,
@@ -1243,7 +1244,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           child: ExcludeSemantics(
             child: Row(
               children: [
-                Icon(icon, size: 24, color: iconColor),
+                OrbitIcon(glyph, size: 24, color: iconColor),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -1301,7 +1302,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     Widget card(
       double cardWidth, {
       required String name,
-      required IconData icon,
+      required OrbitGlyph glyph,
       required String label,
       required int count,
       required int bytes,
@@ -1311,7 +1312,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       return _wideRowCard(
         key: ValueKey('category-$name'),
         width: cardWidth,
-        icon: icon,
+        glyph: glyph,
         iconColor: filterTint(filter),
         label: label,
         subtitle: formatBytes(bytes),
@@ -1336,7 +1337,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               card(
                 cardWidth,
                 name: 'images',
-                icon: pinnedCategoryIcon(FileFilter.images),
+                glyph: pinnedCategoryGlyph(FileFilter.images),
                 label: localizedFilterLabel(FileFilter.images, l10n),
                 count: summary.images,
                 bytes: summary.imagesBytes,
@@ -1345,7 +1346,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               card(
                 cardWidth,
                 name: 'videos',
-                icon: pinnedCategoryIcon(FileFilter.videos),
+                glyph: pinnedCategoryGlyph(FileFilter.videos),
                 label: localizedFilterLabel(FileFilter.videos, l10n),
                 count: summary.videos,
                 bytes: summary.videosBytes,
@@ -1354,7 +1355,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               card(
                 cardWidth,
                 name: 'audio',
-                icon: pinnedCategoryIcon(FileFilter.audio),
+                glyph: pinnedCategoryGlyph(FileFilter.audio),
                 label: localizedFilterLabel(FileFilter.audio, l10n),
                 count: summary.audio,
                 bytes: summary.audioBytes,
@@ -1363,7 +1364,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               card(
                 cardWidth,
                 name: 'documents',
-                icon: pinnedCategoryIcon(FileFilter.documents),
+                glyph: pinnedCategoryGlyph(FileFilter.documents),
                 label: localizedFilterLabel(FileFilter.documents, l10n),
                 count: summary.documents,
                 bytes: summary.documentsBytes,
@@ -1374,7 +1375,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               card(
                 cardWidth,
                 name: 'apps',
-                icon: Icons.apps_outlined,
+                glyph: OrbitGlyph.grid,
                 label: l10n.homeCategoryApps,
                 count: summary.apps,
                 bytes: summary.appsBytes,
@@ -1384,7 +1385,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               card(
                 cardWidth,
                 name: 'other',
-                icon: pinnedCategoryIcon(FileFilter.other),
+                glyph: pinnedCategoryGlyph(FileFilter.other),
                 label: localizedFilterLabel(FileFilter.other, l10n),
                 count: summary.other,
                 bytes: summary.otherBytes,
@@ -1410,7 +1411,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               _wideRowCard(
                 key: const ValueKey('collection-favorites'),
                 width: cardWidth,
-                icon: Icons.star_outline_rounded,
+                glyph: OrbitGlyph.star,
                 iconColor: OrbitColors.warning,
                 label: l10n.favoritesTitle,
                 semanticLabel: l10n.favoritesTitle,
@@ -1419,7 +1420,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               _wideRowCard(
                 key: const ValueKey('collection-safe-folder'),
                 width: cardWidth,
-                icon: Icons.lock_outline_rounded,
+                glyph: OrbitGlyph.lock,
                 iconColor: OrbitColors.accent,
                 label: l10n.homeSafeFolder,
                 semanticLabel: l10n.homeSafeFolder,
@@ -1441,8 +1442,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
         itemCount: path.length + 1,
-        separatorBuilder: (context, index) => Icon(
-          Icons.chevron_right_rounded,
+        separatorBuilder: (context, index) => OrbitIcon(
+          OrbitGlyph.chevronRight,
           size: 18,
           color: OrbitColors.textSecondary,
         ),
@@ -1514,8 +1515,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               key: const ValueKey('library-sort-button'),
               tooltip: l10n.librarySortTooltip,
               padding: EdgeInsets.zero,
-              icon: Icon(
-                Icons.sort_rounded,
+              icon: OrbitIcon(
+                OrbitGlyph.sort,
                 size: 21,
                 color:
                     activeSort ? OrbitColors.accent : OrbitColors.textPrimary,
@@ -1526,25 +1527,25 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   const ValueKey('library-sort-name'),
                   l10n.libraryRenameNameLabel,
                   LibrarySortField.name,
-                  Icons.sort_by_alpha_rounded,
+                  OrbitGlyph.sort,
                 ),
                 _sortItem(
                   const ValueKey('library-sort-date'),
                   l10n.librarySortDate,
                   LibrarySortField.date,
-                  Icons.schedule_outlined,
+                  OrbitGlyph.recent,
                 ),
                 _sortItem(
                   const ValueKey('library-sort-size'),
                   l10n.detailsSize,
                   LibrarySortField.size,
-                  Icons.saved_search_outlined,
+                  OrbitGlyph.search,
                 ),
                 _sortItem(
                   const ValueKey('library-sort-type'),
                   l10n.detailsType,
                   LibrarySortField.type,
-                  Icons.label_outline_rounded,
+                  OrbitGlyph.tag,
                 ),
                 const PopupMenuDivider(),
                 PopupMenuItem(
@@ -1580,10 +1581,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               key: const ValueKey('library-filter-button'),
               tooltip: l10n.libraryFilterTooltip,
               padding: EdgeInsets.zero,
-              icon: Icon(
-                _typeFilter == FileFilter.all
-                    ? Icons.filter_list_rounded
-                    : Icons.filter_list_alt,
+              icon: OrbitIcon(
+                OrbitGlyph.filter,
                 size: 21,
                 color: _typeFilter == FileFilter.all
                     ? OrbitColors.textPrimary
@@ -1611,8 +1610,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ? l10n.libraryShowListTooltip
                   : l10n.libraryShowGridTooltip,
               onPressed: _toggleView,
-              icon: Icon(
-                _grid ? Icons.view_list_rounded : Icons.grid_view_rounded,
+              icon: OrbitIcon(
+                _grid ? OrbitGlyph.list : OrbitGlyph.grid,
                 size: 21,
               ),
             ),
@@ -1636,7 +1635,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     Key key,
     String label,
     LibrarySortField field,
-    IconData icon,
+    OrbitGlyph glyph,
   ) {
     return PopupMenuItem(
       key: key,
@@ -1649,8 +1648,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       },
       child: Row(
         children: [
-          Icon(
-            _sortField == field ? Icons.check_rounded : icon,
+          OrbitIcon(
+            _sortField == field ? OrbitGlyph.check : glyph,
             size: 20,
             color: _sortField == field
                 ? OrbitColors.accent
@@ -1669,8 +1668,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         SizedBox(
           width: 20,
           child: checked
-              ? Icon(
-                  Icons.check_rounded,
+              ? OrbitIcon(
+                  OrbitGlyph.check,
                   size: 20,
                   color: OrbitColors.accent,
                 )
@@ -1767,7 +1766,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           hasScrollBody: false,
           child: Center(
             child: OrbitEmptyState(
-              icon: Icons.folder_open_outlined,
+              glyph: OrbitGlyph.folder,
               title: l10n.libraryEmptyTitle,
               body: l10n.libraryEmptyBody,
               secondaryLabel: l10n.libraryNewFolder,
@@ -2100,10 +2099,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             child: child,
                           ),
                         ),
-                        child: Icon(
-                          selected
-                              ? Icons.check_circle_rounded
-                              : Icons.radio_button_unchecked_rounded,
+                        child: OrbitIcon(
+                          selected ? OrbitGlyph.checkCircle : OrbitGlyph.circle,
                           key: ValueKey(selected),
                           color: selected
                               ? OrbitColors.accent
@@ -2169,14 +2166,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ),
       childWhenDragging: Opacity(
         opacity: 0.35,
-        child: Icon(Icons.drag_indicator, size: compact ? 16 : 18),
+        child: OrbitIcon(OrbitGlyph.dragHandle, size: compact ? 16 : 18),
       ),
       child: Tooltip(
         message: context.l10n.libraryDragToMoveHint,
         child: Padding(
           padding: EdgeInsets.all(compact ? 1 : 3),
-          child: Icon(
-            Icons.drag_indicator,
+          child: OrbitIcon(
+            OrbitGlyph.dragHandle,
             size: compact ? 16 : 18,
             color: OrbitColors.textSecondary,
           ),
@@ -2232,7 +2229,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     return IconButton(
       key: ValueKey('menu-${row.id}'),
       tooltip: l10n.libraryMoreActionsTooltip(row.name),
-      icon: const Icon(Icons.more_vert, size: 20),
+      icon: const OrbitIcon(OrbitGlyph.more, size: 20),
       onPressed: () => _openActions(row),
     );
   }
@@ -2331,6 +2328,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         SelectionAction(
           key: const ValueKey('selection-details'),
           icon: Icons.info_outline,
+          glyph: OrbitGlyph.info,
           label: l10n.actionDetails,
           onTap: _showSelectionDetails,
         ),
@@ -2338,54 +2336,64 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         SelectionAction(
           key: const ValueKey('selection-save-copy'),
           icon: Icons.download_outlined,
+          glyph: OrbitGlyph.download,
           label: l10n.librarySaveCopy,
           onTap: _saveSelectionCopy,
         ),
       SelectionAction(
         key: const ValueKey('selection-move'),
         icon: Icons.drive_file_move_outlined,
+        glyph: OrbitGlyph.move,
         label: l10n.actionMove,
         onTap: () => _moveSelection(moving: true),
       ),
       SelectionAction(
         key: const ValueKey('selection-copy'),
         icon: Icons.copy_outlined,
+        glyph: OrbitGlyph.copy,
         label: l10n.actionCopy,
         onTap: () => _moveSelection(moving: false),
       ),
       SelectionAction(
         key: const ValueKey('selection-rename'),
         icon: Icons.edit_outlined,
+        glyph: OrbitGlyph.edit,
         label: l10n.actionRename,
         onTap: _renameSelection,
       ),
       SelectionAction(
         key: const ValueKey('selection-share'),
         icon: Icons.ios_share_rounded,
+        glyph: OrbitGlyph.share,
         label: l10n.actionShare,
         onTap: _shareSelection,
       ),
       SelectionAction(
         key: const ValueKey('selection-favorite'),
         icon: allFavorite ? Icons.star_rounded : Icons.star_border_rounded,
+        glyph: OrbitGlyph.star,
+        filledGlyph: allFavorite,
         label: l10n.actionFavorite,
         onTap: () => _favoriteSelection(allFavorite),
       ),
       SelectionAction(
         key: const ValueKey('selection-hide'),
         icon: Icons.visibility_off_outlined,
+        glyph: OrbitGlyph.visibilityOff,
         label: l10n.actionHide,
         onTap: _hideSelection,
       ),
       SelectionAction(
         key: const ValueKey('selection-compress'),
         icon: Icons.archive_outlined,
+        glyph: OrbitGlyph.archive,
         label: l10n.actionCompress,
         onTap: _compressSelection,
       ),
       SelectionAction(
         key: const ValueKey('selection-delete'),
         icon: Icons.delete_outline,
+        glyph: OrbitGlyph.trash,
         label: l10n.actionDelete,
         danger: true,
         onTap: _deleteSelection,

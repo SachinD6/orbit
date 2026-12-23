@@ -1274,7 +1274,13 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      expect(find.byType(SvgPicture), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is SvgPicture && widget.semanticsLabel == 'icon.svg',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('No preview for this file type yet'), findsNothing);
       expect(tester.takeException(), isNull);
     });

@@ -9,6 +9,7 @@ import '../l10n/l10n.dart';
 import '../main.dart';
 import '../settings/backup_rules.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 import 'pdf_helpers.dart';
 
@@ -477,7 +478,7 @@ class _PdfViewState extends ConsumerState<PdfView> {
                   IconButton(
                     tooltip: l10n.pdfCloseOutline,
                     onPressed: () => Navigator.of(sheetContext).pop(),
-                    icon: const Icon(Icons.close),
+                    icon: const OrbitIcon(OrbitGlyph.close),
                   ),
                 ],
               ),
@@ -528,8 +529,8 @@ class _PdfViewState extends ConsumerState<PdfView> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              Icons.bookmark_border,
+            OrbitIcon(
+              OrbitGlyph.bookmark,
               size: 18,
               color: OrbitColors.textSecondary,
             ),
@@ -638,8 +639,8 @@ class _PdfViewState extends ConsumerState<PdfView> {
                 shape: BoxShape.circle,
                 border: Border.all(color: OrbitColors.hairline),
               ),
-              child: Icon(
-                Icons.picture_as_pdf_outlined,
+              child: OrbitIcon(
+                OrbitGlyph.file,
                 size: 32,
                 color: OrbitColors.textSecondary,
               ),
@@ -784,7 +785,7 @@ class _PdfViewState extends ConsumerState<PdfView> {
                     decoration: InputDecoration(
                       isDense: true,
                       hintText: l10n.pdfSearchHint,
-                      prefixIcon: const Icon(Icons.search_rounded),
+                      prefixIcon: const OrbitIcon(OrbitGlyph.search),
                       border: const OutlineInputBorder(),
                     ),
                   ),
@@ -793,19 +794,19 @@ class _PdfViewState extends ConsumerState<PdfView> {
                   key: const ValueKey('pdf-search-prev'),
                   tooltip: l10n.findPreviousMatch,
                   onPressed: hasMatches ? _goToPreviousMatch : null,
-                  icon: const Icon(Icons.keyboard_arrow_up_rounded),
+                  icon: const OrbitIcon(OrbitGlyph.chevronUp),
                 ),
                 IconButton(
                   key: const ValueKey('pdf-search-next'),
                   tooltip: l10n.findNextMatch,
                   onPressed: hasMatches ? _goToNextMatch : null,
-                  icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                  icon: const OrbitIcon(OrbitGlyph.chevronDown),
                 ),
                 IconButton(
                   key: const ValueKey('pdf-search-close'),
                   tooltip: l10n.pdfCloseSearch,
                   onPressed: _closeSearch,
-                  icon: const Icon(Icons.close_rounded),
+                  icon: const OrbitIcon(OrbitGlyph.close),
                 ),
               ],
             ),
@@ -889,7 +890,7 @@ class _PdfViewState extends ConsumerState<PdfView> {
                   key: const ValueKey('pdf-prev'),
                   tooltip: l10n.pdfPreviousPage,
                   onPressed: _page > 1 ? () => _goToRelative(-1) : null,
-                  icon: const Icon(Icons.chevron_left_rounded),
+                  icon: const OrbitIcon(OrbitGlyph.chevronLeft),
                 ),
                 Tooltip(
                   message: l10n.pdfGoToPage,
@@ -919,17 +920,15 @@ class _PdfViewState extends ConsumerState<PdfView> {
                   tooltip: l10n.pdfNextPage,
                   onPressed:
                       _page < _pagesCount ? () => _goToRelative(1) : null,
-                  icon: const Icon(Icons.chevron_right_rounded),
+                  icon: const OrbitIcon(OrbitGlyph.chevronRight),
                 ),
                 IconButton(
                   key: const ValueKey('pdf-search-toggle'),
                   tooltip:
                       _searchOpen ? l10n.pdfCloseSearch : l10n.pdfSearchHint,
                   onPressed: _toggleSearch,
-                  icon: Icon(
-                    _searchOpen
-                        ? Icons.search_off_rounded
-                        : Icons.search_rounded,
+                  icon: OrbitIcon(
+                    _searchOpen ? OrbitGlyph.searchOff : OrbitGlyph.search,
                   ),
                 ),
                 if (_outline.isNotEmpty)
@@ -937,16 +936,14 @@ class _PdfViewState extends ConsumerState<PdfView> {
                     key: const ValueKey('pdf-outline-toggle'),
                     tooltip: l10n.pdfOutline,
                     onPressed: _showOutlineSheet,
-                    icon: const Icon(Icons.toc_rounded),
+                    icon: const OrbitIcon(OrbitGlyph.list),
                   ),
                 IconButton(
                   key: const ValueKey('pdf-night-toggle'),
                   tooltip: _nightMode ? l10n.pdfDayMode : l10n.pdfNightMode,
                   onPressed: () => setState(() => _nightMode = !_nightMode),
-                  icon: Icon(
-                    _nightMode
-                        ? Icons.light_mode_outlined
-                        : Icons.dark_mode_outlined,
+                  icon: OrbitIcon(
+                    _nightMode ? OrbitGlyph.brightness : OrbitGlyph.moon,
                   ),
                 ),
               ],
@@ -1028,10 +1025,8 @@ class _PdfPasswordDialogState extends State<_PdfPasswordDialog> {
                   tooltip:
                       _obscure ? l10n.pdfShowPassword : l10n.pdfHidePassword,
                   onPressed: () => setState(() => _obscure = !_obscure),
-                  icon: Icon(
-                    _obscure
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
+                  icon: OrbitIcon(
+                    _obscure ? OrbitGlyph.details : OrbitGlyph.visibilityOff,
                   ),
                 ),
               ),

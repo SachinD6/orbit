@@ -10,6 +10,7 @@ import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 import '../viewer/viewer_screen.dart';
 import 'favorites_store.dart';
@@ -93,7 +94,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
       appBar: AppBar(
         leading: IconButton(
           tooltip: l10n.actionBack,
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: const OrbitIcon(OrbitGlyph.back),
           onPressed: () {
             HapticFeedback.selectionClick();
             Navigator.of(context).maybePop();
@@ -107,7 +108,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
             ? const Center(child: OrbitLoadingBlock())
             : items.isEmpty
                 ? OrbitEmptyState(
-                    icon: Icons.star_outline_rounded,
+                    glyph: OrbitGlyph.star,
                     title: l10n.favoritesEmptyTitle,
                     body: l10n.favoritesEmptyBody,
                   )
@@ -206,9 +207,10 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
                                                   strokeWidth: 2,
                                                 ),
                                               )
-                                            : const Icon(
-                                                Icons.star_rounded,
+                                            : const OrbitIcon(
+                                                OrbitGlyph.star,
                                                 size: 22,
+                                                filled: true,
                                               ),
                                         color: OrbitColors.accent,
                                       ),

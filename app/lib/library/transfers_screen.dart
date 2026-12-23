@@ -11,6 +11,7 @@ import '../transfers/transfer_ui.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 
 class TransfersScreen extends ConsumerStatefulWidget {
@@ -78,7 +79,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                         HapticFeedback.selectionClick();
                         ref.read(transfersOpenProvider.notifier).state = false;
                       },
-                      icon: const Icon(Icons.arrow_back_rounded),
+                      icon: const OrbitIcon(OrbitGlyph.back),
                     ),
                   ),
                   const SizedBox(width: OrbitSpacing.three),
@@ -119,7 +120,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
               Padding(
                 padding: const EdgeInsets.only(top: OrbitSpacing.eight),
                 child: OrbitEmptyState(
-                  icon: Icons.cloud_upload_outlined,
+                  glyph: OrbitGlyph.upload,
                   title: l10n.transfersEmptyTitle,
                   body: l10n.transfersEmptyBody,
                   primaryLabel: l10n.transfersBrowseLibrary,
@@ -503,7 +504,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
       return [
         _actionButton(
           key: ValueKey('transfer-cancel-$id'),
-          icon: Icons.close,
+          glyph: OrbitGlyph.close,
           label: _label(_PendingAction.cancel, l10n.actionCancel),
           semanticLabel: l10n.transferCancelSemantics(name),
           onPressed:
@@ -518,7 +519,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
         return [
           _actionButton(
             key: ValueKey('transfer-pause-$id'),
-            icon: Icons.pause,
+            glyph: OrbitGlyph.pause,
             label: _label(_PendingAction.pause, l10n.transferPause),
             semanticLabel: l10n.transferPauseSemantics(name),
             onPressed:
@@ -527,7 +528,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
           ),
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
-            icon: Icons.close,
+            glyph: OrbitGlyph.close,
             label: _label(_PendingAction.cancel, l10n.actionCancel),
             semanticLabel: l10n.transferCancelSemantics(name),
             onPressed:
@@ -540,7 +541,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
         return [
           _actionButton(
             key: ValueKey('transfer-prioritize-$id'),
-            icon: Icons.vertical_align_top,
+            glyph: OrbitGlyph.priority,
             label: _label(
               _PendingAction.prioritize,
               l10n.transferPrioritize,
@@ -553,7 +554,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
           ),
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
-            icon: Icons.close,
+            glyph: OrbitGlyph.close,
             label: _label(_PendingAction.cancel, l10n.actionCancel),
             semanticLabel: l10n.transferCancelSemantics(name),
             onPressed:
@@ -566,7 +567,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
         return [
           _actionButton(
             key: ValueKey('transfer-resume-$id'),
-            icon: Icons.play_arrow,
+            glyph: OrbitGlyph.play,
             label: _label(_PendingAction.resume, l10n.transferResume),
             semanticLabel: l10n.transferResumeSemantics(name),
             onPressed:
@@ -575,7 +576,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
           ),
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
-            icon: Icons.close,
+            glyph: OrbitGlyph.close,
             label: _label(_PendingAction.cancel, l10n.actionCancel),
             semanticLabel: l10n.transferCancelSemantics(name),
             onPressed:
@@ -588,7 +589,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
         return [
           _actionButton(
             key: ValueKey('transfer-retry-$id'),
-            icon: Icons.refresh,
+            glyph: OrbitGlyph.rotate,
             label: _label(_PendingAction.retry, l10n.actionRetry),
             semanticLabel: l10n.transferRetrySemantics(name),
             onPressed:
@@ -597,7 +598,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
           ),
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
-            icon: Icons.close,
+            glyph: OrbitGlyph.close,
             label: _label(_PendingAction.cancel, l10n.actionCancel),
             semanticLabel: l10n.transferCancelSemantics(name),
             onPressed:
@@ -625,7 +626,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
 
   Widget _actionButton({
     required Key key,
-    required IconData icon,
+    required OrbitGlyph glyph,
     required String label,
     required String semanticLabel,
     required VoidCallback? onPressed,
@@ -641,7 +642,7 @@ class _TransferJobCardState extends State<_TransferJobCard> {
               color: secondary ? OrbitColors.textSecondary : OrbitColors.accent,
             ),
           )
-        : Icon(icon, size: 18);
+        : OrbitIcon(glyph, size: 18);
     final Widget button = secondary
         ? TextButton.icon(
             key: key,

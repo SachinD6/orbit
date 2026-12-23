@@ -7,6 +7,7 @@ import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 
 /// Full-screen lock shown instead of the app shell while Orbit is locked.
@@ -83,8 +84,8 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                             color: OrbitColors.accent,
                             borderRadius: BorderRadius.circular(OrbitRadii.xl),
                           ),
-                          child: Icon(
-                            Icons.lock_rounded,
+                          child: OrbitIcon(
+                            OrbitGlyph.lock,
                             size: 28,
                             color: OrbitColors.onAccent,
                           ),

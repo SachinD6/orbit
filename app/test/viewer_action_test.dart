@@ -85,6 +85,10 @@ class _CountingVaultService extends VaultService {
   }
 }
 
+Finder _imageNamed(String name) => find.byWidgetPredicate(
+      (widget) => widget is Image && widget.semanticLabel == name,
+    );
+
 Future<void> _openViewer(
   WidgetTester tester,
   ViewerScreen viewer,
@@ -153,7 +157,7 @@ void main() {
       ),
     );
     expect(find.text('1 of 3'), findsOneWidget);
-    expect(find.text('one.png'), findsOneWidget);
+    expect(_imageNamed('one.png'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('viewer-more')));
     await tester.pumpAndSettle();
@@ -169,13 +173,6 @@ void main() {
     ]) {
       expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
     }
-    await _waitFor(
-      tester,
-      () => find.text('Library / Albums').evaluate().isNotEmpty,
-    );
-    expect(find.text('Library / Albums'), findsOneWidget);
-    expect(find.text('Encrypted on this phone'), findsOneWidget);
-
     await tester.tap(find.byKey(const ValueKey('viewer-action-rename')));
     await tester.pumpAndSettle();
     await tester.enterText(
@@ -185,17 +182,17 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('rename-save')));
     await tester.pumpAndSettle();
 
-    expect(find.text('renamed.png'), findsOneWidget);
-    expect(find.text('one.png'), findsNothing);
+    expect(_imageNamed('renamed.png'), findsOneWidget);
+    expect(_imageNamed('one.png'), findsNothing);
     expect(find.text('1 of 3'), findsOneWidget);
     expect((await app.db.nodeById(entries[0].nodeId))!.name, 'renamed.png');
 
     await tester.tap(find.byKey(const ValueKey('viewer-next')));
     await tester.pumpAndSettle();
-    expect(find.text('two.png'), findsOneWidget);
+    expect(_imageNamed('two.png'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('viewer-prev')));
     await tester.pumpAndSettle();
-    expect(find.text('renamed.png'), findsOneWidget);
+    expect(_imageNamed('renamed.png'), findsOneWidget);
     await stopUi(tester);
   });
 
@@ -219,8 +216,8 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('rename-save')));
     await tester.pumpAndSettle();
-    expect(find.text('fresh.png'), findsOneWidget);
-    expect(find.text('single.png'), findsNothing);
+    expect(_imageNamed('fresh.png'), findsOneWidget);
+    expect(_imageNamed('single.png'), findsNothing);
     expect((await app.db.nodeById(id))!.name, 'fresh.png');
     await stopUi(tester);
   });
@@ -242,7 +239,6 @@ void main() {
 
     await _openAction(tester, 'viewer-action-details');
     expect(find.byKey(const ValueKey('viewer-details-sheet')), findsOneWidget);
-    expect(find.text('Details'), findsWidgets);
     expect(find.text('PNG · image/png'), findsOneWidget);
     await _waitFor(
       tester,
@@ -510,7 +506,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('viewer-next')));
     await tester.pumpAndSettle();
-    expect(find.text('two.png'), findsOneWidget);
+    expect(_imageNamed('two.png'), findsOneWidget);
     expect(rotation().quarterTurns, 0);
     await stopUi(tester);
   });

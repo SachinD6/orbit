@@ -9,6 +9,7 @@ import '../main.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
+import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 
 class StorageScreen extends ConsumerStatefulWidget {
@@ -86,7 +87,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
       appBar: AppBar(
         leading: IconButton(
           tooltip: l10n.actionBack,
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: const OrbitIcon(OrbitGlyph.back),
           onPressed: () {
             HapticFeedback.selectionClick();
             Navigator.of(context).maybePop();
@@ -114,7 +115,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
                 summary.trashBytes == 0) {
               return OrbitEmptyState(
                 key: const ValueKey('storage-empty'),
-                icon: Icons.pie_chart_outline_rounded,
+                glyph: OrbitGlyph.pieChart,
                 title: l10n.storageEmptyTitle,
                 body: l10n.storageEmptyBody,
               );
@@ -156,8 +157,8 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
           key: const ValueKey('storage-error'),
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.error_outline_rounded,
+            OrbitIcon(
+              OrbitGlyph.alert,
               size: 44,
               color: OrbitColors.danger,
             ),
@@ -171,7 +172,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
             FilledButton.icon(
               key: const ValueKey('storage-retry'),
               onPressed: _reload,
-              icon: const Icon(Icons.refresh_rounded),
+              icon: const OrbitIcon(OrbitGlyph.rotate),
               label: Text(l10n.actionRetry),
             ),
           ],
@@ -231,7 +232,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
         child: Row(
           children: [
             IconBadge(
-              icon: Icons.delete_outline_rounded,
+              glyph: OrbitGlyph.trash,
               color: OrbitColors.danger,
               size: 42,
             ),
