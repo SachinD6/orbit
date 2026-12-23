@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:battery_plus/battery_plus.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -213,6 +214,9 @@ final appLockServiceProvider = Provider<AppLockService>((ref) {
 /// Wall clock used by the lock gate timeout so tests can advance time.
 final appLockClockProvider =
     Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// True while App Lock is enabled and actively hiding the app shell.
+final appLockedProvider = StateProvider<bool>((ref) => false);
 
 final backupScannerProvider = Provider<BackupScanner>(
   (ref) => BackupScanner(ref.watch(databaseProvider)),
@@ -599,6 +603,9 @@ class OrbitApp extends ConsumerStatefulWidget {
 class _OrbitAppState extends ConsumerState<OrbitApp>
     with WidgetsBindingObserver {
   DateTime? _lastCameraScan;
+  final List<SharedFile> _pendingShares = [];
+  var _deferredCameraScan = false;
+  var _deferredUpdateCheck = false;
 
   @override
   void initState() {
@@ -608,6 +615,11 @@ class _OrbitAppState extends ConsumerState<OrbitApp>
       ref.read(updateControllerProvider.notifier).checkForUpdate(silent: true),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(appLockedProvider)) {
+        _deferredCameraScan = true;
+        return;
+      }
       unawaited(_scanCameraFolder());
     });
   }
@@ -621,8 +633,38 @@ class _OrbitAppState extends ConsumerState<OrbitApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(_scanCameraFolder());
-      unawaited(ref.read(updateControllerProvider.notifier).onAppResumed());
+      // Wait one microtask so _AppLockGate can flip appLockedProvider first.
+      unawaited(Future<void>.microtask(() {
+        if (!mounted) return;
+        if (ref.read(appLockedProvider)) {
+          _deferredCameraScan = true;
+          _deferredUpdateCheck = true;
+          return;
+        }
+        unawaited(_scanCameraFolder());
+        unawaited(ref.read(updateControllerProvider.notifier).onAppResumed());
+      }));
+    }
+  }
+
+  void _onLockChanged(bool? previous, bool next) {
+    if (previous == true && !next) {
+      if (_pendingShares.isNotEmpty) {
+        final queued = List<SharedFile>.from(_pendingShares);
+        _pendingShares.clear();
+        final l10n = context.l10n;
+        for (final file in queued) {
+          unawaited(_enqueueSharedFile(ref, file, l10n));
+        }
+      }
+      if (_deferredCameraScan) {
+        _deferredCameraScan = false;
+        unawaited(_scanCameraFolder());
+      }
+      if (_deferredUpdateCheck) {
+        _deferredUpdateCheck = false;
+        unawaited(ref.read(updateControllerProvider.notifier).onAppResumed());
+      }
     }
   }
 
@@ -632,6 +674,10 @@ class _OrbitAppState extends ConsumerState<OrbitApp>
   }
 
   Future<void> _scanCameraFolder() async {
+    if (ref.read(appLockedProvider)) {
+      _deferredCameraScan = true;
+      return;
+    }
     final now = DateTime.now();
     final last = _lastCameraScan;
     if (last != null && now.difference(last) < const Duration(minutes: 1)) {
@@ -652,9 +698,15 @@ class _OrbitAppState extends ConsumerState<OrbitApp>
   Widget build(BuildContext context) {
     final session = ref.watch(vaultSessionProvider);
     final l10n = context.l10n;
+    ref.listen<bool>(appLockedProvider, _onLockChanged);
     ref.listen<AsyncValue<SharedFile>>(sharedFilesProvider, (_, value) {
       final file = value.valueOrNull;
-      if (file != null) unawaited(_enqueueSharedFile(ref, file, l10n));
+      if (file == null) return;
+      if (ref.read(appLockedProvider)) {
+        _pendingShares.add(file);
+        return;
+      }
+      unawaited(_enqueueSharedFile(ref, file, l10n));
     });
     final mode = ref.watch(themeModeProvider).valueOrNull ?? ThemeMode.system;
     final localePreference =
@@ -748,7 +800,27 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
       _leftForegroundAt = null;
     }
     if (mounted) setState(() {});
+    _syncLockedProvider();
     _syncSecureFlag(force: previous == null);
+  }
+
+  void _syncLockedProvider() {
+    final settings = _settings;
+    final locked = settings != null && settings.enabled && _locked;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.transientCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final notifier = ref.read(appLockedProvider.notifier);
+        if (notifier.state != locked) notifier.state = locked;
+      });
+      return;
+    }
+    if (!mounted) return;
+    final notifier = ref.read(appLockedProvider.notifier);
+    if (notifier.state != locked) notifier.state = locked;
   }
 
   void _syncSecureFlag({bool force = false}) {
@@ -775,8 +847,11 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
       if (settings.enabled && !_locked && left != null) {
         final elapsed = ref.read(appLockClockProvider)().difference(left);
         final timeout = settings.timeoutSeconds;
-        if (timeout <= 0 || elapsed >= Duration(seconds: timeout)) {
+        if (timeout <= 0 ||
+            elapsed.isNegative ||
+            elapsed >= Duration(seconds: timeout)) {
           setState(() => _locked = true);
+          _syncLockedProvider();
         }
       }
       _syncSecureFlag(force: true);
@@ -793,6 +868,7 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
     if (!mounted) return;
     _leftForegroundAt = null;
     setState(() => _locked = false);
+    _syncLockedProvider();
   }
 
   @override
@@ -1051,6 +1127,7 @@ class _BootstrapState extends State<Bootstrap> {
     _generation++;
     final environment = _environment;
     if (environment != null) environment.close();
+    _session?.lock();
     super.dispose();
   }
 
@@ -1184,6 +1261,7 @@ class _BootstrapState extends State<Bootstrap> {
       // there is no known vault folder.
       _deletePathIfPresent(p.join(orbitRoot, 'telegram-tdlib'));
       _deletePathIfPresent(p.join(orbitRoot, 'telegram-tmp'));
+      sweepStalePlaintextTemp(widget.supportDirectory);
       await widget.secretStore.deleteMasterKey();
       final telegramStore = widget.telegramCredentialStore;
       if (telegramStore != null) {
@@ -1197,6 +1275,7 @@ class _BootstrapState extends State<Bootstrap> {
       );
       return;
     }
+    session?.lock();
     _session = null;
     _setState(const BootstrapNeedsVault());
   }
@@ -1381,40 +1460,18 @@ class _BootstrapFailureScreen extends StatelessWidget {
     BuildContext context,
     AppLocalizations l10n,
   ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.startOverTitle),
-        content: Text(
-          hasSession
-              ? l10n.startOverDetailWithSession
-              : l10n.startOverDetailNoSession,
-        ),
-        actions: [
-          SizedBox(
-            height: 48,
-            child: TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.actionCancel),
-            ),
-          ),
-          Semantics(
-            container: true,
-            button: true,
-            label: l10n.bootstrapStartOverRemoveSemantics,
-            child: SizedBox(
-              height: 48,
-              child: FilledButton(
-                key: const ValueKey('confirm-start-over'),
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: Text(l10n.actionStartOver),
-              ),
-            ),
-          ),
-        ],
-      ),
+    final confirmed = await OrbitConfirmDialog.show(
+      context,
+      confirmKey: const ValueKey('confirm-start-over'),
+      title: l10n.startOverTitle,
+      body: hasSession
+          ? l10n.startOverDetailWithSession
+          : l10n.startOverDetailNoSession,
+      confirmLabel: l10n.actionStartOver,
+      cancelLabel: l10n.actionCancel,
+      destructive: true,
     );
-    if (confirmed == true) onStartOver();
+    if (confirmed) onStartOver();
   }
 
   @override

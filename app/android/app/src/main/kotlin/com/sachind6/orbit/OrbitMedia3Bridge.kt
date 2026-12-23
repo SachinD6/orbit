@@ -278,6 +278,24 @@ class OrbitMedia3Bridge(
         }
     }
 
+    private fun validateLoopbackMediaUri(raw: String?): Uri? {
+        if (raw.isNullOrBlank() || raw.length > MAX_URL_LENGTH) return null
+        for (char in raw) {
+            if (char.code <= 0x20 || char.code == 0x7f) return null
+        }
+        val uri = try {
+            Uri.parse(raw)
+        } catch (_: Exception) {
+            return null
+        }
+        val scheme = uri.scheme?.lowercase() ?: return null
+        if (scheme !in ALLOWED_SCHEMES) return null
+        if (!uri.userInfo.isNullOrEmpty()) return null
+        val host = uri.host?.lowercase() ?: return null
+        val normalized = host.removePrefix("[").removeSuffix("]")
+        return if (normalized in ALLOWED_HOSTS) uri else null
+    }
+
     private fun openMedia(call: MethodCall, result: MethodChannel.Result) {
         val exo = player
         if (exo == null) {
@@ -285,18 +303,9 @@ class OrbitMedia3Bridge(
             return
         }
         val url = call.argument<Any>("url") as? String
-        if (url.isNullOrBlank() || url.length > MAX_URL_LENGTH) {
-            result.error("bad_args", "Invalid media URL.", null)
-            return
-        }
-        val uri = try {
-            Uri.parse(url)
-        } catch (_: Exception) {
-            null
-        }
-        val scheme = uri?.scheme?.lowercase()
-        if (uri == null || scheme == null || scheme !in ALLOWED_SCHEMES) {
-            result.error("bad_args", "Unsupported media URL.", null)
+        val uri = validateLoopbackMediaUri(url)
+        if (url == null || uri == null) {
+            result.error("bad_args", "Media URL must use a loopback stream URL.", null)
             return
         }
         val rawStart = call.argument<Any>("startPositionMs")
@@ -951,7 +960,8 @@ class OrbitMedia3Bridge(
         private const val MAX_SPEED = 4.0
         private const val MAX_ERROR_LENGTH = 500
         private const val MAX_SAFE_DOUBLE_LONG = 9_007_199_254_740_991.0
-        private val ALLOWED_SCHEMES = setOf("http", "https", "content", "file")
+        private val ALLOWED_SCHEMES = setOf("http", "https")
+        private val ALLOWED_HOSTS = setOf("127.0.0.1", "localhost", "::1")
         private val LOOPBACK_URL_REGEX = Regex(
             """https?://(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?[^\s]*""",
             RegexOption.IGNORE_CASE,

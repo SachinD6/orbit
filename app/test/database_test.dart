@@ -372,4 +372,78 @@ void main() {
     final sizes = await db.watchLatestSizesOf(const ['sized']).first;
     expect(sizes, {'sized': 200});
   });
+
+  test('chunked IN queries handle more than 500 ids', () async {
+    const total = 520;
+    final parentIds = <String>[];
+    final fileIds = <String>[];
+    final nodes = <OrbitNode>[];
+    for (var i = 0; i < total; i++) {
+      final pid = 'folder-$i';
+      final fid = 'file-$i';
+      parentIds.add(pid);
+      fileIds.add(fid);
+      nodes.add(_node(pid, 'Folder $i'));
+      nodes.add(
+          _node(fid, 'file-$i.txt', parentId: pid, kind: NodeKind.fileNode));
+    }
+    await db.saveNodes(nodes);
+    for (var i = 0; i < total; i++) {
+      await db.saveVersion(
+        FileVersion(
+          id: 'ver-$i',
+          nodeId: fileIds[i],
+          size: i + 1,
+          blockSize: 16,
+          partBlockCount: 1,
+          totalBlocks: 1,
+          wrappedFileKey: Uint8List(56),
+          dedupHash: 'hash-$i',
+          createdClock: _clock(),
+        ),
+        const [],
+      );
+      await db.upsertTags(
+        fileIds[i],
+        [(tag: 'batch', source: 'user', createdAt: i)],
+      );
+    }
+
+    final counts = await db.watchChildCountsOf(parentIds).first;
+    expect(counts, hasLength(total));
+    expect(counts['folder-0'], 1);
+    expect(counts['folder-519'], 1);
+
+    final sizes = await db.watchLatestSizesOf(fileIds).first;
+    expect(sizes, hasLength(total));
+    expect(sizes['file-0'], 1);
+    expect(sizes['file-519'], 520);
+
+    final tags = await db.tagsForNodes(fileIds);
+    expect(tags, hasLength(total));
+    expect(tags.first.nodeId, 'file-0');
+  });
+
+  test('toggleFavorite flips state and jobById returns matching row', () async {
+    await db.saveNode(_node('fav', 'fav.txt', kind: NodeKind.fileNode));
+    expect(await db.isFavorite('fav'), isFalse);
+    expect(await db.toggleFavorite('fav', createdAt: 100), isTrue);
+    expect(await db.isFavorite('fav'), isTrue);
+    expect(await db.toggleFavorite('fav', createdAt: 200), isFalse);
+    expect(await db.isFavorite('fav'), isFalse);
+
+    expect(await db.jobById('missing'), isNull);
+    const row = JobRow(
+      id: 'job-1',
+      kind: 'upload',
+      state: 0,
+      payload: '{}',
+      attempts: 0,
+      nextRunAt: 0,
+      createdAt: 10,
+      updatedAt: 10,
+    );
+    await db.saveJob(row);
+    expect(await db.jobById('job-1'), row);
+  });
 }

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 
 /// Native device credential and window flag bridge for the in-app lock.
@@ -11,6 +13,8 @@ abstract class AppLockService {
   });
 
   Future<bool> setSecureFlag(bool enabled);
+
+  Future<bool> copySensitiveText(String text);
 }
 
 class MethodChannelAppLockService implements AppLockService {
@@ -56,6 +60,25 @@ class MethodChannelAppLockService implements AppLockService {
       return false;
     }
   }
+
+  @override
+  Future<bool> copySensitiveText(String text) async {
+    if (!Platform.isAndroid) {
+      await Clipboard.setData(ClipboardData(text: text));
+      return true;
+    }
+    try {
+      return await _channel.invokeMethod<bool>('copySensitive', {
+            'text': text,
+          }) ??
+          false;
+    } on MissingPluginException {
+      await Clipboard.setData(ClipboardData(text: text));
+      return true;
+    } on Object {
+      return false;
+    }
+  }
 }
 
 /// Non-Android fallback and default safe service: no lock and no channel calls.
@@ -75,4 +98,10 @@ class UnavailableAppLockService implements AppLockService {
 
   @override
   Future<bool> setSecureFlag(bool enabled) async => false;
+
+  @override
+  Future<bool> copySensitiveText(String text) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    return true;
+  }
 }

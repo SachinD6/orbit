@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -19,6 +20,15 @@ typedef PartBlockInfoFor = ({int blockSize, int blockCount}) Function({
   required int partCount,
   required int partSize,
 });
+
+/// Maximum message ids sent in one TDLib `deleteMessages` request.
+const int tdlibMaxDeleteBatchSize = 100;
+
+/// Maximum byte count read per TDLib `readFilePart` request so the base64
+/// JSON response stays well under [TdJsonClient.maxStringBytes] (8 MiB).
+const int maxReadFilePartBytes = 2 * 1024 * 1024;
+
+const int _maxLocalIdCacheEntries = 2000;
 
 /// Title of the supergroup channel that holds one vault's ciphertext.
 const String orbitVaultChannelTitle = 'Orbit Vault';
@@ -103,6 +113,7 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
   final int _historyMaxMessages;
   final Random _random = Random.secure();
   final Map<String, int> _localIdByRemoteId = {};
+  final Map<int, int> _activeDownloadsByLocalId = {};
 
   String? _vaultChatId;
   int? _captionLengthMaxCache;
@@ -151,15 +162,19 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
   /// keep only their first occurrence.
   Future<List<String>> listVaultChannelCandidates({
     int pageLimit = 100,
+    int maxPages = 50,
   }) async {
     if (pageLimit <= 0) {
       throw ArgumentError.value(pageLimit, 'pageLimit');
+    }
+    if (maxPages <= 0) {
+      throw ArgumentError.value(maxPages, 'maxPages');
     }
     final candidates = <String>[];
     final seen = <String>{};
     var offsetOrder = 0;
     var offsetChatId = 0;
-    while (true) {
+    for (var pageNumber = 0; pageNumber < maxPages; pageNumber++) {
       final page = await _vaultCandidatePage(
         offsetOrder: offsetOrder,
         offsetChatId: offsetChatId,
@@ -175,6 +190,7 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
       offsetOrder = next.order;
       offsetChatId = next.chatId;
     }
+    return candidates;
   }
 
   /// Finds `Orbit Vault` channel candidates. It asks TDLib to search known
@@ -326,7 +342,7 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
     final header = _buildHeader(uploadId, partNumber, partCount, bytes.length);
     final caption = _encodeHeader(header);
     await _assertCaptionFits(caption);
-    final file = _writeTempPart(bytes);
+    final file = await _writeTempPart(bytes);
     try {
       final sent = await sendTdlibDocument(
         router: _router,
@@ -396,13 +412,13 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
     }
   }
 
-  File _writeTempPart(List<int> bytes) {
+  Future<File> _writeTempPart(List<int> bytes) async {
     final file = File(
       p.join(_tempDirectory.path, 'orbit-part-${_randomHex()}.bin'),
     );
     try {
-      _tempDirectory.createSync(recursive: true);
-      file.writeAsBytesSync(bytes);
+      await _tempDirectory.create(recursive: true);
+      await file.writeAsBytes(bytes);
     } on FileSystemException {
       _deleteQuietly(file);
       throw const GatewayFailure('temp part write failed');
@@ -436,12 +452,16 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
       limit: limit,
       timeout: _downloadTimeout,
       pollInterval: _pollInterval,
+      activeDownloadsByLocalId: _activeDownloadsByLocalId,
     );
   }
 
   Future<int> _resolveLocalId(String remoteFileId) async {
-    final cached = _localIdByRemoteId[remoteFileId];
-    if (cached != null) return cached;
+    final cached = _localIdByRemoteId.remove(remoteFileId);
+    if (cached != null) {
+      _localIdByRemoteId[remoteFileId] = cached;
+      return cached;
+    }
     final response = await _router.sendRequest({
       '@type': 'getRemoteFile',
       'remote_file_id': remoteFileId,
@@ -452,6 +472,9 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
       throw const GatewayFailure('remote file has no local file');
     }
     _localIdByRemoteId[remoteFileId] = localId;
+    while (_localIdByRemoteId.length > _maxLocalIdCacheEntries) {
+      _localIdByRemoteId.remove(_localIdByRemoteId.keys.first);
+    }
     return localId;
   }
 
@@ -558,12 +581,20 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
       }
     }
     for (final entry in grouped.entries) {
-      await _router.sendRequest({
-        '@type': 'deleteMessages',
-        'chat_id': entry.key,
-        'message_ids': entry.value,
-        'revoke': true,
-      });
+      final ids = entry.value;
+      for (var start = 0;
+          start < ids.length;
+          start += tdlibMaxDeleteBatchSize) {
+        final end = start + tdlibMaxDeleteBatchSize < ids.length
+            ? start + tdlibMaxDeleteBatchSize
+            : ids.length;
+        await _router.sendRequest({
+          '@type': 'deleteMessages',
+          'chat_id': entry.key,
+          'message_ids': ids.sublist(start, end),
+          'revoke': true,
+        });
+      }
     }
   }
 
@@ -665,11 +696,35 @@ Future<TdlibFileProgress> _waitForUpload(
   int localId,
   Duration timeout,
 ) async {
+  var lastUploaded = router.fileProgressFor(localId)?.uploadedSize ?? 0;
   try {
-    return await router.waitForFileProgress(localId, _uploadDone,
-        timeout: timeout);
-  } on GatewayFailure {
+    while (true) {
+      final progress = await router.waitForFileProgress(
+        localId,
+        (current) =>
+            _uploadDone(current) || current.uploadedSize > lastUploaded,
+        timeout: timeout,
+      );
+      if (_uploadDone(progress)) return progress;
+      lastUploaded = progress.uploadedSize;
+    }
+  } on Object {
+    _bestEffortCancelUpload(router, localId);
     throw const GatewayFailure('document upload did not complete');
+  }
+}
+
+void _bestEffortCancelUpload(UpdateRouter router, int localId) {
+  try {
+    unawaited(
+      router.sendRequest({
+        '@type': 'cancelUploadFile',
+        'file_id': localId,
+        'only_if_pending': false,
+      }).then<void>((_) {}, onError: (Object _, StackTrace __) {}),
+    );
+  } on Object {
+    // Best effort only; the upload failure already decides the outcome.
   }
 }
 
@@ -699,16 +754,21 @@ Future<Uint8List> downloadTdlibRange({
   int? expectedSize,
   Duration timeout = const Duration(seconds: 60),
   Duration pollInterval = const Duration(milliseconds: 40),
+  Map<int, int>? activeDownloadsByLocalId,
 }) async {
-  await router.sendRequest({
-    '@type': 'downloadFile',
-    'file_id': localFileId,
-    'priority': 1,
-    'offset': offset,
-    'limit': limit,
-    'synchronous': false,
-  });
+  if (activeDownloadsByLocalId != null) {
+    activeDownloadsByLocalId[localFileId] =
+        (activeDownloadsByLocalId[localFileId] ?? 0) + 1;
+  }
   try {
+    await router.sendRequest({
+      '@type': 'downloadFile',
+      'file_id': localFileId,
+      'priority': 1,
+      'offset': offset,
+      'limit': limit,
+      'synchronous': false,
+    });
     await _waitForPrefix(
       router,
       localFileId,
@@ -721,7 +781,19 @@ Future<Uint8List> downloadTdlibRange({
     return await _readExactPart(
         router, localFileId, offset, limit, expectedSize);
   } finally {
-    await _cancelIfActive(router, localFileId);
+    var shouldCancel = true;
+    if (activeDownloadsByLocalId != null) {
+      final remaining = (activeDownloadsByLocalId[localFileId] ?? 1) - 1;
+      if (remaining <= 0) {
+        activeDownloadsByLocalId.remove(localFileId);
+      } else {
+        activeDownloadsByLocalId[localFileId] = remaining;
+        shouldCancel = false;
+      }
+    }
+    if (shouldCancel) {
+      await _cancelIfActive(router, localFileId);
+    }
   }
 }
 
@@ -805,17 +877,41 @@ Future<Uint8List> _readExactPart(
 ) async {
   final count = limit > 0 ? limit : (expectedSize ?? 0);
   if (count == 0) return Uint8List(0);
-  final response = await router.sendRequest({
-    '@type': 'readFilePart',
-    'file_id': localId,
-    'offset': offset,
-    'count': count,
-  });
-  final bytes = _decodeFilePartData(response['data']);
-  if (bytes.length != count) {
-    throw GatewayFailure('short read: got ${bytes.length} of $count bytes');
+  if (count <= maxReadFilePartBytes) {
+    final response = await router.sendRequest({
+      '@type': 'readFilePart',
+      'file_id': localId,
+      'offset': offset,
+      'count': count,
+    });
+    final bytes = _decodeFilePartData(response['data']);
+    if (bytes.length != count) {
+      throw GatewayFailure('short read: got ${bytes.length} of $count bytes');
+    }
+    return bytes;
   }
-  return bytes;
+  final builder = BytesBuilder(copy: false);
+  var readSoFar = 0;
+  while (readSoFar < count) {
+    final remaining = count - readSoFar;
+    final chunkSize =
+        remaining > maxReadFilePartBytes ? maxReadFilePartBytes : remaining;
+    final response = await router.sendRequest({
+      '@type': 'readFilePart',
+      'file_id': localId,
+      'offset': offset + readSoFar,
+      'count': chunkSize,
+    });
+    final chunk = _decodeFilePartData(response['data']);
+    if (chunk.length != chunkSize) {
+      throw GatewayFailure(
+        'short read: got ${chunk.length} of $chunkSize bytes',
+      );
+    }
+    builder.add(chunk);
+    readSoFar += chunk.length;
+  }
+  return builder.takeBytes();
 }
 
 Uint8List _decodeFilePartData(Object? data) {

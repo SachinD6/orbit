@@ -111,5 +111,80 @@ void main() {
       expect(paths, isNot(contains('<files-path')));
       expect(paths, isNot(contains('<external-path')));
     });
+
+    test('UpdateBridge checks install permission and sets clipData', () {
+      final source = _read(
+        'android/app/src/main/kotlin/com/sachind6/orbit/UpdateBridge.kt',
+      );
+      expect(source, contains('canRequestPackageInstalls()'));
+      expect(source, contains('"permission_required"'));
+      expect(source, contains('ClipData.newRawUri("apk", uri)'));
+    });
+  });
+
+  group('Native bridge hardening', () {
+    test('MainActivity guards incoming share URIs and sweeps cache safely', () {
+      final source = _read(
+        'android/app/src/main/kotlin/com/sachind6/orbit/MainActivity.kt',
+      );
+      expect(source, contains('ContentResolver.SCHEME_CONTENT'));
+      expect(source, contains(r'"$pkg.outbound"'));
+      expect(source, contains(r'"$pkg.updates"'));
+      expect(source, contains('Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY'));
+      expect(source, contains('MAX_SHARE_IN_FILES = 100'));
+      expect(source, contains('Executors.newSingleThreadExecutor'));
+      expect(source, contains('shareExecutor.shutdownNow()'));
+      expect(source, contains('listOf("orbit-ocr", "orbit-pdf")'));
+      expect(source, contains('listOf("shared", "picked", "updates")'));
+      expect(source, contains('Files.isSymbolicLink'));
+      expect(source, contains('clearDirectoryNoFollow(root)'));
+    });
+
+    test(
+        'AppLockBridge persists FLAG_SECURE, prefers BIOMETRIC_STRONG, and adds copySensitive',
+        () {
+      final source = _read(
+        'android/app/src/main/kotlin/com/sachind6/orbit/AppLockBridge.kt',
+      );
+      expect(source, contains('"orbit_lock_ui"'));
+      expect(source, contains('Context.MODE_PRIVATE'));
+      expect(source, contains('"secure_flag"'));
+      expect(source, contains('prefs.getBoolean(PREF_SECURE_FLAG'));
+      expect(source, contains('prefs.edit().putBoolean(PREF_SECURE_FLAG'));
+      expect(
+          source, contains('BiometricManager.Authenticators.BIOMETRIC_STRONG'));
+      expect(source, contains('canAuthenticate(strong)'));
+      expect(source, contains('"copySensitive"'));
+      expect(source, contains('ClipDescription.EXTRA_IS_SENSITIVE'));
+      expect(source, contains('"android.content.extra.IS_SENSITIVE"'));
+      expect(source, contains('clearPrimaryClip()'));
+      expect(source, contains('60_000L'));
+      expect(source, contains('context.applicationContext'));
+    });
+
+    test('OrbitMedia3Bridge restricts media URLs to loopback http/https', () {
+      final source = _read(
+        'android/app/src/main/kotlin/com/sachind6/orbit/OrbitMedia3Bridge.kt',
+      );
+      expect(source, contains('ALLOWED_SCHEMES = setOf("http", "https")'));
+      expect(
+        source,
+        contains('ALLOWED_HOSTS = setOf("127.0.0.1", "localhost", "::1")'),
+      );
+      expect(source, contains('!uri.userInfo.isNullOrEmpty()'));
+      expect(source, contains('char.code <= 0x20 || char.code == 0x7f'));
+      expect(source, contains('setAllowCrossProtocolRedirects(false)'));
+    });
+
+    test('DocumentPickerBridge uses bounded executor and validates scheme', () {
+      final source = _read(
+        'android/app/src/main/kotlin/com/sachind6/orbit/DocumentPickerBridge.kt',
+      );
+      expect(source, contains('Executors.newFixedThreadPool(MAX_WORKERS)'));
+      expect(source, contains('MAX_WORKERS = 3'));
+      expect(source, contains('workerExecutor.shutdown()'));
+      expect(source, contains('ContentResolver.SCHEME_CONTENT'));
+      expect(source, contains('RejectedExecutionException'));
+    });
   });
 }

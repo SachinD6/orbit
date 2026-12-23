@@ -939,50 +939,48 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
     final progress =
         ValueNotifier<({int done, int total})>((done: 0, total: 0));
     var dialogOpen = true;
-    unawaited(
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) => PopScope(
-          canPop: false,
-          child: AlertDialog(
-            key: const ValueKey('settings-telegram-progress-dialog'),
-            title: Text(dialogContext.l10n.settingsTelegramProgressTitle),
-            content: ValueListenableBuilder<({int done, int total})>(
-              valueListenable: progress,
-              builder: (context, value, _) {
-                final l10n = context.l10n;
-                final total = value.total;
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(l10n.settingsTelegramProgressBody),
-                    const SizedBox(height: OrbitSpacing.three),
-                    LinearProgressIndicator(
-                      value: total > 0 ? value.done / total : 0,
+    final dialogClosed = showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          key: const ValueKey('settings-telegram-progress-dialog'),
+          title: Text(dialogContext.l10n.settingsTelegramProgressTitle),
+          content: ValueListenableBuilder<({int done, int total})>(
+            valueListenable: progress,
+            builder: (context, value, _) {
+              final l10n = context.l10n;
+              final total = value.total;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(l10n.settingsTelegramProgressBody),
+                  const SizedBox(height: OrbitSpacing.three),
+                  LinearProgressIndicator(
+                    value: total > 0 ? value.done / total : 0,
+                  ),
+                  const SizedBox(height: OrbitSpacing.two),
+                  Text(
+                    total > 0
+                        ? l10n.settingsTelegramProgressCount(
+                            value.done,
+                            value.total,
+                          )
+                        : l10n.settingsTelegramProgressPreparing,
+                    key: const ValueKey('settings-telegram-progress-text'),
+                    style: orbitTabularStyle(
+                      Theme.of(context).textTheme.bodySmall,
                     ),
-                    const SizedBox(height: OrbitSpacing.two),
-                    Text(
-                      total > 0
-                          ? l10n.settingsTelegramProgressCount(
-                              value.done,
-                              value.total,
-                            )
-                          : l10n.settingsTelegramProgressPreparing,
-                      key: const ValueKey('settings-telegram-progress-text'),
-                      style: orbitTabularStyle(
-                        Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
-      ).whenComplete(() => dialogOpen = false),
-    );
+      ),
+    ).whenComplete(() => dialogOpen = false);
     var migrated = false;
     try {
       if (session == null) throw StateError('no vault session');
@@ -1009,6 +1007,7 @@ class _BackupSectionState extends ConsumerState<_BackupSection> {
     } finally {
       if (!migrated) queue.thaw();
       if (dialogOpen && navigator.mounted) navigator.pop();
+      unawaited(dialogClosed.whenComplete(progress.dispose));
       if (mounted) setState(() => _migrating = false);
     }
     if (!migrated) return;

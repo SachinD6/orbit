@@ -277,4 +277,66 @@ void main() {
     expect((await restored2.childrenOf(null)).single.name, 'Documents');
     expect(await restored2.childrenOf(folderId), isEmpty);
   });
+
+  test('persisted applied op IDs survive service restart and still compact',
+      () async {
+    ensureHostSqlCipherForTests();
+    final root = Directory.systemTemp.createTempSync('orbit-compact-restart-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final appDirectory = Directory(p.join(root.path, 'app'))
+      ..createSync(recursive: true);
+    final gateway = await LocalGateway.open(root);
+    final metadata = LocalMetadataGateway(root);
+    final db = OrbitDatabase.memory();
+    addTearDown(db.close);
+    final session = VaultSession.fromMasterKey(_key(21));
+    final clock = _clock();
+
+    final beforeRestart = VaultService(
+      db: db,
+      gateway: gateway,
+      metadataGateway: metadata,
+      session: session,
+      clockFactory: clock,
+      appDirectory: appDirectory,
+      metadataCompactionThreshold: 4,
+    );
+    await beforeRestart.createFolder(null, 'One');
+    await beforeRestart.createFolder(null, 'Two');
+    await beforeRestart.createFolder(null, 'Three');
+    expect((await beforeRestart.operations()).length, 3);
+
+    // Simulate app restart with a fresh VaultService over the same database.
+    final afterRestart = VaultService(
+      db: db,
+      gateway: gateway,
+      metadataGateway: metadata,
+      session: session,
+      clockFactory: clock,
+      appDirectory: appDirectory,
+      metadataCompactionThreshold: 4,
+    );
+    await afterRestart.createFolder(null, 'Four');
+
+    final remaining = await metadata.loadStoredMessages();
+    expect(remaining.length, lessThanOrEqualTo(2));
+    expect(await afterRestart.operations(), isEmpty);
+
+    // Also verify restore() seeds applied op IDs for compaction.
+    final restoredDb = OrbitDatabase.memory();
+    addTearDown(restoredDb.close);
+    await VaultService.restore(restoredDb, session, gateway, metadata);
+    final afterRestore = VaultService(
+      db: restoredDb,
+      gateway: gateway,
+      metadataGateway: metadata,
+      session: session,
+      clockFactory: clock,
+      appDirectory: appDirectory,
+      metadataCompactionThreshold: 2,
+    );
+    await afterRestore.createFolder(null, 'Five');
+    await afterRestore.createFolder(null, 'Six');
+    expect(await afterRestore.operations(), isEmpty);
+  });
 }

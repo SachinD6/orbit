@@ -394,6 +394,72 @@ void main() {
         throwsA(isA<UpdateException>()),
       );
     });
+
+    test('rejects untrusted latestReleaseUrl before making a request',
+        () async {
+      final client = FakeHttpClient(
+        (uri, headers) async => throw StateError('unexpected request'),
+      );
+      for (final url in const [
+        'http://api.github.com/repos/SachinD6/orbit/releases/latest',
+        'https://evil.example/releases/latest',
+        'https://user:pass@api.github.com/repos/SachinD6/orbit/releases/latest',
+        'not a valid uri :::',
+      ]) {
+        await expectLater(
+          UpdateService(httpClient: client, latestReleaseUrl: url)
+              .checkForUpdate('0.18.0'),
+          throwsA(isA<UpdateException>()),
+          reason: url,
+        );
+      }
+      expect(client.requests, isEmpty);
+    });
+
+    test('matches body sha256 against the selected asset name', () async {
+      final otherDigest = 'd' * 64;
+      final selectedDigest = 'e' * 64;
+      final mismatchClient = FakeHttpClient(
+        (uri, headers) async => jsonResponse(
+          releaseJson(
+            body: 'SHA-256 of `Orbit.apk`: `$otherDigest`',
+            assets: [
+              {
+                'name': 'Orbit-arm64.apk',
+                'browser_download_url':
+                    'https://github.com/SachinD6/orbit/releases/download/v0.19.0/Orbit-arm64.apk',
+                'size': 10,
+              },
+            ],
+          ),
+        ),
+      );
+      await expectLater(
+        UpdateService(httpClient: mismatchClient).checkForUpdate('0.18.0'),
+        throwsA(isA<UpdateException>()),
+      );
+
+      final matchingClient = FakeHttpClient(
+        (uri, headers) async => jsonResponse(
+          releaseJson(
+            body:
+                'SHA-256 of `Orbit.apk`: `$otherDigest`\nSHA-256 of `Orbit-arm64.apk`: `$selectedDigest`',
+            assets: [
+              {
+                'name': 'Orbit-arm64.apk',
+                'browser_download_url':
+                    'https://github.com/SachinD6/orbit/releases/download/v0.19.0/Orbit-arm64.apk',
+                'size': 10,
+              },
+            ],
+          ),
+        ),
+      );
+      final release = await UpdateService(httpClient: matchingClient)
+          .checkForUpdate('0.18.0');
+      expect(release!.assetName, 'Orbit-arm64.apk');
+      expect(release.expectedSha256, selectedDigest);
+    });
   });
 
   group('download', () {
@@ -617,6 +683,37 @@ void main() {
         ),
         throwsA(isA<UpdateException>()),
       );
+      expect(target.existsSync(), isFalse);
+      expect(File('${target.path}.part').existsSync(), isFalse);
+
+      final slowController = StreamController<List<int>>();
+      addTearDown(slowController.close);
+      final dripTimer = Timer.periodic(
+        const Duration(milliseconds: 15),
+        (_) {
+          if (!slowController.isClosed) slowController.add(const [1]);
+        },
+      );
+      addTearDown(dripTimer.cancel);
+      final deadlineClient = FakeHttpClient(
+        (uri, headers) async => UpdateHttpResponse(
+          statusCode: 200,
+          contentLength: 100,
+          body: slowController.stream,
+        ),
+      );
+      await expectLater(
+        UpdateService(
+          httpClient: deadlineClient,
+          temporaryDirectory: () async => temp,
+          streamTimeout: const Duration(seconds: 5),
+          maxDownloadDuration: const Duration(milliseconds: 60),
+        ).download(
+          buildRelease(expectedSha256: digest, assetSize: 100),
+        ),
+        throwsA(isA<UpdateException>()),
+      );
+      dripTimer.cancel();
       expect(target.existsSync(), isFalse);
       expect(File('${target.path}.part').existsSync(), isFalse);
     });

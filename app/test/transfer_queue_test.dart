@@ -1359,4 +1359,103 @@ void main() {
     expect(await harness.vault.readFileBytes(firstDone.nodeId), firstBytes);
     expect(await harness.vault.readFileBytes(secondDone.nodeId), secondBytes);
   });
+
+  test('flood wait sleep aborted by freezeForMigration does not resend',
+      () async {
+    final harness = await _openHarness();
+    final source =
+        _writeSource(harness, 'flood-abort.bin', _patternBytes(4096));
+    final gateway = _ControlGateway(harness.gateway)
+      ..floodAtAttempt = 1
+      ..floodWaitSeconds = 30;
+    final queue = TransferQueue(
+      db: harness.db,
+      vault: harness.vault,
+      gateway: gateway,
+      stagingRoot: harness.stagingRoot,
+      session: harness.session,
+      clockFactory: harness.clock,
+      maxConcurrentJobs: 1,
+      partConcurrency: 1,
+    );
+    addTearDown(queue.dispose);
+
+    final jobId = await queue.enqueueUpload(
+      name: 'flood-abort.bin',
+      source: source,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    for (var i = 0; i < 50 && gateway.sendAttempts < 1; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(gateway.sendAttempts, 1);
+
+    final stopwatch = Stopwatch()..start();
+    await queue.freezeForMigration();
+    stopwatch.stop();
+    expect(stopwatch.elapsed, lessThan(const Duration(seconds: 2)));
+    expect(gateway.sendAttempts, 1);
+    final row = await harness.db.jobById(jobId);
+    expect(row?.state, JobState.paused.index);
+  });
+
+  test('persisted upload error strips filesystem paths and URIs', () async {
+    final harness = await _openHarness();
+    final source = _writeSource(harness, 'sanitize.bin', _patternBytes(4096));
+    final gateway = _SanitizeFailGateway(harness.gateway);
+    final queue = harness.queue(gateway);
+    addTearDown(queue.dispose);
+
+    final jobId = await queue.enqueueUpload(
+      name: 'sanitize.bin',
+      source: source,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    final failed = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.failed.index,
+    );
+    final error = _payload(failed).error!;
+    expect(error, isNot(contains('/data/user/0/secret.bin')));
+    expect(error, isNot(contains(r'C:\Users\alice\doc.txt')));
+    expect(error, isNot(contains('content://com.android.providers/doc/123')));
+    expect(error, contains('<path>'));
+    expect(error, contains('<uri>'));
+  });
+}
+
+class _SanitizeFailGateway implements TelegramGateway {
+  _SanitizeFailGateway(this._inner);
+
+  final TelegramGateway _inner;
+
+  @override
+  Future<String> createVaultChannel() => _inner.createVaultChannel();
+
+  @override
+  Future<int> captionLengthMax() => _inner.captionLengthMax();
+
+  @override
+  Future<List<PartRef>> listPartRefs(String uploadId) =>
+      _inner.listPartRefs(uploadId);
+
+  @override
+  Future<Uint8List> downloadRange(String remoteFileId, int offset, int limit) =>
+      _inner.downloadRange(remoteFileId, offset, limit);
+
+  @override
+  Future<PartRef> sendPart(
+    String uploadId,
+    int partNumber,
+    int partCount,
+    List<int> bytes,
+  ) async {
+    throw const GatewayFailure(
+      r'open failed /data/user/0/secret.bin and C:\Users\alice\doc.txt '
+      'from content://com.android.providers/doc/123',
+    );
+  }
 }

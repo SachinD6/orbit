@@ -2,6 +2,7 @@ package com.sachind6.orbit
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -92,6 +93,16 @@ class UpdateBridge(
             result.error("bad_args", "Missing APK path.", null)
             return
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !appContext.packageManager.canRequestPackageInstalls()
+        ) {
+            result.error(
+                "permission_required",
+                "Install unknown apps permission is required.",
+                null,
+            )
+            return
+        }
         val file = File(path)
         val updatesRoot = File(appContext.cacheDir, UPDATES_DIR)
         try {
@@ -111,6 +122,7 @@ class UpdateBridge(
             )
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, APK_MIME_TYPE)
+                clipData = ClipData.newRawUri("apk", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             val activity = host

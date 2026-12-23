@@ -12,6 +12,7 @@ import 'ocr_service.dart';
 import 'tagging.dart';
 
 const double _maxPdfPageSide = 2000;
+const int maxOcrPdfBytes = 64 * 1024 * 1024;
 
 const Set<String> _imageExtensions = {
   '.png',
@@ -86,6 +87,10 @@ class MlKitOcrService extends OcrServiceBase {
     File file, {
     required int maxPages,
   }) async {
+    final size = await file.length();
+    if (size > maxOcrPdfBytes) {
+      throw const OcrException('The PDF is too large for on-device OCR.');
+    }
     final dir = await _tempDir();
     final tempFiles = <File>[];
     PdfDocument? document;

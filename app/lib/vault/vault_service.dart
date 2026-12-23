@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -160,7 +162,12 @@ class VaultService {
   final int _metadataCompactionThreshold;
   final Random _random = Random.secure();
   final Set<String> _appliedOpIds = <String>{};
+  bool _appliedOpIdsLoaded = false;
+  Future<void> _metadataLock = Future<void>.value();
   int? _knownOpCount;
+
+  static const String appliedOpIdsSetting = 'vault.applied_op_ids_v1';
+  static const int _maxPersistedAppliedOpIds = 4096;
 
   static MetadataSync _syncFor(
     VaultSession session,
@@ -208,8 +215,30 @@ class VaultService {
     VaultSession session,
     TelegramGateway gateway,
     MetadataGateway metadataGateway,
-  ) {
-    return _syncFor(session, metadataGateway).restoreInto(db);
+  ) async {
+    final sync = _syncFor(session, metadataGateway);
+    final result = await sync.restoreInto(db);
+    if (!result.foundNothing) {
+      try {
+        final summary = await sync.loadSummary();
+        final snapshot = summary.latestSnapshot;
+        final seeded = <String>{
+          if (snapshot != null) ...snapshot.appliedOpIds,
+          for (final op in summary.ops) op.id,
+        };
+        if (seeded.isNotEmpty) {
+          final list = seeded.length > _maxPersistedAppliedOpIds
+              ? seeded
+                  .toList()
+                  .sublist(seeded.length - _maxPersistedAppliedOpIds)
+              : seeded.toList();
+          await db.setSetting(appliedOpIdsSetting, jsonEncode(list));
+        }
+      } on Object {
+        // Best effort seeding; restore itself already succeeded.
+      }
+    }
+    return result;
   }
 
   Future<String> createFolder(String? parentId, String name) async {
@@ -411,32 +440,37 @@ class VaultService {
       );
     }
     await _generateParity(upload.version, upload.parts);
-    await _db.saveBundle(
-      bundleVersion: upload.version,
-      bundleParts: upload.parts,
-      members: bundleMembers,
-    );
-    for (var i = 0; i < members.length; i++) {
-      final clock = memberClocks[i];
-      await _db.saveNode(
-        OrbitNode(
-          id: memberNodeIds[i],
-          parentId: members[i].parentId,
+    await _db.transaction(() async {
+      await _db.saveBundle(
+        bundleVersion: upload.version,
+        bundleParts: upload.parts,
+        members: bundleMembers,
+      );
+      for (var i = 0; i < members.length; i++) {
+        final clock = memberClocks[i];
+        await _db.saveNode(
+          OrbitNode(
+            id: memberNodeIds[i],
+            parentId: members[i].parentId,
+            name: names[i],
+            kind: NodeKind.fileNode,
+            createdClock: clock,
+            updatedClock: clock,
+          ),
+        );
+      }
+    });
+    await _emitOps([
+      for (var i = 0; i < members.length; i++)
+        _PendingOp(
+          memberClocks[i],
+          OpKind.putVersion,
+          nodeId: memberNodeIds[i],
           name: names[i],
-          kind: NodeKind.fileNode,
-          createdClock: clock,
-          updatedClock: clock,
+          parentId: members[i].parentId,
+          versionId: memberVersionIds[i],
         ),
-      );
-      await _appendOp(
-        clock,
-        OpKind.putVersion,
-        nodeId: memberNodeIds[i],
-        name: names[i],
-        parentId: members[i].parentId,
-        versionId: memberVersionIds[i],
-      );
-    }
+    ]);
     await _saveSnapshot();
     return memberNodeIds;
   }
@@ -900,9 +934,12 @@ class VaultService {
   /// Moves a live node under [newParentId] (null is vault root). Name
   /// collisions inside the destination resolve with a unique " (2)" suffix.
   Future<String> move(String nodeId, String? newParentId) async {
-    final name = await _moveInternal(nodeId, newParentId);
+    final outcome =
+        await _db.transaction(() => _moveLocal(nodeId, newParentId));
+    await _emitOps(outcome.ops);
     await _saveSnapshot();
-    return name;
+    if (outcome.renamed) await _deleteThumbnail(nodeId);
+    return outcome.finalName;
   }
 
   /// Deep copies a live file or folder into [newParentId]. Returns the new
@@ -913,20 +950,32 @@ class VaultService {
     String? newParentId, {
     String? name,
   }) async {
-    final newId = await _copyNodeInternal(nodeId, newParentId, name: name);
+    final outcome = await _db.transaction(
+      () => _copyNodeLocal(nodeId, newParentId, name: name),
+    );
+    for (final pair in outcome.parityCopies) {
+      await _copyParity(pair.$1, pair.$2);
+    }
+    await _emitOps(outcome.ops);
     await _saveSnapshot();
-    return newId;
+    return outcome.nodeId;
   }
 
   /// Copies [nodeId] into its current parent with a unique name.
   Future<String> duplicate(String nodeId) async {
-    final node = await _nodeById(nodeId);
-    if (node == null || node.isDeleted) {
-      throw const VaultServiceException('That item no longer exists.');
+    final outcome = await _db.transaction(() async {
+      final node = await _nodeById(nodeId);
+      if (node == null || node.isDeleted) {
+        throw const VaultServiceException('That item no longer exists.');
+      }
+      return _copyNodeLocal(nodeId, node.parentId);
+    });
+    for (final pair in outcome.parityCopies) {
+      await _copyParity(pair.$1, pair.$2);
     }
-    final newId = await _copyNodeInternal(nodeId, node.parentId);
+    await _emitOps(outcome.ops);
     await _saveSnapshot();
-    return newId;
+    return outcome.nodeId;
   }
 
   Future<List<String>> moveMany(
@@ -936,10 +985,21 @@ class VaultService {
     final ids = nodeIds.toList();
     if (ids.isEmpty) return const <String>[];
     final names = <String>[];
-    for (final id in ids) {
-      names.add(await _moveInternal(id, newParentId));
-    }
+    final ops = <_PendingOp>[];
+    final renamedIds = <String>[];
+    await _db.transaction(() async {
+      for (final id in ids) {
+        final outcome = await _moveLocal(id, newParentId);
+        names.add(outcome.finalName);
+        ops.addAll(outcome.ops);
+        if (outcome.renamed) renamedIds.add(id);
+      }
+    });
+    await _emitOps(ops);
     await _saveSnapshot();
+    for (final id in renamedIds) {
+      await _deleteThumbnail(id);
+    }
     return names;
   }
 
@@ -950,39 +1010,59 @@ class VaultService {
     final ids = nodeIds.toList();
     if (ids.isEmpty) return const <String>[];
     final newIds = <String>[];
-    for (final id in ids) {
-      newIds.add(await _copyNodeInternal(id, newParentId));
+    final ops = <_PendingOp>[];
+    final parityCopies = <(String, String)>[];
+    await _db.transaction(() async {
+      for (final id in ids) {
+        final outcome = await _copyNodeLocal(id, newParentId);
+        newIds.add(outcome.nodeId);
+        ops.addAll(outcome.ops);
+        parityCopies.addAll(outcome.parityCopies);
+      }
+    });
+    for (final pair in parityCopies) {
+      await _copyParity(pair.$1, pair.$2);
     }
+    await _emitOps(ops);
     await _saveSnapshot();
     return newIds;
   }
 
   Future<void> restoreNode(String nodeId) async {
-    final node = await _nodeById(nodeId);
-    if (node == null) {
-      throw const VaultServiceException('That item no longer exists.');
-    }
-    if (!node.isDeleted) return;
-    await _restoreInternal(node);
+    final outcome = await _db.transaction(() async {
+      final node = await _nodeById(nodeId);
+      if (node == null) {
+        throw const VaultServiceException('That item no longer exists.');
+      }
+      if (!node.isDeleted) return null;
+      return _restoreLocal(node);
+    });
+    if (outcome == null) return;
+    await _emitOps(outcome.ops);
     await _saveSnapshot();
+    if (outcome.renamed) await _deleteThumbnail(nodeId);
   }
 
   Future<List<String>> deleteMany(Iterable<String> nodeIds) async {
-    final nodes = {for (final node in await _db.allNodes()) node.id: node};
     final processed = <String>[];
-    final seen = <String>{};
-    for (final id in nodeIds) {
-      if (!seen.add(id)) continue;
-      final node = nodes[id];
-      if (node == null || node.isDeleted) continue;
-      final clock = _clock();
-      node.deletedClock = clock;
-      node.updatedClock = clock;
-      await _db.saveNode(node);
-      await _appendOp(clock, OpKind.deleteTombstone, nodeId: id);
-      processed.add(id);
-    }
+    final ops = <_PendingOp>[];
+    await _db.transaction(() async {
+      final nodes = {for (final node in await _db.allNodes()) node.id: node};
+      final seen = <String>{};
+      for (final id in nodeIds) {
+        if (!seen.add(id)) continue;
+        final node = nodes[id];
+        if (node == null || node.isDeleted) continue;
+        final clock = _clock();
+        node.deletedClock = clock;
+        node.updatedClock = clock;
+        await _db.saveNode(node);
+        ops.add(_PendingOp(clock, OpKind.deleteTombstone, nodeId: id));
+        processed.add(id);
+      }
+    });
     if (processed.isEmpty) return const <String>[];
+    await _emitOps(ops);
     await _saveSnapshot();
     for (final id in processed) {
       await _deleteThumbnail(id);
@@ -992,16 +1072,26 @@ class VaultService {
 
   Future<List<String>> restoreMany(Iterable<String> nodeIds) async {
     final restored = <String>[];
-    final seen = <String>{};
-    for (final id in nodeIds) {
-      if (!seen.add(id)) continue;
-      final node = await _nodeById(id);
-      if (node == null || !node.isDeleted) continue;
-      await _restoreInternal(node);
-      restored.add(id);
-    }
+    final ops = <_PendingOp>[];
+    final renamedIds = <String>[];
+    await _db.transaction(() async {
+      final seen = <String>{};
+      for (final id in nodeIds) {
+        if (!seen.add(id)) continue;
+        final node = await _nodeById(id);
+        if (node == null || !node.isDeleted) continue;
+        final outcome = await _restoreLocal(node);
+        ops.addAll(outcome.ops);
+        if (outcome.renamed) renamedIds.add(id);
+        restored.add(id);
+      }
+    });
     if (restored.isEmpty) return const <String>[];
+    await _emitOps(ops);
     await _saveSnapshot();
+    for (final id in renamedIds) {
+      await _deleteThumbnail(id);
+    }
     return restored;
   }
 
@@ -1037,25 +1127,30 @@ class VaultService {
     if (names.isEmpty) return const <String>[];
     final result = <String>[];
     final changedIds = <String>[];
-    for (final entry in names.entries) {
-      final node = await _nodeById(entry.key);
-      if (node == null) {
-        throw const VaultServiceException('That item no longer exists.');
+    final ops = <_PendingOp>[];
+    await _db.transaction(() async {
+      for (final entry in names.entries) {
+        final node = await _nodeById(entry.key);
+        if (node == null) {
+          throw const VaultServiceException('That item no longer exists.');
+        }
+        final newName = _checkedName(entry.value);
+        if (node.name == newName) {
+          result.add(node.name);
+          continue;
+        }
+        final clock = _clock();
+        node.name = newName;
+        node.updatedClock = clock;
+        await _db.saveNode(node);
+        ops.add(
+            _PendingOp(clock, OpKind.rename, nodeId: node.id, name: newName));
+        result.add(newName);
+        changedIds.add(node.id);
       }
-      final newName = _checkedName(entry.value);
-      if (node.name == newName) {
-        result.add(node.name);
-        continue;
-      }
-      final clock = _clock();
-      node.name = newName;
-      node.updatedClock = clock;
-      await _db.saveNode(node);
-      await _appendOp(clock, OpKind.rename, nodeId: node.id, name: newName);
-      result.add(newName);
-      changedIds.add(node.id);
-    }
+    });
     if (changedIds.isNotEmpty) {
+      await _emitOps(ops);
       await _saveSnapshot();
       for (final id in changedIds) {
         await _deleteThumbnail(id);
@@ -1172,9 +1267,6 @@ class VaultService {
         for (final part in entry.parts) part.remoteFileId,
     };
 
-    for (final id in subtree) {
-      await _appendOp(clock, OpKind.purge, nodeId: id);
-    }
     await _db.transaction(() async {
       for (final entry in [...purgedVersions, ...dyingBundles]) {
         await (_db.delete(_db.parts)
@@ -1219,6 +1311,9 @@ class VaultService {
         await _db.deleteNode(id);
       }
     });
+    for (final id in subtree) {
+      await _appendOp(clock, OpKind.purge, nodeId: id);
+    }
     final gateway = _gateway;
     if (gateway is LocalGateway) {
       await gateway.deleteStoredParts(candidates.difference(stillReferenced));
@@ -1346,7 +1441,8 @@ class VaultService {
     try {
       final node = await _db.nodeById(nodeId);
       if (node == null || node.kind != NodeKind.fileNode.index) return null;
-      final fingerprint = '${node.kind}:${node.name}';
+      final fingerprint =
+          '${node.kind}:${node.name}:${node.updatedPhysical}:${node.updatedCounter}';
       final hit = await cache.get(nodeId, fingerprint: fingerprint);
       if (hit != null) return hit;
       final current = await _currentVersion(nodeId);
@@ -1618,7 +1714,8 @@ class VaultService {
   ) async {
     final used = <String>{};
     for (final row in await _db.childrenOf(parentId)) {
-      final name = _uniqueName(_safeName(row.name), used);
+      final name =
+          _uniqueName(_safeName(row.name), used, caseInsensitive: true);
       final relative = prefix.isEmpty ? name : p.join(prefix, name);
       if (row.kind == NodeKind.folder.index) {
         final childDirectory = Directory(p.join(directory.path, name));
@@ -1699,6 +1796,64 @@ class VaultService {
 
   Future<OrbitNode?> _nodeById(String nodeId) => _db.orbitNodeById(nodeId);
 
+  Future<T> _withMetadataLock<T>(Future<T> Function() action) async {
+    final previous = _metadataLock;
+    final gate = Completer<void>();
+    _metadataLock = gate.future;
+    try {
+      await previous;
+      return await action();
+    } finally {
+      gate.complete();
+    }
+  }
+
+  Future<void> _ensureAppliedOpIdsLoaded() async {
+    if (_appliedOpIdsLoaded) return;
+    final raw = await _db.getSetting(appliedOpIdsSetting);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          for (final item in decoded) {
+            if (item is String && item.isNotEmpty) {
+              _appliedOpIds.add(item);
+            }
+          }
+        }
+      } on FormatException {
+        // Ignore corrupt persisted cache and start fresh.
+      }
+    }
+    _appliedOpIdsLoaded = true;
+  }
+
+  Future<void> _persistAppliedOpIds() async {
+    while (_appliedOpIds.length > _maxPersistedAppliedOpIds) {
+      _appliedOpIds.remove(_appliedOpIds.first);
+    }
+    await _db.setSetting(
+      appliedOpIdsSetting,
+      jsonEncode(_appliedOpIds.toList(growable: false)),
+    );
+  }
+
+  Future<void> _emitOps(List<_PendingOp> ops) async {
+    if (ops.isEmpty) return;
+    await _withMetadataLock(() async {
+      for (final op in ops) {
+        await _appendOpUnlocked(
+          op.clock,
+          op.kind,
+          nodeId: op.nodeId,
+          name: op.name,
+          parentId: op.parentId,
+          versionId: op.versionId,
+        );
+      }
+    });
+  }
+
   Future<void> _appendOp(
     HybridClock clock,
     OpKind kind, {
@@ -1706,7 +1861,27 @@ class VaultService {
     String? name,
     String? parentId,
     String? versionId,
+  }) =>
+      _withMetadataLock(
+        () => _appendOpUnlocked(
+          clock,
+          kind,
+          nodeId: nodeId,
+          name: name,
+          parentId: parentId,
+          versionId: versionId,
+        ),
+      );
+
+  Future<void> _appendOpUnlocked(
+    HybridClock clock,
+    OpKind kind, {
+    required String nodeId,
+    String? name,
+    String? parentId,
+    String? versionId,
   }) async {
+    await _ensureAppliedOpIdsLoaded();
     final id = _randomHex(16);
     await _sync.appendOp(
       OrbitOp(
@@ -1721,11 +1896,15 @@ class VaultService {
       ),
     );
     _appliedOpIds.add(id);
+    await _persistAppliedOpIds();
     final known = _knownOpCount;
     if (known != null) _knownOpCount = known + 1;
   }
 
-  Future<void> _saveSnapshot() async {
+  Future<void> _saveSnapshot() => _withMetadataLock(_saveSnapshotUnlocked);
+
+  Future<void> _saveSnapshotUnlocked() async {
+    await _ensureAppliedOpIdsLoaded();
     final opCount = await _opCount();
     await _sync.saveSnapshot(
       VaultSnapshot(
@@ -1749,14 +1928,15 @@ class VaultService {
       }
       // Reload op ids from what remains in the channel next time.
       _knownOpCount = null;
-      if (removed > 0) await _pruneAppliedOpIds();
+      if (removed > 0) await _pruneAppliedOpIdsUnlocked();
     }
   }
 
-  Future<void> _pruneAppliedOpIds() async {
+  Future<void> _pruneAppliedOpIdsUnlocked() async {
     try {
       final remaining = {for (final op in await _sync.loadOps()) op.id};
       _appliedOpIds.retainAll(remaining);
+      await _persistAppliedOpIds();
     } on Object {
       // Keep the applied set; compaction retries on the next snapshot.
     }
@@ -1805,7 +1985,10 @@ class VaultService {
     return p.joinAll(names.reversed.toList());
   }
 
-  Future<String> _moveInternal(String nodeId, String? newParentId) async {
+  Future<({String finalName, bool renamed, List<_PendingOp> ops})> _moveLocal(
+    String nodeId,
+    String? newParentId,
+  ) async {
     final node = await _nodeById(nodeId);
     if (node == null || node.isDeleted) {
       throw const VaultServiceException('That item no longer exists.');
@@ -1819,19 +2002,23 @@ class VaultService {
     final oldName = node.name;
     final finalName = _uniqueName(oldName, used);
     if (node.parentId == newParentId && finalName == oldName) {
-      return oldName;
+      return (finalName: oldName, renamed: false, ops: const <_PendingOp>[]);
     }
     final clock = _clock();
     node.parentId = newParentId;
     node.name = finalName;
     node.updatedClock = clock;
     await _db.saveNode(node);
-    await _appendOp(clock, OpKind.move, nodeId: nodeId, parentId: newParentId);
-    if (finalName != oldName) {
-      await _appendOp(clock, OpKind.rename, nodeId: nodeId, name: finalName);
-      await _deleteThumbnail(nodeId);
-    }
-    return finalName;
+    final ops = <_PendingOp>[
+      _PendingOp(clock, OpKind.move, nodeId: nodeId, parentId: newParentId),
+      if (finalName != oldName)
+        _PendingOp(clock, OpKind.rename, nodeId: nodeId, name: finalName),
+    ];
+    return (
+      finalName: finalName,
+      renamed: finalName != oldName,
+      ops: ops,
+    );
   }
 
   Future<void> _validateDestination(
@@ -1853,11 +2040,9 @@ class VaultService {
       );
     }
     if (source.kind != NodeKind.folder) return;
-    final nodes = await _db.allNodes();
-    final byId = {for (final node in nodes) node.id: node};
-    var current = destination;
+    OrbitNode? current = destination;
     final seen = <String>{};
-    while (seen.add(current.id)) {
+    while (current != null && seen.add(current.id)) {
       if (current.id == source.id) {
         throw const VaultServiceException(
           'A folder cannot be placed inside itself.',
@@ -1865,13 +2050,16 @@ class VaultService {
       }
       final parentId = current.parentId;
       if (parentId == null) break;
-      final parent = byId[parentId];
-      if (parent == null) break;
-      current = parent;
+      current = await _nodeById(parentId);
     }
   }
 
-  Future<String> _copyNodeInternal(
+  Future<
+      ({
+        String nodeId,
+        List<_PendingOp> ops,
+        List<(String, String)> parityCopies,
+      })> _copyNodeLocal(
     String nodeId,
     String? newParentId, {
     String? name,
@@ -1885,14 +2073,26 @@ class VaultService {
     final siblings = await _db.childrenOf(newParentId);
     final used = {for (final sibling in siblings) sibling.name};
     final copyName = _uniqueName(desired, used);
-    return _copySubtree(source, newParentId, copyName, _clock());
+    final ops = <_PendingOp>[];
+    final parityCopies = <(String, String)>[];
+    final newId = await _copySubtreeLocal(
+      source,
+      newParentId,
+      copyName,
+      _clock(),
+      ops,
+      parityCopies,
+    );
+    return (nodeId: newId, ops: ops, parityCopies: parityCopies);
   }
 
-  Future<String> _copySubtree(
+  Future<String> _copySubtreeLocal(
     OrbitNode source,
     String? newParentId,
     String copyName,
     HybridClock clock,
+    List<_PendingOp> ops,
+    List<(String, String)> parityCopies,
   ) async {
     final newId = _randomHex(16);
     await _db.saveNode(
@@ -1906,12 +2106,14 @@ class VaultService {
       ),
     );
     if (source.kind == NodeKind.folder) {
-      await _appendOp(
-        clock,
-        OpKind.createFolder,
-        nodeId: newId,
-        name: copyName,
-        parentId: newParentId,
+      ops.add(
+        _PendingOp(
+          clock,
+          OpKind.createFolder,
+          nodeId: newId,
+          name: copyName,
+          parentId: newParentId,
+        ),
       );
       final used = <String>{};
       for (final row in await _db.childrenOf(source.id)) {
@@ -1919,7 +2121,14 @@ class VaultService {
         final child = await _nodeById(row.id);
         if (child == null || child.isDeleted) continue;
         final childName = _uniqueName(child.name, used);
-        await _copySubtree(child, newId, childName, _clock());
+        await _copySubtreeLocal(
+          child,
+          newId,
+          childName,
+          _clock(),
+          ops,
+          parityCopies,
+        );
       }
       return newId;
     }
@@ -1967,15 +2176,17 @@ class VaultService {
           ),
         );
       }
-      await _copyParity(version.id, newVersionId);
+      parityCopies.add((version.id, newVersionId));
     }
-    await _appendOp(
-      clock,
-      OpKind.putVersion,
-      nodeId: newId,
-      name: copyName,
-      parentId: newParentId,
-      versionId: newVersionId,
+    ops.add(
+      _PendingOp(
+        clock,
+        OpKind.putVersion,
+        nodeId: newId,
+        name: copyName,
+        parentId: newParentId,
+        versionId: newVersionId,
+      ),
     );
     return newId;
   }
@@ -2033,7 +2244,9 @@ class VaultService {
     }
   }
 
-  Future<void> _restoreInternal(OrbitNode node) async {
+  Future<({bool renamed, List<_PendingOp> ops})> _restoreLocal(
+    OrbitNode node,
+  ) async {
     final siblings = await _db.childrenOf(node.parentId);
     final used = {for (final sibling in siblings) sibling.name};
     final finalName = _uniqueName(node.name, used);
@@ -2043,11 +2256,12 @@ class VaultService {
     node.name = finalName;
     node.updatedClock = clock;
     await _db.saveNode(node);
-    await _appendOp(clock, OpKind.restore, nodeId: node.id);
-    if (renamed) {
-      await _appendOp(clock, OpKind.rename, nodeId: node.id, name: finalName);
-      await _deleteThumbnail(node.id);
-    }
+    final ops = <_PendingOp>[
+      _PendingOp(clock, OpKind.restore, nodeId: node.id),
+      if (renamed)
+        _PendingOp(clock, OpKind.rename, nodeId: node.id, name: finalName),
+    ];
+    return (renamed: renamed, ops: ops);
   }
 
   String _checkedName(String name) {
@@ -2064,13 +2278,18 @@ class VaultService {
     return cleaned;
   }
 
-  String _uniqueName(String name, Set<String> used) {
-    if (used.add(name)) return name;
+  String _uniqueName(
+    String name,
+    Set<String> used, {
+    bool caseInsensitive = false,
+  }) {
+    String keyOf(String value) => caseInsensitive ? value.toLowerCase() : value;
+    if (used.add(keyOf(name))) return name;
     final extension = p.extension(name);
     final base = p.basenameWithoutExtension(name);
     var suffix = 2;
     var candidate = '$base ($suffix)$extension';
-    while (!used.add(candidate)) {
+    while (!used.add(keyOf(candidate))) {
       suffix++;
       candidate = '$base ($suffix)$extension';
     }
@@ -2088,4 +2307,22 @@ class VaultService {
   Uint8List _randomBytes(int count) => Uint8List.fromList(
         [for (var i = 0; i < count; i++) _random.nextInt(256)],
       );
+}
+
+class _PendingOp {
+  const _PendingOp(
+    this.clock,
+    this.kind, {
+    required this.nodeId,
+    this.name,
+    this.parentId,
+    this.versionId,
+  });
+
+  final HybridClock clock;
+  final OpKind kind;
+  final String nodeId;
+  final String? name;
+  final String? parentId;
+  final String? versionId;
 }

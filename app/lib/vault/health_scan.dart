@@ -77,25 +77,29 @@ class HealthScanner {
     required List<int> filewrapKey,
     Directory? vaultRoot,
     TelegramGateway? parityGateway,
+    Future<void> Function()? onVersionRepaired,
   })  : _db = db,
         _gateway = gateway,
         _filewrapKey = Uint8List.fromList(filewrapKey),
         _vaultRoot = vaultRoot,
-        _parityGateway = parityGateway;
+        _parityGateway = parityGateway,
+        _onVersionRepaired = onVersionRepaired;
 
   final OrbitDatabase _db;
   final TelegramGateway _gateway;
   final Uint8List _filewrapKey;
   final Directory? _vaultRoot;
   final TelegramGateway? _parityGateway;
+  final Future<void> Function()? _onVersionRepaired;
 
   Future<HealthReport> scan({
     Future<bool> Function()? shouldStop,
+    List<VersionWithParts>? versions,
   }) async {
     final started = DateTime.now();
-    final versions = await _db.allVersionsWithParts();
+    final entries = versions ?? await _db.allVersionsWithParts();
     final results = <PartHealth>[];
-    for (final entry in versions) {
+    for (final entry in entries) {
       for (final part in entry.parts) {
         if (shouldStop != null && !await shouldStop()) {
           return HealthReport(
@@ -215,6 +219,7 @@ class HealthScanner {
       await _db.saveVersion(entry.version, [
         for (final part in entry.parts) updatedRefs[part.partNumber]!,
       ]);
+      await _onVersionRepaired?.call();
     }
     if (unreadable.isNotEmpty) details.add('unreadable part');
     repaired.sort();
@@ -434,8 +439,8 @@ class HealthScanner {
         }
         try {
           final file = File(p.join(localRoot.path, relative));
-          if (!file.existsSync()) continue;
-          final bytes = file.readAsBytesSync();
+          if (!await file.exists()) continue;
+          final bytes = await file.readAsBytes();
           if (bytes.length != parity.set.shardSize) continue;
           available[stripeLength + parityIndex] = bytes;
         } on FileSystemException {
@@ -485,10 +490,22 @@ class HealthScanner {
     final unrepaired = <int>[];
     final updatedRefs = <PartRef>[];
     final details = <String>{};
+    Uint8List? fileKey;
+    try {
+      fileKey = unwrapFileKey(_filewrapKey, version.wrappedFileKey);
+    } on CryptoFailure {
+      fileKey = null;
+    }
     for (var position = 0; position < stripeParts.length; position++) {
       final part = stripeParts[position];
       if (!missing.contains(part.partNumber)) continue;
       final bytes = trimShard(decoded[position], part.size);
+      if (fileKey == null ||
+          !_authenticateReconstructedPart(fileKey, version, part, bytes)) {
+        unrepaired.add(part.partNumber);
+        details.add('reconstructed part failed authentication');
+        continue;
+      }
       final sent = await _resendPart(version, totalPartCount, part, bytes);
       if (sent == null) {
         unrepaired.add(part.partNumber);
@@ -569,10 +586,40 @@ class HealthScanner {
     return true;
   }
 
+  bool _authenticateReconstructedPart(
+    Uint8List fileKey,
+    FileVersion version,
+    PartRef part,
+    Uint8List bytes,
+  ) {
+    if (part.blockCount <= 0 || version.blockSize <= 0) return false;
+    final firstBlock = _sampleBlock(version, part).blockIndex;
+    var offset = 0;
+    for (var i = 0; i < part.blockCount; i++) {
+      final blockIndex = firstBlock + i;
+      if (blockIndex < 0 || blockIndex >= version.totalBlocks) return false;
+      final plainLength = _plainLength(version, blockIndex);
+      if (plainLength < 0) return false;
+      final cipherLength = plainLength + cipherBlockOverhead;
+      if (offset + cipherLength > bytes.length) return false;
+      final slice = Uint8List.sublistView(bytes, offset, offset + cipherLength);
+      try {
+        decryptBlock(fileKey, blockIndex, version.totalBlocks, slice);
+      } on CryptoFailure {
+        return false;
+      } on ArgumentError {
+        return false;
+      }
+      offset += cipherLength;
+    }
+    return offset == bytes.length;
+  }
+
   String _uploadIdFor(FileVersion version) {
-    const prefix = 'version-';
-    if (version.id.startsWith(prefix) && version.id.length > prefix.length) {
-      return version.id.substring(prefix.length);
+    for (final prefix in const ['version-', 'bundle-']) {
+      if (version.id.startsWith(prefix) && version.id.length > prefix.length) {
+        return version.id.substring(prefix.length);
+      }
     }
     return version.id;
   }
@@ -580,6 +627,14 @@ class HealthScanner {
   Future<PartHealth> _checkPart(FileVersion version, PartRef part) async {
     try {
       final sample = _sampleBlock(version, part);
+      if (sample.blockIndex < 0 || sample.blockIndex >= version.totalBlocks) {
+        return PartHealth(
+          versionId: version.id,
+          partNumber: part.partNumber,
+          status: PartHealthStatus.unreadable,
+          detail: 'block failed authentication',
+        );
+      }
       final cipher = await _gateway.downloadRange(
         part.remoteFileId,
         0,
@@ -600,6 +655,48 @@ class HealthScanner {
         version.totalBlocks,
         cipher,
       );
+      if (part.blockCount > 1) {
+        final lastBlockIndex = sample.blockIndex + part.blockCount - 1;
+        final lastOffset =
+            (part.blockCount - 1) * (version.blockSize + cipherBlockOverhead);
+        if (lastBlockIndex >= version.totalBlocks) {
+          return PartHealth(
+            versionId: version.id,
+            partNumber: part.partNumber,
+            status: PartHealthStatus.unreadable,
+            detail: 'block failed authentication',
+          );
+        }
+        final lastCipherLength =
+            _plainLength(version, lastBlockIndex) + cipherBlockOverhead;
+        if (lastOffset + lastCipherLength > part.size) {
+          return PartHealth(
+            versionId: version.id,
+            partNumber: part.partNumber,
+            status: PartHealthStatus.unreadable,
+            detail: 'short read',
+          );
+        }
+        final lastCipher = await _gateway.downloadRange(
+          part.remoteFileId,
+          lastOffset,
+          lastCipherLength,
+        );
+        if (lastCipher.length != lastCipherLength) {
+          return PartHealth(
+            versionId: version.id,
+            partNumber: part.partNumber,
+            status: PartHealthStatus.unreadable,
+            detail: 'short read',
+          );
+        }
+        decryptBlock(
+          fileKey,
+          lastBlockIndex,
+          version.totalBlocks,
+          lastCipher,
+        );
+      }
       return PartHealth(
         versionId: version.id,
         partNumber: part.partNumber,
@@ -624,7 +721,9 @@ class HealthScanner {
 
   _BlockSample _sampleBlock(FileVersion version, PartRef part) {
     final cipherBlockLength = version.blockSize + cipherBlockOverhead;
-    final blockIndex = part.offset ~/ cipherBlockLength;
+    final blockIndex = (part.partNumber >= 1 && version.partBlockCount > 0)
+        ? (part.partNumber - 1) * version.partBlockCount
+        : part.offset ~/ cipherBlockLength;
     final plainLength = _plainLength(version, blockIndex);
     return _BlockSample(
       blockIndex: blockIndex,

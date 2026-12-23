@@ -1,6 +1,7 @@
 package com.sachind6.orbit
 
 import android.app.Activity
+import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.os.Handler
@@ -14,6 +15,8 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -31,6 +34,9 @@ class DocumentPickerBridge(
     private var host: Activity? = activity
     private val channel = MethodChannel(messenger, CHANNEL_NAME)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val workerExecutor = Executors.newFixedThreadPool(MAX_WORKERS) { runnable ->
+        Thread(runnable, "orbit-picker").apply { isDaemon = true }
+    }
     private var pendingPick: MethodChannel.Result? = null
 
     init {
@@ -52,8 +58,9 @@ class DocumentPickerBridge(
             pendingPick = null
             result.error("closed", "Picker closed", null)
         }
-        // Active copies keep running against the application context so an
+        // Shut down gracefully without interrupting active copies so an
         // activity recreation or rotation never aborts a background import.
+        workerExecutor.shutdown()
     }
 
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
@@ -77,53 +84,57 @@ class DocumentPickerBridge(
             result.success(emptyList<Map<String, Any?>>())
             return true
         }
-        Thread {
-            val items = mutableListOf<Map<String, Any?>>()
-            for (uri in uris) {
-                try {
-                    appContext.contentResolver.takePersistableUriPermission(
-                        uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                } catch (_: SecurityException) {
-                    // Some providers do not grant persistable access. The
-                    // immediate copy still works while this process lives.
-                }
-                val (rawName, size) = queryMetadata(uri)
-                val name = displayName(rawName, uri)
-                if (size != null && size >= 0) {
-                    items.add(
-                        mapOf(
-                            "uri" to uri.toString(),
-                            "name" to name,
-                            "size" to size,
-                        ),
-                    )
-                } else {
-                    // Rare providers omit SIZE. Copy once here so the queue can
-                    // still show the file and measure the real byte count.
-                    val dest = File(
-                        File(appContext.cacheDir, "picked").apply { mkdirs() },
-                        "${UUID.randomUUID()}-${sanitize(name)}",
-                    )
+        try {
+            workerExecutor.execute {
+                val items = mutableListOf<Map<String, Any?>>()
+                for (uri in uris) {
                     try {
-                        val copied = copyWithoutHash(uri, dest)
+                        appContext.contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        )
+                    } catch (_: SecurityException) {
+                        // Some providers do not grant persistable access. The
+                        // immediate copy still works while this process lives.
+                    }
+                    val (rawName, size) = queryMetadata(uri)
+                    val name = displayName(rawName, uri)
+                    if (size != null && size >= 0) {
                         items.add(
                             mapOf(
                                 "uri" to uri.toString(),
                                 "name" to name,
-                                "size" to copied,
-                                "path" to dest.absolutePath,
+                                "size" to size,
                             ),
                         )
-                    } catch (_: Exception) {
-                        dest.delete()
-                        releasePermission(uri.toString())
+                    } else {
+                        // Rare providers omit SIZE. Copy once here so the queue can
+                        // still show the file and measure the real byte count.
+                        val dest = File(
+                            File(appContext.cacheDir, "picked").apply { mkdirs() },
+                            "${UUID.randomUUID()}-${sanitize(name)}",
+                        )
+                        try {
+                            val copied = copyWithoutHash(uri, dest)
+                            items.add(
+                                mapOf(
+                                    "uri" to uri.toString(),
+                                    "name" to name,
+                                    "size" to copied,
+                                    "path" to dest.absolutePath,
+                                ),
+                            )
+                        } catch (_: Exception) {
+                            dest.delete()
+                            releasePermission(uri.toString())
+                        }
                     }
                 }
+                mainHandler.post { result.success(items) }
             }
-            mainHandler.post { result.success(items) }
-        }.start()
+        } catch (_: RejectedExecutionException) {
+            result.error("closed", "Picker closed", null)
+        }
         return true
     }
 
@@ -163,6 +174,15 @@ class DocumentPickerBridge(
             result.error("bad_args", "Missing staging arguments.", null)
             return
         }
+        val uri = try {
+            Uri.parse(uriText)
+        } catch (_: Exception) {
+            null
+        }
+        if (uri == null || !uri.scheme.equals(ContentResolver.SCHEME_CONTENT, ignoreCase = true)) {
+            result.error("bad_uri", "Only content URIs are supported.", null)
+            return
+        }
         val destination = try {
             File(destinationPath).canonicalFile
         } catch (_: IOException) {
@@ -176,72 +196,78 @@ class DocumentPickerBridge(
         val cancel = AtomicBoolean(false)
         cancelFlags[jobId] = cancel
         jobUris[jobId] = uriText
-        Thread {
-            try {
-                destination.parentFile?.mkdirs()
-                if (!isAllowedDestination(destination)) {
-                    throw IOException("Staging path is outside app storage.")
-                }
-                val uri = Uri.parse(uriText)
-                val mac = Mac.getInstance("HmacSHA256")
-                mac.init(SecretKeySpec(hashKey, "HmacSHA256"))
-                val input = appContext.contentResolver.openInputStream(uri)
-                    ?: throw IOException("Cannot open the selected file.")
-                var copied = 0L
-                var lastProgress = 0L
-                input.use { stream ->
-                    FileOutputStream(destination).use { output ->
-                        val buffer = ByteArray(BUFFER_BYTES)
-                        while (true) {
-                            if (cancel.get()) {
-                                destination.delete()
-                                mainHandler.post {
-                                    result.error("cancelled", "Copy cancelled.", null)
+        try {
+            workerExecutor.execute {
+                try {
+                    destination.parentFile?.mkdirs()
+                    if (!isAllowedDestination(destination)) {
+                        throw IOException("Staging path is outside app storage.")
+                    }
+                    val mac = Mac.getInstance("HmacSHA256")
+                    mac.init(SecretKeySpec(hashKey, "HmacSHA256"))
+                    val input = appContext.contentResolver.openInputStream(uri)
+                        ?: throw IOException("Cannot open the selected file.")
+                    var copied = 0L
+                    var lastProgress = 0L
+                    input.use { stream ->
+                        FileOutputStream(destination).use { output ->
+                            val buffer = ByteArray(BUFFER_BYTES)
+                            while (true) {
+                                if (cancel.get()) {
+                                    destination.delete()
+                                    mainHandler.post {
+                                        result.error("cancelled", "Copy cancelled.", null)
+                                    }
+                                    return@execute
                                 }
-                                return@Thread
-                            }
-                            val read = stream.read(buffer)
-                            if (read < 0) break
-                            output.write(buffer, 0, read)
-                            mac.update(buffer, 0, read)
-                            copied += read
-                            val now = System.currentTimeMillis()
-                            if (now - lastProgress >= PROGRESS_MS) {
-                                lastProgress = now
-                                val progressArgs = mapOf(
-                                    "jobId" to jobId,
-                                    "bytes" to copied,
-                                )
-                                mainHandler.post {
-                                    channel.invokeMethod("onStageProgress", progressArgs)
+                                val read = stream.read(buffer)
+                                if (read < 0) break
+                                output.write(buffer, 0, read)
+                                mac.update(buffer, 0, read)
+                                copied += read
+                                val now = System.currentTimeMillis()
+                                if (now - lastProgress >= PROGRESS_MS) {
+                                    lastProgress = now
+                                    val progressArgs = mapOf(
+                                        "jobId" to jobId,
+                                        "bytes" to copied,
+                                    )
+                                    mainHandler.post {
+                                        channel.invokeMethod("onStageProgress", progressArgs)
+                                    }
                                 }
                             }
+                            output.flush()
                         }
-                        output.flush()
                     }
-                }
-                if (destination.length() != copied) {
-                    throw IOException("Short staging write.")
-                }
-                val digest = mac.doFinal()
-                val hash = buildString(digest.size * 2) {
-                    for (byte in digest) {
-                        append(String.format("%02x", byte.toInt() and 0xff))
+                    if (destination.length() != copied) {
+                        throw IOException("Short staging write.")
                     }
+                    val digest = mac.doFinal()
+                    val hash = buildString(digest.size * 2) {
+                        for (byte in digest) {
+                            append(String.format("%02x", byte.toInt() and 0xff))
+                        }
+                    }
+                    val payload = mapOf("bytes" to copied, "hash" to hash)
+                    mainHandler.post { result.success(payload) }
+                } catch (error: Exception) {
+                    destination.delete()
+                    mainHandler.post {
+                        result.error("stage_failed", error.message ?: "Copy failed.", null)
+                    }
+                } finally {
+                    releasePermission(uriText)
+                    cancelFlags.remove(jobId)
+                    jobUris.remove(jobId)
                 }
-                val payload = mapOf("bytes" to copied, "hash" to hash)
-                mainHandler.post { result.success(payload) }
-            } catch (error: Exception) {
-                destination.delete()
-                mainHandler.post {
-                    result.error("stage_failed", error.message ?: "Copy failed.", null)
-                }
-            } finally {
-                releasePermission(uriText)
-                cancelFlags.remove(jobId)
-                jobUris.remove(jobId)
             }
-        }.start()
+        } catch (_: RejectedExecutionException) {
+            releasePermission(uriText)
+            cancelFlags.remove(jobId)
+            jobUris.remove(jobId)
+            result.error("closed", "Picker closed", null)
+        }
     }
 
     private fun cancelStage(call: MethodCall, result: MethodChannel.Result) {
@@ -361,6 +387,7 @@ class DocumentPickerBridge(
         private const val REQUEST_CODE = 0x0A11
         private const val BUFFER_BYTES = 1024 * 1024
         private const val PROGRESS_MS = 150L
+        private const val MAX_WORKERS = 3
         private const val MAX_SINGLE_BYTES = 4L * 1024 * 1024 * 1024
 
         // Shared across recreated activities so cancel still reaches a copy

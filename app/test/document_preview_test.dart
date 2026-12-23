@@ -1285,4 +1285,62 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  group('security and bounds hardening', () {
+    test('spoofed uncompressed size header still rejects oversized zip entry',
+        () {
+      // Build a real deflate-compressed zip entry exceeding maxArchiveEntryBytes.
+      final payload = Uint8List(maxArchiveEntryBytes + 4096);
+      final rawZip = Uint8List.fromList(
+        _zipBytes({'word/document.xml': payload}),
+      );
+      // Spoof uncompressed size to 100 bytes in both local header and central dir.
+      final view = ByteData.sublistView(rawZip);
+      for (var i = 0; i + 30 <= rawZip.length; i++) {
+        final sig = view.getUint32(i, Endian.little);
+        if (sig == 0x04034B50) {
+          view.setUint32(i + 22, 100, Endian.little);
+        } else if (sig == 0x02014B50 && i + 46 <= rawZip.length) {
+          view.setUint32(i + 24, 100, Endian.little);
+        }
+      }
+      final preview = buildDocumentPreview('spoofed.docx', rawZip);
+      expect(preview.message, isNotNull);
+      expect(preview.text, isNull);
+    });
+
+    test('malformed HTML fallback strips repeated script/style tags linearly',
+        () {
+      final repeated = '<script foo="bar">alert(1)' * 400;
+      final chapter = '<html><body>$repeated<p>Surviving &amp; clean</p>'
+          '<style>body{color:red}</style><p>End</p></body></html>';
+      final watch = Stopwatch()..start();
+      final preview = buildDocumentPreview(
+        'huge.epub',
+        _epubFixture(chapter1: chapter, chapter2: '<p>Start</p>'),
+      );
+      watch.stop();
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+      expect(preview.text, contains('Start'));
+      expect(preview.text, isNot(contains('alert(1)')));
+      expect(preview.text, isNot(contains('color:red')));
+    });
+
+    test('malformed HTML fallback preserves text after closed skip tags', () {
+      const chapter =
+          '<html><body><script type="text/javascript">bad()</script>'
+          '<style>.x{}</style><head><title>Skip</title></head>'
+          '<p>Readable &amp; safe</p><br><p>Next line</p></body></html>';
+      final preview = buildDocumentPreview(
+        'clean.epub',
+        _epubFixture(chapter1: chapter, chapter2: '<p>Intro</p>'),
+      );
+      expect(preview.text, contains('Intro'));
+      expect(preview.text, contains('Readable & safe'));
+      expect(preview.text, contains('Next line'));
+      expect(preview.text, isNot(contains('bad()')));
+      expect(preview.text, isNot(contains('.x{}')));
+      expect(preview.text, isNot(contains('Skip')));
+    });
+  });
 }

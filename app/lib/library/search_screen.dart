@@ -65,6 +65,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   var _dateFilter = _DateFilter.any;
   var _sizeFilter = _SizeFilter.any;
   final Set<String> _selected = <String>{};
+  Key? _selectionBusyKey;
+  var _selectionActionInFlight = false;
 
   @override
   void initState() {
@@ -327,37 +329,85 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     ];
   }
 
+  void _setSelectionBusy(Key key, bool busy) {
+    if (!mounted) return;
+    setState(() => _selectionBusyKey = busy ? key : null);
+  }
+
   Future<void> _batchDelete() async {
+    if (_selectionActionInFlight || _selectionBusyKey != null) return;
     final rows = _selectedRows();
     if (rows.isEmpty) return;
-    final ok = await deleteNodeRows(
-      context,
-      ref,
-      rows,
-      onChanged: _reloadResults,
-    );
-    if (ok && mounted) setState(_selected.clear);
+    _selectionActionInFlight = true;
+    const key = ValueKey('search-batch-delete');
+    try {
+      final ok = await deleteNodeRows(
+        context,
+        ref,
+        rows,
+        onChanged: _reloadResults,
+        onBusy: (busy) => _setSelectionBusy(key, busy),
+      );
+      if (ok && mounted) setState(_selected.clear);
+    } finally {
+      _selectionActionInFlight = false;
+    }
   }
 
   Future<void> _batchShare() async {
+    if (_selectionActionInFlight || _selectionBusyKey != null) return;
     final rows = _selectedRows();
     if (rows.isEmpty) return;
-    await shareNodeRows(context, ref, rows);
-    if (mounted) setState(_selected.clear);
+    _selectionActionInFlight = true;
+    const key = ValueKey('search-batch-share');
+    try {
+      final ok = await shareNodeRows(
+        context,
+        ref,
+        rows,
+        onBusy: (busy) => _setSelectionBusy(key, busy),
+      );
+      if (ok && mounted) setState(_selected.clear);
+    } finally {
+      _selectionActionInFlight = false;
+    }
   }
 
   Future<void> _batchFavorite() async {
+    if (_selectionActionInFlight || _selectionBusyKey != null) return;
     final rows = _selectedRows();
     if (rows.isEmpty) return;
-    setState(_selected.clear);
-    await toggleFavoriteNodeRows(context, ref, rows);
+    _selectionActionInFlight = true;
+    const key = ValueKey('search-batch-favorite');
+    setState(() => _selectionBusyKey = key);
+    try {
+      final ok = await toggleFavoriteNodeRows(context, ref, rows);
+      if (ok && mounted) setState(_selected.clear);
+    } finally {
+      _selectionActionInFlight = false;
+      if (mounted) setState(() => _selectionBusyKey = null);
+    }
   }
 
   Future<void> _batchHide() async {
+    if (_selectionActionInFlight || _selectionBusyKey != null) return;
     final rows = _selectedRows();
     if (rows.isEmpty) return;
-    setState(_selected.clear);
-    await hideNodeRows(context, ref, rows, onChanged: _reloadResults);
+    _selectionActionInFlight = true;
+    const key = ValueKey('search-batch-hide');
+    setState(() => _selectionBusyKey = key);
+    try {
+      final ok = await hideNodeRows(
+        context,
+        ref,
+        rows,
+        onChanged: _reloadResults,
+      );
+      if (ok && mounted) setState(_selected.clear);
+    } finally {
+      _selectionActionInFlight = false;
+      if (mounted) setState(() => _selectionBusyKey = null);
+    }
   }
 
   Future<void> _openMenu(NodeRow row) async {
@@ -516,6 +566,28 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
 
   Widget _selectionBar(BuildContext context) {
     final l10n = context.l10n;
+    final busy = _selectionBusyKey != null;
+    Widget actionButton(
+      Key key,
+      OrbitGlyph glyph,
+      String label,
+      VoidCallback onPressed,
+    ) {
+      final isBusy = _selectionBusyKey == key;
+      return TextButton.icon(
+        key: key,
+        onPressed: busy ? null : onPressed,
+        icon: isBusy
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : OrbitIcon(glyph),
+        label: Text(label),
+      );
+    }
+
     return Container(
       key: const ValueKey('selection-bar'),
       decoration: BoxDecoration(
@@ -532,29 +604,29 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
           ),
           child: Row(
             children: [
-              TextButton.icon(
-                key: const ValueKey('search-batch-delete'),
-                onPressed: _batchDelete,
-                icon: const OrbitIcon(OrbitGlyph.trash),
-                label: Text(l10n.actionDelete),
+              actionButton(
+                const ValueKey('search-batch-delete'),
+                OrbitGlyph.trash,
+                l10n.actionDelete,
+                _batchDelete,
               ),
-              TextButton.icon(
-                key: const ValueKey('search-batch-share'),
-                onPressed: _batchShare,
-                icon: const OrbitIcon(OrbitGlyph.share),
-                label: Text(l10n.actionShare),
+              actionButton(
+                const ValueKey('search-batch-share'),
+                OrbitGlyph.share,
+                l10n.actionShare,
+                _batchShare,
               ),
-              TextButton.icon(
-                key: const ValueKey('search-batch-favorite'),
-                onPressed: _batchFavorite,
-                icon: const OrbitIcon(OrbitGlyph.star),
-                label: Text(l10n.actionFavorite),
+              actionButton(
+                const ValueKey('search-batch-favorite'),
+                OrbitGlyph.star,
+                l10n.actionFavorite,
+                _batchFavorite,
               ),
-              TextButton.icon(
-                key: const ValueKey('search-batch-hide'),
-                onPressed: _batchHide,
-                icon: const OrbitIcon(OrbitGlyph.visibilityOff),
-                label: Text(l10n.actionHide),
+              actionButton(
+                const ValueKey('search-batch-hide'),
+                OrbitGlyph.visibilityOff,
+                l10n.actionHide,
+                _batchHide,
               ),
             ],
           ),

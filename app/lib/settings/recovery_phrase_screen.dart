@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/l10n.dart';
 import '../main.dart';
+import '../security/app_lock_service.dart';
 import '../ui/components.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
@@ -20,12 +23,63 @@ class RecoveryPhraseScreen extends ConsumerStatefulWidget {
       _RecoveryPhraseScreenState();
 }
 
-class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
+class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen>
+    with WidgetsBindingObserver {
+  late final AppLockService _appLockService;
   String? _phrase;
   var _revealing = false;
   var _copying = false;
   var _copied = false;
+  var _secureFlagForced = false;
+  bool? _configuredSecureFlag;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _appLockService = ref.read(appLockServiceProvider);
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _restoreSecureFlag();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if ((state == AppLifecycleState.paused ||
+            state == AppLifecycleState.inactive ||
+            state == AppLifecycleState.hidden) &&
+        _phrase != null) {
+      _hide(haptic: false);
+    }
+  }
+
+  void _forceSecureFlag() {
+    final settings = ref.read(appLockSettingsProvider).valueOrNull;
+    if (settings != null) {
+      _configuredSecureFlag = settings.enabled && settings.screenshotProtection;
+    } else {
+      _configuredSecureFlag = null;
+    }
+    _secureFlagForced = true;
+    unawaited(
+      _appLockService.setSecureFlag(true).catchError((Object _) => false),
+    );
+  }
+
+  void _restoreSecureFlag() {
+    if (!_secureFlagForced) return;
+    _secureFlagForced = false;
+    final configured = _configuredSecureFlag;
+    if (configured == null) return;
+    unawaited(
+      _appLockService.setSecureFlag(configured).catchError((Object _) => false),
+    );
+  }
 
   Future<void> _reveal() async {
     if (_revealing || _phrase != null) return;
@@ -46,6 +100,7 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
       try {
         final phrase = encodePhrase(key);
         if (!mounted) return;
+        _forceSecureFlag();
         setState(() {
           _phrase = phrase;
           _revealing = false;
@@ -62,8 +117,9 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
     }
   }
 
-  void _hide() {
-    HapticFeedback.selectionClick();
+  void _hide({bool haptic = true}) {
+    if (haptic) HapticFeedback.selectionClick();
+    _restoreSecureFlag();
     setState(() {
       _phrase = null;
       _copied = false;
@@ -77,8 +133,12 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
     final l10n = context.l10n;
     setState(() => _copying = true);
     try {
-      await Clipboard.setData(ClipboardData(text: phrase));
+      final copied = await _appLockService.copySensitiveText(phrase);
       if (!mounted) return;
+      if (!copied) {
+        OrbitToast.show(context, l10n.recoveryReadFailed);
+        return;
+      }
       HapticFeedback.selectionClick();
       setState(() => _copied = true);
     } on Object {

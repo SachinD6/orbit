@@ -15,22 +15,27 @@ class LocalStreamServer {
     Map<String, String> contentTypeOverrides = const <String, String>{},
     this.streamThresholdBytes = 2 * 1024 * 1024,
     this.streamChunkBytes = 512 * 1024,
+    this.maxConcurrentRequests = defaultMaxConcurrentRequests,
   })  : assert(streamThresholdBytes > 0),
         assert(streamChunkBytes > 0),
+        assert(maxConcurrentRequests > 0),
         _contentTypeOverrides = Map.unmodifiable(contentTypeOverrides);
 
   static const String defaultContentType = 'video/mp4';
+  static const int defaultMaxConcurrentRequests = 16;
 
   /// Responses longer than this stream chunk by chunk instead of buffering
   /// the whole range. Keeps a 4 GB open-ended range from exhausting memory.
   final int streamThresholdBytes;
   final int streamChunkBytes;
+  final int maxConcurrentRequests;
 
   final Map<String, String> _contentTypeOverrides;
   final Map<String, _StreamRegistration> _versions =
       <String, _StreamRegistration>{};
   HttpServer? _server;
   String _token = '';
+  int _inFlight = 0;
 
   bool get isRunning => _server != null;
 
@@ -69,12 +74,40 @@ class LocalStreamServer {
 
   /// Compares every byte so a wrong prefix does not return early.
   bool _tokensMatch(String candidate, String expected) {
+    if (expected.isEmpty) return false;
     if (candidate.length != expected.length) return false;
     var diff = 0;
     for (var i = 0; i < expected.length; i++) {
       diff |= candidate.codeUnitAt(i) ^ expected.codeUnitAt(i);
     }
     return diff == 0;
+  }
+
+  bool _isAllowedHostHeader(List<String>? values) {
+    if (values == null || values.isEmpty) return true;
+    if (values.length != 1) return false;
+    return _isAllowedHost(values.single);
+  }
+
+  bool _isAllowedHost(String host) {
+    final normalized = host.trim().toLowerCase();
+    if (normalized.isEmpty) return false;
+    if (normalized == '127.0.0.1' ||
+        normalized == 'localhost' ||
+        normalized == '[::1]') {
+      return true;
+    }
+    final currentPort = port;
+    return currentPort > 0 &&
+        (normalized == '127.0.0.1:$currentPort' ||
+            normalized == 'localhost:$currentPort' ||
+            normalized == '[::1]:$currentPort');
+  }
+
+  void _applySecurityHeaders(HttpResponse response) {
+    response.headers.set('Cache-Control', 'no-store');
+    response.headers.set('X-Content-Type-Options', 'nosniff');
+    response.headers.set('Referrer-Policy', 'no-referrer');
   }
 
   void unregisterVersion(String versionId) {
@@ -91,17 +124,29 @@ class LocalStreamServer {
 
   Future<void> _handleRequest(HttpRequest request) async {
     final response = request.response;
+    _applySecurityHeaders(response);
+    if (_inFlight >= maxConcurrentRequests) {
+      await _sendText(request, HttpStatus.serviceUnavailable);
+      return;
+    }
+    _inFlight++;
     try {
       final registration = await _resolve(request);
       if (registration == null) return;
       await _serve(request, response, registration);
     } catch (_) {
       await _failQuietly(response);
+    } finally {
+      _inFlight--;
     }
   }
 
   Future<_StreamRegistration?> _resolve(HttpRequest request) async {
     final response = request.response;
+    if (!_isAllowedHostHeader(request.headers[HttpHeaders.hostHeader])) {
+      await _sendText(request, HttpStatus.forbidden);
+      return null;
+    }
     if (request.method != 'GET' && request.method != 'HEAD') {
       response.headers.set(HttpHeaders.allowHeader, 'GET, HEAD');
       await _sendText(request, HttpStatus.methodNotAllowed);

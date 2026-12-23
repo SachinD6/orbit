@@ -25,7 +25,14 @@ void main() {
     expect(source, contains('openAllowlistedUrl'));
     expect(source, contains('equals("https", ignoreCase = true)'));
     expect(source, contains('cleanupStaleCache'));
-    expect(source, contains('STALE_CACHE_DIRS = listOf("shared", "picked")'));
+    expect(
+      source,
+      contains('IMMEDIATE_SWEEP_CACHE_DIRS = listOf("orbit-ocr", "orbit-pdf")'),
+    );
+    expect(
+      source,
+      contains('STALE_CACHE_DIRS = listOf("shared", "picked", "updates")'),
+    );
   });
 
   test('picker bridge guards destination paths, progress maps, and grants', () {

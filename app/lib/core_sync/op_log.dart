@@ -74,8 +74,8 @@ class OpReducer {
     final clock = _versionClock[op.nodeId];
     if (clock == null || op.clock > clock) {
       _versionClock[op.nodeId] = op.clock;
-      if (op.versionId != null || op.name != null) {
-        currentVersionByNode[op.nodeId] = op.versionId ?? '';
+      if (op.versionId != null) {
+        currentVersionByNode[op.nodeId] = op.versionId!;
       }
       _touch(node, op.clock);
       if (op.name != null) _rename(op);
@@ -113,10 +113,22 @@ class OpReducer {
     if (node == null) return;
     final clock = _parentClock[op.nodeId];
     if (clock == null || op.clock >= clock) {
+      if (_wouldCreateCycle(op.nodeId, op.parentId)) return;
       _parentClock[op.nodeId] = op.clock;
       node.parentId = op.parentId;
       _touch(node, op.clock);
     }
+  }
+
+  bool _wouldCreateCycle(String nodeId, String? targetParentId) {
+    final visited = <String>{};
+    var current = targetParentId;
+    while (current != null) {
+      if (current == nodeId) return true;
+      if (!visited.add(current)) return false;
+      current = _nodes[current]?.parentId;
+    }
+    return false;
   }
 
   void _delete(OrbitOp op) {

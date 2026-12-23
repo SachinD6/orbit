@@ -137,6 +137,7 @@ class ArchiveService {
 
     final context = _ExtractionContext(_vault, parentId);
     var extractedFiles = 0;
+    var extractedTotalBytes = 0;
     var skippedEntries = 0;
     final errors = <String>[];
     final total = entries.length;
@@ -153,9 +154,18 @@ class ArchiveService {
           if (entry.file.isDirectory) {
             await context.ensureFolder(_segmentsOf(path));
           } else {
-            await _extractFile(context, entry.file, path);
+            final written = await _extractFile(
+              context,
+              entry.file,
+              path,
+              remainingTotalBytes:
+                  maxTotalUncompressedBytes - extractedTotalBytes,
+            );
+            extractedTotalBytes += written;
             extractedFiles++;
           }
+        } on _TotalArchiveSizeException catch (error) {
+          throw FormatException(error.message);
         } on Object catch (error) {
           skippedEntries++;
           errors.add('${entry.rawName}: ${_errorMessage(error)}');
@@ -173,28 +183,48 @@ class ArchiveService {
     );
   }
 
-  Future<void> _extractFile(
+  Future<int> _extractFile(
     _ExtractionContext context,
     ArchiveFile file,
-    String path,
-  ) async {
+    String path, {
+    required int remainingTotalBytes,
+  }) async {
+    if (_isSymlinkEntry(file)) {
+      throw const FormatException('Symbolic link entries are not supported.');
+    }
     if (file.size > maxEntryBytes) {
       throw FormatException(
         'Entry is larger than ${_formatByteLimit(maxEntryBytes)}.',
       );
     }
-    final bytes = file.readBytes() ?? Uint8List(0);
-    if (bytes.length > maxEntryBytes) {
-      throw FormatException(
-        'Entry is larger than ${_formatByteLimit(maxEntryBytes)}.',
+    if (remainingTotalBytes < 0) {
+      throw _TotalArchiveSizeException(
+        'Archive expands to more than '
+        '${_formatByteLimit(maxTotalUncompressedBytes)}.',
       );
     }
+    final hitsTotalLimit = remainingTotalBytes < maxEntryBytes;
+    final effectiveCap = hitsTotalLimit ? remainingTotalBytes : maxEntryBytes;
+    final output = _BoundedOutputStream(
+      maxBytes: effectiveCap,
+      limitErrorBuilder: () => hitsTotalLimit
+          ? _TotalArchiveSizeException(
+              'Archive expands to more than '
+              '${_formatByteLimit(maxTotalUncompressedBytes)}.',
+            )
+          : FormatException(
+              'Entry is larger than ${_formatByteLimit(maxEntryBytes)}.',
+            ),
+    );
+    file.writeContent(output);
+    final bytes = output.getBytes();
     final segments = _segmentsOf(path);
     final folderId = await context.ensureFolder(
       segments.sublist(0, segments.length - 1),
     );
     final fileName = await context.names.allocate(folderId, segments.last);
     await _vault.importFile(folderId, fileName, bytes);
+    return bytes.length;
   }
 
   Future<String> createZip({
@@ -467,8 +497,86 @@ String? _normalizePath(String raw, {bool isDirectory = false}) {
   return isDirectory ? '$path/' : path;
 }
 
+class _TotalArchiveSizeException implements Exception {
+  const _TotalArchiveSizeException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'FormatException: $message';
+}
+
+class _BoundedOutputStream extends OutputMemoryStream {
+  _BoundedOutputStream({
+    required this.maxBytes,
+    required this.limitErrorBuilder,
+  }) : super(
+          size: maxBytes < OutputMemoryStream.defaultBufferSize
+              ? (maxBytes < 0 ? 0 : maxBytes)
+              : OutputMemoryStream.defaultBufferSize,
+        );
+
+  final int maxBytes;
+  final Object Function() limitErrorBuilder;
+
+  void _checkLimit(int additional) {
+    if (additional < 0 || additional > maxBytes - length) {
+      throw limitErrorBuilder();
+    }
+  }
+
+  @override
+  void reserve(int total) {
+    super.reserve(total > maxBytes ? maxBytes : total);
+  }
+
+  @override
+  void writeByte(int value) {
+    _checkLimit(1);
+    super.writeByte(value);
+  }
+
+  @override
+  void writeBytes(List<int> bytes, {int? length}) {
+    final count = length ?? bytes.length;
+    _checkLimit(count);
+    super.writeBytes(bytes, length: count);
+  }
+
+  @override
+  void writeRange(Uint8List bytes, int start, int end) {
+    _checkLimit(end - start);
+    super.writeRange(bytes, start, end);
+  }
+
+  @override
+  void writeStream(InputStream stream) {
+    if (stream is InputMemoryStream) {
+      _checkLimit(stream.length);
+      super.writeStream(stream);
+      return;
+    }
+    while (!stream.isEOS) {
+      final remaining = maxBytes - length;
+      final chunkSize = remaining < 32768 ? remaining + 1 : 32768;
+      final chunk = stream.readBytes(chunkSize).toUint8List();
+      if (chunk.isEmpty) break;
+      writeBytes(chunk);
+    }
+  }
+
+  @override
+  void writeBackReference(int distance, int count) {
+    _checkLimit(count);
+    super.writeBackReference(distance, count);
+  }
+}
+
+bool _isSymlinkEntry(ArchiveFile file) =>
+    file.isSymbolicLink || (file.mode & 0xf000) == 0xa000;
+
 String? _safeEntryPath(ArchiveFile file) {
-  if (file.isSymbolicLink) return null;
+  if (_isSymlinkEntry(file)) return null;
   return _normalizePath(file.name, isDirectory: file.isDirectory);
 }
 

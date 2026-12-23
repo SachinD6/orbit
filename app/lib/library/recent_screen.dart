@@ -24,6 +24,8 @@ import '../viewer/gallery_entry.dart';
 import '../viewer/viewer_screen.dart';
 import 'category_screen.dart';
 import 'favorites_store.dart';
+import 'library_file_actions.dart'
+    show prepareShareDirectory, shareServiceProvider, uniqueTempFileName;
 import 'library_view_store.dart';
 import 'selection_bar.dart';
 
@@ -331,12 +333,13 @@ Future<void> runNodeAction(
   }
 }
 
-Future<void> shareNodeRows(
+Future<bool> shareNodeRows(
   BuildContext context,
   WidgetRef ref,
-  List<NodeRow> rows,
-) =>
-    _shareRows(context, ref, rows);
+  List<NodeRow> rows, {
+  ValueChanged<bool>? onBusy,
+}) =>
+    _shareRows(context, ref, rows, onBusy: onBusy);
 
 Future<bool> _confirmShare(
   BuildContext context, {
@@ -362,11 +365,12 @@ Future<bool> _confirmShare(
   );
 }
 
-Future<void> _shareRows(
+Future<bool> _shareRows(
   BuildContext context,
   WidgetRef ref,
   List<NodeRow> rows, {
   bool openWith = false,
+  ValueChanged<bool>? onBusy,
 }) async {
   final l10n = context.l10n;
   final files = [
@@ -376,31 +380,33 @@ Future<void> _shareRows(
   final messenger = ScaffoldMessenger.of(context);
   if (files.isEmpty) {
     OrbitToast.showOn(messenger, l10n.shareFoldersUnsupported);
-    return;
+    return false;
   }
   if (files.length > 50) {
     OrbitToast.showOn(messenger, l10n.shareLimitExceeded);
-    return;
+    return false;
   }
   final confirmed = await _confirmShare(
     context,
     openWith: openWith,
     count: files.length,
   );
-  if (!confirmed || !context.mounted) return;
+  if (!confirmed || !context.mounted) return false;
   final vault = ref.read(vaultServiceProvider);
-  final directory = Directory(
-    p.join(ref.read(appDirectoryProvider).path, shareTempDirectoryName),
-  );
-  final share = ShareService();
+  final share = ref.read(shareServiceProvider);
   final shareFiles = <ShareFile>[];
+  final created = <File>[];
+  final usedNames = <String>{};
+  onBusy?.call(true);
   try {
+    final directory = await prepareShareDirectory(ref, share);
     for (final row in files) {
       final file = await vault.decryptToTempFile(
         row.id,
         directory: directory,
-        fileName: row.name,
+        fileName: uniqueTempFileName(row.name, usedNames),
       );
+      created.add(file);
       shareFiles.add(
         ShareFile(path: file.path, mimeType: mimeTypeForName(row.name)),
       );
@@ -414,17 +420,52 @@ Future<void> _shareRows(
                 : l10n.shareOrbitFilesTitle,
           );
     if (!ok) {
+      for (final file in created) {
+        try {
+          await vault.deleteTempFile(file);
+        } on Object {
+          // Best effort cleanup; next share and startup sweep clear leftovers.
+        }
+      }
       OrbitToast.showOn(
         messenger,
         openWith ? l10n.openFileNoApp : l10n.shareUnavailable,
       );
+      return false;
     }
+    return true;
   } on ShareException catch (error) {
+    for (final file in created) {
+      try {
+        await vault.deleteTempFile(file);
+      } on Object {
+        // Best effort cleanup; next share and startup sweep clear leftovers.
+      }
+    }
     OrbitToast.showOn(messenger, error.message);
+    return false;
   } on VaultServiceException catch (error) {
+    for (final file in created) {
+      try {
+        await vault.deleteTempFile(file);
+      } on Object {
+        // Best effort cleanup; next share and startup sweep clear leftovers.
+      }
+    }
     OrbitToast.showOn(messenger, error.message);
+    return false;
   } on Object {
+    for (final file in created) {
+      try {
+        await vault.deleteTempFile(file);
+      } on Object {
+        // Best effort cleanup; next share and startup sweep clear leftovers.
+      }
+    }
     OrbitToast.showOn(messenger, l10n.sharePrepareFailed);
+    return false;
+  } finally {
+    onBusy?.call(false);
   }
 }
 
@@ -770,6 +811,7 @@ Future<bool> deleteNodeRows(
   WidgetRef ref,
   List<NodeRow> rows, {
   Future<void> Function()? onChanged,
+  ValueChanged<bool>? onBusy,
 }) async {
   if (rows.isEmpty) return false;
   final l10n = context.l10n;
@@ -788,6 +830,7 @@ Future<bool> deleteNodeRows(
   if (!confirmed || !context.mounted) return false;
   final messenger = ScaffoldMessenger.of(context);
   final service = ref.read(vaultServiceProvider);
+  onBusy?.call(true);
   try {
     if (rows.length == 1) {
       await service.delete(rows.single.id);
@@ -805,6 +848,8 @@ Future<bool> deleteNodeRows(
   } on Object {
     OrbitToast.showOn(messenger, l10n.libraryDeleteFailed);
     return false;
+  } finally {
+    onBusy?.call(false);
   }
 }
 
@@ -831,13 +876,13 @@ Future<void> _restoreRows(
   }
 }
 
-Future<void> toggleFavoriteNodeRows(
+Future<bool> toggleFavoriteNodeRows(
   BuildContext context,
   WidgetRef ref,
   List<NodeRow> rows, {
   Future<void> Function()? onChanged,
 }) async {
-  if (rows.isEmpty) return;
+  if (rows.isEmpty) return false;
   final l10n = context.l10n;
   final messenger = ScaffoldMessenger.of(context);
   final store = FavoritesStore(ref.read(databaseProvider));
@@ -852,18 +897,20 @@ Future<void> toggleFavoriteNodeRows(
       remove ? l10n.favoriteRemoved : l10n.favoriteAdded,
     );
     await onChanged?.call();
+    return true;
   } on Object {
     OrbitToast.showOn(messenger, l10n.favoriteUpdateFailed);
+    return false;
   }
 }
 
-Future<void> hideNodeRows(
+Future<bool> hideNodeRows(
   BuildContext context,
   WidgetRef ref,
   List<NodeRow> rows, {
   Future<void> Function()? onChanged,
 }) async {
-  if (rows.isEmpty) return;
+  if (rows.isEmpty) return false;
   final l10n = context.l10n;
   final messenger = ScaffoldMessenger.of(context);
   final store = HiddenStore(ref.read(databaseProvider));
@@ -878,8 +925,10 @@ Future<void> hideNodeRows(
           : l10n.hiddenCountItems(rows.length),
     );
     await onChanged?.call();
+    return true;
   } on Object {
     OrbitToast.showOn(messenger, l10n.libraryHideFailed);
+    return false;
   }
 }
 
@@ -929,6 +978,8 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
   final _scrollController = ScrollController();
   final _headerKeys = <String, GlobalKey>{};
   final Set<String> _selected = <String>{};
+  Key? _selectionBusyKey;
+  var _selectionActionInFlight = false;
   var _grid = true;
   var _isDragging = false;
 
@@ -1020,7 +1071,11 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
 
   void _clearSelection() {
     if (_selected.isEmpty) return;
-    setState(_selected.clear);
+    setState(() {
+      _selected.clear();
+      _selectionBusyKey = null;
+      _selectionActionInFlight = false;
+    });
   }
 
   bool _allSelected(List<NodeRow> rows) =>
@@ -1062,32 +1117,79 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     );
   }
 
+  void _setSelectionBusy(Key key, bool busy) {
+    if (!mounted) return;
+    setState(() => _selectionBusyKey = busy ? key : null);
+  }
+
   Future<void> _batchDelete() async {
+    if (_selectionActionInFlight || _selectionBusyKey != null) return;
     final rows = _selectedRows();
     if (rows.isEmpty) return;
-    final ok = await deleteNodeRows(context, ref, rows);
-    if (ok && mounted) setState(_selected.clear);
+    _selectionActionInFlight = true;
+    const key = ValueKey('recent-batch-delete');
+    try {
+      final ok = await deleteNodeRows(
+        context,
+        ref,
+        rows,
+        onBusy: (busy) => _setSelectionBusy(key, busy),
+      );
+      if (ok && mounted) setState(_selected.clear);
+    } finally {
+      _selectionActionInFlight = false;
+    }
   }
 
   Future<void> _batchShare() async {
+    if (_selectionActionInFlight || _selectionBusyKey != null) return;
     final rows = _selectedRows();
     if (rows.isEmpty) return;
-    await shareNodeRows(context, ref, rows);
-    if (mounted) setState(_selected.clear);
+    _selectionActionInFlight = true;
+    const key = ValueKey('recent-batch-share');
+    try {
+      final ok = await shareNodeRows(
+        context,
+        ref,
+        rows,
+        onBusy: (busy) => _setSelectionBusy(key, busy),
+      );
+      if (ok && mounted) setState(_selected.clear);
+    } finally {
+      _selectionActionInFlight = false;
+    }
   }
 
   Future<void> _batchFavorite() async {
+    if (_selectionActionInFlight || _selectionBusyKey != null) return;
     final rows = _selectedRows();
     if (rows.isEmpty) return;
-    setState(_selected.clear);
-    await toggleFavoriteNodeRows(context, ref, rows);
+    _selectionActionInFlight = true;
+    const key = ValueKey('recent-batch-favorite');
+    setState(() => _selectionBusyKey = key);
+    try {
+      final ok = await toggleFavoriteNodeRows(context, ref, rows);
+      if (ok && mounted) setState(_selected.clear);
+    } finally {
+      _selectionActionInFlight = false;
+      if (mounted) setState(() => _selectionBusyKey = null);
+    }
   }
 
   Future<void> _batchHide() async {
+    if (_selectionActionInFlight || _selectionBusyKey != null) return;
     final rows = _selectedRows();
     if (rows.isEmpty) return;
-    setState(_selected.clear);
-    await hideNodeRows(context, ref, rows);
+    _selectionActionInFlight = true;
+    const key = ValueKey('recent-batch-hide');
+    setState(() => _selectionBusyKey = key);
+    try {
+      final ok = await hideNodeRows(context, ref, rows);
+      if (ok && mounted) setState(_selected.clear);
+    } finally {
+      _selectionActionInFlight = false;
+      if (mounted) setState(() => _selectionBusyKey = null);
+    }
   }
 
   @override
@@ -1299,6 +1401,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
   Widget _selectionBar(BuildContext context) {
     final l10n = context.l10n;
     return FileSelectionBar(
+      busyKey: _selectionBusyKey,
       actions: [
         SelectionAction(
           key: const ValueKey('recent-batch-delete'),

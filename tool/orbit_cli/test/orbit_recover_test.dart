@@ -95,6 +95,8 @@ class _Builder {
           nodes: await db.allNodes(),
           versions: await db.allVersionsWithParts(),
           opCount: _opCount,
+          bundles: await db.allBundles(),
+          entries: await db.allBundleEntries(),
         ),
       );
 
@@ -158,6 +160,99 @@ class _Builder {
       name: name,
       parentId: parentId,
       versionId: upload.version.id,
+    );
+    await _snapshot();
+  }
+
+  Future<void> addBundledFiles(
+    List<({String id, String? parentId, String name, List<int> bytes})> files,
+  ) async {
+    _uploadCount++;
+    const bundleUploadId = 'bundle-upload-1';
+    final bundleId = bundleVersionIdFor(bundleUploadId);
+    final packed = packBundle([
+      for (final file in files)
+        BundleInput(
+          versionId: 'version-${file.id}',
+          bytes: Uint8List.fromList(file.bytes),
+        ),
+    ]);
+    final bundleClock = _clock();
+    final upload = await uploadFile(
+      plaintext: packed.bytes,
+      fileKey: generateMasterKey(random: Random(5000 + _uploadCount)),
+      wrappingKey: deriveOrbitKey(masterKey, 'filewrap'),
+      dedupSecret: deriveOrbitKey(masterKey, 'dedup'),
+      blockSize: 16,
+      partBlockCount: 2,
+      uploadId: bundleUploadId,
+      nodeId: bundleId,
+      gateway: gateway,
+      clockFactory: () => bundleClock,
+    );
+    await db.saveVersion(upload.version, upload.parts);
+    final bundleRows = <BundleRow>[
+      BundleRow(
+        id: upload.version.id,
+        size: upload.version.size,
+        blockSize: upload.version.blockSize,
+        totalBlocks: upload.version.totalBlocks,
+      ),
+    ];
+    final entryRows = <BundleEntryRow>[];
+    for (var i = 0; i < files.length; i++) {
+      final file = files[i];
+      final entry = packed.entries[i];
+      final clock = _clock();
+      await db.saveNode(
+        OrbitNode(
+          id: file.id,
+          parentId: file.parentId,
+          name: file.name,
+          kind: NodeKind.fileNode,
+          createdClock: clock,
+          updatedClock: clock,
+        ),
+      );
+      await db.saveVersion(
+        FileVersion(
+          id: entry.versionId,
+          nodeId: file.id,
+          size: file.bytes.length,
+          blockSize: upload.version.blockSize,
+          partBlockCount: upload.version.partBlockCount,
+          totalBlocks: totalBlocksFor(
+            file.bytes.length,
+            upload.version.blockSize,
+          ),
+          wrappedFileKey: upload.version.wrappedFileKey,
+          dedupHash: dedupHash(deriveOrbitKey(masterKey, 'dedup'), file.bytes),
+          createdClock: clock,
+        ),
+        const <PartRef>[],
+      );
+      entryRows.add(
+        BundleEntryRow(
+          versionId: entry.versionId,
+          bundleId: upload.version.id,
+          bundleOffset: entry.bundleOffset,
+          length: entry.length,
+        ),
+      );
+      await _append(
+        clock,
+        OpKind.putVersion,
+        nodeId: file.id,
+        name: file.name,
+        parentId: file.parentId,
+        versionId: entry.versionId,
+      );
+    }
+    await db.saveSnapshotState(
+      snapshotNodes: const <OrbitNode>[],
+      versions: const <VersionWithParts>[],
+      bundles: bundleRows,
+      entries: entryRows,
     );
     await _snapshot();
   }
@@ -416,6 +511,119 @@ void main() {
       fixture.rootBytes,
     );
     expect(overwritten.stdout, contains('Failed: 0'));
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('exports bundled files across block boundaries byte exact', () async {
+    final root = Directory.systemTemp.createTempSync('orbit-recover-bundle-');
+    addTearDown(() {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+    });
+    final masterKey = Uint8List.fromList(List<int>.generate(32, (i) => i + 7));
+    final phrase = encodePhrase(masterKey);
+    final dataDir = Directory(
+      p.join(root.path, 'support', 'orbit', _deriveVaultId(masterKey)),
+    )..createSync(recursive: true);
+    final gateway = await LocalGateway.open(dataDir);
+    final db = OrbitDatabase.memory();
+    final sync = MetadataSync(
+      gateway: LocalMetadataGateway(dataDir),
+      metadataKey: deriveOrbitKey(masterKey, 'metadata'),
+      snapshotKey: deriveOrbitKey(masterKey, 'snapshot'),
+      vaultId: _deriveVaultId(masterKey),
+    );
+    final builder = _Builder(
+      db: db,
+      gateway: gateway,
+      sync: sync,
+      masterKey: masterKey,
+    );
+    final alphaBytes = Uint8List.fromList(utf8.encode('alpha-content-012345'));
+    final betaBytes = Uint8List.fromList(
+      List<int>.generate(45, (i) => (i * 13 + 3) % 256),
+    );
+    await builder.createFolder('folder-small', null, 'Small');
+    await builder.addBundledFiles([
+      (
+        id: 'file-a',
+        parentId: 'folder-small',
+        name: 'a.txt',
+        bytes: alphaBytes
+      ),
+      (id: 'file-b', parentId: 'folder-small', name: 'b.bin', bytes: betaBytes),
+      (
+        id: 'file-empty-b',
+        parentId: 'folder-small',
+        name: 'empty.txt',
+        bytes: const <int>[]
+      ),
+    ]);
+    await db.close();
+
+    final phraseFile = File(p.join(root.path, 'phrase.txt'))
+      ..writeAsStringSync('$phrase\n');
+    final out = Directory(p.join(root.path, 'out'));
+    final result = await _runCli([
+      '--phrase-file',
+      phraseFile.path,
+      '--data',
+      dataDir.path,
+      '--out',
+      out.path,
+    ]);
+
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    expect(result.stdout, contains('Files exported: 3'));
+    expect(result.stdout, contains('Failed: 0'));
+    expect(
+      File(p.join(out.path, 'Small', 'a.txt')).readAsBytesSync(),
+      alphaBytes,
+    );
+    expect(
+      File(p.join(out.path, 'Small', 'b.bin')).readAsBytesSync(),
+      betaBytes,
+    );
+    expect(
+      File(p.join(out.path, 'Small', 'empty.txt')).readAsBytesSync(),
+      isEmpty,
+    );
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('refuses symlink --out and symlink pointing inside --data', () async {
+    final fixture = await _buildFixture();
+    final directLink = Link(p.join(fixture.root.path, 'out-link'))
+      ..createSync(p.join(fixture.root.path, 'real-out'));
+    final directResult =
+        await _runCli(_baseArgs(fixture, Directory(directLink.path)));
+    expect(directResult.exitCode, 2);
+    expect(directResult.stderr, contains('symlink'));
+
+    final insideDir = Directory(p.join(fixture.dataDir.path, 'nested'))
+      ..createSync(recursive: true);
+    final dataLink = Link(p.join(fixture.root.path, 'data-link'))
+      ..createSync(insideDir.path);
+    final traversalOut = Directory(p.join(dataLink.path, 'export-child'));
+    final traversalResult = await _runCli(_baseArgs(fixture, traversalOut));
+    expect(traversalResult.exitCode, 2);
+    expect(traversalResult.stderr, contains('outside --data'));
+    expect(traversalOut.existsSync(), isFalse);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('refuses overwriting symlink file targets even with --overwrite',
+      () async {
+    final fixture = await _buildFixture();
+    final canary = File(p.join(fixture.root.path, 'canary.txt'))
+      ..writeAsStringSync('do-not-touch\n');
+    final out = Directory(p.join(fixture.root.path, 'out-symlink-file'))
+      ..createSync(recursive: true);
+    Link(p.join(out.path, 'root.txt')).createSync(canary.path);
+
+    final result = await _runCli([..._baseArgs(fixture, out), '--overwrite']);
+
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    expect(canary.readAsStringSync(), 'do-not-touch\n');
+    expect(result.stdout, contains('Failed: 1'));
+    final manifest = File(p.join(out.path, 'manifest.txt')).readAsStringSync();
+    expect(_section(manifest, 'failed:', null), contains('root.txt'));
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('help states the local only layout and limits', () async {

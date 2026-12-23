@@ -517,6 +517,15 @@ class OrbitDatabase extends _$OrbitDatabase {
     _checkDatabaseKeyHex(databaseKeyHex);
     _ensureCipherLoader();
     _migratePlaintextFileIfNeeded(file, databaseKeyHex);
+    if (Platform.isAndroid) {
+      return OrbitDatabase(
+        NativeDatabase.createInBackground(
+          file,
+          setup: _keySetup(databaseKeyHex),
+          isolateSetup: _androidCipherIsolateSetup,
+        ),
+      );
+    }
     return OrbitDatabase(
       NativeDatabase(file, setup: _keySetup(databaseKeyHex)),
     );
@@ -1010,28 +1019,58 @@ class OrbitDatabase extends _$OrbitDatabase {
     );
   }
 
-  /// Live child counts for the given folders in one grouped query.
+  static const int _inClauseBatchSize = 500;
+
+  /// Live child counts for the given folders in batched queries.
   Stream<Map<String, int>> watchChildCountsOf(List<String> parentIds) {
     if (parentIds.isEmpty) {
       return Stream<Map<String, int>>.value(const <String, int>{});
     }
-    final placeholders = List.filled(parentIds.length, '?').join(', ');
-    return customSelect(
-      'SELECT parent_id, COUNT(*) AS child_count FROM nodes '
-      'WHERE parent_id IN ($placeholders) AND deleted_physical IS NULL '
-      'GROUP BY parent_id',
-      variables: [for (final id in parentIds) Variable.withString(id)],
-      readsFrom: {nodes},
-    ).watch().map((rows) {
-      final counts = {for (final id in parentIds) id: 0};
+    final unique = parentIds.toSet().toList(growable: false);
+    if (unique.length <= _inClauseBatchSize) {
+      final placeholders = List.filled(unique.length, '?').join(', ');
+      return customSelect(
+        'SELECT parent_id, COUNT(*) AS child_count FROM nodes '
+        'WHERE parent_id IN ($placeholders) AND deleted_physical IS NULL '
+        'GROUP BY parent_id',
+        variables: [for (final id in unique) Variable.withString(id)],
+        readsFrom: {nodes},
+      ).watch().map((rows) {
+        final counts = {for (final id in unique) id: 0};
+        for (final row in rows) {
+          counts[row.read<String>('parent_id')] = row.read<int>('child_count');
+        }
+        return counts;
+      });
+    }
+    return customSelect('SELECT 1', readsFrom: {nodes})
+        .watch()
+        .asyncMap((_) => _childCountsOf(unique));
+  }
+
+  Future<Map<String, int>> _childCountsOf(List<String> ids) async {
+    final counts = {for (final id in ids) id: 0};
+    for (var start = 0; start < ids.length; start += _inClauseBatchSize) {
+      final end = start + _inClauseBatchSize < ids.length
+          ? start + _inClauseBatchSize
+          : ids.length;
+      final chunk = ids.sublist(start, end);
+      final placeholders = List.filled(chunk.length, '?').join(', ');
+      final rows = await customSelect(
+        'SELECT parent_id, COUNT(*) AS child_count FROM nodes '
+        'WHERE parent_id IN ($placeholders) AND deleted_physical IS NULL '
+        'GROUP BY parent_id',
+        variables: [for (final id in chunk) Variable.withString(id)],
+        readsFrom: {nodes},
+      ).get();
       for (final row in rows) {
         counts[row.read<String>('parent_id')] = row.read<int>('child_count');
       }
-      return counts;
-    });
+    }
+    return counts;
   }
 
-  /// Size of the newest stored version per node, in one query. One
+  /// Size of the newest stored version per node, in batched queries. One
   /// correlated seek per id on the v4 version index avoids scanning and
   /// grouping every version in the vault, and breaks clock ties the same way
   /// as currentVersionWithParts.
@@ -1039,23 +1078,54 @@ class OrbitDatabase extends _$OrbitDatabase {
     if (nodeIds.isEmpty) {
       return Stream<Map<String, int>>.value(const <String, int>{});
     }
-    final placeholders = List.filled(nodeIds.length, '?').join(', ');
-    return customSelect(
-      'SELECT n.id AS node_id, ('
-      'SELECT fv.size FROM file_versions fv WHERE fv.node_id = n.id '
-      'ORDER BY fv.created_physical DESC, fv.created_counter DESC, '
-      'fv.created_device DESC LIMIT 1'
-      ') AS size FROM nodes n WHERE n.id IN ($placeholders)',
-      variables: [for (final id in nodeIds) Variable.withString(id)],
-      readsFrom: {nodes, fileVersions},
-    ).watch().map((rows) {
-      final sizes = <String, int>{};
+    final unique = nodeIds.toSet().toList(growable: false);
+    if (unique.length <= _inClauseBatchSize) {
+      final placeholders = List.filled(unique.length, '?').join(', ');
+      return customSelect(
+        'SELECT n.id AS node_id, ('
+        'SELECT fv.size FROM file_versions fv WHERE fv.node_id = n.id '
+        'ORDER BY fv.created_physical DESC, fv.created_counter DESC, '
+        'fv.created_device DESC LIMIT 1'
+        ') AS size FROM nodes n WHERE n.id IN ($placeholders)',
+        variables: [for (final id in unique) Variable.withString(id)],
+        readsFrom: {nodes, fileVersions},
+      ).watch().map((rows) {
+        final sizes = <String, int>{};
+        for (final row in rows) {
+          final size = row.readNullable<int>('size');
+          if (size != null) sizes[row.read<String>('node_id')] = size;
+        }
+        return sizes;
+      });
+    }
+    return customSelect('SELECT 1', readsFrom: {nodes, fileVersions})
+        .watch()
+        .asyncMap((_) => _latestSizesOf(unique));
+  }
+
+  Future<Map<String, int>> _latestSizesOf(List<String> ids) async {
+    final sizes = <String, int>{};
+    for (var start = 0; start < ids.length; start += _inClauseBatchSize) {
+      final end = start + _inClauseBatchSize < ids.length
+          ? start + _inClauseBatchSize
+          : ids.length;
+      final chunk = ids.sublist(start, end);
+      final placeholders = List.filled(chunk.length, '?').join(', ');
+      final rows = await customSelect(
+        'SELECT n.id AS node_id, ('
+        'SELECT fv.size FROM file_versions fv WHERE fv.node_id = n.id '
+        'ORDER BY fv.created_physical DESC, fv.created_counter DESC, '
+        'fv.created_device DESC LIMIT 1'
+        ') AS size FROM nodes n WHERE n.id IN ($placeholders)',
+        variables: [for (final id in chunk) Variable.withString(id)],
+        readsFrom: {nodes, fileVersions},
+      ).get();
       for (final row in rows) {
         final size = row.readNullable<int>('size');
         if (size != null) sizes[row.read<String>('node_id')] = size;
       }
-      return sizes;
-    });
+    }
+    return sizes;
   }
 
   /// One-shot live file and folder counts plus current-version bytes for
@@ -1631,6 +1701,18 @@ class OrbitDatabase extends _$OrbitDatabase {
         .go();
   }
 
+  Future<String?> getSetting(String key) async {
+    final row = await (select(settings)
+          ..where((table) => table.key.equals(key)))
+        .getSingleOrNull();
+    return row?.value;
+  }
+
+  Future<void> setSetting(String key, String value) =>
+      into(settings).insertOnConflictUpdate(
+        SettingsCompanion.insert(key: key, value: value),
+      );
+
   Future<List<OrbitNode>> allNodes() async =>
       (await select(nodes).get()).map(_toNode).toList();
 
@@ -1756,6 +1838,9 @@ class OrbitDatabase extends _$OrbitDatabase {
 
   Future<List<JobRow>> jobsNow() => _orderedJobs().get();
 
+  Future<JobRow?> jobById(String id) =>
+      (select(jobs)..where((row) => row.id.equals(id))).getSingleOrNull();
+
   Stream<List<JobRow>> watchJobs() => _orderedJobs().watch();
 
   SimpleSelectStatement<$JobsTable, JobRow> _orderedJobs() => select(jobs)
@@ -1776,13 +1861,15 @@ class OrbitDatabase extends _$OrbitDatabase {
   Future<void> removeFavorite(String nodeId) =>
       (delete(favorites)..where((row) => row.nodeId.equals(nodeId))).go();
 
-  Future<bool> toggleFavorite(String nodeId, {int? createdAt}) async {
-    if (await isFavorite(nodeId)) {
-      await removeFavorite(nodeId);
-      return false;
-    }
-    await addFavorite(nodeId, createdAt: createdAt);
-    return true;
+  Future<bool> toggleFavorite(String nodeId, {int? createdAt}) {
+    return transaction(() async {
+      if (await isFavorite(nodeId)) {
+        await removeFavorite(nodeId);
+        return false;
+      }
+      await addFavorite(nodeId, createdAt: createdAt);
+      return true;
+    });
   }
 
   Future<bool> isFavorite(String nodeId) async {
@@ -1967,15 +2054,30 @@ class OrbitDatabase extends _$OrbitDatabase {
   }
 
   Future<List<NodeTagRow>> tagsForNodes(Iterable<String> nodeIds) async {
-    final ids = nodeIds.toSet().toList();
+    final ids = nodeIds.toSet().toList(growable: false);
     if (ids.isEmpty) return const <NodeTagRow>[];
-    return (select(nodeTags)
-          ..where((row) => row.nodeId.isIn(ids))
-          ..orderBy([
-            (row) => OrderingTerm.asc(row.nodeId),
-            (row) => OrderingTerm.asc(row.tag),
-          ]))
-        .get();
+    final results = <NodeTagRow>[];
+    for (var start = 0; start < ids.length; start += _inClauseBatchSize) {
+      final end = start + _inClauseBatchSize < ids.length
+          ? start + _inClauseBatchSize
+          : ids.length;
+      final chunk = ids.sublist(start, end);
+      final rows = await (select(nodeTags)
+            ..where((row) => row.nodeId.isIn(chunk))
+            ..orderBy([
+              (row) => OrderingTerm.asc(row.nodeId),
+              (row) => OrderingTerm.asc(row.tag),
+            ]))
+          .get();
+      results.addAll(rows);
+    }
+    if (ids.length > _inClauseBatchSize) {
+      results.sort((a, b) {
+        final byNode = a.nodeId.compareTo(b.nodeId);
+        return byNode != 0 ? byNode : a.tag.compareTo(b.tag);
+      });
+    }
+    return results;
   }
 
   Future<void> saveBundleEntry(BundleEntryRow entry) =>
@@ -2366,6 +2468,10 @@ bool _cipherLoaderInstalled = false;
 /// `sqlcipher_flutter_libs`. Other platforms load the bundled cipher through
 /// the sqlite3 package defaults. Runs before any database is opened here,
 /// and drift opens lazily, so the override always lands first.
+void _androidCipherIsolateSetup() {
+  open.overrideFor(OperatingSystem.android, openCipherOnAndroid);
+}
+
 void _ensureCipherLoader() {
   if (_cipherLoaderInstalled) return;
   _cipherLoaderInstalled = true;
@@ -2387,6 +2493,8 @@ DatabaseSetup _keySetup(String databaseKeyHex) {
     }
     // Keep sorts and CTE scratch tables in RAM, and give the page cache
     // 16 MiB so library and recent scans stay warm across watch emissions.
+    db.execute('PRAGMA busy_timeout = 5000');
+    db.execute('PRAGMA journal_mode = WAL');
     db.execute('PRAGMA temp_store = MEMORY');
     db.execute('PRAGMA cache_size = -16000');
   };

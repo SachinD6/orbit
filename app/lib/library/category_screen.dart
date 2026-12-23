@@ -80,6 +80,8 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   Set<String> _hiddenIds = const {};
   Set<String> _favoriteIds = const {};
   final Set<String> _selected = {};
+  Key? _selectionBusyKey;
+  var _selectionActionInFlight = false;
   var _selecting = false;
   var _isDragging = false;
 
@@ -153,6 +155,8 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       setState(() {
         _selecting = false;
         _selected.clear();
+        _selectionBusyKey = null;
+        _selectionActionInFlight = false;
       });
     }
   }
@@ -224,8 +228,10 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             bottomNavigationBar: _selecting
                 ? OrbitScrollVisibility(
                     visible: !_isDragging,
-                    child:
-                        FileSelectionBar(actions: _selectionActions(context)),
+                    child: FileSelectionBar(
+                      actions: _selectionActions(context),
+                      busyKey: _selectionBusyKey,
+                    ),
                   )
                 : null,
             body: SafeArea(
@@ -465,91 +471,179 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     ];
   }
 
+  void _setSelectionBusy(Key key, bool busy) {
+    if (!mounted) return;
+    setState(() => _selectionBusyKey = busy ? key : null);
+  }
+
   Future<void> _moveSelection(
     List<CategoryFileEntry> entries, {
     required bool moving,
   }) async {
-    if (entries.isEmpty) return;
-    final outcome = await Navigator.of(context).push<MoveCopyOutcome>(
-      MaterialPageRoute(
-        builder: (_) => MoveCopyPicker(
-          nodeIds: [for (final entry in entries) entry.row.id],
-          moving: moving,
+    if (_selectionActionInFlight ||
+        _selectionBusyKey != null ||
+        entries.isEmpty) {
+      return;
+    }
+    _selectionActionInFlight = true;
+    try {
+      final outcome = await Navigator.of(context).push<MoveCopyOutcome>(
+        MaterialPageRoute(
+          builder: (_) => MoveCopyPicker(
+            nodeIds: [for (final entry in entries) entry.row.id],
+            moving: moving,
+          ),
         ),
-      ),
-    );
-    if (!mounted || outcome == null) return;
-    OrbitToast.showOn(_messenger, outcome.message);
-    if (outcome.success) _endSelection();
+      );
+      if (!mounted || outcome == null) return;
+      OrbitToast.showOn(_messenger, outcome.message);
+      if (outcome.success) _endSelection();
+    } finally {
+      _selectionActionInFlight = false;
+    }
   }
 
   Future<void> _renameSelection(List<CategoryFileEntry> entries) async {
-    if (entries.isEmpty) return;
-    final rows = [for (final entry in entries) entry.row];
-    if (rows.length == 1) {
-      await renameNodeWithDialog(
+    if (_selectionActionInFlight ||
+        _selectionBusyKey != null ||
+        entries.isEmpty) {
+      return;
+    }
+    _selectionActionInFlight = true;
+    const key = ValueKey('selection-rename');
+    try {
+      final rows = [for (final entry in entries) entry.row];
+      if (rows.length == 1) {
+        await renameNodeWithDialog(
+          context,
+          ref,
+          _messenger,
+          rows.single,
+          onBusy: (busy) => _setSelectionBusy(key, busy),
+          onRenamed: () {
+            if (mounted) _endSelection();
+          },
+        );
+        return;
+      }
+      final ok = await batchRenameNodes(
         context,
         ref,
         _messenger,
-        rows.single,
-        onRenamed: () {
-          if (mounted) _endSelection();
-        },
+        rows,
+        onBusy: (busy) => _setSelectionBusy(key, busy),
       );
-      return;
+      if (ok && mounted) _endSelection();
+    } finally {
+      _selectionActionInFlight = false;
     }
-    final ok = await batchRenameNodes(context, ref, _messenger, rows);
-    if (ok && mounted) _endSelection();
   }
 
   Future<void> _shareSelection(List<CategoryFileEntry> entries) async {
-    if (entries.isEmpty) return;
-    final ok = await shareNodes(
-      context,
-      ref,
-      _messenger,
-      [for (final entry in entries) entry.row],
-    );
-    if (ok && mounted) _endSelection();
+    if (_selectionActionInFlight ||
+        _selectionBusyKey != null ||
+        entries.isEmpty) {
+      return;
+    }
+    _selectionActionInFlight = true;
+    const key = ValueKey('selection-share');
+    try {
+      final ok = await shareNodes(
+        context,
+        ref,
+        _messenger,
+        [for (final entry in entries) entry.row],
+        onBusy: (busy) => _setSelectionBusy(key, busy),
+      );
+      if (ok && mounted) _endSelection();
+    } finally {
+      _selectionActionInFlight = false;
+    }
   }
 
   Future<void> _favoriteSelection(
     List<NodeRow> rows,
     bool allFavorite,
   ) async {
-    if (rows.isEmpty) return;
-    await setFavoriteNodes(
-      ref,
-      _messenger,
-      [for (final row in rows) row.id],
-      !allFavorite,
-      context.l10n,
-    );
-    if (mounted) _endSelection();
+    if (_selectionActionInFlight || _selectionBusyKey != null || rows.isEmpty) {
+      return;
+    }
+    _selectionActionInFlight = true;
+    const key = ValueKey('selection-favorite');
+    try {
+      final ok = await setFavoriteNodes(
+        ref,
+        _messenger,
+        [for (final row in rows) row.id],
+        !allFavorite,
+        context.l10n,
+        onBusy: (busy) => _setSelectionBusy(key, busy),
+      );
+      if (ok && mounted) _endSelection();
+    } finally {
+      _selectionActionInFlight = false;
+    }
   }
 
   Future<void> _hideSelection(List<NodeRow> rows) async {
-    if (rows.isEmpty) return;
-    final ok = await hideNodes(ref, _messenger, rows, context.l10n);
-    if (ok && mounted) _endSelection();
+    if (_selectionActionInFlight || _selectionBusyKey != null || rows.isEmpty) {
+      return;
+    }
+    _selectionActionInFlight = true;
+    const key = ValueKey('selection-hide');
+    try {
+      final ok = await hideNodes(
+        ref,
+        _messenger,
+        rows,
+        context.l10n,
+        onBusy: (busy) => _setSelectionBusy(key, busy),
+      );
+      if (ok && mounted) _endSelection();
+    } finally {
+      _selectionActionInFlight = false;
+    }
   }
 
   Future<void> _compressSelection(List<NodeRow> rows) async {
-    if (rows.isEmpty) return;
-    final ok = await compressNodes(
-      ref,
-      _messenger,
-      rows,
-      context.l10n,
-      parentId: null,
-    );
-    if (ok && mounted) _endSelection();
+    if (_selectionActionInFlight || _selectionBusyKey != null || rows.isEmpty) {
+      return;
+    }
+    _selectionActionInFlight = true;
+    const key = ValueKey('selection-compress');
+    try {
+      final ok = await compressNodes(
+        ref,
+        _messenger,
+        rows,
+        context.l10n,
+        parentId: null,
+        onBusy: (busy) => _setSelectionBusy(key, busy),
+      );
+      if (ok && mounted) _endSelection();
+    } finally {
+      _selectionActionInFlight = false;
+    }
   }
 
   Future<void> _deleteSelection(List<NodeRow> rows) async {
-    if (rows.isEmpty) return;
-    final ok = await deleteNodes(context, ref, _messenger, rows);
-    if (ok && mounted) _endSelection();
+    if (_selectionActionInFlight || _selectionBusyKey != null || rows.isEmpty) {
+      return;
+    }
+    _selectionActionInFlight = true;
+    const key = ValueKey('selection-delete');
+    try {
+      final ok = await deleteNodes(
+        context,
+        ref,
+        _messenger,
+        rows,
+        onBusy: (busy) => _setSelectionBusy(key, busy),
+      );
+      if (ok && mounted) _endSelection();
+    } finally {
+      _selectionActionInFlight = false;
+    }
   }
 
   Future<void> _openActions(CategoryFileEntry entry) async {

@@ -175,6 +175,12 @@ class MetadataSync {
   Future<VaultSnapshot?> loadLatestSnapshot() async =>
       (await _loadAll()).latestSnapshot;
 
+  Future<({List<OrbitOp> ops, VaultSnapshot? latestSnapshot})>
+      loadSummary() async {
+    final loaded = await _loadAll();
+    return (ops: loaded.ops, latestSnapshot: loaded.latestSnapshot);
+  }
+
   /// Deletes ops listed in the latest snapshot and every older snapshot.
   /// Returns the number of stored messages removed. Gateways without stable
   /// message ids are left untouched.
@@ -382,7 +388,7 @@ Map<String, Object?> _snapshotToJson(VaultSnapshot snapshot) => {
     };
 
 VaultSnapshot _snapshotFromJson(Map<String, Object?> json) => VaultSnapshot(
-      opCount: _int(json, 'opCount'),
+      opCount: _nonNegativeInt(json, 'opCount'),
       nodes: [
         for (final raw in _list(json, 'nodes'))
           _nodeFromJson(_object(raw, 'node')),
@@ -416,9 +422,9 @@ Map<String, Object?> _bundleToJson(BundleRow bundle) => {
 
 BundleRow _bundleFromJson(Map<String, Object?> json) => BundleRow(
       id: _string(json, 'id'),
-      size: _int(json, 'size'),
-      blockSize: _int(json, 'block'),
-      totalBlocks: _int(json, 'total'),
+      size: _nonNegativeInt(json, 'size'),
+      blockSize: _positiveInt(json, 'block'),
+      totalBlocks: _positiveInt(json, 'total'),
     );
 
 Map<String, Object?> _entryToJson(BundleEntryRow entry) => {
@@ -431,8 +437,8 @@ Map<String, Object?> _entryToJson(BundleEntryRow entry) => {
 BundleEntryRow _entryFromJson(Map<String, Object?> json) => BundleEntryRow(
       versionId: _string(json, 'version'),
       bundleId: _string(json, 'bundle'),
-      bundleOffset: _int(json, 'off'),
-      length: _int(json, 'length'),
+      bundleOffset: _nonNegativeInt(json, 'off'),
+      length: _nonNegativeInt(json, 'length'),
     );
 
 List<Object?> _optionalList(Map<String, Object?> json, String key) {
@@ -499,14 +505,19 @@ Map<String, Object?> _versionToJson(VersionWithParts entry) {
 }
 
 VersionWithParts _versionFromJson(Map<String, Object?> json) {
+  final wrappedKey = _base64(json, 'key');
+  // XChaCha20-Poly1305 wrapped 32-byte key: nonce (24) + key (32) + tag (16).
+  if (wrappedKey.length != 72) {
+    throw const MetadataFormatError('wrappedFileKey must be 72 bytes');
+  }
   final version = FileVersion(
     id: _string(json, 'id'),
     nodeId: _string(json, 'node'),
-    size: _int(json, 'size'),
-    blockSize: _int(json, 'block'),
-    partBlockCount: _int(json, 'partBlock'),
-    totalBlocks: _int(json, 'total'),
-    wrappedFileKey: _base64(json, 'key'),
+    size: _nonNegativeInt(json, 'size'),
+    blockSize: _positiveInt(json, 'block'),
+    partBlockCount: _positiveInt(json, 'partBlock'),
+    totalBlocks: _positiveInt(json, 'total'),
+    wrappedFileKey: wrappedKey,
     dedupHash: _string(json, 'dedup'),
     createdClock: _clockFromJson(json['clock']),
   );
@@ -521,14 +532,14 @@ VersionWithParts _versionFromJson(Map<String, Object?> json) {
 
 PartRef _partFromJson(String versionId, Map<String, Object?> json) => PartRef(
       versionId: versionId,
-      partNumber: _int(json, 'n'),
+      partNumber: _positiveInt(json, 'n'),
       chatId: _string(json, 'chat'),
       messageId: _int(json, 'msg'),
       remoteFileId: _string(json, 'rfile'),
       remoteUniqueId: _string(json, 'runique'),
-      offset: _int(json, 'off'),
-      size: _int(json, 'size'),
-      blockCount: _int(json, 'blocks'),
+      offset: _nonNegativeInt(json, 'off'),
+      size: _nonNegativeInt(json, 'size'),
+      blockCount: _nonNegativeInt(json, 'blocks'),
     );
 
 List<Object> _clockToJson(HybridClock clock) => [
@@ -546,6 +557,9 @@ HybridClock _clockFromJson(Object? raw) {
   final device = raw[2];
   if (physical is! int || counter is! int || device is! String) {
     throw const MetadataFormatError('clock items are not typed');
+  }
+  if (physical < 0 || counter < 0) {
+    throw const MetadataFormatError('clock values must not be negative');
   }
   return HybridClock(
     physicalMillis: physical,
@@ -570,6 +584,22 @@ int _int(Map<String, Object?> json, String key) {
   final value = json[key];
   if (value is int) return value;
   throw MetadataFormatError('missing int "$key"');
+}
+
+int _nonNegativeInt(Map<String, Object?> json, String key) {
+  final value = _int(json, key);
+  if (value < 0) {
+    throw MetadataFormatError('"$key" must not be negative');
+  }
+  return value;
+}
+
+int _positiveInt(Map<String, Object?> json, String key) {
+  final value = _int(json, key);
+  if (value <= 0) {
+    throw MetadataFormatError('"$key" must be positive');
+  }
+  return value;
 }
 
 List<Object?> _list(Map<String, Object?> json, String key) {

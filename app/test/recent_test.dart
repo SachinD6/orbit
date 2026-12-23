@@ -371,9 +371,11 @@ void main() {
     expect(find.text('Share outside Orbit?'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('plaintext-confirm')));
     await _settle(tester);
-    expect(calls, hasLength(1));
-    expect(calls.single.method, 'shareFiles');
-    final args = calls.single.arguments as Map<Object?, Object?>;
+    expect(
+      calls.map((call) => call.method).toList(),
+      ['cleanupShared', 'shareFiles'],
+    );
+    final args = calls.last.arguments as Map<Object?, Object?>;
     final paths = (args['paths'] as List<Object?>).cast<String>();
     expect(paths, hasLength(1));
     expect(p.basename(paths.single), 'notes.txt');

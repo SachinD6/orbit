@@ -14,6 +14,9 @@ import 'tdlib_auth.dart';
 class TdJsonTransport implements TdlibTransport {
   TdJsonTransport({TdJsonClient? client}) : _client = client ?? TdJsonClient() {
     _handle = _client.create();
+    if (_handle == nullptr) {
+      throw StateError('tdlib client create returned nullptr');
+    }
   }
 
   final TdJsonClient _client;
@@ -43,7 +46,9 @@ class TdJsonTransport implements TdlibTransport {
   void close() {
     if (_closed) return;
     _closed = true;
-    _client.destroy(_handle);
+    if (_handle != nullptr) {
+      _client.destroy(_handle);
+    }
   }
 }
 
@@ -179,6 +184,7 @@ class TdlibFileProgress {
     required this.downloadOffset,
     required this.downloadedPrefixSize,
     required this.downloadedSize,
+    this.uploadedSize = 0,
     required this.remoteId,
     required this.remoteUniqueId,
     required this.isDownloadingCompleted,
@@ -196,6 +202,7 @@ class TdlibFileProgress {
       downloadOffset: _asInt(local['download_offset']),
       downloadedPrefixSize: _asInt(local['downloaded_prefix_size']),
       downloadedSize: _asInt(local['downloaded_size']),
+      uploadedSize: _asInt(remote['uploaded_size']),
       remoteId: _asString(remote['id']),
       remoteUniqueId: _asString(remote['unique_id']),
       isDownloadingCompleted: _asBool(local['is_downloading_completed']) ||
@@ -215,6 +222,7 @@ class TdlibFileProgress {
   final int downloadOffset;
   final int downloadedPrefixSize;
   final int downloadedSize;
+  final int uploadedSize;
   final String remoteId;
   final String remoteUniqueId;
   final bool isDownloadingCompleted;
@@ -344,8 +352,14 @@ class UpdateRouter {
     _storeProgress(TdlibFileProgress.fromFileJson(file));
   }
 
+  static const int maxFileProgressEntries = 2000;
+
   void _storeProgress(TdlibFileProgress progress) {
+    _fileProgress.remove(progress.localId);
     _fileProgress[progress.localId] = progress;
+    while (_fileProgress.length > maxFileProgressEntries) {
+      _fileProgress.remove(_fileProgress.keys.first);
+    }
     for (final waiter in [..._waiters]) {
       _satisfyWaiter(waiter, progress);
     }

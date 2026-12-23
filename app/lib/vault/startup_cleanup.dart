@@ -17,7 +17,11 @@ void sweepStalePlaintextTemp(
   _clearDirectory(Directory(p.join(supportDirectory.path, 'orbit-tmp')));
   final legacy =
       legacyTempDirectory ?? (Platform.isAndroid ? Directory.systemTemp : null);
-  if (legacy != null) _sweepLegacyPdfs(legacy);
+  if (legacy != null) {
+    _clearDirectory(Directory(p.join(legacy.path, 'orbit-ocr')));
+    _clearDirectory(Directory(p.join(legacy.path, 'orbit-pdf')));
+    _sweepLegacyPdfs(legacy);
+  }
   final orbitRoot = Directory(p.join(supportDirectory.path, 'orbit'));
   if (!orbitRoot.existsSync()) return;
   try {

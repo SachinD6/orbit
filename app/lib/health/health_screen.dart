@@ -93,8 +93,12 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
     }
     try {
       final db = ref.read(databaseProvider);
-      final report = await _scanner().scan();
       final entries = await db.allVersionsWithParts();
+      final report = await _scanner().scan(
+        versions: entries,
+        shouldStop: () async => mounted,
+      );
+      if (!mounted) return;
       final nodes = await db.allNodes();
       final nodeNames = {for (final node in nodes) node.id: node.name};
       if (!mounted) return;
