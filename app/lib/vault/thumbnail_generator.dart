@@ -265,8 +265,10 @@ class ThumbnailGenerator {
   final Queue<Completer<void>> _waiters = Queue<Completer<void>>();
   int _active = 0;
 
-  /// Clears negative entries for [nodeId], e.g. after a rename changes kind.
+  /// Clears negative and in-flight entries for [nodeId], e.g. after a rename
+  /// changes kind.
   void invalidateNode(String nodeId) {
+    _inFlight.remove(nodeId);
     final prefix = '$nodeId:';
     _failures.removeWhere((key, _) => key.startsWith(prefix));
   }

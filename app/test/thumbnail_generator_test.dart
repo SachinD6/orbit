@@ -766,6 +766,68 @@ void main() {
       expect(decodes, 1);
     });
 
+    test(
+        'invalidateNode drops in-flight entry so rename starts a fresh load '
+        'without old completion evicting it', () async {
+      var decodes = 0;
+      final firstRelease = Completer<void>();
+      final secondRelease = Completer<void>();
+      final generator = _generator(
+        imageDecoder: (bytes) async {
+          final attempt = ++decodes;
+          if (attempt == 1) {
+            await firstRelease.future;
+            return _entry(color: 1);
+          }
+          await secondRelease.future;
+          return _entry(color: 2);
+        },
+      );
+
+      final first = generator.generate(
+        _request(
+          nodeId: 'same-rename',
+          name: 'pic.png',
+          size: 4,
+          readBytes: () async => Uint8List.fromList([1, 2, 3, 4]),
+        ),
+      );
+      await _waitFor(() => decodes == 1);
+
+      generator.invalidateNode('same-rename');
+      final second = generator.generate(
+        _request(
+          nodeId: 'same-rename',
+          name: 'renamed.png',
+          size: 4,
+          readBytes: () async => Uint8List.fromList([1, 2, 3, 4]),
+        ),
+      );
+      await _waitFor(() => decodes == 2);
+      expect(identical(first, second), isFalse);
+
+      // Completing the invalidated first future must not evict the new entry.
+      firstRelease.complete();
+      final firstResult = await first;
+      expect(firstResult?.color, [1, 1, 1]);
+
+      final third = generator.generate(
+        _request(
+          nodeId: 'same-rename',
+          name: 'renamed.png',
+          size: 4,
+          readBytes: () async => Uint8List.fromList([1, 2, 3, 4]),
+        ),
+      );
+      expect(identical(second, third), isTrue);
+
+      secondRelease.complete();
+      final results = await Future.wait([second, third]);
+      expect(results[0]?.color, [2, 2, 2]);
+      expect(identical(results[0], results[1]), isTrue);
+      expect(decodes, 2);
+    });
+
     test('bounded concurrency caps active generations and drains the queue',
         () async {
       final started = <int>[];

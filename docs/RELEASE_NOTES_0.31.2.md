@@ -13,7 +13,7 @@ lists and galleries scroll smoothly, and speeds up video startup and seeking.
 - **Faster imports and thumbnail generation:** Encryption, parity encoding, and
   Telegram networking now run in the background instead of freezing the screen;
   photo thumbnails decode directly at thumbnail size on Android; and multi-file
-  imports batch snapshot updates safely with crash-safe recovery.
+  imports batch vault index updates safely with crash-safe recovery.
 - **Faster, more reliable video playback:** Video startup runs stream setup,
   player creation, and saved-position lookup together with tuned buffering,
   concurrent block reads, look-ahead prefetching, cleaner disconnect handling,
@@ -23,14 +23,14 @@ lists and galleries scroll smoothly, and speeds up video startup and seeking.
 
 ## Verification
 
-- Release APK: 58,004,212 bytes (58.0 MB), versionCode 42, versionName 0.31.2,
+- Release APK: 58,003,996 bytes (58.0 MB), versionCode 42, versionName 0.31.2,
   signed with the Orbit release key (`CN=Orbit`, certificate SHA-256
   `16c7f9a8ea21653625cf56ebc8fd95e7b4ce0cb9a63b574cfb44f83164bece23`),
   arm64-v8a and x86_64, `libtdjson.so` arm64 only, minSdk 26, targetSdk 34.
-- SHA-256 of `Orbit.apk`: 95f1983766de72e6ebd4846e98f6e00e5e2c364edcc7a42e2b854f84aea6a568
+- SHA-256 of `Orbit.apk`: 1cde776eff3d4d7573904c81572fc4eda2ee6c72b6d978986e177878f36dbce9
 - Built-in credential check: both `ORBIT_TELEGRAM_API_ID` and
   `ORBIT_TELEGRAM_API_HASH` are present in `lib/arm64-v8a/libapp.so`.
-- Full app suite: 969 tests passed, 2 skipped by design
+- Full app suite: 970 tests passed, 2 skipped by design
   (`tdlib_ffi_spike_test.dart` and `benchmark_gate_test.dart`; host SQLCipher
   ran under WAL and passed with 0 skips). Recovery CLI: 9/9 tests passed.
   `flutter analyze`, `dart analyze`, `dart format` gate (231 app files, 2 CLI
