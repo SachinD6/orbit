@@ -38,6 +38,9 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   void initState() {
     super.initState();
+    // The shell is remounted after app lock, while the selected tab lives in
+    // the parent scope. Seed the visited set so the restored tab is built.
+    _visitedTabs.add(ref.read(selectedTabProvider));
     // Tabs selected from elsewhere (Recent View all, onboarding) bypass
     // _select, so visited tracking has to follow the provider itself.
     ref.listenManual<int>(selectedTabProvider, (_, next) {
