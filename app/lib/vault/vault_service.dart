@@ -4,9 +4,11 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:path/path.dart' as p;
 
 import '../core_crypto/block_crypto.dart';
+import '../core_crypto/crypto_worker.dart';
 import '../core_models/models.dart';
 import '../core_transfer/streaming_upload.dart';
 import '../core_transfer/transfer.dart';
@@ -31,6 +33,7 @@ const int importPartBlockCount = 16;
 
 /// The demo imports the whole file into memory, so it caps the size.
 const int maxImportBytes = 32 * 1024 * 1024;
+const String _pendingSnapshotSettingKey = 'vault.pending_snapshot';
 
 const Map<String, String> _mediaContentTypes = {
   '.mp4': 'video/mp4',
@@ -159,12 +162,14 @@ class VaultService {
   final ThumbnailCache? _thumbnailCache;
   final ThumbnailGenerator _thumbnailGenerator;
   final Map<String, Future<ThumbnailEntry?>> _thumbnailLoads = {};
+  final Map<String, int> _thumbnailGenerations = <String, int>{};
   final int _metadataCompactionThreshold;
   final Random _random = Random.secure();
   final Set<String> _appliedOpIds = <String>{};
   bool _appliedOpIdsLoaded = false;
-  Future<void> _metadataLock = Future<void>.value();
+  Future<void>? _metadataLock;
   int? _knownOpCount;
+  bool _snapshotDirty = false;
 
   static const String appliedOpIdsSetting = 'vault.applied_op_ids_v1';
   static const int _maxPersistedAppliedOpIds = 4096;
@@ -293,7 +298,7 @@ class VaultService {
       clockFactory: () => clock,
     );
     await _generateParity(upload.version, upload.parts);
-    await _db.saveNode(
+    await _db.saveNodeAndVersion(
       OrbitNode(
         id: nodeId,
         parentId: parentId,
@@ -302,8 +307,9 @@ class VaultService {
         createdClock: clock,
         updatedClock: clock,
       ),
+      upload.version,
+      upload.parts,
     );
-    await _db.saveVersion(upload.version, upload.parts);
     await _appendOp(
       clock,
       OpKind.putVersion,
@@ -320,6 +326,11 @@ class VaultService {
   /// [importFile]'s node, version, op, and snapshot writes. Parity is built
   /// before the node is saved so [checkStop] can abort a large finalization
   /// without leaving a half imported file behind.
+  ///
+  /// When [stagedPlaintext] is provided for an image, a thumbnail is generated
+  /// best-effort directly from plaintext and warmed in memory. When
+  /// [deferSnapshot] is true, writing the metadata snapshot is deferred until
+  /// [flushPendingSnapshot] or the next non-deferred snapshot.
   Future<String> finalizeImport({
     required String? parentId,
     required String name,
@@ -328,6 +339,8 @@ class VaultService {
     required HybridClock clock,
     void Function()? checkStop,
     ParityCollection? parity,
+    File? stagedPlaintext,
+    bool deferSnapshot = false,
   }) async {
     final fileName = _checkedName(name);
     final nodeId = version.nodeId;
@@ -344,17 +357,41 @@ class VaultService {
       await parity?.discard();
       rethrow;
     }
-    await _db.saveNode(
-      OrbitNode(
-        id: nodeId,
-        parentId: parentId,
-        name: fileName,
-        kind: NodeKind.fileNode,
-        createdClock: clock,
-        updatedClock: clock,
-      ),
+    final node = OrbitNode(
+      id: nodeId,
+      parentId: parentId,
+      name: fileName,
+      kind: NodeKind.fileNode,
+      createdClock: clock,
+      updatedClock: clock,
     );
-    await _db.saveVersion(version, parts);
+    await _db.saveNodeAndVersion(node, version, parts);
+    final cache = _thumbnailCache;
+    if (stagedPlaintext != null &&
+        cache != null &&
+        isThumbnailImageName(fileName)) {
+      try {
+        final thumbGeneration = _thumbnailGenerations[nodeId] ?? 0;
+        final thumb = await _thumbnailGenerator.generateFromPlaintextFile(
+          name: fileName,
+          file: stagedPlaintext,
+        );
+        if (thumb != null &&
+            (_thumbnailGenerations[nodeId] ?? 0) == thumbGeneration) {
+          final fingerprint =
+              '${node.kind.index}:${node.name}:${node.updatedClock.physicalMillis}:${node.updatedClock.counter}';
+          await cache.put(
+            nodeId,
+            thumb.jpegBytes,
+            thumb.color,
+            fingerprint: fingerprint,
+            cacheInMemory: true,
+          );
+        }
+      } on Object {
+        // Best effort. Never fail an import because thumbnail generation failed.
+      }
+    }
     await _appendOp(
       clock,
       OpKind.putVersion,
@@ -363,7 +400,14 @@ class VaultService {
       parentId: parentId,
       versionId: version.id,
     );
-    await _saveSnapshot();
+    if (deferSnapshot) {
+      await _withMetadataLock(() async {
+        _snapshotDirty = true;
+        await _db.setSetting(_pendingSnapshotSettingKey, '1');
+      });
+    } else {
+      await _saveSnapshot();
+    }
     return nodeId;
   }
 
@@ -1379,6 +1423,7 @@ class VaultService {
                 entry.version.wrappedFileKey,
               ),
               gateway: _gateway,
+              decryptRun: _decryptCipherRun,
             ),
       );
       final versionId = entry.version.id;
@@ -1408,20 +1453,38 @@ class VaultService {
     return _readVersionBytes(entry);
   }
 
+  /// Synchronous RAM-only peek for [nodeId]. Returns `null` on a miss
+  /// without touching disk or the database.
+  ThumbnailEntry? peekThumbnail(String nodeId) => _thumbnailCache?.peek(nodeId);
+
   /// JPEG thumbnail bytes for [nodeId], or null when none can be made.
   /// A cache hit never touches the stored file, so a broken gateway part
   /// cannot blank a row that already has a thumbnail.
   Future<Uint8List?> thumbnailFor(String nodeId) async {
-    final entry = await thumbnailEntryFor(nodeId);
+    final cache = _thumbnailCache;
+    if (cache == null) return null;
+    final entry = await _startThumbnailLoad(cache, nodeId);
     return entry?.jpegBytes;
   }
 
   /// The cached thumbnail with its average color, or null on any failure.
   /// Nothing is deleted here, so a miss or a decode error leaves the
   /// stored file and the cache untouched for the next attempt.
-  Future<ThumbnailEntry?> thumbnailEntryFor(String nodeId) {
+  Future<ThumbnailEntry?> thumbnailEntryFor(
+    String nodeId, {
+    String? fingerprint,
+  }) {
     final cache = _thumbnailCache;
     if (cache == null) return Future<ThumbnailEntry?>.value(null);
+    final warm = cache.peek(nodeId, fingerprint: fingerprint);
+    if (warm != null) return SynchronousFuture<ThumbnailEntry?>(warm);
+    return _startThumbnailLoad(cache, nodeId);
+  }
+
+  Future<ThumbnailEntry?> _startThumbnailLoad(
+    ThumbnailCache cache,
+    String nodeId,
+  ) {
     final inFlight = _thumbnailLoads[nodeId];
     if (inFlight != null) return inFlight;
     late final Future<ThumbnailEntry?> future;
@@ -1438,12 +1501,14 @@ class VaultService {
     ThumbnailCache cache,
     String nodeId,
   ) async {
+    final generation = _thumbnailGenerations[nodeId] ?? 0;
     try {
       final node = await _db.nodeById(nodeId);
       if (node == null || node.kind != NodeKind.fileNode.index) return null;
       final fingerprint =
           '${node.kind}:${node.name}:${node.updatedPhysical}:${node.updatedCounter}';
       final hit = await cache.get(nodeId, fingerprint: fingerprint);
+      if ((_thumbnailGenerations[nodeId] ?? 0) != generation) return null;
       if (hit != null) return hit;
       final current = await _currentVersion(nodeId);
       if (current == null) return null;
@@ -1462,12 +1527,14 @@ class VaultService {
       );
       final entry = await _thumbnailGenerator.generate(request);
       if (entry == null) return null;
+      if ((_thumbnailGenerations[nodeId] ?? 0) != generation) return null;
       try {
         await cache.put(
           nodeId,
           entry.jpegBytes,
           entry.color,
           fingerprint: fingerprint,
+          cacheInMemory: true,
         );
       } on Object {
         // A cache write failure should still show the generated thumbnail.
@@ -1554,6 +1621,8 @@ class VaultService {
   }
 
   Future<void> _deleteThumbnail(String nodeId) async {
+    _thumbnailGenerations[nodeId] = (_thumbnailGenerations[nodeId] ?? 0) + 1;
+    _thumbnailLoads.remove(nodeId);
     _thumbnailGenerator.invalidateNode(nodeId);
     final cache = _thumbnailCache;
     if (cache == null) return;
@@ -1801,10 +1870,13 @@ class VaultService {
     final gate = Completer<void>();
     _metadataLock = gate.future;
     try {
-      await previous;
+      if (previous != null) await previous;
       return await action();
     } finally {
       gate.complete();
+      if (identical(_metadataLock, gate.future)) {
+        _metadataLock = null;
+      }
     }
   }
 
@@ -1901,6 +1973,26 @@ class VaultService {
     if (known != null) _knownOpCount = known + 1;
   }
 
+  /// Whether a deferred metadata snapshot still needs to be published.
+  Future<bool> hasPendingSnapshot() =>
+      _withMetadataLock(_hasPendingSnapshotUnlocked);
+
+  Future<bool> _hasPendingSnapshotUnlocked() async =>
+      _snapshotDirty ||
+      (await _db.getSetting(_pendingSnapshotSettingKey)) == '1';
+
+  /// Writes a deferred metadata snapshot if one or more imports passed
+  /// `deferSnapshot: true`. Safe to call when clean.
+  Future<void> flushPendingSnapshot() => _withMetadataLock(() async {
+        if (!await _hasPendingSnapshotUnlocked()) return;
+        try {
+          await _saveSnapshotUnlocked();
+        } on Object {
+          _snapshotDirty = true;
+          rethrow;
+        }
+      });
+
   Future<void> _saveSnapshot() => _withMetadataLock(_saveSnapshotUnlocked);
 
   Future<void> _saveSnapshotUnlocked() async {
@@ -1916,29 +2008,31 @@ class VaultService {
         appliedOpIds: List<String>.unmodifiable(_appliedOpIds),
       ),
     );
+    _snapshotDirty = false;
+    await _db.setSetting(_pendingSnapshotSettingKey, '0');
     if (_metadataCompactionThreshold > 0 &&
         opCount >= _metadataCompactionThreshold) {
-      var removed = 0;
+      ({int removed, Set<String>? remainingOpIds})? outcome;
       try {
-        final ops = await _sync.loadOps();
-        final allApplied = ops.every((op) => _appliedOpIds.contains(op.id));
-        if (allApplied) removed = await _sync.compact();
+        outcome = await _sync.compactIfApplied(_appliedOpIds);
       } on Object {
         // Compaction is maintenance. A later snapshot retries it.
       }
-      // Reload op ids from what remains in the channel next time.
-      _knownOpCount = null;
-      if (removed > 0) await _pruneAppliedOpIdsUnlocked();
-    }
-  }
-
-  Future<void> _pruneAppliedOpIdsUnlocked() async {
-    try {
-      final remaining = {for (final op in await _sync.loadOps()) op.id};
-      _appliedOpIds.retainAll(remaining);
-      await _persistAppliedOpIds();
-    } on Object {
-      // Keep the applied set; compaction retries on the next snapshot.
+      final remainingOpIds = outcome?.remainingOpIds;
+      if (remainingOpIds != null) {
+        _knownOpCount = remainingOpIds.length;
+        if (outcome!.removed > 0) {
+          _appliedOpIds.retainAll(remainingOpIds);
+          try {
+            await _persistAppliedOpIds();
+          } on Object {
+            // Keep the applied set; compaction retries on the next snapshot.
+          }
+        }
+      } else {
+        // Reload op ids from what remains in the channel next time.
+        _knownOpCount = null;
+      }
     }
   }
 
@@ -2325,4 +2419,80 @@ class _PendingOp {
   final String? name;
   final String? parentId;
   final String? versionId;
+}
+
+int _blockCountForCipherRun({
+  required int firstIndex,
+  required int totalBlocks,
+  required int blockSize,
+  required int plainSize,
+  required int cipherRunLength,
+}) {
+  if (cipherRunLength == 0) return 0;
+  if (cipherRunLength < 0 ||
+      blockSize <= 0 ||
+      totalBlocks <= 0 ||
+      firstIndex < 0 ||
+      firstIndex >= totalBlocks) {
+    throw CryptoFailure(
+      'invalid cipher run geometry '
+      '(firstIndex=$firstIndex, totalBlocks=$totalBlocks, '
+      'blockSize=$blockSize, cipherRunLength=$cipherRunLength)',
+    );
+  }
+  var consumed = 0;
+  var blockCount = 0;
+  for (var index = firstIndex; index < totalBlocks; index++) {
+    final plainStart = index * blockSize;
+    final remaining = plainSize - plainStart;
+    if (plainSize > 0 && remaining <= 0) {
+      throw CryptoFailure('cipher run exceeds file bounds at block $index');
+    }
+    final plainLen =
+        plainSize == 0 ? 0 : (remaining < blockSize ? remaining : blockSize);
+    final cipherLen = plainLen + cipherBlockOverhead;
+    consumed += cipherLen;
+    blockCount++;
+    if (consumed == cipherRunLength) return blockCount;
+    if (consumed > cipherRunLength) {
+      throw CryptoFailure(
+        'cipher run truncated at block $index '
+        '(expected $consumed bytes, got $cipherRunLength)',
+      );
+    }
+  }
+  throw CryptoFailure(
+    'cipher run length mismatch '
+    '(consumed $consumed bytes through block ${totalBlocks - 1}, '
+    'got $cipherRunLength)',
+  );
+}
+
+Future<List<Uint8List>> _decryptCipherRun({
+  required Uint8List fileKey,
+  required int firstIndex,
+  required int totalBlocks,
+  required int blockSize,
+  required int plainSize,
+  required Uint8List cipherRun,
+}) {
+  final blockCount = _blockCountForCipherRun(
+    firstIndex: firstIndex,
+    totalBlocks: totalBlocks,
+    blockSize: blockSize,
+    plainSize: plainSize,
+    cipherRunLength: cipherRun.length,
+  );
+  if (blockCount == 0 && cipherRun.isEmpty) {
+    return Future<List<Uint8List>>.value(const <Uint8List>[]);
+  }
+  return CryptoWorker.instance.decryptContiguousRun(
+    fileKey: fileKey,
+    firstBlockIndex: firstIndex,
+    blockCount: blockCount,
+    totalBlocks: totalBlocks,
+    blockSize: blockSize,
+    fileSize: plainSize,
+    cipherBytes: cipherRun,
+  );
 }

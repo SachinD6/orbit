@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core_models/models.dart';
+import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
@@ -38,7 +39,7 @@ class _TrashEntry {
 
 String _trashLocationFor(
   String? folderId,
-  Map<String, OrbitNode> nodesById,
+  Map<String, NodeRow> nodesById,
   AppLocalizations l10n,
 ) {
   final parts = <String>[];
@@ -89,8 +90,9 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
     if (items.isEmpty) return const <_TrashEntry>[];
     if (!mounted) return const <_TrashEntry>[];
     final l10n = context.l10n;
-    final nodes = await db.allNodes();
-    final byId = {for (final node in nodes) node.id: node};
+    final byId = await db.ancestorNodesFor(
+      items.map((node) => node.parentId),
+    );
     final fileIds = [
       for (final node in items)
         if (node.kind == NodeKind.fileNode) node.id,

@@ -33,6 +33,37 @@ class CategoryDateGroup {
   final List<CategoryFileEntry> entries;
 }
 
+class _CachedMasonryGroup {
+  const _CachedMasonryGroup({
+    required this.columns,
+    required this.width,
+    required this.ids,
+    required this.ratios,
+    required this.layout,
+    required this.cells,
+  });
+
+  final int columns;
+  final double width;
+  final List<String> ids;
+  final List<double> ratios;
+  final OrbitMasonryLayout layout;
+  final List<OrbitMasonryCell?> cells;
+
+  bool matches(
+      int columns, double width, List<String> ids, List<double> ratios) {
+    if (this.columns != columns ||
+        this.width != width ||
+        this.ids.length != ids.length) {
+      return false;
+    }
+    for (var i = 0; i < ids.length; i++) {
+      if (this.ids[i] != ids[i] || this.ratios[i] != ratios[i]) return false;
+    }
+    return true;
+  }
+}
+
 String categoryDateHeading(
   int millis, {
   AppLocalizations? l10n,
@@ -80,6 +111,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   Set<String> _hiddenIds = const {};
   Set<String> _favoriteIds = const {};
   final Set<String> _selected = {};
+  final Map<String, _CachedMasonryGroup> _masonryCache = {};
   Key? _selectionBusyKey;
   var _selectionActionInFlight = false;
   var _selecting = false;
@@ -244,8 +276,11 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                     '${monthShort(l10n, date.month)} ${date.year}',
                 child: OrbitScrollActivityTracker(
                   onDraggingChanged: (dragging) {
-                    if (_isDragging != dragging && mounted) {
+                    if (_isDragging == dragging || !mounted) return;
+                    if (_selecting) {
                       setState(() => _isDragging = dragging);
+                    } else {
+                      _isDragging = dragging;
                     }
                   },
                   child: LayoutBuilder(
@@ -770,6 +805,43 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     );
   }
 
+  _CachedMasonryGroup _masonryFor(
+    CategoryDateGroup group,
+    int columns,
+    double width,
+    Map<String, double> aspects,
+  ) {
+    final ids = [for (final entry in group.entries) entry.row.id];
+    final ratios = [for (final id in ids) aspects[id] ?? 1.0];
+    final cached = _masonryCache[group.label];
+    if (cached != null && cached.matches(columns, width, ids, ratios)) {
+      return cached;
+    }
+    final layout = OrbitMasonryLayout.compute(
+      itemCount: ids.length,
+      columns: columns,
+      width: width,
+      spacing: 4,
+      aspectRatioAt: (index) => ratios[index],
+    );
+    final cells = List<OrbitMasonryCell?>.filled(ids.length, null);
+    for (final cell in layout.cells) {
+      if (cell.index >= 0 && cell.index < cells.length) {
+        cells[cell.index] = cell;
+      }
+    }
+    final next = _CachedMasonryGroup(
+      columns: columns,
+      width: width,
+      ids: ids,
+      ratios: ratios,
+      layout: layout,
+      cells: cells,
+    );
+    _masonryCache[group.label] = next;
+    return next;
+  }
+
   List<Widget> _gridSlivers(
     BuildContext context,
     List<CategoryDateGroup> groups,
@@ -784,47 +856,58 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                 ? 4
                 : 3;
     final aspects = ref.watch(thumbnailAspectProvider);
-
-    Widget tileFor(CategoryFileEntry entry) {
-      return OrbitPhotoTile(
-        key: ValueKey('category-item-${entry.row.id}'),
-        nodeId: entry.row.id,
-        name: entry.row.name,
-        bytes: entry.size,
-        isVideo: matchesFileFilter(entry.row.name, FileFilter.videos),
-        loadThumbnail: loadThumbnail,
-        aspectRatio: aspects[entry.row.id] ?? 1.0,
-        onAspectRatio: (ratio) =>
-            rememberThumbnailAspect(ref, entry.row.id, ratio),
-        heroTag: 'category-${entry.row.id}',
-        onTap: () => _onEntryTap(entry),
-        onLongPress: () => _enterSelection(entry.row),
-        selecting: _selecting,
-        selected: _selected.contains(entry.row.id),
-      );
-    }
+    final layoutWidth = (width - 8).clamp(0.0, double.infinity).toDouble();
 
     return [
       for (final group in groups) ...[
         _sectionHeader(context, group),
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          sliver: OrbitMasonrySliver(
-            layout: OrbitMasonryLayout.compute(
-              itemCount: group.entries.length,
-              columns: columns,
-              width: (width - 8).clamp(0.0, double.infinity),
-              spacing: 4,
-              aspectRatioAt: (index) {
-                final entry = group.entries[index];
-                return aspects[entry.row.id] ?? 1.0;
-              },
-            ),
-            itemBuilder: (context, index) => tileFor(group.entries[index]),
-          ),
+        _gridSliver(
+          group,
+          columns,
+          layoutWidth,
+          aspects,
+          loadThumbnail,
         ),
       ],
     ];
+  }
+
+  Widget _gridSliver(
+    CategoryDateGroup group,
+    int columns,
+    double layoutWidth,
+    Map<String, double> aspects,
+    ThumbnailLoader loadThumbnail,
+  ) {
+    final cached = _masonryFor(group, columns, layoutWidth, aspects);
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      sliver: OrbitMasonrySliver(
+        layout: cached.layout,
+        itemBuilder: (context, index) {
+          final entry = group.entries[index];
+          final cell = cached.cells[index];
+          return OrbitPhotoTile(
+            key: ValueKey('category-item-${entry.row.id}'),
+            nodeId: entry.row.id,
+            name: entry.row.name,
+            bytes: entry.size,
+            isVideo: matchesFileFilter(entry.row.name, FileFilter.videos),
+            loadThumbnail: loadThumbnail,
+            aspectRatio: aspects[entry.row.id] ?? 1.0,
+            cellWidth: cell?.width,
+            cellHeight: cell?.height,
+            onAspectRatio: (ratio) =>
+                rememberThumbnailAspect(ref, entry.row.id, ratio),
+            heroTag: 'category-${entry.row.id}',
+            onTap: () => _onEntryTap(entry),
+            onLongPress: () => _enterSelection(entry.row),
+            selecting: _selecting,
+            selected: _selected.contains(entry.row.id),
+          );
+        },
+      ),
+    );
   }
 
   void _onEntryTap(CategoryFileEntry entry) {
@@ -862,22 +945,27 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     return [
       for (final group in groups) ...[
         _sectionHeader(context, group),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              OrbitSpacing.four,
-              0,
-              OrbitSpacing.four,
-              OrbitSpacing.two,
-            ),
-            child: OrbitCard(
-              child: Column(
-                children: [
-                  for (var i = 0; i < group.entries.length; i++) ...[
-                    if (i > 0) const OrbitRowDivider(indent: 68),
-                    _listRow(context, group.entries[i], loadThumbnail),
-                  ],
-                ],
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(
+            OrbitSpacing.four,
+            0,
+            OrbitSpacing.four,
+            OrbitSpacing.two,
+          ),
+          sliver: OrbitCard.sliver(
+            sliver: SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  if (index.isOdd) {
+                    return const OrbitRowDivider(indent: 68);
+                  }
+                  return _listRow(
+                    context,
+                    group.entries[index ~/ 2],
+                    loadThumbnail,
+                  );
+                },
+                childCount: group.entries.length * 2 - 1,
               ),
             ),
           ),

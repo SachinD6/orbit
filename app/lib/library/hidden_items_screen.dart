@@ -22,28 +22,18 @@ class HiddenItemsScreen extends ConsumerStatefulWidget {
 }
 
 class _HiddenItemsScreenState extends ConsumerState<HiddenItemsScreen> {
-  StreamSubscription<Set<String>>? _hiddenSub;
   StreamSubscription<List<NodeRow>>? _nodesSub;
-  Set<String> _hiddenIds = const {};
   List<NodeRow> _nodes = const [];
-  var _hiddenLoaded = false;
   var _nodesLoaded = false;
   final Set<String> _unhiding = <String>{};
 
-  bool get _loaded => _hiddenLoaded && _nodesLoaded;
+  bool get _loaded => _nodesLoaded;
 
   @override
   void initState() {
     super.initState();
     final db = ref.read(databaseProvider);
-    _hiddenSub = db.watchHiddenIds().listen((ids) {
-      if (!mounted) return;
-      setState(() {
-        _hiddenIds = ids;
-        _hiddenLoaded = true;
-      });
-    });
-    _nodesSub = db.select(db.nodes).watch().listen((rows) {
+    _nodesSub = db.watchHiddenNodes().listen((rows) {
       if (!mounted) return;
       setState(() {
         _nodes = rows;
@@ -54,7 +44,6 @@ class _HiddenItemsScreenState extends ConsumerState<HiddenItemsScreen> {
 
   @override
   void dispose() {
-    _hiddenSub?.cancel();
     _nodesSub?.cancel();
     super.dispose();
   }
@@ -79,10 +68,7 @@ class _HiddenItemsScreenState extends ConsumerState<HiddenItemsScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
-    final items = [
-      for (final node in _nodes)
-        if (_hiddenIds.contains(node.id) && node.deletedPhysical == null) node,
-    ]..sort((a, b) {
+    final items = [..._nodes]..sort((a, b) {
         final byKind = a.kind.compareTo(b.kind);
         return byKind != 0 ? byKind : a.name.compareTo(b.name);
       });

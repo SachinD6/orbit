@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as crypto;
 
 import '../core_crypto/block_crypto.dart';
+import '../core_crypto/crypto_worker.dart';
 import '../core_crypto/hmac_sha256.dart';
 import '../core_models/models.dart';
 import '../telegram_gateway/gateway.dart';
@@ -401,44 +402,67 @@ Future<PartRef> _sendEncryptedPart({
   required bool Function()? shouldPause,
   required bool Function()? shouldCancel,
 }) async {
-  final builder = BytesBuilder(copy: false);
+  final partPlainLength = _partPlainLength(
+    size: size,
+    blockSize: blockSize,
+    firstBlock: firstBlock,
+    blockCount: blockCount,
+  );
+  final plainBytes = Uint8List(partPlainLength);
   final raf = await file.open();
   try {
-    // Parts are contiguous, so one seek and one reusable block buffer
-    // replace a seek plus fresh allocation for every block in the part.
+    // Parts are contiguous: read into one buffer while still checking
+    // cancel/pause flags at least once per 256 KiB chunk.
     await raf.setPosition(firstBlock * blockSize);
-    final buffer = Uint8List(blockSize);
-    for (var block = firstBlock; block < firstBlock + blockCount; block++) {
+    var plainOffset = 0;
+    var remaining = partPlainLength;
+    while (remaining > 0) {
       _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
-      final plainLength = _plainBlockLength(size, blockSize, block);
-      final Uint8List plain;
-      if (plainLength == 0) {
-        plain = Uint8List(0);
-      } else {
-        var filled = 0;
-        while (filled < plainLength) {
-          final read = await raf.readInto(
-            buffer,
-            filled,
-            plainLength - filled,
-          );
-          if (read <= 0) {
-            throw StateError('file ended before block $block');
-          }
-          filled += read;
+      final chunkTarget =
+          remaining < _dedupChunkBytes ? remaining : _dedupChunkBytes;
+      var chunkFilled = 0;
+      while (chunkFilled < chunkTarget) {
+        final read = await raf.readInto(
+          plainBytes,
+          plainOffset + chunkFilled,
+          plainOffset + chunkTarget,
+        );
+        if (read <= 0) {
+          final failedBlock = firstBlock + (plainOffset ~/ blockSize);
+          throw StateError('file ended before block $failedBlock');
         }
-        plain = Uint8List.sublistView(buffer, 0, plainLength);
+        chunkFilled += read;
       }
-      final encrypted = encryptBlock(fileKey, block, totalBlocks, plain);
-      _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
-      builder.add(encrypted);
+      plainOffset += chunkTarget;
+      remaining -= chunkTarget;
     }
   } finally {
     await raf.close();
   }
   _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
-  final partBytes = builder.takeBytes();
+  final keyBytes = fileKey is Uint8List ? fileKey : Uint8List.fromList(fileKey);
+  final partBytes = await CryptoWorker.instance.encryptPartBlocks(
+    fileKey: keyBytes,
+    firstBlockIndex: firstBlock,
+    totalBlocks: totalBlocks,
+    blockSize: blockSize,
+    plaintext: plainBytes,
+  );
+  _checkStop(shouldCancel: shouldCancel, shouldPause: shouldPause);
   return gateway.sendPart(uploadId, partNumber, partCount, partBytes);
+}
+
+int _partPlainLength({
+  required int size,
+  required int blockSize,
+  required int firstBlock,
+  required int blockCount,
+}) {
+  var total = 0;
+  for (var block = firstBlock; block < firstBlock + blockCount; block++) {
+    total += _plainBlockLength(size, blockSize, block);
+  }
+  return total;
 }
 
 int _partCipherLength({

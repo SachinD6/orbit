@@ -332,6 +332,7 @@ class TransferQueue {
     Duration bundleIdleDelay = const Duration(seconds: 2),
     int maxConcurrentJobs = 3,
     int partConcurrency = 2,
+    Duration snapshotFlushDelay = TransferQueue.snapshotFlushDelay,
     UriStageCallback? uriStage,
     UriCancelCallback? uriCancel,
     UriReleaseCallback? uriRelease,
@@ -350,6 +351,7 @@ class TransferQueue {
         _bundleIdleDelay = bundleIdleDelay,
         _maxConcurrentJobs = maxConcurrentJobs,
         _partConcurrency = partConcurrency,
+        _snapshotFlushDelay = snapshotFlushDelay,
         _uriStage = uriStage,
         _uriCancel = uriCancel,
         _uriRelease = uriRelease {
@@ -372,6 +374,9 @@ class TransferQueue {
     }
     if (partConcurrency <= 0) {
       throw ArgumentError.value(partConcurrency, 'partConcurrency');
+    }
+    if (snapshotFlushDelay < Duration.zero) {
+      throw ArgumentError.value(snapshotFlushDelay, 'snapshotFlushDelay');
     }
   }
 
@@ -402,8 +407,16 @@ class TransferQueue {
   Future<void> _bundleChain = Future<void>.value();
 
   final List<_PendingSleep> _sleepTimers = [];
-  Future<void> _serial = Future<void>.value();
+  static const Duration snapshotFlushDelay = Duration(seconds: 2);
+  static const Duration _maxSnapshotFlushBackoff = Duration(seconds: 60);
+  final Duration _snapshotFlushDelay;
+  Timer? _snapshotFlushTimer;
+  bool _snapshotFlushPending = false;
+  int _snapshotFlushRetries = 0;
+  Future<void>? _snapshotFlushInFlight;
+  Future<void>? _serial;
   Future<void>? _startFuture;
+  Future<void>? _disposeFuture;
   Future<void>? _pumpFuture;
   bool _disposed = false;
   bool _frozen = false;
@@ -433,6 +446,7 @@ class TransferQueue {
   Future<void> freezeForMigration() async {
     if (_disposed || _frozen) return;
     _frozen = true;
+    _cancelSnapshotFlushTimer();
     _cancelSleepTimers();
     final pump = _pumpFuture;
     if (pump != null) {
@@ -469,6 +483,7 @@ class TransferQueue {
       await chain;
       if (identical(chain, _bundleChain)) break;
     }
+    await _flushPendingSnapshotNow();
   }
 
   /// Resumes queued work and any jobs paused by [freezeForMigration].
@@ -482,6 +497,7 @@ class TransferQueue {
     for (final parentId in _pendingBundles.keys.toList()) {
       _queueClaimedFlush(parentId);
     }
+    if (_snapshotFlushPending) _scheduleSnapshotFlush();
     _kick();
   }
 
@@ -586,6 +602,16 @@ class TransferQueue {
     }
     for (final item in resumableUri) {
       _launchUriStagingTask(item.jobId, item.uri, item.payload);
+    }
+    var pendingSnapshot = false;
+    try {
+      pendingSnapshot = await _vault.hasPendingSnapshot();
+    } on Object {
+      // Best effort recovery check; a later upload or flush retries.
+    }
+    if (pendingSnapshot) {
+      _snapshotFlushPending = true;
+      _scheduleSnapshotFlush();
     }
   }
 
@@ -1281,6 +1307,9 @@ class TransferQueue {
               activeInputs,
               gateway: _floodGateway,
             );
+            _snapshotFlushPending = false;
+            _snapshotFlushRetries = 0;
+            _cancelSnapshotFlushTimer();
           }
           await _synchronized(() async {
             final rows = await _db.jobsNow();
@@ -1608,14 +1637,27 @@ class TransferQueue {
 
   /// Stops the loop and pending waits. An active job stays active in the
   /// database so the next queue start recovers and resumes it.
-  Future<void> dispose() async {
+  Future<void> dispose() {
+    final existing = _disposeFuture;
+    if (existing != null) return existing;
+    final future = _disposeInternal();
+    _disposeFuture = future;
+    return future;
+  }
+
+  Future<void> _disposeInternal() async {
     if (!_disposed) {
       _disposed = true;
       for (final timer in _bundleIdleTimers.values) {
         timer.cancel();
       }
       _bundleIdleTimers.clear();
+      _cancelSnapshotFlushTimer();
       _cancelSleepTimers();
+    }
+    final startFuture = _startFuture;
+    if (startFuture != null) {
+      await startFuture.catchError((_) {});
     }
     await _pumpFuture;
     final workers = [..._workerFutures];
@@ -1632,6 +1674,12 @@ class TransferQueue {
     final staging = [..._stagingTasks.values];
     if (staging.isNotEmpty) {
       await Future.wait(staging.map((future) => future.catchError((_) {})));
+    }
+    if (_snapshotFlushPending) {
+      await _flushPendingSnapshotNow();
+    } else {
+      final inflight = _snapshotFlushInFlight;
+      if (inflight != null) await inflight;
     }
   }
 
@@ -1653,7 +1701,16 @@ class TransferQueue {
     while (!_disposed) {
       _kickRequested = false;
       final claimed = await _synchronized(_claimNextJobs);
-      if (claimed.isEmpty) break;
+      if (claimed.isEmpty) {
+        if (_snapshotFlushPending &&
+            _snapshotFlushRetries == 0 &&
+            _runningJobs.isEmpty &&
+            _bundleInFlight.isEmpty &&
+            _pendingBundles.isEmpty) {
+          unawaited(_flushPendingSnapshotNow());
+        }
+        break;
+      }
       for (final running in claimed) {
         final future = _processJob(running);
         _workerFutures.add(future);
@@ -1765,6 +1822,7 @@ class TransferQueue {
         await _awaitProgress(running);
         _checkStop(running);
         parityHandedOff = true;
+        final deferSnapshot = await _hasMoreUploadWork(job.id);
         await _vault.finalizeImport(
           parentId: job.parentId,
           name: job.name,
@@ -1773,7 +1831,17 @@ class TransferQueue {
           clock: _clock(),
           checkStop: () => _checkStop(running),
           parity: parity,
+          stagedPlaintext: _pendingFile(job.id),
+          deferSnapshot: deferSnapshot,
         );
+        if (deferSnapshot) {
+          _snapshotFlushPending = true;
+          _scheduleSnapshotFlush();
+        } else {
+          _snapshotFlushPending = false;
+          _snapshotFlushRetries = 0;
+          _cancelSnapshotFlushTimer();
+        }
       } finally {
         if (!parityHandedOff) await parity?.discard();
       }
@@ -2125,10 +2193,13 @@ class TransferQueue {
     final gate = Completer<void>();
     _serial = gate.future;
     try {
-      await previous;
+      if (previous != null) await previous;
       return await action();
     } finally {
       gate.complete();
+      if (identical(_serial, gate.future)) {
+        _serial = null;
+      }
     }
   }
 
@@ -2152,6 +2223,68 @@ class TransferQueue {
       pending.cancel();
     }
     _sleepTimers.clear();
+  }
+
+  Future<bool> _hasMoreUploadWork(String currentJobId) async {
+    if (_runningJobs.length > 1) return true;
+    if (_pendingBundles.isNotEmpty || _bundleInFlight.isNotEmpty) return true;
+    final rows = await _db.jobsNow();
+    for (final row in rows) {
+      if (row.id == currentJobId) continue;
+      if (row.state != JobState.queued.index) continue;
+      final payload = _tryDecodePayload(row.payload);
+      if (payload == null || payload.staging) continue;
+      return true;
+    }
+    return false;
+  }
+
+  void _scheduleSnapshotFlush({Duration? delay}) {
+    if (_disposed || _frozen) return;
+    _snapshotFlushTimer?.cancel();
+    _snapshotFlushTimer = Timer(delay ?? _snapshotFlushDelay, () {
+      _snapshotFlushTimer = null;
+      unawaited(_flushPendingSnapshotNow());
+    });
+  }
+
+  Duration _nextSnapshotRetryDelay(int attempt) {
+    final factor = 1 << attempt.clamp(0, 6);
+    final candidate = _snapshotFlushDelay * factor;
+    return candidate > _maxSnapshotFlushBackoff
+        ? _maxSnapshotFlushBackoff
+        : candidate;
+  }
+
+  void _cancelSnapshotFlushTimer() {
+    _snapshotFlushTimer?.cancel();
+    _snapshotFlushTimer = null;
+  }
+
+  Future<void> _flushPendingSnapshotNow() {
+    _cancelSnapshotFlushTimer();
+    final previous = _snapshotFlushInFlight;
+    final next = () async {
+      if (previous != null) await previous;
+      try {
+        await _vault.flushPendingSnapshot();
+        _snapshotFlushPending = false;
+        _snapshotFlushRetries = 0;
+      } on Object {
+        _snapshotFlushPending = true;
+        if (!_disposed && !_frozen) {
+          final delay = _nextSnapshotRetryDelay(_snapshotFlushRetries);
+          if (_snapshotFlushRetries < 6) _snapshotFlushRetries++;
+          _scheduleSnapshotFlush(delay: delay);
+        }
+      }
+    }();
+    _snapshotFlushInFlight = next;
+    return next.whenComplete(() {
+      if (identical(_snapshotFlushInFlight, next)) {
+        _snapshotFlushInFlight = null;
+      }
+    });
   }
 }
 

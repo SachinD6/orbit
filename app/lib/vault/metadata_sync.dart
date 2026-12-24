@@ -2,9 +2,8 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:cryptography/cryptography.dart';
-import 'package:cryptography/dart.dart';
-
+import '../core_crypto/block_cipher.dart';
+import '../core_crypto/crypto_worker.dart';
 import '../core_models/models.dart';
 import '../core_sync/op_log.dart';
 import '../db/database.dart';
@@ -12,8 +11,6 @@ import '../db/database.dart';
 const int metadataFormatVersion = 1;
 const int metadataNonceLength = 24;
 const int metadataMacLength = 16;
-
-const _cipher = DartXchacha20.poly1305Aead();
 
 class MetadataFormatError implements Exception {
   const MetadataFormatError(this.message);
@@ -165,15 +162,24 @@ class MetadataSync {
     await _gateway.postMessage(message);
   }
 
-  Future<List<OrbitOp>> loadOps() async => (await _loadAll()).ops;
+  Future<List<OrbitOp>> loadOps() async =>
+      (await _loadAll(parseSnapshots: false)).ops;
 
   Future<void> saveSnapshot(VaultSnapshot snapshot) async {
-    final message = _encrypt(_snapshotToJson(snapshot), _snapshotKey);
+    final nonce = _nextNonce();
+    final plaintext =
+        Uint8List.fromList(utf8.encode(jsonEncode(_snapshotToJson(snapshot))));
+    final message = await CryptoWorker.instance.sealMetadataPayload(
+      key: _snapshotKey,
+      nonce: nonce,
+      aad: _aad,
+      plaintext: plaintext,
+    );
     await _gateway.postMessage(message);
   }
 
   Future<VaultSnapshot?> loadLatestSnapshot() async =>
-      (await _loadAll()).latestSnapshot;
+      (await _loadAll(parseOps: false)).latestSnapshot;
 
   Future<({List<OrbitOp> ops, VaultSnapshot? latestSnapshot})>
       loadSummary() async {
@@ -184,9 +190,23 @@ class MetadataSync {
   /// Deletes ops listed in the latest snapshot and every older snapshot.
   /// Returns the number of stored messages removed. Gateways without stable
   /// message ids are left untouched.
-  Future<int> compact() async {
+  Future<int> compact() async => (await _compactMessages()).removed;
+
+  /// Compacts in a single decrypt pass only when every stored op id is already
+  /// present in [appliedOpIds]. Returns the count removed and the remaining op
+  /// ids (or null when the gateway is immutable).
+  Future<({int removed, Set<String>? remainingOpIds})> compactIfApplied(
+    Set<String> appliedOpIds,
+  ) =>
+      _compactMessages(requireAllOpsIn: appliedOpIds);
+
+  Future<({int removed, Set<String>? remainingOpIds})> _compactMessages({
+    Set<String>? requireAllOpsIn,
+  }) async {
     final gateway = _gateway;
-    if (gateway is! MutableMetadataGateway) return 0;
+    if (gateway is! MutableMetadataGateway) {
+      return (removed: 0, remainingOpIds: null);
+    }
     final stored = await gateway.loadStoredMessages();
     final ops = <({StoredMetadataMessage message, OrbitOp op})>[];
     final snapshots = <({StoredMetadataMessage message, VaultSnapshot snap})>[];
@@ -208,7 +228,14 @@ class MetadataSync {
       }
       snapshots.add((message: message, snap: _snapshotFromJson(snapshot)));
     }
-    if (snapshots.isEmpty) return 0;
+    final allOpIds = {for (final entry in ops) entry.op.id};
+    if (requireAllOpsIn != null &&
+        !ops.every((entry) => requireAllOpsIn.contains(entry.op.id))) {
+      return (removed: 0, remainingOpIds: allOpIds);
+    }
+    if (snapshots.isEmpty) {
+      return (removed: 0, remainingOpIds: allOpIds);
+    }
     final latest = snapshots.last;
     final applied = latest.snap.appliedOpIds.toSet();
     final unseenOpIds = {
@@ -226,9 +253,16 @@ class MetadataSync {
             !(unseenOpIds.isNotEmpty && entry.snap.appliedOpIds.isEmpty))
           entry.message.id!,
     };
-    if (remove.isEmpty) return 0;
+    if (remove.isEmpty) {
+      return (removed: 0, remainingOpIds: allOpIds);
+    }
     await gateway.deleteMessages(remove);
-    return remove.length;
+    final remainingOpIds = {
+      for (final entry in ops)
+        if (entry.message.id == null || !remove.contains(entry.message.id))
+          entry.op.id,
+    };
+    return (removed: remove.length, remainingOpIds: remainingOpIds);
   }
 
   /// Writes the latest snapshot and then replays the whole op log through
@@ -260,7 +294,10 @@ class MetadataSync {
     );
   }
 
-  Future<_LoadedMetadata> _loadAll() async {
+  Future<_LoadedMetadata> _loadAll({
+    bool parseOps = true,
+    bool parseSnapshots = true,
+  }) async {
     final messages = await _gateway.loadMessages();
     final ops = <OrbitOp>[];
     final snapshots = <VaultSnapshot>[];
@@ -270,7 +307,7 @@ class MetadataSync {
         if (metadata['t'] != 'op') {
           throw const MetadataFormatError('metadata key carried a non-op');
         }
-        ops.add(_opFromJson(metadata));
+        if (parseOps) ops.add(_opFromJson(metadata));
         continue;
       }
       final snapshot = _tryDecrypt(message, _snapshotKey);
@@ -280,7 +317,7 @@ class MetadataSync {
       if (snapshot['t'] != 'snapshot') {
         throw const MetadataFormatError('snapshot key carried a non-snapshot');
       }
-      snapshots.add(_snapshotFromJson(snapshot));
+      if (parseSnapshots) snapshots.add(_snapshotFromJson(snapshot));
     }
     // Gateways return messages oldest first, so the last posted snapshot is
     // the newest even after compaction resets opCount to the smaller
@@ -291,36 +328,38 @@ class MetadataSync {
     );
   }
 
-  Uint8List _encrypt(Map<String, Object?> payload, Uint8List key) {
+  Uint8List _nextNonce() {
     final nonce = Uint8List(metadataNonceLength);
     for (var i = 0; i < metadataNonceLength; i++) {
       nonce[i] = _random.nextInt(256);
     }
-    final box = _cipher.encryptSync(
-      utf8.encode(jsonEncode(payload)),
-      secretKey: SecretKeyData(key),
+    return nonce;
+  }
+
+  Uint8List _encrypt(Map<String, Object?> payload, Uint8List key) {
+    final nonce = _nextNonce();
+    return defaultBlockCipher.seal(
+      key: key,
       nonce: nonce,
       aad: _aad,
+      plaintext: utf8.encode(jsonEncode(payload)),
+      prefix: nonce,
     );
-    return box.concatenation();
   }
 
   Map<String, Object?>? _tryDecrypt(Uint8List message, Uint8List key) {
+    if (message.length < metadataNonceLength + metadataMacLength) {
+      return null;
+    }
     final Uint8List plain;
     try {
-      final box = SecretBox.fromConcatenation(
-        message,
-        nonceLength: metadataNonceLength,
-        macLength: metadataMacLength,
+      plain = defaultBlockCipher.open(
+        key: key,
+        nonce: Uint8List.sublistView(message, 0, metadataNonceLength),
+        aad: _aad,
+        ciphertext: Uint8List.sublistView(message, metadataNonceLength),
       );
-      plain = Uint8List.fromList(
-        _cipher.decryptSync(
-          box,
-          secretKey: SecretKeyData(key),
-          aad: _aad,
-        ),
-      );
-    } on SecretBoxAuthenticationError {
+    } on CryptoFailure {
       return null;
     } on ArgumentError {
       return null;

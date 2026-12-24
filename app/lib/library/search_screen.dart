@@ -27,6 +27,25 @@ enum _SizeFilter { any, small, large }
 const int _searchLimit = 200;
 const int _largeFileBytes = 1024 * 1024;
 
+String _locationFor(
+  String? folderId,
+  Map<String, NodeRow> nodesById,
+  AppLocalizations l10n,
+) {
+  final parts = <String>[];
+  var current = folderId;
+  final seen = <String>{};
+  while (current != null && seen.add(current)) {
+    final node = nodesById[current];
+    if (node == null) break;
+    parts.insert(0, node.name);
+    current = node.parentId;
+  }
+  return parts.isEmpty
+      ? l10n.settingsVaultSection
+      : l10n.commonVaultPath(parts.join(' / '));
+}
+
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({
     super.key,
@@ -49,7 +68,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   late final AnimationController _debounce;
   var _focused = false;
   var _results = const <NodeRow>[];
-  var _nodesById = const <String, OrbitNode>{};
+  var _nodesById = const <String, NodeRow>{};
   var _sizes = const <String, int>{};
   var _truncated = false;
   var _query = '';
@@ -198,7 +217,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     try {
       final db = ref.read(databaseProvider);
       final rows = await db.searchByTextOrTags(query, limit: _searchLimit);
-      final nodes = await db.allNodes();
+      final nodesById = await db.ancestorNodesFor(
+        rows.map((row) => row.parentId),
+      );
       final ids = [
         for (final row in rows)
           if (row.kind == NodeKind.fileNode.index) row.id,
@@ -209,7 +230,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
       if (!mounted || request != _request) return;
       setState(() {
         _results = rows;
-        _nodesById = {for (final node in nodes) node.id: node};
+        _nodesById = nodesById;
         _sizes = sizes;
         _truncated = rows.length >= _searchLimit;
         _answered = true;
@@ -411,7 +432,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   }
 
   Future<void> _openMenu(NodeRow row) async {
-    final location = vaultLocationFor(row.parentId, _nodesById, context.l10n);
+    final location = _locationFor(row.parentId, _nodesById, context.l10n);
     final size = row.kind == NodeKind.fileNode.index ? _sizes[row.id] : null;
     await showNodeActions(
       context,
@@ -920,7 +941,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     final l10n = context.l10n;
     final folder = row.kind == NodeKind.folder.index;
     final selected = _selected.contains(row.id);
-    final location = vaultLocationFor(row.parentId, _nodesById, l10n);
+    final location = _locationFor(row.parentId, _nodesById, l10n);
     final size = folder ? null : _sizes[row.id];
     final meta = folder
         ? relativeDate(row.updatedPhysical, l10n: l10n)

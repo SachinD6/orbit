@@ -591,6 +591,7 @@ class _GateHarness {
         await Future<void>.delayed(Duration.zero);
       },
       clockFactory: clock,
+      partConcurrency: 1,
       canRunWorker: canRunWorker,
       waitReason: waitReason,
     );

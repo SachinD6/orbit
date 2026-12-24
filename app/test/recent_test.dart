@@ -203,6 +203,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(OrbitCard), findsNWidgets(2));
+    expect(
+      find.descendant(
+        of: find.byType(OrbitCard),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Material && widget.type == MaterialType.transparency,
+        ),
+      ),
+      findsWidgets,
+    );
     expect(find.textContaining('5 B · '), findsOneWidget);
     expect(find.byKey(ValueKey('recent-menu-$id')), findsOneWidget);
     expect(
