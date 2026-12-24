@@ -33,6 +33,7 @@ const int importPartBlockCount = 16;
 
 /// The demo imports the whole file into memory, so it caps the size.
 const int maxImportBytes = 32 * 1024 * 1024;
+const String _pendingSnapshotSettingKey = 'vault.pending_snapshot';
 
 const Map<String, String> _mediaContentTypes = {
   '.mp4': 'video/mp4',
@@ -165,7 +166,7 @@ class VaultService {
   final Random _random = Random.secure();
   final Set<String> _appliedOpIds = <String>{};
   bool _appliedOpIdsLoaded = false;
-  Future<void> _metadataLock = Future<void>.value();
+  Future<void>? _metadataLock;
   int? _knownOpCount;
   bool _snapshotDirty = false;
 
@@ -397,7 +398,10 @@ class VaultService {
       versionId: version.id,
     );
     if (deferSnapshot) {
-      _snapshotDirty = true;
+      await _withMetadataLock(() async {
+        _snapshotDirty = true;
+        await _db.setSetting(_pendingSnapshotSettingKey, '1');
+      });
     } else {
       await _saveSnapshot();
     }
@@ -1858,10 +1862,13 @@ class VaultService {
     final gate = Completer<void>();
     _metadataLock = gate.future;
     try {
-      await previous;
+      if (previous != null) await previous;
       return await action();
     } finally {
       gate.complete();
+      if (identical(_metadataLock, gate.future)) {
+        _metadataLock = null;
+      }
     }
   }
 
@@ -1958,11 +1965,18 @@ class VaultService {
     if (known != null) _knownOpCount = known + 1;
   }
 
+  /// Whether a deferred metadata snapshot still needs to be published.
+  Future<bool> hasPendingSnapshot() =>
+      _withMetadataLock(_hasPendingSnapshotUnlocked);
+
+  Future<bool> _hasPendingSnapshotUnlocked() async =>
+      _snapshotDirty ||
+      (await _db.getSetting(_pendingSnapshotSettingKey)) == '1';
+
   /// Writes a deferred metadata snapshot if one or more imports passed
   /// `deferSnapshot: true`. Safe to call when clean.
   Future<void> flushPendingSnapshot() => _withMetadataLock(() async {
-        if (!_snapshotDirty) return;
-        _snapshotDirty = false;
+        if (!await _hasPendingSnapshotUnlocked()) return;
         try {
           await _saveSnapshotUnlocked();
         } on Object {
@@ -1987,6 +2001,7 @@ class VaultService {
       ),
     );
     _snapshotDirty = false;
+    await _db.setSetting(_pendingSnapshotSettingKey, '0');
     if (_metadataCompactionThreshold > 0 &&
         opCount >= _metadataCompactionThreshold) {
       ({int removed, Set<String>? remainingOpIds})? outcome;

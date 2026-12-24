@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -119,6 +120,8 @@ class ThumbnailCache {
   // Fingerprints stay in memory so a name or kind change invalidates a cached
   // entry even when the rename happened outside VaultService.
   final Map<String, String> _fingerprints = {};
+  final Map<String, Future<void>> _nodeLocks = {};
+  final Map<String, int> _nodeGenerations = {};
 
   static final RegExp _nodeIdPattern = RegExp(r'^[0-9a-f]{32}$');
 
@@ -164,69 +167,79 @@ class ThumbnailCache {
         throw ArgumentError.value(value, 'averageColorRgb', 'must be 0 to 255');
       }
     }
+    final generation = _generationOf(nodeId);
     final payload = Uint8List(3 + jpegBytes.length);
     payload.setAll(0, averageColorRgb);
     payload.setAll(3, jpegBytes);
-    final nonce = Uint8List.fromList(
-      List<int>.generate(24, (_) => _random.nextInt(256)),
-    );
-    final sealed = _blockCipher.seal(
-      key: _key,
-      nonce: nonce,
-      aad: _aadFor(nodeId),
-      plaintext: payload,
-    );
-    final stored = Uint8List(nonce.length + sealed.length);
-    stored.setAll(0, nonce);
-    stored.setAll(nonce.length, sealed);
 
-    final target = fileFor(nodeId);
-    final temp = File('${target.path}.tmp-${_randomHex()}');
-    if (Platform.isAndroid) {
-      if (!await directory.exists()) {
-        await directory.create(recursive: true);
-      }
-      try {
-        await temp.writeAsBytes(stored);
-        await temp.rename(target.path);
-      } on Object {
-        try {
-          if (await temp.exists()) await temp.delete();
-        } on Object {
-          // Best effort. A leftover temp file holds only ciphertext.
-        }
-        rethrow;
-      }
-    } else {
-      directory.createSync(recursive: true);
-      try {
-        temp.writeAsBytesSync(stored, flush: true);
-        temp.renameSync(target.path);
-      } on Object {
-        try {
-          if (temp.existsSync()) temp.deleteSync();
-        } on Object {
-          // Best effort. A leftover temp file holds only ciphertext.
-        }
-        rethrow;
-      }
-    }
-    if (fingerprint != null) {
-      _fingerprints[nodeId] = fingerprint;
-    } else {
-      _fingerprints.remove(nodeId);
-    }
-    if (cacheInMemory) {
-      _remember(
-        nodeId,
-        ThumbnailEntry(
-          color: List<int>.unmodifiable(averageColorRgb),
-          jpegBytes: jpegBytes,
-        ),
+    await _withNodeLock(nodeId, () async {
+      if (_generationOf(nodeId) != generation) return;
+      final nonce = Uint8List.fromList(
+        List<int>.generate(24, (_) => _random.nextInt(256)),
       );
-    } else {
-      _removeFromMemory(nodeId);
-    }
+      final sealed = _blockCipher.seal(
+        key: _key,
+        nonce: nonce,
+        aad: _aadFor(nodeId),
+        plaintext: payload,
+      );
+      if (_generationOf(nodeId) != generation) return;
+      final stored = Uint8List(nonce.length + sealed.length);
+      stored.setAll(0, nonce);
+      stored.setAll(nonce.length, sealed);
+
+      final target = fileFor(nodeId);
+      final temp = File('${target.path}.tmp-${_randomHex()}');
+      if (Platform.isAndroid) {
+        if (!await directory.exists()) {
+          await directory.create(recursive: true);
+        }
+        try {
+          await temp.writeAsBytes(stored);
+          if (_generationOf(nodeId) != generation) {
+            await _deleteTempAsync(temp);
+            return;
+          }
+          await temp.rename(target.path);
+        } on Object {
+          await _deleteTempAsync(temp);
+          rethrow;
+        }
+      } else {
+        directory.createSync(recursive: true);
+        try {
+          temp.writeAsBytesSync(stored, flush: true);
+          if (_generationOf(nodeId) != generation) {
+            _deleteTempSync(temp);
+            return;
+          }
+          temp.renameSync(target.path);
+        } on Object {
+          _deleteTempSync(temp);
+          rethrow;
+        }
+      }
+      if (_generationOf(nodeId) != generation) {
+        await _dropEntry(nodeId);
+        return;
+      }
+      if (fingerprint != null) {
+        _fingerprints[nodeId] = fingerprint;
+      } else {
+        _fingerprints.remove(nodeId);
+      }
+      if (cacheInMemory) {
+        _remember(
+          nodeId,
+          ThumbnailEntry(
+            color: List<int>.unmodifiable(averageColorRgb),
+            jpegBytes: jpegBytes,
+          ),
+        );
+      } else {
+        _removeFromMemory(nodeId);
+      }
+    });
   }
 
   Future<ThumbnailEntry?> get(
@@ -234,48 +247,54 @@ class ThumbnailCache {
     String? fingerprint,
   }) async {
     _validateNodeId(nodeId);
-    if (!_fingerprintMatches(nodeId, fingerprint)) {
-      await _dropEntry(nodeId);
-      return null;
-    }
-    final cached = _entries.remove(nodeId);
-    if (cached != null) {
-      _entries[nodeId] = cached;
-      _rememberFingerprint(nodeId, fingerprint);
-      return cached;
-    }
-    final file = fileFor(nodeId);
-    final Uint8List stored;
-    try {
-      if (Platform.isAndroid) {
-        if (!await file.exists()) return null;
-        stored = await file.readAsBytes();
-      } else {
-        if (!file.existsSync()) return null;
-        stored = file.readAsBytesSync();
+    final generation = _generationOf(nodeId);
+    return _withNodeLock(nodeId, () async {
+      if (_generationOf(nodeId) != generation) return null;
+      if (!_fingerprintMatches(nodeId, fingerprint)) {
+        await _dropEntry(nodeId);
+        return null;
       }
-    } on Object {
-      return null;
-    }
-    if (stored.length < 24 + 16 + 3) return null;
-    try {
-      final plain = _blockCipher.open(
-        key: _key,
-        nonce: Uint8List.sublistView(stored, 0, 24),
-        aad: _aadFor(nodeId),
-        ciphertext: Uint8List.sublistView(stored, 24),
-      );
-      if (plain.length < 3) return null;
-      final entry = ThumbnailEntry(
-        color: plain.sublist(0, 3),
-        jpegBytes: Uint8List.fromList(plain.sublist(3)),
-      );
-      _rememberFingerprint(nodeId, fingerprint);
-      _remember(nodeId, entry);
-      return entry;
-    } on Object {
-      return null;
-    }
+      final cached = _entries.remove(nodeId);
+      if (cached != null) {
+        _entries[nodeId] = cached;
+        _rememberFingerprint(nodeId, fingerprint);
+        return cached;
+      }
+      final file = fileFor(nodeId);
+      final Uint8List stored;
+      try {
+        if (Platform.isAndroid) {
+          if (!await file.exists()) return null;
+          stored = await file.readAsBytes();
+        } else {
+          if (!file.existsSync()) return null;
+          stored = file.readAsBytesSync();
+        }
+      } on Object {
+        return null;
+      }
+      if (_generationOf(nodeId) != generation) return null;
+      if (stored.length < 24 + 16 + 3) return null;
+      try {
+        final plain = _blockCipher.open(
+          key: _key,
+          nonce: Uint8List.sublistView(stored, 0, 24),
+          aad: _aadFor(nodeId),
+          ciphertext: Uint8List.sublistView(stored, 24),
+        );
+        if (_generationOf(nodeId) != generation) return null;
+        if (plain.length < 3) return null;
+        final entry = ThumbnailEntry(
+          color: plain.sublist(0, 3),
+          jpegBytes: Uint8List.fromList(plain.sublist(3)),
+        );
+        _rememberFingerprint(nodeId, fingerprint);
+        _remember(nodeId, entry);
+        return entry;
+      } on Object {
+        return null;
+      }
+    });
   }
 
   bool _fingerprintMatches(String nodeId, String? expected) {
@@ -306,9 +325,60 @@ class ThumbnailCache {
     }
   }
 
+  int _generationOf(String nodeId) => _nodeGenerations[nodeId] ?? 0;
+
+  int _bumpGeneration(String nodeId) {
+    final next = _generationOf(nodeId) + 1;
+    _nodeGenerations[nodeId] = next;
+    return next;
+  }
+
+  Future<T> _withNodeLock<T>(
+    String nodeId,
+    Future<T> Function() action,
+  ) {
+    final previous = _nodeLocks[nodeId];
+    final gate = Completer<void>();
+    final lock = gate.future;
+    _nodeLocks[nodeId] = lock;
+
+    Future<T> run() async {
+      try {
+        if (previous != null) await previous;
+        return await action();
+      } finally {
+        gate.complete();
+        if (identical(_nodeLocks[nodeId], lock)) {
+          _nodeLocks.remove(nodeId);
+        }
+      }
+    }
+
+    return run();
+  }
+
+  Future<void> _deleteTempAsync(File temp) async {
+    try {
+      if (await temp.exists()) await temp.delete();
+    } on Object {
+      // Best effort. A leftover temp file holds only ciphertext.
+    }
+  }
+
+  void _deleteTempSync(File temp) {
+    try {
+      if (temp.existsSync()) temp.deleteSync();
+    } on Object {
+      // Best effort. A leftover temp file holds only ciphertext.
+    }
+  }
+
   Future<void> delete(String nodeId) async {
     _validateNodeId(nodeId);
-    await _dropEntry(nodeId);
+    _removeFromMemory(nodeId);
+    _fingerprints.remove(nodeId);
+    _bumpGeneration(nodeId);
+    await _withNodeLock(nodeId, () => _dropEntry(nodeId));
   }
 
   Future<void> _dropEntry(String nodeId) async {

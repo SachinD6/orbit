@@ -1756,55 +1756,58 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     final time = timelineTimeLabel(row.updatedPhysical, l10n);
     final meta =
         !folder && size != null ? '${formatBytes(size)} · $time' : time;
-    return Ink(
-      color: selected ? OrbitColors.accentSoft : Colors.transparent,
-      child: InkWell(
-        key: ValueKey('recent-file-${row.id}'),
-        onTap: () => _onRowTap(row, gallery, galleryIndex, selecting),
-        onLongPress: () => _toggleSelected(row.id),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 60),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: OrbitSpacing.three,
-              vertical: OrbitSpacing.two,
-            ),
-            child: Row(
-              children: [
-                tile,
-                const SizedBox(width: OrbitSpacing.three),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        row.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          height: 1.3,
+    return Material(
+      type: MaterialType.transparency,
+      child: Ink(
+        color: selected ? OrbitColors.accentSoft : Colors.transparent,
+        child: InkWell(
+          key: ValueKey('recent-file-${row.id}'),
+          onTap: () => _onRowTap(row, gallery, galleryIndex, selecting),
+          onLongPress: () => _toggleSelected(row.id),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 60),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: OrbitSpacing.three,
+                vertical: OrbitSpacing.two,
+              ),
+              child: Row(
+                children: [
+                  tile,
+                  const SizedBox(width: OrbitSpacing.three),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          row.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            height: 1.3,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        meta,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
+                        const SizedBox(height: 2),
+                        Text(
+                          meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                if (!selecting)
-                  IconButton(
-                    key: ValueKey('recent-menu-${row.id}'),
-                    tooltip: l10n.libraryMoreActionsTooltip(row.name),
-                    onPressed: () => _openMenu(row),
-                    icon: const OrbitIcon(OrbitGlyph.more, size: 20),
-                  ),
-              ],
+                  if (!selecting)
+                    IconButton(
+                      key: ValueKey('recent-menu-${row.id}'),
+                      tooltip: l10n.libraryMoreActionsTooltip(row.name),
+                      onPressed: () => _openMenu(row),
+                      icon: const OrbitIcon(OrbitGlyph.more, size: 20),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

@@ -1567,6 +1567,226 @@ void main() {
 
     await queue.dispose();
   });
+
+  test('deferred snapshot persists across restart and flushes on queue start',
+      () async {
+    final harness = await _openHarness();
+    final upload = await uploadFile(
+      plaintext: _patternBytes(256, 5),
+      fileKey: Uint8List.fromList(List<int>.filled(32, 8)),
+      wrappingKey: harness.session.filewrapKey,
+      dedupSecret: harness.session.dedupKey,
+      blockSize: importBlockSize,
+      partBlockCount: importPartBlockCount,
+      uploadId: 'u-restart-000001',
+      nodeId: '00000000000000000000000000000011',
+      gateway: harness.gateway,
+      clockFactory: harness.clock,
+    );
+    final nodeId = await harness.vault.finalizeImport(
+      parentId: null,
+      name: 'deferred.bin',
+      version: upload.version,
+      parts: upload.parts,
+      clock: harness.clock(),
+      deferSnapshot: true,
+    );
+
+    expect(await harness.db.getSetting('vault.pending_snapshot'), '1');
+    expect(await harness.vault.hasPendingSnapshot(), isTrue);
+
+    final sync = MetadataSync(
+      gateway: harness.metadataGateway,
+      metadataKey: harness.session.metadataKey,
+      snapshotKey: harness.session.snapshotKey,
+      vaultId: harness.session.vaultId,
+    );
+    expect(await sync.loadLatestSnapshot(), isNull);
+
+    // Simulate process restart with a fresh VaultService and TransferQueue
+    // over the same database and metadata gateway.
+    final restartedVault = VaultService(
+      db: harness.db,
+      gateway: harness.gateway,
+      metadataGateway: harness.metadataGateway,
+      session: harness.session,
+      clockFactory: harness.clock,
+    );
+    expect(await restartedVault.hasPendingSnapshot(), isTrue);
+
+    final restartedQueue = TransferQueue(
+      db: harness.db,
+      vault: restartedVault,
+      gateway: harness.gateway,
+      stagingRoot: harness.stagingRoot,
+      session: harness.session,
+      clockFactory: harness.clock,
+      snapshotFlushDelay: const Duration(milliseconds: 20),
+    );
+    await restartedQueue.start();
+
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    while (await restartedVault.hasPendingSnapshot() &&
+        DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+
+    expect(await restartedVault.hasPendingSnapshot(), isFalse);
+    expect(await harness.db.getSetting('vault.pending_snapshot'), '0');
+    final snapshot = await sync.loadLatestSnapshot();
+    expect(snapshot, isNotNull);
+    expect(snapshot!.nodes.map((node) => node.id), contains(nodeId));
+
+    await restartedQueue.dispose();
+  });
+
+  test(
+      'failed deferred snapshot flush retries with backoff without failing job',
+      () async {
+    final harness = await _openHarness();
+    final flakyMetadata = _FlakyPostMetadataGateway(harness.metadataGateway);
+    final vault = VaultService(
+      db: harness.db,
+      gateway: harness.gateway,
+      metadataGateway: flakyMetadata,
+      session: harness.session,
+      clockFactory: harness.clock,
+    );
+    final sync = MetadataSync(
+      gateway: harness.metadataGateway,
+      metadataKey: harness.session.metadataKey,
+      snapshotKey: harness.session.snapshotKey,
+      vaultId: harness.session.vaultId,
+    );
+
+    final first = _writeSource(harness, 'a.bin', _patternBytes(4096, 1));
+    final second = _writeSource(harness, 'b.bin', _patternBytes(4096, 2));
+    final firstStarted = Completer<void>();
+    final releaseFirst = Completer<void>();
+    final secondStarted = Completer<void>();
+    final releaseSecond = Completer<void>();
+    final gateway = _ControlGateway(harness.gateway);
+    gateway.beforeSend = (attempt) async {
+      if (attempt == 1) {
+        firstStarted.complete();
+        await releaseFirst.future;
+      } else if (attempt == 2) {
+        secondStarted.complete();
+        await releaseSecond.future;
+      }
+    };
+    final queue = TransferQueue(
+      db: harness.db,
+      vault: vault,
+      gateway: gateway,
+      stagingRoot: harness.stagingRoot,
+      session: harness.session,
+      clockFactory: harness.clock,
+      maxConcurrentJobs: 1,
+      partConcurrency: 1,
+      snapshotFlushDelay: const Duration(milliseconds: 80),
+    );
+    try {
+      final firstId = await queue.enqueueUpload(
+        name: 'a.bin',
+        source: first,
+        blockSize: 4096,
+        partBlockCount: 2,
+      );
+      await firstStarted.future;
+      final secondId = await queue.enqueueUpload(
+        name: 'b.bin',
+        source: second,
+        blockSize: 4096,
+        partBlockCount: 2,
+      );
+
+      releaseFirst.complete();
+      await _waitForJob(
+        harness.db,
+        firstId,
+        (row) => row.state == JobState.complete.index,
+      );
+      await secondStarted.future;
+      expect(await vault.hasPendingSnapshot(), isTrue);
+
+      // Arm failure for the next two snapshot flush attempts, then cancel and
+      // release the second job so the queue becomes idle and flushes.
+      flakyMetadata.failNextPosts = 2;
+      final cancelFuture = queue.cancel(secondId);
+      releaseSecond.complete();
+      await cancelFuture;
+
+      // Wait for the first failure and verify the obligation and completed job
+      // stay intact while retry backoff runs.
+      final failDeadline = DateTime.now().add(const Duration(seconds: 5));
+      while (flakyMetadata.failedPostCount < 1 &&
+          DateTime.now().isBefore(failDeadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(await vault.hasPendingSnapshot(), isTrue);
+      expect(await harness.db.getSetting('vault.pending_snapshot'), '1');
+      expect(
+        (await harness.db.jobById(firstId))?.state,
+        JobState.complete.index,
+      );
+
+      // Wait until the queue has retried and finally succeeded.
+      final successDeadline = DateTime.now().add(const Duration(seconds: 5));
+      while (await vault.hasPendingSnapshot() &&
+          DateTime.now().isBefore(successDeadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+
+      expect(flakyMetadata.failedPostCount, 2);
+      expect(flakyMetadata.attemptTimes, hasLength(3));
+      expect(await vault.hasPendingSnapshot(), isFalse);
+      expect(await harness.db.getSetting('vault.pending_snapshot'), '0');
+      final firstRow = await harness.db.jobById(firstId);
+      expect(firstRow?.state, JobState.complete.index);
+      final flushed = await sync.loadLatestSnapshot();
+      expect(flushed, isNotNull);
+      expect(flushed!.nodes.map((node) => node.name), contains('a.bin'));
+    } finally {
+      if (!releaseFirst.isCompleted) releaseFirst.complete();
+      if (!releaseSecond.isCompleted) releaseSecond.complete();
+      await queue.dispose();
+    }
+  });
+}
+
+class _FlakyPostMetadataGateway implements MutableMetadataGateway {
+  _FlakyPostMetadataGateway(this._inner);
+
+  final MutableMetadataGateway _inner;
+  int failNextPosts = 0;
+  int failedPostCount = 0;
+  final List<DateTime> attemptTimes = [];
+
+  @override
+  Future<void> postMessage(List<int> bytes) async {
+    if (failNextPosts > 0) {
+      attemptTimes.add(DateTime.now());
+      failNextPosts--;
+      failedPostCount++;
+      throw const FileSystemException('injected snapshot post failure');
+    }
+    if (failedPostCount > 0) {
+      attemptTimes.add(DateTime.now());
+    }
+    await _inner.postMessage(bytes);
+  }
+
+  @override
+  Future<List<Uint8List>> loadMessages() => _inner.loadMessages();
+
+  @override
+  Future<List<StoredMetadataMessage>> loadStoredMessages() =>
+      _inner.loadStoredMessages();
+
+  @override
+  Future<void> deleteMessages(Iterable<String> ids) =>
+      _inner.deleteMessages(ids);
 }
 
 class _SanitizeFailGateway implements TelegramGateway {

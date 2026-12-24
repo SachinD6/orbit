@@ -374,32 +374,42 @@ class GatewayBlockSource implements BlockSource {
         }
       }
       if (missing.isNotEmpty) {
-        final pending = <int, Future<Uint8List>>{};
-        var pos = 0;
-        while (pos < missing.length) {
-          final index = missing[pos];
-          final existing = _inFlight[index];
-          if (existing != null) {
-            pending[index] = existing;
-            pos++;
-            continue;
+        final fill = _fillMissing(missing);
+        final entries = fill.pending.entries.toList(growable: false);
+        try {
+          final plains = await Future.wait(
+            entries.map((entry) => entry.value),
+          );
+          for (var i = 0; i < entries.length; i++) {
+            ready[entries[i].key] = plains[i];
           }
-          var runEnd = index;
-          while (pos + 1 < missing.length &&
-              missing[pos + 1] == runEnd + 1 &&
-              !_inFlight.containsKey(runEnd + 1)) {
-            pos++;
-            runEnd = missing[pos];
+        } catch (_) {
+          if (!fill.joinedExisting) rethrow;
+          // At least one block joined a pre-existing fill (for example a
+          // wider prefetch that failed on an out-of-range block). Retry only
+          // the blocks still missing for this foreground range once.
+          final retryMissing = <int>[];
+          for (var pos = groupStart; pos < groupEnd; pos++) {
+            final index = indices[pos];
+            if (ready.containsKey(index)) continue;
+            final cached = _cacheGet(index);
+            if (cached != null) {
+              ready[index] = cached;
+            } else {
+              retryMissing.add(index);
+            }
           }
-          pending.addAll(_startRun(index, runEnd));
-          pos++;
-        }
-        final entries = pending.entries.toList(growable: false);
-        final plains = await Future.wait(
-          entries.map((entry) => entry.value),
-        );
-        for (var i = 0; i < entries.length; i++) {
-          ready[entries[i].key] = plains[i];
+          if (retryMissing.isNotEmpty) {
+            final retryFill = _fillMissing(retryMissing);
+            final retryEntries =
+                retryFill.pending.entries.toList(growable: false);
+            final retryPlains = await Future.wait(
+              retryEntries.map((entry) => entry.value),
+            );
+            for (var i = 0; i < retryEntries.length; i++) {
+              ready[retryEntries[i].key] = retryPlains[i];
+            }
+          }
         }
       }
       for (var pos = groupStart; pos < groupEnd; pos++) {
@@ -416,6 +426,34 @@ class GatewayBlockSource implements BlockSource {
       }
     }
     return out;
+  }
+
+  ({Map<int, Future<Uint8List>> pending, bool joinedExisting}) _fillMissing(
+    List<int> missing,
+  ) {
+    final pending = <int, Future<Uint8List>>{};
+    var joinedExisting = false;
+    var pos = 0;
+    while (pos < missing.length) {
+      final index = missing[pos];
+      final existing = _inFlight[index];
+      if (existing != null) {
+        pending[index] = existing;
+        joinedExisting = true;
+        pos++;
+        continue;
+      }
+      var runEnd = index;
+      while (pos + 1 < missing.length &&
+          missing[pos + 1] == runEnd + 1 &&
+          !_inFlight.containsKey(runEnd + 1)) {
+        pos++;
+        runEnd = missing[pos];
+      }
+      pending.addAll(_startRun(index, runEnd));
+      pos++;
+    }
+    return (pending: pending, joinedExisting: joinedExisting);
   }
 }
 

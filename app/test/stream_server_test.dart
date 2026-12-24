@@ -537,6 +537,7 @@ void main() {
     );
     streaming.registerVersion(version, recording);
     await streaming.start();
+    final secondGate = Completer<void>();
     try {
       final url = streaming.streamUrl(version.id);
       final full = await _request('GET', url);
@@ -548,6 +549,10 @@ void main() {
       // Verify abrupt client disconnect stops streaming without unhandled errors.
       recording.readCalls.clear();
       recording.prefetchCalls.clear();
+      final secondEntered = Completer<void>();
+      recording.gateOffset = 512;
+      recording.entered = secondEntered;
+      recording.gate = secondGate;
       final socket = await Socket.connect(
         InternetAddress.loopbackIPv4,
         streaming.port,
@@ -559,10 +564,19 @@ void main() {
       );
       await socket.flush();
       await socket.first;
+      await secondEntered.future;
+      final readsAtDisconnect = recording.readCalls.length;
+      final prefetchesAtDisconnect = recording.prefetchCalls.length;
       socket.destroy();
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(recording.readCalls.length, lessThanOrEqualTo(8));
+      await pumpEventQueue();
+      secondGate.complete();
+      await streaming.stop();
+      expect(recording.readCalls.length, lessThan(8));
+      expect(recording.readCalls.length, readsAtDisconnect);
+      expect(recording.prefetchCalls.length, prefetchesAtDisconnect);
     } finally {
+      if (!secondGate.isCompleted) secondGate.complete();
+      recording.gate = null;
       await streaming.stop();
     }
   });
@@ -644,6 +658,111 @@ void main() {
     final recovered = await source.readPlaintextRange(0, 32);
     expect(recovered, plain.sublist(0, 32));
   });
+
+  test(
+      'foreground read joining a failing wider prefetch retries only its own blocks',
+      () async {
+    final inner = FakeGateway();
+    final plain = _plain();
+    final upload = await uploadFile(
+      plaintext: plain,
+      fileKey: _fileKey,
+      wrappingKey: _wrappingKey,
+      dedupSecret: _dedupSecret,
+      blockSize: 16,
+      partBlockCount: 2,
+      uploadId: 'up-scoped-retry',
+      nodeId: 'node-1',
+      gateway: inner,
+      clockFactory: _clock,
+    );
+    final firstGate = Completer<void>();
+    final firstEntered = Completer<void>();
+    final gateway = _ScopedRetryGateway(
+      inner,
+      gate: firstGate,
+      entered: firstEntered,
+    );
+    final source = GatewayBlockSource(
+      parts: upload.parts,
+      version: upload.version,
+      fileKey: _fileKey,
+      gateway: gateway,
+    );
+
+    // Start a wider prefetch spanning multiple blocks (0..3 -> 2 parts).
+    final prefetchFuture = source.prefetchRange(0, 64);
+    await firstEntered.future;
+
+    // Foreground read for only block 0 joins the in-flight prefetch.
+    final foregroundFuture = source.readPlaintextRange(0, 16);
+    await pumpEventQueue();
+
+    // Let the wider prefetch fail; foreground should retry ONLY block 0 and succeed.
+    firstGate.complete();
+    await prefetchFuture;
+    final bytes = await foregroundFuture;
+    expect(bytes, plain.sublist(0, 16));
+    expect(gateway.calls, hasLength(2));
+    expect(gateway.calls.last.limit, 16 + cipherBlockOverhead);
+
+    // If the scoped retry also fails, the foreground read propagates the error.
+    final alwaysFailGate = Completer<void>();
+    final alwaysFailEntered = Completer<void>();
+    final failingGateway = _ScopedRetryGateway(
+      inner,
+      gate: alwaysFailGate,
+      entered: alwaysFailEntered,
+      failRetry: true,
+    );
+    final failingSource = GatewayBlockSource(
+      parts: upload.parts,
+      version: upload.version,
+      fileKey: _fileKey,
+      gateway: failingGateway,
+    );
+    final failingPrefetch = failingSource.prefetchRange(0, 64);
+    await alwaysFailEntered.future;
+    final failingForeground = failingSource.readPlaintextRange(0, 16);
+    await pumpEventQueue();
+    alwaysFailGate.complete();
+    await failingPrefetch;
+    await expectLater(failingForeground, throwsA(isA<GatewayFailure>()));
+    expect(failingGateway.calls, hasLength(2));
+  });
+}
+
+class _ScopedRetryGateway extends FakeGateway {
+  _ScopedRetryGateway(
+    this._inner, {
+    required this.gate,
+    required this.entered,
+    this.failRetry = false,
+  });
+
+  final FakeGateway _inner;
+  final Completer<void> gate;
+  final Completer<void> entered;
+  final bool failRetry;
+  final List<({String id, int offset, int limit})> calls = [];
+
+  @override
+  Future<Uint8List> downloadRange(
+    String remoteFileId,
+    int offset,
+    int limit,
+  ) async {
+    calls.add((id: remoteFileId, offset: offset, limit: limit));
+    if (calls.length == 1) {
+      if (!entered.isCompleted) entered.complete();
+      await gate.future;
+      throw const GatewayFailure('wider prefetch failed');
+    }
+    if (failRetry) {
+      throw const GatewayFailure('scoped retry failed');
+    }
+    return _inner.downloadRange(remoteFileId, offset, limit);
+  }
 }
 
 class _SelectiveBlockingGateway extends FakeGateway {
@@ -699,6 +818,9 @@ class _RecordingBlockSource implements BlockSource {
   final Uint8List _plain;
   final List<(int, int)> readCalls = <(int, int)>[];
   final List<(int, int)> prefetchCalls = <(int, int)>[];
+  int? gateOffset;
+  Completer<void>? entered;
+  Completer<void>? gate;
 
   @override
   int get plainSize => _plain.length;
@@ -714,6 +836,13 @@ class _RecordingBlockSource implements BlockSource {
   @override
   Future<Uint8List> readPlaintextRange(int start, int length) async {
     readCalls.add((start, length));
+    if (gateOffset == start && gate != null) {
+      final enteredCompleter = entered;
+      if (enteredCompleter != null && !enteredCompleter.isCompleted) {
+        enteredCompleter.complete();
+      }
+      await gate!.future;
+    }
     final end = min(start + length, _plain.length);
     return Uint8List.sublistView(_plain, start, end);
   }

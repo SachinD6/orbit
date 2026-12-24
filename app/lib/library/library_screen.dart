@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -66,12 +67,24 @@ const _prefetchRows = 20;
 // About 20 list rows of scroll distance.
 const _prefetchPixels = 1600;
 
+int _compareUtf8Binary(String a, String b) {
+  if (a == b) return 0;
+  final aBytes = utf8.encode(a);
+  final bBytes = utf8.encode(b);
+  final minLen = math.min(aBytes.length, bBytes.length);
+  for (var i = 0; i < minLen; i++) {
+    final diff = aBytes[i] - bBytes[i];
+    if (diff != 0) return diff;
+  }
+  return aBytes.length - bBytes.length;
+}
+
 int _compareChildRows(NodeRow a, NodeRow b) {
   final byKind = a.kind.compareTo(b.kind);
   if (byKind != 0) return byKind;
-  final byName = a.name.compareTo(b.name);
+  final byName = _compareUtf8Binary(a.name, b.name);
   if (byName != 0) return byName;
-  return a.id.compareTo(b.id);
+  return _compareUtf8Binary(a.id, b.id);
 }
 
 class LibraryScreen extends ConsumerStatefulWidget {
@@ -117,6 +130,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   var _loadScheduled = false;
   var _folderGeneration = 0;
   var _firstPageGeneration = 0;
+  var _tailRevalidationGeneration = 0;
+  var _tailRevalidationInFlight = false;
+  ({
+    int folderGeneration,
+    int firstGeneration,
+    int tailGeneration,
+    String? parentId,
+    List<ChildPageEntry> firstPage,
+    String cursor,
+    int limit,
+    int expectedRowCount,
+  })? _pendingTailRevalidation;
   var _summaryFailed = false;
   var _summaryInFlight = false;
   var _summaryPending = false;
@@ -536,6 +561,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   void _resetPaging() {
+    _tailRevalidationGeneration++;
+    _pendingTailRevalidation = null;
     _rows = const [];
     _counts = const {};
     _sizes = const {};
@@ -552,26 +579,27 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   void _applyFirstPage(List<ChildPageEntry> page) {
     _firstPageGeneration++;
+    _tailRevalidationGeneration++;
     final pageRows = [for (final entry in page) entry.row];
     final pageIds = {for (final row in pageRows) row.id};
     final previousFirstPageIds = _firstPageIds;
-    setState(() {
-      final hasMore = page.length >= _pageSize;
-      final preserved = <NodeRow>[];
-      if (hasMore) {
-        final seen = <String>{...pageIds};
-        final lastRow = pageRows.isEmpty ? null : pageRows.last;
-        for (final row in _rows) {
-          if (!seen.add(row.id)) continue;
-          if (previousFirstPageIds.contains(row.id) &&
-              _compareChildRows(row, lastRow!) <= 0) {
-            continue;
-          }
-          preserved.add(row);
+    final hasMore = page.length >= _pageSize;
+    final preserved = <NodeRow>[];
+    if (hasMore && pageRows.isNotEmpty) {
+      final seen = <String>{...pageIds};
+      final lastRow = pageRows.last;
+      for (final row in _rows) {
+        if (!seen.add(row.id)) continue;
+        if (previousFirstPageIds.contains(row.id) &&
+            _compareChildRows(row, lastRow) <= 0) {
+          continue;
         }
+        preserved.add(row);
       }
-      final rows = [...pageRows, ...preserved];
-      if (preserved.isNotEmpty) rows.sort(_compareChildRows);
+    }
+    final rows = [...pageRows, ...preserved];
+    if (preserved.isNotEmpty) rows.sort(_compareChildRows);
+    setState(() {
       final previousCounts = _counts;
       final previousSizes = _sizes;
       _rows = rows;
@@ -594,8 +622,115 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       _moreLoading = false;
       _moreError = false;
     });
+    if (preserved.isNotEmpty && pageRows.isNotEmpty) {
+      _scheduleTailRevalidation(
+        folderGeneration: _folderGeneration,
+        firstGeneration: _firstPageGeneration,
+        tailGeneration: _tailRevalidationGeneration,
+        parentId: _folderParentId,
+        firstPage: page,
+        cursor: childrenPageCursorOf(pageRows.last),
+        limit: preserved.length,
+        expectedRowCount: rows.length,
+      );
+    } else {
+      _pendingTailRevalidation = null;
+    }
     if (_folderParentId == null) _loadSummary();
     _scheduleScrollRestore();
+  }
+
+  void _scheduleTailRevalidation({
+    required int folderGeneration,
+    required int firstGeneration,
+    required int tailGeneration,
+    required String? parentId,
+    required List<ChildPageEntry> firstPage,
+    required String cursor,
+    required int limit,
+    required int expectedRowCount,
+  }) {
+    _pendingTailRevalidation = (
+      folderGeneration: folderGeneration,
+      firstGeneration: firstGeneration,
+      tailGeneration: tailGeneration,
+      parentId: parentId,
+      firstPage: firstPage,
+      cursor: cursor,
+      limit: limit,
+      expectedRowCount: expectedRowCount,
+    );
+    if (_tailRevalidationInFlight) return;
+    _tailRevalidationInFlight = true;
+    unawaited(_drainTailRevalidations());
+  }
+
+  Future<void> _drainTailRevalidations() async {
+    try {
+      while (_pendingTailRevalidation != null) {
+        final request = _pendingTailRevalidation!;
+        _pendingTailRevalidation = null;
+        if (!mounted ||
+            request.folderGeneration != _folderGeneration ||
+            request.firstGeneration != _firstPageGeneration ||
+            request.tailGeneration != _tailRevalidationGeneration) {
+          continue;
+        }
+        List<ChildPageEntry> tail;
+        try {
+          tail = await ref.read(databaseProvider).childrenPageWithMeta(
+                request.parentId,
+                limit: request.limit,
+                afterKindNameId: request.cursor,
+              );
+        } on Object {
+          continue;
+        }
+        if (!mounted ||
+            request.folderGeneration != _folderGeneration ||
+            request.firstGeneration != _firstPageGeneration ||
+            request.tailGeneration != _tailRevalidationGeneration ||
+            _moreLoading ||
+            _rows.length != request.expectedRowCount) {
+          continue;
+        }
+        final firstPage = request.firstPage;
+        final tailRows = [for (final entry in tail) entry.row];
+        setState(() {
+          _rows = [
+            for (final entry in firstPage) entry.row,
+            ...tailRows,
+          ];
+          _counts = {
+            for (final entry in firstPage)
+              if (entry.childCount != null) entry.row.id: entry.childCount!,
+            for (final entry in tail)
+              if (entry.childCount != null) entry.row.id: entry.childCount!,
+          };
+          _sizes = {
+            for (final entry in firstPage)
+              if (entry.size != null) entry.row.id: entry.size!,
+            for (final entry in tail)
+              if (entry.size != null) entry.row.id: entry.size!,
+          };
+          _hasMore = tail.length >= request.limit;
+          _moreError = false;
+        });
+        _scheduleScrollRestore();
+      }
+    } finally {
+      _tailRevalidationInFlight = false;
+      if (_pendingTailRevalidation != null && mounted) {
+        _tailRevalidationInFlight = true;
+        unawaited(_drainTailRevalidations());
+      } else if (mounted &&
+          _hasMore &&
+          !_moreLoading &&
+          _scrollController.hasClients &&
+          _scrollController.position.extentAfter <= _prefetchPixels) {
+        _scheduleLoadMore();
+      }
+    }
   }
 
   void _loadSummary() {
@@ -684,7 +819,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   void _scheduleLoadMore() {
-    if (_loadScheduled || _moreLoading || !_hasMore || _rows.isEmpty) return;
+    if (_loadScheduled ||
+        _moreLoading ||
+        _tailRevalidationInFlight ||
+        !_hasMore ||
+        _rows.isEmpty) {
+      return;
+    }
     _loadScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadScheduled = false;
@@ -693,7 +834,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Future<void> _loadNextPage() async {
-    if (_moreLoading || !_hasMore || _rows.isEmpty) return;
+    if (_moreLoading ||
+        _tailRevalidationInFlight ||
+        !_hasMore ||
+        _rows.isEmpty) {
+      return;
+    }
     final parentId = _folderParentId;
     final cursor = childrenPageCursorOf(_rows.last);
     final folderGeneration = _folderGeneration;

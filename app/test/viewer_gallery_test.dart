@@ -408,7 +408,7 @@ void main() {
   });
 
   testWidgets(
-      'vertical drag-to-dismiss transforms smoothly, skips idle Opacity, resets, and dismisses',
+      'vertical drag-to-dismiss transforms smoothly, keeps Opacity mounted, resets, and dismisses',
       (tester) async {
     final app = await startUi(tester);
     final entries = await _importGallery(app);
@@ -444,8 +444,9 @@ void main() {
       return maxY;
     }
 
-    // Idle state skips Opacity wrapper (no saveLayer) and has zero offset.
-    expect(ancestorOpacity(), findsNothing);
+    // Idle state keeps Opacity mounted at 1.0 (no saveLayer) with zero offset.
+    expect(ancestorOpacity(), findsOneWidget);
+    expect(tester.widget<Opacity>(ancestorOpacity()).opacity, 1.0);
     expect(maxVerticalTranslate(), 0);
 
     // Small downward drag below threshold translates and fades smoothly.
@@ -460,14 +461,16 @@ void main() {
 
     expect(maxVerticalTranslate(), closeTo(60, 0.5));
     expect(ancestorOpacity(), findsOneWidget);
+    expect(tester.widget<Opacity>(ancestorOpacity()).opacity, lessThan(1.0));
 
-    // Releasing below threshold springs back to zero and removes Opacity.
+    // Releasing below threshold springs back to zero and restores opacity 1.0.
     await shortDrag.up();
     await tester.pumpAndSettle();
     expect(find.byType(ViewerScreen), findsOneWidget);
     expect(_imageNamed('one.png'), findsOneWidget);
     expect(maxVerticalTranslate(), 0);
-    expect(ancestorOpacity(), findsNothing);
+    expect(ancestorOpacity(), findsOneWidget);
+    expect(tester.widget<Opacity>(ancestorOpacity()).opacity, 1.0);
 
     // Downward drag past threshold dismisses the viewer route.
     final dismissDrag = await tester.startGesture(start);
@@ -479,6 +482,62 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ViewerScreen), findsNothing);
+
+    await stopUi(tester);
+  });
+
+  testWidgets(
+      'vertical drag-to-dismiss preserves current gallery page across opacity threshold',
+      (tester) async {
+    final app = await startUi(tester);
+    final entries = await _importGallery(app);
+    await tester.pumpAndSettle();
+
+    await _openViewer(
+      tester,
+      ViewerScreen(
+        nodeId: entries[0].nodeId,
+        name: entries[0].name,
+        gallery: entries,
+        initialIndex: 0,
+      ),
+    );
+
+    final pager = find.byKey(const ValueKey('viewer-pager'));
+    Finder ancestorOpacity() => find.ancestor(
+          of: pager,
+          matching: find.byType(Opacity),
+        );
+
+    expect(_imageNamed('one.png'), findsOneWidget);
+    await tester.drag(pager, const Offset(-400, 0));
+    await tester.pumpAndSettle();
+    expect(_imageNamed('two.png'), findsOneWidget);
+    expect(_imageNamed('one.png'), findsNothing);
+    expect(find.text('2 of 3'), findsOneWidget);
+    expect(tester.widget<Opacity>(ancestorOpacity()).opacity, 1.0);
+
+    // Drag down past the 0.001 progress threshold.
+    final start = tester.getCenter(pager);
+    final drag = await tester.startGesture(start);
+    await drag.moveBy(const Offset(0, 20));
+    await tester.pump();
+    await drag.moveBy(const Offset(0, 20));
+    await tester.pump();
+
+    expect(tester.widget<Opacity>(ancestorOpacity()).opacity, lessThan(1.0));
+    expect(_imageNamed('two.png'), findsOneWidget);
+    expect(_imageNamed('one.png'), findsNothing);
+    expect(find.text('2 of 3'), findsOneWidget);
+
+    // Release below dismissal threshold and verify page stays on two.png.
+    await drag.up();
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<Opacity>(ancestorOpacity()).opacity, 1.0);
+    expect(_imageNamed('two.png'), findsOneWidget);
+    expect(_imageNamed('one.png'), findsNothing);
+    expect(find.text('2 of 3'), findsOneWidget);
 
     await stopUi(tester);
   });

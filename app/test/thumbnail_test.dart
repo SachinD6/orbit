@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/core_crypto/block_cipher.dart';
 import 'package:orbit/core_models/models.dart';
 import 'package:orbit/db/database.dart';
 import 'package:orbit/telegram_gateway/local_gateway.dart';
@@ -276,6 +277,59 @@ void main() {
       expect(cache.fileFor(_nodeId).existsSync(), isFalse);
       expect(await cache.get(_nodeId), isNull);
       await cache.delete(_nodeId);
+    });
+
+    test('concurrent get and delete cannot resurrect a deleted entry',
+        () async {
+      final jpeg = _jpegLikePayload();
+      await cache.put(_nodeId, jpeg, const [1, 2, 3]);
+      expect(cache.peek(_nodeId), isNull);
+
+      Future<void>? deleteFuture;
+      late final ThumbnailCache racing;
+      racing = ThumbnailCache(
+        root,
+        Uint8List.fromList(List<int>.generate(32, (index) => index + 9)),
+        cipher: _HookBlockCipher(
+          defaultBlockCipher,
+          onOpen: () {
+            deleteFuture = racing.delete(_nodeId);
+          },
+        ),
+      );
+
+      final entry = await racing.get(_nodeId);
+      await deleteFuture;
+
+      expect(entry, isNull);
+      expect(racing.peek(_nodeId), isNull);
+      expect(racing.fileFor(_nodeId).existsSync(), isFalse);
+    });
+
+    test('concurrent put and delete cannot recreate a deleted file', () async {
+      Future<void>? deleteFuture;
+      late final ThumbnailCache racing;
+      racing = ThumbnailCache(
+        root,
+        Uint8List.fromList(List<int>.generate(32, (index) => index + 9)),
+        cipher: _HookBlockCipher(
+          defaultBlockCipher,
+          onSeal: () {
+            deleteFuture = racing.delete(_nodeId);
+          },
+        ),
+      );
+
+      await racing.put(
+        _nodeId,
+        _jpegLikePayload(),
+        const [4, 5, 6],
+        cacheInMemory: true,
+      );
+      await deleteFuture;
+
+      expect(racing.peek(_nodeId), isNull);
+      expect(racing.fileFor(_nodeId).existsSync(), isFalse);
     });
 
     test('average color of a known 2x2 image samples the first pixel', () {
@@ -554,4 +608,53 @@ void main() {
       await stopUi(tester);
     });
   });
+}
+
+class _HookBlockCipher implements BlockCipher {
+  const _HookBlockCipher(
+    this._inner, {
+    this.onSeal,
+    this.onOpen,
+  });
+
+  final BlockCipher _inner;
+  final void Function()? onSeal;
+  final void Function()? onOpen;
+
+  @override
+  String get name => _inner.name;
+
+  @override
+  Uint8List seal({
+    required List<int> key,
+    required List<int> nonce,
+    required List<int> aad,
+    required List<int> plaintext,
+    List<int> prefix = const <int>[],
+  }) {
+    onSeal?.call();
+    return _inner.seal(
+      key: key,
+      nonce: nonce,
+      aad: aad,
+      plaintext: plaintext,
+      prefix: prefix,
+    );
+  }
+
+  @override
+  Uint8List open({
+    required List<int> key,
+    required List<int> nonce,
+    required List<int> aad,
+    required List<int> ciphertext,
+  }) {
+    onOpen?.call();
+    return _inner.open(
+      key: key,
+      nonce: nonce,
+      aad: aad,
+      ciphertext: ciphertext,
+    );
+  }
 }

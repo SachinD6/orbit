@@ -118,7 +118,7 @@ class TdlibIsolateSession {
     } catch (_) {
       updatesPort.close();
       exitPort.close();
-      await controller.close();
+      unawaited(controller.close());
       freeNative();
       rethrow;
     }
@@ -145,22 +145,14 @@ class TdlibIsolateSession {
       closeFuture = () async {
         var exitedCleanly = false;
         try {
-          await exitPort.first.timeout(const Duration(seconds: 3));
-          exitedCleanly = true;
-        } on TimeoutException {
-          isolate.kill(priority: Isolate.immediate);
-          try {
-            await exitPort.first.timeout(const Duration(seconds: 1));
-            exitedCleanly = true;
-          } on TimeoutException {
-            exitedCleanly = false;
-          }
+          exitedCleanly = await awaitTdlibIsolateExit(
+            exitPort,
+            onTimeoutKill: () => isolate.kill(priority: Isolate.immediate),
+          );
         } finally {
           updatesPort.close();
           exitPort.close();
-          if (!controller.isClosed) {
-            await controller.close();
-          }
+          await closeTdlibController(controller);
           if (exitedCleanly) {
             freeNative();
           }
@@ -354,5 +346,44 @@ Uint8List? _tryDecodeBase64(String data) {
     return base64Decode(normalized);
   } on FormatException {
     return null;
+  }
+}
+
+/// Closes [controller], awaiting only when a listener is attached so closing
+/// an unlistened single-subscription controller never hangs.
+@visibleForTesting
+Future<void> closeTdlibController(
+  StreamController<Map<String, dynamic>> controller,
+) async {
+  if (controller.isClosed) return;
+  if (controller.hasListener) {
+    await controller.close();
+  } else {
+    unawaited(controller.close());
+  }
+}
+
+/// Waits for [exitPort] to emit an exit message once, binding
+/// [ReceivePort.first] a single time so both graceful and forced-kill waits
+/// share the same future.
+@visibleForTesting
+Future<bool> awaitTdlibIsolateExit(
+  ReceivePort exitPort, {
+  required void Function() onTimeoutKill,
+  Duration gracefulTimeout = const Duration(seconds: 3),
+  Duration killTimeout = const Duration(seconds: 1),
+}) async {
+  final exitFuture = exitPort.first;
+  try {
+    await exitFuture.timeout(gracefulTimeout);
+    return true;
+  } on TimeoutException {
+    onTimeoutKill();
+    try {
+      await exitFuture.timeout(killTimeout);
+      return true;
+    } on TimeoutException {
+      return false;
+    }
   }
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -257,11 +258,34 @@ class LocalStreamServer {
     // Send each decrypted chunk as soon as it is ready and wait for the
     // socket to drain. Without backpressure a paused or seeking player lets
     // the server decrypt and buffer the rest of the file in memory.
+    // Detach the raw TCP socket so reading EOF/RST detects abrupt client
+    // disconnects immediately even while idle between chunks, and race
+    // flush() against disconnect so a peer RST can never hang forever.
+    response.persistentConnection = false;
     response.bufferOutput = false;
+    final Socket socket;
+    try {
+      socket = await response.detachSocket(writeHeaders: true);
+    } catch (_) {
+      return;
+    }
     var clientClosed = false;
-    response.done.then(
-      (_) => clientClosed = true,
-      onError: (Object _) => clientClosed = true,
+    final disconnected = Completer<void>();
+    void markClosed() {
+      if (clientClosed) return;
+      clientClosed = true;
+      if (!disconnected.isCompleted) disconnected.complete();
+    }
+
+    final readSub = socket.listen(
+      (_) {},
+      onDone: markClosed,
+      onError: (Object _) => markClosed(),
+      cancelOnError: true,
+    );
+    socket.done.then(
+      (_) => markClosed(),
+      onError: (Object _) => markClosed(),
     );
     var offset = start;
     var remaining = length;
@@ -283,25 +307,25 @@ class LocalStreamServer {
               : streamChunkBytes;
           registration.source.prefetchRange(nextOffset, nextTake).ignore();
         }
-        response.add(chunk);
-        await response.flush();
+        socket.add(chunk);
+        final flushFuture = socket.flush().catchError((Object _) {
+          markClosed();
+        });
+        await Future.any<void>([flushFuture, disconnected.future]);
         offset = nextOffset;
         remaining = nextRemaining;
       }
       if (!clientClosed) {
-        await response.close();
+        final closeFuture = socket.close().catchError((Object _) {});
+        await Future.any<void>([closeFuture, disconnected.future]);
       }
     } catch (_) {
-      await _abort(response);
-    }
-  }
-
-  Future<void> _abort(HttpResponse response) async {
-    try {
-      final socket = await response.detachSocket(writeHeaders: false);
-      socket.destroy();
-    } catch (_) {
-      return;
+      markClosed();
+    } finally {
+      await readSub.cancel();
+      if (clientClosed) {
+        socket.destroy();
+      }
     }
   }
 

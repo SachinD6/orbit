@@ -364,6 +364,66 @@ void main() {
       throwsA(isA<StateError>()),
     );
   });
+
+  test('closeTdlibController does not hang without a listener', () async {
+    final unlistened = StreamController<Map<String, dynamic>>();
+    await closeTdlibController(unlistened)
+        .timeout(const Duration(milliseconds: 200));
+    expect(unlistened.isClosed, isTrue);
+
+    final listened = StreamController<Map<String, dynamic>>();
+    final done = Completer<void>();
+    listened.stream.listen((_) {}, onDone: done.complete);
+    await closeTdlibController(listened)
+        .timeout(const Duration(milliseconds: 200));
+    await done.future.timeout(const Duration(milliseconds: 200));
+    expect(listened.isClosed, isTrue);
+  });
+
+  test('awaitTdlibIsolateExit reuses single exit future across timeout kill',
+      () async {
+    final exitPort = ReceivePort();
+    addTearDown(exitPort.close);
+    var killCalls = 0;
+
+    final exited = await awaitTdlibIsolateExit(
+      exitPort,
+      gracefulTimeout: const Duration(milliseconds: 20),
+      killTimeout: const Duration(milliseconds: 200),
+      onTimeoutKill: () {
+        killCalls++;
+        exitPort.sendPort.send(null);
+      },
+    );
+
+    expect(killCalls, 1);
+    expect(exited, isTrue);
+  });
+
+  test('awaitTdlibIsolateExit returns false when forced kill also times out',
+      () async {
+    final exitPort = ReceivePort();
+    addTearDown(exitPort.close);
+    var killCalls = 0;
+
+    final exited = await awaitTdlibIsolateExit(
+      exitPort,
+      gracefulTimeout: const Duration(milliseconds: 20),
+      killTimeout: const Duration(milliseconds: 20),
+      onTimeoutKill: () => killCalls++,
+    );
+
+    expect(killCalls, 1);
+    expect(exited, isFalse);
+  });
+
+  test('TdlibIsolateSession.spawn throws cleanly for missing library',
+      () async {
+    await expectLater(
+      TdlibIsolateSession.spawn(libraryPath: '/nonexistent/libtdjson.so'),
+      throwsA(isA<ArgumentError>()),
+    );
+  });
 }
 
 Map<String, dynamic> _fileUpdate(int id, int downloaded) {

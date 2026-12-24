@@ -332,6 +332,7 @@ class TransferQueue {
     Duration bundleIdleDelay = const Duration(seconds: 2),
     int maxConcurrentJobs = 3,
     int partConcurrency = 2,
+    Duration snapshotFlushDelay = TransferQueue.snapshotFlushDelay,
     UriStageCallback? uriStage,
     UriCancelCallback? uriCancel,
     UriReleaseCallback? uriRelease,
@@ -350,6 +351,7 @@ class TransferQueue {
         _bundleIdleDelay = bundleIdleDelay,
         _maxConcurrentJobs = maxConcurrentJobs,
         _partConcurrency = partConcurrency,
+        _snapshotFlushDelay = snapshotFlushDelay,
         _uriStage = uriStage,
         _uriCancel = uriCancel,
         _uriRelease = uriRelease {
@@ -372,6 +374,9 @@ class TransferQueue {
     }
     if (partConcurrency <= 0) {
       throw ArgumentError.value(partConcurrency, 'partConcurrency');
+    }
+    if (snapshotFlushDelay < Duration.zero) {
+      throw ArgumentError.value(snapshotFlushDelay, 'snapshotFlushDelay');
     }
   }
 
@@ -403,11 +408,15 @@ class TransferQueue {
 
   final List<_PendingSleep> _sleepTimers = [];
   static const Duration snapshotFlushDelay = Duration(seconds: 2);
+  static const Duration _maxSnapshotFlushBackoff = Duration(seconds: 60);
+  final Duration _snapshotFlushDelay;
   Timer? _snapshotFlushTimer;
   bool _snapshotFlushPending = false;
-  Future<void> _snapshotFlushInFlight = Future<void>.value();
-  Future<void> _serial = Future<void>.value();
+  int _snapshotFlushRetries = 0;
+  Future<void>? _snapshotFlushInFlight;
+  Future<void>? _serial;
   Future<void>? _startFuture;
+  Future<void>? _disposeFuture;
   Future<void>? _pumpFuture;
   bool _disposed = false;
   bool _frozen = false;
@@ -488,6 +497,7 @@ class TransferQueue {
     for (final parentId in _pendingBundles.keys.toList()) {
       _queueClaimedFlush(parentId);
     }
+    if (_snapshotFlushPending) _scheduleSnapshotFlush();
     _kick();
   }
 
@@ -592,6 +602,16 @@ class TransferQueue {
     }
     for (final item in resumableUri) {
       _launchUriStagingTask(item.jobId, item.uri, item.payload);
+    }
+    var pendingSnapshot = false;
+    try {
+      pendingSnapshot = await _vault.hasPendingSnapshot();
+    } on Object {
+      // Best effort recovery check; a later upload or flush retries.
+    }
+    if (pendingSnapshot) {
+      _snapshotFlushPending = true;
+      _scheduleSnapshotFlush();
     }
   }
 
@@ -1288,6 +1308,7 @@ class TransferQueue {
               gateway: _floodGateway,
             );
             _snapshotFlushPending = false;
+            _snapshotFlushRetries = 0;
             _cancelSnapshotFlushTimer();
           }
           await _synchronized(() async {
@@ -1616,7 +1637,15 @@ class TransferQueue {
 
   /// Stops the loop and pending waits. An active job stays active in the
   /// database so the next queue start recovers and resumes it.
-  Future<void> dispose() async {
+  Future<void> dispose() {
+    final existing = _disposeFuture;
+    if (existing != null) return existing;
+    final future = _disposeInternal();
+    _disposeFuture = future;
+    return future;
+  }
+
+  Future<void> _disposeInternal() async {
     if (!_disposed) {
       _disposed = true;
       for (final timer in _bundleIdleTimers.values) {
@@ -1642,7 +1671,12 @@ class TransferQueue {
     if (staging.isNotEmpty) {
       await Future.wait(staging.map((future) => future.catchError((_) {})));
     }
-    await _flushPendingSnapshotNow();
+    if (_snapshotFlushPending) {
+      await _flushPendingSnapshotNow();
+    } else {
+      final inflight = _snapshotFlushInFlight;
+      if (inflight != null) await inflight;
+    }
   }
 
   void _kick() {
@@ -1665,6 +1699,7 @@ class TransferQueue {
       final claimed = await _synchronized(_claimNextJobs);
       if (claimed.isEmpty) {
         if (_snapshotFlushPending &&
+            _snapshotFlushRetries == 0 &&
             _runningJobs.isEmpty &&
             _bundleInFlight.isEmpty &&
             _pendingBundles.isEmpty) {
@@ -1800,6 +1835,7 @@ class TransferQueue {
           _scheduleSnapshotFlush();
         } else {
           _snapshotFlushPending = false;
+          _snapshotFlushRetries = 0;
           _cancelSnapshotFlushTimer();
         }
       } finally {
@@ -2153,10 +2189,13 @@ class TransferQueue {
     final gate = Completer<void>();
     _serial = gate.future;
     try {
-      await previous;
+      if (previous != null) await previous;
       return await action();
     } finally {
       gate.complete();
+      if (identical(_serial, gate.future)) {
+        _serial = null;
+      }
     }
   }
 
@@ -2196,13 +2235,21 @@ class TransferQueue {
     return false;
   }
 
-  void _scheduleSnapshotFlush() {
+  void _scheduleSnapshotFlush({Duration? delay}) {
     if (_disposed || _frozen) return;
     _snapshotFlushTimer?.cancel();
-    _snapshotFlushTimer = Timer(snapshotFlushDelay, () {
+    _snapshotFlushTimer = Timer(delay ?? _snapshotFlushDelay, () {
       _snapshotFlushTimer = null;
       unawaited(_flushPendingSnapshotNow());
     });
+  }
+
+  Duration _nextSnapshotRetryDelay(int attempt) {
+    final factor = 1 << attempt.clamp(0, 6);
+    final candidate = _snapshotFlushDelay * factor;
+    return candidate > _maxSnapshotFlushBackoff
+        ? _maxSnapshotFlushBackoff
+        : candidate;
   }
 
   void _cancelSnapshotFlushTimer() {
@@ -2212,16 +2259,28 @@ class TransferQueue {
 
   Future<void> _flushPendingSnapshotNow() {
     _cancelSnapshotFlushTimer();
-    final next = _snapshotFlushInFlight.then((_) async {
+    final previous = _snapshotFlushInFlight;
+    final next = () async {
+      if (previous != null) await previous;
       try {
         await _vault.flushPendingSnapshot();
         _snapshotFlushPending = false;
+        _snapshotFlushRetries = 0;
       } on Object {
-        // Best effort during idle/teardown; a later mutation or flush retries.
+        _snapshotFlushPending = true;
+        if (!_disposed && !_frozen) {
+          final delay = _nextSnapshotRetryDelay(_snapshotFlushRetries);
+          if (_snapshotFlushRetries < 6) _snapshotFlushRetries++;
+          _scheduleSnapshotFlush(delay: delay);
+        }
+      }
+    }();
+    _snapshotFlushInFlight = next;
+    return next.whenComplete(() {
+      if (identical(_snapshotFlushInFlight, next)) {
+        _snapshotFlushInFlight = null;
       }
     });
-    _snapshotFlushInFlight = next;
-    return next;
   }
 }
 

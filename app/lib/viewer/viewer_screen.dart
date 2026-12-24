@@ -558,17 +558,14 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
             final progress =
                 (offset.clamp(0.0, double.infinity) / (height * 0.45))
                     .clamp(0.0, 1.0);
-            final content = progress <= 0.001
-                ? child!
-                : Opacity(
-                    opacity: 1 - progress * 0.50,
-                    child: child,
-                  );
             return Transform.translate(
               offset: Offset(0, offset),
               child: Transform.scale(
                 scale: 1 - progress * 0.10,
-                child: content,
+                child: Opacity(
+                  opacity: progress <= 0.001 ? 1.0 : 1 - progress * 0.50,
+                  child: child,
+                ),
               ),
             );
           },

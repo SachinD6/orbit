@@ -570,6 +570,8 @@ Future<Uint8List> downloadRangeFromParts({
   required int start,
   required int length,
 }) async {
+  if (start < 0) throw RangeError.value(start, 'start');
+  if (length < 0) throw RangeError.value(length, 'length');
   final needed = blockIndicesOverlapping(
     start,
     length,

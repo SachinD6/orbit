@@ -400,6 +400,76 @@ void main() {
     final ops = await serviceA.operations();
     expect(ops.any((op) => op.name == 'Remote'), isTrue);
   });
+
+  test('compaction retains applied op IDs after delete failure and retries',
+      () async {
+    ensureHostSqlCipherForTests();
+    final root = Directory.systemTemp.createTempSync('orbit-compact-retry-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final appDirectory = Directory(p.join(root.path, 'app'))
+      ..createSync(recursive: true);
+    final gateway = await LocalGateway.open(root);
+    final innerMetadata = LocalMetadataGateway(root);
+    final flaky = _FlakyDeleteMetadataGateway(innerMetadata);
+    final db = OrbitDatabase.memory();
+    addTearDown(db.close);
+    final session = VaultSession.fromMasterKey(_key(41));
+    final clock = _clock();
+
+    final service = VaultService(
+      db: db,
+      gateway: gateway,
+      metadataGateway: flaky,
+      session: session,
+      clockFactory: clock,
+      appDirectory: appDirectory,
+      metadataCompactionThreshold: 3,
+    );
+
+    await service.createFolder(null, 'One');
+    await service.createFolder(null, 'Two');
+    // Fail deletion when the 3rd op triggers compaction.
+    flaky.failDeletes = true;
+    await service.createFolder(null, 'Three');
+    expect(flaky.deleteAttempts, 1);
+    expect((await service.operations()).length, 3);
+
+    // Once deletion works again, the next snapshot compacts all applied ops
+    // (proving _appliedOpIds was retained across the failed delete).
+    flaky.failDeletes = false;
+    await service.createFolder(null, 'Four');
+    expect(flaky.deleteAttempts, 2);
+    expect(await service.operations(), isEmpty);
+    expect((await innerMetadata.loadStoredMessages()).length,
+        lessThanOrEqualTo(2));
+  });
+}
+
+class _FlakyDeleteMetadataGateway implements MutableMetadataGateway {
+  _FlakyDeleteMetadataGateway(this._inner);
+
+  final MutableMetadataGateway _inner;
+  bool failDeletes = false;
+  int deleteAttempts = 0;
+
+  @override
+  Future<void> postMessage(List<int> bytes) => _inner.postMessage(bytes);
+
+  @override
+  Future<List<Uint8List>> loadMessages() => _inner.loadMessages();
+
+  @override
+  Future<List<StoredMetadataMessage>> loadStoredMessages() =>
+      _inner.loadStoredMessages();
+
+  @override
+  Future<void> deleteMessages(Iterable<String> ids) async {
+    deleteAttempts++;
+    if (failDeletes) {
+      throw const FileSystemException('injected delete failure');
+    }
+    await _inner.deleteMessages(ids);
+  }
 }
 
 class _CountingMetadataGateway implements MutableMetadataGateway {

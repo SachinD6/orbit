@@ -157,7 +157,7 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
 
   Future<void> _writeTempPartAsync(File temp, List<int> bytes) async {
     try {
-      await temp.writeAsBytes(bytes);
+      await temp.writeAsBytes(bytes, flush: true);
     } on FileSystemException catch (error) {
       await _deleteQuietlyAsync(temp);
       throw GatewayFailure('local part write failed: ${error.message}');
@@ -355,7 +355,7 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
   Future<void> _writeIndexFileAsync() async {
     final temp = File('${_indexFile.path}.tmp');
     try {
-      await temp.writeAsString(jsonEncode(_indexJson()));
+      await temp.writeAsString(jsonEncode(_indexJson()), flush: true);
       await temp.rename(_indexFile.path);
     } on FileSystemException catch (error) {
       await _deleteQuietlyAsync(temp);

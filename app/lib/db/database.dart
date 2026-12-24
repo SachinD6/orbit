@@ -1745,8 +1745,9 @@ class OrbitDatabase extends _$OrbitDatabase {
   Future<NodeRow?> nodeById(String id) =>
       (select(nodes)..where((table) => table.id.equals(id))).getSingleOrNull();
 
-  /// Ancestor rows for [parentIds], fetched iteratively in batches of 500 up
-  /// to 32 levels. Cycles and unknown ids terminate the walk.
+  /// Ancestor rows for [parentIds], fetched iteratively in batches of 500
+  /// until each chain reaches the root or a missing parent. Cycles terminate
+  /// because ids already in the result are not fetched again.
   Future<Map<String, NodeRow>> ancestorNodesFor(
     Iterable<String?> parentIds,
   ) async {
@@ -1755,7 +1756,7 @@ class OrbitDatabase extends _$OrbitDatabase {
       for (final id in parentIds)
         if (id != null) id,
     };
-    for (var depth = 0; depth < 32 && pending.isNotEmpty; depth++) {
+    while (pending.isNotEmpty) {
       final batch = [
         for (final id in pending)
           if (!result.containsKey(id)) id,

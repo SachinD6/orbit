@@ -45,7 +45,7 @@ class LocalMetadataGateway implements MetadataGateway, MutableMetadataGateway {
     final name = _nameFor(sequence);
     final temp = File(p.join(_directory.path, '$name.tmp'));
     try {
-      await temp.writeAsBytes(bytes);
+      await temp.writeAsBytes(bytes, flush: true);
       await temp.rename(p.join(_directory.path, name));
       _cachedNextSequence = sequence + 1;
     } on FileSystemException {
@@ -92,17 +92,29 @@ class LocalMetadataGateway implements MetadataGateway, MutableMetadataGateway {
   @override
   Future<void> deleteMessages(Iterable<String> ids) async {
     var deleted = false;
-    for (final id in ids) {
-      if (p.basename(id) != id || _sequenceOf(id) == null) continue;
-      final file = File(p.join(_directory.path, id));
-      if (Platform.isAndroid) {
-        await _deleteQuietlyAsync(file);
-      } else {
-        _deleteQuietly(file);
+    try {
+      for (final id in ids) {
+        if (p.basename(id) != id || _sequenceOf(id) == null) continue;
+        final file = File(p.join(_directory.path, id));
+        if (Platform.isAndroid) {
+          try {
+            await file.delete();
+            deleted = true;
+          } on PathNotFoundException {
+            // Already deleted; treat as removed.
+          }
+        } else {
+          try {
+            file.deleteSync();
+            deleted = true;
+          } on PathNotFoundException {
+            // Already deleted; treat as removed.
+          }
+        }
       }
-      deleted = true;
+    } finally {
+      if (deleted) _cachedNextSequence = null;
     }
-    if (deleted) _cachedNextSequence = null;
   }
 
   int _nextSequence() {
