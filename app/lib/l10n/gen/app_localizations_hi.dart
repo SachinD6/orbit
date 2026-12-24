@@ -2458,6 +2458,47 @@ class AppLocalizationsHi extends AppLocalizations {
   String get settingsLockFiveMinutes => '5 मिनट';
 
   @override
+  String get settingsDataPrivacySection => 'डेटा और गोपनीयता';
+
+  @override
+  String get settingsColorSchemeLabel => 'रंग योजना';
+
+  @override
+  String get settingsAccentLabel => 'एक्सेंट';
+
+  @override
+  String get settingsAccentOrbitBlue => 'Orbit नीला';
+
+  @override
+  String get settingsAccentDynamic => 'डायनामिक';
+
+  @override
+  String get settingsOpenSourceSection => 'ओपन सोर्स और कानूनी';
+
+  @override
+  String get settingsSecurityLockOn => 'चालू';
+
+  @override
+  String get settingsSecurityLockOff => 'बंद';
+
+  @override
+  String get settingsBackupStatusConnected => 'Telegram';
+
+  @override
+  String get settingsBackupStatusWifi => 'Wi-Fi';
+
+  @override
+  String get settingsBackupStatusLocal => 'लोकल';
+
+  @override
+  String get settingsOcrShortSubtitle => 'इस फ़ोन पर फ़ोटो और PDF में टेक्स्ट पहचानें। कुछ भी आपके डिवाइस से बाहर नहीं जाता।';
+
+  @override
+  String settingsVersionLabel(String version) {
+    return 'संस्करण $version';
+  }
+
+  @override
   String get librarySortTooltip => 'क्रमबद्ध करें';
 
   @override

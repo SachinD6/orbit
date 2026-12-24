@@ -2458,6 +2458,47 @@ class AppLocalizationsEs extends AppLocalizations {
   String get settingsLockFiveMinutes => '5 minutos';
 
   @override
+  String get settingsDataPrivacySection => 'Datos y privacidad';
+
+  @override
+  String get settingsColorSchemeLabel => 'Esquema de color';
+
+  @override
+  String get settingsAccentLabel => 'Acento';
+
+  @override
+  String get settingsAccentOrbitBlue => 'Azul Orbit';
+
+  @override
+  String get settingsAccentDynamic => 'Dinámico';
+
+  @override
+  String get settingsOpenSourceSection => 'Código abierto y legal';
+
+  @override
+  String get settingsSecurityLockOn => 'Activado';
+
+  @override
+  String get settingsSecurityLockOff => 'Desactivado';
+
+  @override
+  String get settingsBackupStatusConnected => 'Telegram';
+
+  @override
+  String get settingsBackupStatusWifi => 'Wi-Fi';
+
+  @override
+  String get settingsBackupStatusLocal => 'Local';
+
+  @override
+  String get settingsOcrShortSubtitle => 'Reconoce texto en fotos y PDF en este teléfono. Nada sale de tu dispositivo.';
+
+  @override
+  String settingsVersionLabel(String version) {
+    return 'Versión $version';
+  }
+
+  @override
   String get librarySortTooltip => 'Ordenar';
 
   @override

@@ -303,6 +303,37 @@ abstract final class OrbitColors {
       : const Color(0xFF101828).withOpacity(0.08);
   static Color get glassHighlight =>
       isDark ? Colors.white.withOpacity(0.16) : Colors.white.withOpacity(0.90);
+
+  // Scoped true-OLED surfaces for Settings and its sub-pages so the calm
+  // #000000 / #131417 focus-block aesthetic matches the reference while
+  // honoring dynamic wallpaper colors when enabled.
+  static Color get settingsBackground => isDark
+      ? (dynamicSeed == null ? const Color(0xFF000000) : background)
+      : background;
+  static Color get settingsCard => isDark
+      ? (dynamicSeed == null ? const Color(0xFF131417) : surface)
+      : surfaceRaised;
+  static Color get settingsCardBorder =>
+      isDark ? Colors.white.withOpacity(0.055) : hairline.withOpacity(0.75);
+  static Color get settingsWell => isDark
+      ? (dynamicSeed == null ? const Color(0xFF0B0C0E) : background)
+      : surface;
+  static Color get settingsSegmentActive => isDark
+      ? (dynamicSeed == null ? const Color(0xFF1B1D22) : surfaceRaised)
+      : surfaceRaised;
+  static Color get settingsSegmentBorder => isDark
+      ? (dynamicSeed == null ? const Color(0xFF2B2E36) : hairline)
+      : hairline;
+  static Color get settingsDivider =>
+      isDark ? Colors.white.withOpacity(0.07) : hairline.withOpacity(0.85);
+  static Color get settingsCta => isDark
+      ? (dynamicSeed == null ? const Color(0xFF2563EB) : accent)
+      : accent;
+  static Color get settingsCtaForeground =>
+      isDark ? (dynamicSeed == null ? Colors.white : onAccent) : onAccent;
+  static Color get settingsSubtleButton => isDark
+      ? (dynamicSeed == null ? const Color(0xFF16181C) : surfaceRaised)
+      : surfaceRaised;
 }
 
 /// One UI radius ramp: 26 focus blocks, 18 inner controls, 12 tiles, 10 grid.

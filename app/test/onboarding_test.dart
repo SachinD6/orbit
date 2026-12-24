@@ -453,6 +453,8 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('tab-settings')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-security-nav')));
+    await tester.pumpAndSettle();
     final tile = find.byKey(const ValueKey('settings-recovery-phrase'));
     expect(tile, findsOneWidget);
     await tester.ensureVisible(tile);
