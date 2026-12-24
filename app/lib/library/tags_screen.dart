@@ -67,7 +67,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
 
   String _locationFor(
     String? folderId,
-    Map<String, OrbitNode> nodesById,
+    Map<String, NodeRow> nodesById,
     AppLocalizations l10n,
   ) {
     final parts = <String>[];
@@ -180,30 +180,8 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
     AppLocalizations l10n,
   ) async {
     final db = ref.read(databaseProvider);
-    final tag = normalizeTag(rawTag);
-    final nodes = await db.allNodes();
-    final byId = {for (final node in nodes) node.id: node};
-    final liveIds = [
-      for (final node in nodes)
-        if (!node.isDeleted) node.id,
-    ];
-    final matched = <String>{};
-    for (var i = 0; i < liveIds.length; i += 400) {
-      final end = i + 400 > liveIds.length ? liveIds.length : i + 400;
-      final tagRows = await db.tagsForNodes(liveIds.sublist(i, end));
-      for (final row in tagRows) {
-        if (row.tag == tag) matched.add(row.nodeId);
-      }
-    }
-    final rows = <NodeRow>[];
-    for (final id in matched) {
-      final row = await db.nodeById(id);
-      if (row != null && row.deletedPhysical == null) rows.add(row);
-    }
-    rows.sort((a, b) {
-      final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
-      return byName != 0 ? byName : a.id.compareTo(b.id);
-    });
+    final rows = await db.liveNodesByTag(rawTag);
+    final byId = await db.ancestorNodesFor(rows.map((row) => row.parentId));
     final fileIds = [
       for (final row in rows)
         if (row.kind == NodeKind.fileNode.index) row.id,

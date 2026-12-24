@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -66,6 +67,26 @@ const _prefetchRows = 20;
 // About 20 list rows of scroll distance.
 const _prefetchPixels = 1600;
 
+int _compareUtf8Binary(String a, String b) {
+  if (a == b) return 0;
+  final aBytes = utf8.encode(a);
+  final bBytes = utf8.encode(b);
+  final minLen = math.min(aBytes.length, bBytes.length);
+  for (var i = 0; i < minLen; i++) {
+    final diff = aBytes[i] - bBytes[i];
+    if (diff != 0) return diff;
+  }
+  return aBytes.length - bBytes.length;
+}
+
+int _compareChildRows(NodeRow a, NodeRow b) {
+  final byKind = a.kind.compareTo(b.kind);
+  if (byKind != 0) return byKind;
+  final byName = _compareUtf8Binary(a.name, b.name);
+  if (byName != 0) return byName;
+  return _compareUtf8Binary(a.id, b.id);
+}
+
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
 
@@ -109,7 +130,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   var _loadScheduled = false;
   var _folderGeneration = 0;
   var _firstPageGeneration = 0;
+  var _tailRevalidationGeneration = 0;
+  var _tailRevalidationInFlight = false;
+  ({
+    int folderGeneration,
+    int firstGeneration,
+    int tailGeneration,
+    String? parentId,
+    List<ChildPageEntry> firstPage,
+    String cursor,
+    int limit,
+    int expectedRowCount,
+  })? _pendingTailRevalidation;
   var _summaryFailed = false;
+  var _summaryInFlight = false;
+  var _summaryPending = false;
+  Set<String> _firstPageIds = const {};
   LibrarySummary? _summary;
   final Set<String> _movingIds = {};
   final Set<String> _openingActionIds = {};
@@ -305,7 +341,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final recent = _recentFolders();
     final isRoot = path.isEmpty && !_selecting;
     final slivers = <Widget>[
-      _header(context, path),
+      _header(context, path, visibleRows),
       if (isRoot) SliverToBoxAdapter(child: _homeSearchPill(context)),
       if (path.isNotEmpty)
         SliverToBoxAdapter(child: _breadcrumbs(context, path)),
@@ -525,11 +561,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   void _resetPaging() {
+    _tailRevalidationGeneration++;
+    _pendingTailRevalidation = null;
     _rows = const [];
     _counts = const {};
     _sizes = const {};
     _summary = null;
     _summaryFailed = false;
+    _summaryPending = false;
+    _firstPageIds = const {};
     _firstLoading = true;
     _firstError = false;
     _moreLoading = false;
@@ -539,42 +579,225 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   void _applyFirstPage(List<ChildPageEntry> page) {
     _firstPageGeneration++;
+    _tailRevalidationGeneration++;
+    final pageRows = [for (final entry in page) entry.row];
+    final pageIds = {for (final row in pageRows) row.id};
+    final previousFirstPageIds = _firstPageIds;
+    final hasMore = page.length >= _pageSize;
+    final preserved = <NodeRow>[];
+    if (hasMore && pageRows.isNotEmpty) {
+      final seen = <String>{...pageIds};
+      final lastRow = pageRows.last;
+      for (final row in _rows) {
+        if (!seen.add(row.id)) continue;
+        if (previousFirstPageIds.contains(row.id) &&
+            _compareChildRows(row, lastRow) <= 0) {
+          continue;
+        }
+        preserved.add(row);
+      }
+    }
+    final rows = [...pageRows, ...preserved];
+    if (preserved.isNotEmpty) rows.sort(_compareChildRows);
     setState(() {
-      _rows = [for (final entry in page) entry.row];
+      final previousCounts = _counts;
+      final previousSizes = _sizes;
+      _rows = rows;
       _counts = {
         for (final entry in page)
           if (entry.childCount != null) entry.row.id: entry.childCount!,
+        for (final row in preserved)
+          if (previousCounts[row.id] != null) row.id: previousCounts[row.id]!,
       };
       _sizes = {
         for (final entry in page)
           if (entry.size != null) entry.row.id: entry.size!,
+        for (final row in preserved)
+          if (previousSizes[row.id] != null) row.id: previousSizes[row.id]!,
       };
-      _hasMore = page.length >= _pageSize;
+      _firstPageIds = pageIds;
+      _hasMore = hasMore;
       _firstLoading = false;
       _firstError = false;
       _moreLoading = false;
       _moreError = false;
     });
+    if (preserved.isNotEmpty && pageRows.isNotEmpty) {
+      _scheduleTailRevalidation(
+        folderGeneration: _folderGeneration,
+        firstGeneration: _firstPageGeneration,
+        tailGeneration: _tailRevalidationGeneration,
+        parentId: _folderParentId,
+        firstPage: page,
+        cursor: childrenPageCursorOf(pageRows.last),
+        limit: preserved.length,
+        expectedRowCount: rows.length,
+      );
+    } else {
+      _pendingTailRevalidation = null;
+    }
     if (_folderParentId == null) _loadSummary();
     _scheduleScrollRestore();
   }
 
-  Future<void> _loadSummary() async {
-    final generation = _folderGeneration;
+  void _scheduleTailRevalidation({
+    required int folderGeneration,
+    required int firstGeneration,
+    required int tailGeneration,
+    required String? parentId,
+    required List<ChildPageEntry> firstPage,
+    required String cursor,
+    required int limit,
+    required int expectedRowCount,
+  }) {
+    _pendingTailRevalidation = (
+      folderGeneration: folderGeneration,
+      firstGeneration: firstGeneration,
+      tailGeneration: tailGeneration,
+      parentId: parentId,
+      firstPage: firstPage,
+      cursor: cursor,
+      limit: limit,
+      expectedRowCount: expectedRowCount,
+    );
+    if (_tailRevalidationInFlight) return;
+    _tailRevalidationInFlight = true;
+    unawaited(_drainTailRevalidations());
+  }
+
+  Future<void> _drainTailRevalidations() async {
     try {
-      final summary = await ref.read(databaseProvider).librarySummary();
-      if (!mounted ||
-          generation != _folderGeneration ||
-          _folderParentId != null) {
-        return;
+      while (_pendingTailRevalidation != null) {
+        final request = _pendingTailRevalidation!;
+        _pendingTailRevalidation = null;
+        if (!mounted ||
+            request.folderGeneration != _folderGeneration ||
+            request.firstGeneration != _firstPageGeneration ||
+            request.tailGeneration != _tailRevalidationGeneration) {
+          continue;
+        }
+        List<ChildPageEntry> tail;
+        try {
+          tail = await ref.read(databaseProvider).childrenPageWithMeta(
+                request.parentId,
+                limit: request.limit,
+                afterKindNameId: request.cursor,
+              );
+        } on Object {
+          if (!mounted ||
+              request.folderGeneration != _folderGeneration ||
+              request.firstGeneration != _firstPageGeneration ||
+              request.tailGeneration != _tailRevalidationGeneration ||
+              _moreLoading ||
+              _rows.length != request.expectedRowCount) {
+            continue;
+          }
+          final firstPage = request.firstPage;
+          setState(() {
+            _rows = [for (final entry in firstPage) entry.row];
+            _counts = {
+              for (final entry in firstPage)
+                if (entry.childCount != null) entry.row.id: entry.childCount!,
+            };
+            _sizes = {
+              for (final entry in firstPage)
+                if (entry.size != null) entry.row.id: entry.size!,
+            };
+            _hasMore = firstPage.length >= _pageSize;
+            _moreError = true;
+          });
+          continue;
+        }
+        if (!mounted ||
+            request.folderGeneration != _folderGeneration ||
+            request.firstGeneration != _firstPageGeneration ||
+            request.tailGeneration != _tailRevalidationGeneration ||
+            _moreLoading ||
+            _rows.length != request.expectedRowCount) {
+          continue;
+        }
+        final firstPage = request.firstPage;
+        final tailRows = [for (final entry in tail) entry.row];
+        setState(() {
+          _rows = [
+            for (final entry in firstPage) entry.row,
+            ...tailRows,
+          ];
+          _counts = {
+            for (final entry in firstPage)
+              if (entry.childCount != null) entry.row.id: entry.childCount!,
+            for (final entry in tail)
+              if (entry.childCount != null) entry.row.id: entry.childCount!,
+          };
+          _sizes = {
+            for (final entry in firstPage)
+              if (entry.size != null) entry.row.id: entry.size!,
+            for (final entry in tail)
+              if (entry.size != null) entry.row.id: entry.size!,
+          };
+          _hasMore = tail.length >= request.limit;
+          _moreError = false;
+        });
+        _scheduleScrollRestore();
       }
-      setState(() {
-        _summary = summary;
-        _summaryFailed = false;
-      });
-    } on Object {
-      if (!mounted || generation != _folderGeneration) return;
-      setState(() => _summaryFailed = true);
+    } finally {
+      _tailRevalidationInFlight = false;
+      if (_pendingTailRevalidation != null && mounted) {
+        _tailRevalidationInFlight = true;
+        unawaited(_drainTailRevalidations());
+      } else if (mounted &&
+          _hasMore &&
+          !_moreLoading &&
+          !_moreError &&
+          _scrollController.hasClients &&
+          _scrollController.position.extentAfter <= _prefetchPixels) {
+        _scheduleLoadMore();
+      }
+    }
+  }
+
+  void _loadSummary() {
+    if (_summaryInFlight) {
+      _summaryPending = true;
+      return;
+    }
+    _summaryInFlight = true;
+    _summaryPending = false;
+    unawaited(_refreshSummary());
+  }
+
+  Future<void> _refreshSummary() async {
+    try {
+      while (true) {
+        final generation = _folderGeneration;
+        try {
+          final summary = await ref.read(databaseProvider).librarySummary();
+          if (!mounted ||
+              generation != _folderGeneration ||
+              _folderParentId != null) {
+            return;
+          }
+          setState(() {
+            _summary = summary;
+            _summaryFailed = false;
+          });
+        } on Object {
+          if (!mounted ||
+              generation != _folderGeneration ||
+              _folderParentId != null) {
+            return;
+          }
+          setState(() => _summaryFailed = true);
+        }
+        if (!_summaryPending) return;
+        _summaryPending = false;
+      }
+    } finally {
+      _summaryInFlight = false;
+      if (_summaryPending && mounted && _folderParentId == null) {
+        _summaryPending = false;
+        _loadSummary();
+      }
     }
   }
 
@@ -619,7 +842,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   void _scheduleLoadMore() {
-    if (_loadScheduled || _moreLoading || !_hasMore || _rows.isEmpty) return;
+    if (_loadScheduled ||
+        _moreLoading ||
+        _moreError ||
+        _tailRevalidationInFlight ||
+        !_hasMore ||
+        _rows.isEmpty) {
+      return;
+    }
     _loadScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadScheduled = false;
@@ -628,7 +858,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Future<void> _loadNextPage() async {
-    if (_moreLoading || !_hasMore || _rows.isEmpty) return;
+    if (_moreLoading ||
+        _moreError ||
+        _tailRevalidationInFlight ||
+        !_hasMore ||
+        _rows.isEmpty) {
+      return;
+    }
     final parentId = _folderParentId;
     final cursor = childrenPageCursorOf(_rows.last);
     final folderGeneration = _folderGeneration;
@@ -714,7 +950,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  Widget _header(BuildContext context, List<FolderCrumb> path) {
+  Widget _header(
+    BuildContext context,
+    List<FolderCrumb> path,
+    List<NodeRow> visible,
+  ) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final title = _selecting
@@ -722,7 +962,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         : path.isEmpty
             ? l10n.tabLibrary
             : path.last.name;
-    final visible = _displayRows();
     final allSelected = visible.isNotEmpty &&
         visible.every((row) => _selected.contains(row.id));
     final isRoot = path.isEmpty && !_selecting;
@@ -1765,6 +2004,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     required int count,
     required int bytes,
     required String semanticLabel,
+    String? semanticIdentifier,
     required VoidCallback onTap,
   }) {
     final theme = Theme.of(context);
@@ -1799,118 +2039,124 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               color: OrbitColors.hairline.withOpacity(isDark ? 0.55 : 0.65),
             ),
           );
-    return SizedBox(
-      width: width,
-      child: OrbitPressable(
-        key: key,
-        borderRadius: radius,
-        semanticLabel: semanticLabel,
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 70),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          decoration: cardDecoration,
-          child: ExcludeSemantics(
-            child: Row(
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: active
-                        ? iconColor
-                        : iconColor.withOpacity(isDark ? 0.16 : 0.10),
-                    borderRadius: BorderRadius.circular(14),
-                    boxShadow: active
-                        ? [
-                            BoxShadow(
-                              color: iconColor.withOpacity(
-                                isDark ? 0.26 : 0.22,
-                              ),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
+    final pressable = OrbitPressable(
+      key: key,
+      borderRadius: radius,
+      semanticLabel: semanticLabel,
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 70),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        decoration: cardDecoration,
+        child: ExcludeSemantics(
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: active
+                      ? iconColor
+                      : iconColor.withOpacity(isDark ? 0.16 : 0.10),
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: active
+                      ? [
+                          BoxShadow(
+                            color: iconColor.withOpacity(
+                              isDark ? 0.26 : 0.22,
                             ),
-                          ]
-                        : null,
-                  ),
-                  alignment: Alignment.center,
-                  child: OrbitIcon(
-                    glyph,
-                    size: 20,
-                    color: active ? OrbitColors.onAccent : iconColor,
-                  ),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ]
+                      : null,
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontSize: 15,
-                          height: 1.2,
-                          fontWeight: FontWeight.w700,
-                          color: OrbitColors.textPrimary,
-                        ),
+                alignment: Alignment.center,
+                child: OrbitIcon(
+                  glyph,
+                  size: 20,
+                  color: active ? OrbitColors.onAccent : iconColor,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontSize: 15,
+                        height: 1.2,
+                        fontWeight: FontWeight.w700,
+                        color: OrbitColors.textPrimary,
                       ),
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          Flexible(
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            formatBytes(bytes),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: orbitTabularStyle(
+                              theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 12.5,
+                                color: OrbitColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (active) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6.5,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: iconColor.withOpacity(
+                                isDark ? 0.24 : 0.14,
+                              ),
+                              borderRadius:
+                                  BorderRadius.circular(OrbitRadii.full),
+                            ),
                             child: Text(
-                              formatBytes(bytes),
+                              '$count',
                               maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: orbitTabularStyle(
-                                theme.textTheme.bodySmall?.copyWith(
-                                  fontSize: 12.5,
-                                  color: OrbitColors.textSecondary,
+                                theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: iconColor,
+                                  height: 1.2,
                                 ),
                               ),
                             ),
                           ),
-                          if (active) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6.5,
-                                vertical: 1.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: iconColor.withOpacity(
-                                  isDark ? 0.24 : 0.14,
-                                ),
-                                borderRadius:
-                                    BorderRadius.circular(OrbitRadii.full),
-                              ),
-                              child: Text(
-                                '$count',
-                                maxLines: 1,
-                                style: orbitTabularStyle(
-                                  theme.textTheme.labelSmall?.copyWith(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: iconColor,
-                                    height: 1.2,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
                         ],
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
+    );
+    return SizedBox(
+      width: width,
+      child: semanticIdentifier == null
+          ? pressable
+          : Semantics(
+              identifier: semanticIdentifier,
+              child: pressable,
+            ),
     );
   }
 
@@ -2010,6 +2256,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           l10n.itemsCount(count),
           pageLabel ?? label,
         ),
+        semanticIdentifier: 'category-$name',
         onTap: () => _openCategory(filter),
       );
     }

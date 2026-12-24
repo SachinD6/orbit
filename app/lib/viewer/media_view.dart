@@ -350,43 +350,46 @@ class _MediaViewState extends ConsumerState<MediaView>
     MediaStreamHandle? handle;
     OrbitMedia3Player? player;
     try {
-      handle = await ref.read(vaultServiceProvider).openMediaStream(
-            widget.nodeId,
-          );
-      if (!mounted || attempt != _attempt) {
-        await _stopQuietly(handle);
-        return;
-      }
       player = _createPlayer();
       player.addListener(_onPlayerChanged);
       _player = player;
       _syncPlayerState(player.state);
-      final textureId = await player.create();
+      final streamFuture = Future<MediaStreamHandle>.sync(
+        () => ref.read(vaultServiceProvider).openMediaStream(widget.nodeId),
+      ).then((opened) {
+        handle = opened;
+        return opened;
+      });
+      final textureFuture = Future<int?>.sync(player.create);
+      final savedMsFuture = Future<int?>.sync(_readSavedPositionMs);
+      final results = await Future.wait<Object?>(<Future<Object?>>[
+        streamFuture,
+        textureFuture,
+        savedMsFuture,
+      ]);
+      final readyHandle = results[0]! as MediaStreamHandle;
+      handle = readyHandle;
+      final textureId = results[1] as int?;
+      final savedMs = results[2] as int?;
       if (!mounted || attempt != _attempt) {
         await _abandonPlayer(player);
-        await _stopQuietly(handle);
+        await _stopQuietly(readyHandle);
         return;
       }
       if (textureId == null || !player.available) {
         throw StateError('Playback failed.');
       }
-      final savedMs = await _readSavedPositionMs();
-      if (!mounted || attempt != _attempt) {
-        await _abandonPlayer(player);
-        await _stopQuietly(handle);
-        return;
-      }
       final startPosition = savedMs != null && savedMs > 5000
           ? Duration(milliseconds: savedMs)
           : Duration.zero;
       final opened = await player.open(
-        handle.url,
+        readyHandle.url,
         startPosition: startPosition,
         autoPlay: false,
       );
       if (!mounted || attempt != _attempt) {
         await _abandonPlayer(player);
-        await _stopQuietly(handle);
+        await _stopQuietly(readyHandle);
         return;
       }
       if (!opened) {
@@ -403,7 +406,7 @@ class _MediaViewState extends ConsumerState<MediaView>
         await player.seekTo(Duration.zero);
         if (!mounted || attempt != _attempt) {
           await _abandonPlayer(player);
-          await _stopQuietly(handle);
+          await _stopQuietly(readyHandle);
           return;
         }
       }
@@ -411,14 +414,14 @@ class _MediaViewState extends ConsumerState<MediaView>
         final played = await player.play();
         if (!mounted || attempt != _attempt) {
           await _abandonPlayer(player);
-          await _stopQuietly(handle);
+          await _stopQuietly(readyHandle);
           return;
         }
         if (!played) {
           throw StateError(player.state.error ?? 'Playback failed.');
         }
       }
-      _handle = handle;
+      _handle = readyHandle;
       final ready = player.state;
       _wasPlaying = ready.playing;
       _completed = ready.ended ||
@@ -437,9 +440,10 @@ class _MediaViewState extends ConsumerState<MediaView>
       if (player != null) {
         await _abandonPlayer(player);
       }
-      if (handle != null) {
-        if (identical(_handle, handle)) _handle = null;
-        await _stopQuietly(handle);
+      final openedHandle = handle;
+      if (openedHandle != null) {
+        if (identical(_handle, openedHandle)) _handle = null;
+        await _stopQuietly(openedHandle);
       }
       if (stale || !mounted || attempt != _attempt) return;
       setState(() {
@@ -450,10 +454,13 @@ class _MediaViewState extends ConsumerState<MediaView>
   }
 
   void _syncPlayerState(OrbitPlayerState state) {
-    _playerState.value = state;
+    if (!identical(_playerState.value, state)) {
+      _playerState.value = state;
+    }
     final transport = (playing: state.playing, buffering: state.isBuffering);
     if (_transport.value != transport) _transport.value = transport;
-    if (!listEquals(_cues.value, state.cues)) {
+    if (!identical(_cues.value, state.cues) &&
+        !listEquals(_cues.value, state.cues)) {
       _cues.value = List<String>.unmodifiable(state.cues);
     }
     final dimensions = Size(
