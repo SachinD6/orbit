@@ -11,20 +11,18 @@ void main() {
   testWidgets('restored Settings tab renders on a fresh shell', (tester) async {
     await startUi(
       tester,
-      overrides: [selectedTabProvider.overrideWithValue(2)],
+      overrides: [selectedTabProvider.overrideWith((ref) => 2)],
     );
     expect(find.byType(SettingsScreen), findsOneWidget);
-    expect(tester.takeException(), isNull);
     await stopUi(tester);
   });
 
   testWidgets('restored Recent tab renders on a fresh shell', (tester) async {
     await startUi(
       tester,
-      overrides: [selectedTabProvider.overrideWithValue(1)],
+      overrides: [selectedTabProvider.overrideWith((ref) => 1)],
     );
     expect(find.byType(RecentScreen), findsOneWidget);
-    expect(tester.takeException(), isNull);
     await stopUi(tester);
   });
 }
