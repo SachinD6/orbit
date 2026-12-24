@@ -14,7 +14,7 @@ class LocalStreamServer {
   LocalStreamServer({
     Map<String, String> contentTypeOverrides = const <String, String>{},
     this.streamThresholdBytes = 2 * 1024 * 1024,
-    this.streamChunkBytes = 512 * 1024,
+    this.streamChunkBytes = 1024 * 1024,
     this.maxConcurrentRequests = defaultMaxConcurrentRequests,
   })  : assert(streamThresholdBytes > 0),
         assert(streamChunkBytes > 0),
@@ -258,23 +258,39 @@ class LocalStreamServer {
     // socket to drain. Without backpressure a paused or seeking player lets
     // the server decrypt and buffer the rest of the file in memory.
     response.bufferOutput = false;
+    var clientClosed = false;
+    response.done.then(
+      (_) => clientClosed = true,
+      onError: (Object _) => clientClosed = true,
+    );
     var offset = start;
     var remaining = length;
     try {
-      while (remaining > 0) {
+      while (remaining > 0 && !clientClosed) {
         final take =
             remaining < streamChunkBytes ? remaining : streamChunkBytes;
         final chunk =
             await registration.source.readPlaintextRange(offset, take);
+        if (clientClosed) break;
         if (chunk.length != take) {
           throw StateError('short plaintext read');
         }
+        final nextOffset = offset + take;
+        final nextRemaining = remaining - take;
+        if (nextRemaining > 0 && !clientClosed) {
+          final nextTake = nextRemaining < streamChunkBytes
+              ? nextRemaining
+              : streamChunkBytes;
+          registration.source.prefetchRange(nextOffset, nextTake).ignore();
+        }
         response.add(chunk);
         await response.flush();
-        offset += take;
-        remaining -= take;
+        offset = nextOffset;
+        remaining = nextRemaining;
       }
-      await response.close();
+      if (!clientClosed) {
+        await response.close();
+      }
     } catch (_) {
       await _abort(response);
     }

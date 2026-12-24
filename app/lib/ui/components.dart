@@ -191,13 +191,15 @@ class FileTile extends StatelessWidget {
 }
 
 class _ThumbnailImageState extends State<ThumbnailImage> {
-  Future<ThumbnailEntry?>? _future;
+  ThumbnailEntry? _syncEntry;
+  var _failed = false;
+  var _generation = 0;
   ThumbnailEntry? _reportedEntry;
 
   @override
   void initState() {
     super.initState();
-    _future = _load();
+    _load();
   }
 
   @override
@@ -206,18 +208,42 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
     if (oldWidget.nodeId != widget.nodeId ||
         oldWidget.name != widget.name ||
         oldWidget.loadThumbnail != widget.loadThumbnail) {
-      _future = _load();
+      _load();
     }
   }
 
-  Future<ThumbnailEntry?>? _load() {
+  void _load() {
+    final generation = ++_generation;
+    _syncEntry = null;
+    _failed = false;
     final loader = widget.loadThumbnail;
-    if (loader == null) return null;
+    if (loader == null) return;
+    final Future<ThumbnailEntry?> future;
     try {
-      return loader(widget.nodeId);
+      future = loader(widget.nodeId);
     } on Object {
-      return Future<ThumbnailEntry?>.value(null);
+      _failed = true;
+      return;
     }
+    var async = false;
+    void apply(ThumbnailEntry? entry, bool failed) {
+      if (!mounted || generation != _generation) return;
+      if (async) {
+        setState(() {
+          _syncEntry = entry;
+          _failed = failed;
+        });
+      } else {
+        _syncEntry = entry;
+        _failed = failed;
+      }
+    }
+
+    future.then(
+      (entry) => apply(entry, false),
+      onError: (Object _) => apply(null, true),
+    );
+    async = true;
   }
 
   void _reportAspectRatio(ThumbnailEntry entry) {
@@ -235,19 +261,12 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
+    final entry = _failed ? null : _syncEntry;
+    if (entry != null) _reportAspectRatio(entry);
     return Semantics(
       container: true,
       label: widget.name,
-      child: FutureBuilder<ThumbnailEntry?>(
-        future: _future,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) return _placeholder(context);
-          final entry = snapshot.data;
-          if (entry == null) return _placeholder(context);
-          _reportAspectRatio(entry);
-          return _entryTile(context, entry);
-        },
-      ),
+      child: entry == null ? _placeholder(context) : _entryTile(context, entry),
     );
   }
 
@@ -273,7 +292,6 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
     final tileWidth = widget.width ?? widget.size;
     final tileHeight = widget.height ?? widget.size;
     final cacheWidth = (tileWidth * dpr).round();
-    final cacheHeight = (tileHeight * dpr).round();
     final radius = BorderRadius.circular(
       widget.borderRadius ?? OrbitRadii.tile,
     );
@@ -294,8 +312,8 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
         entry.jpegBytes,
         width: tileWidth,
         height: tileHeight,
-        cacheWidth: cacheWidth > 0 ? cacheWidth : null,
-        cacheHeight: cacheHeight > 0 ? cacheHeight : null,
+        cacheWidth: cacheWidth > 0 && cacheWidth < 256 ? cacheWidth : null,
+        gaplessPlayback: true,
         fit: BoxFit.cover,
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
           if (wasSynchronouslyLoaded || reduceMotion) return child;
@@ -333,25 +351,54 @@ class OrbitCard extends StatelessWidget {
     required this.child,
     this.color,
     this.padding,
-  });
+  }) : _sliver = false;
+
+  const OrbitCard.sliver({
+    super.key,
+    required Widget sliver,
+    this.color,
+  })  : child = sliver,
+        padding = null,
+        _sliver = true;
 
   final Widget child;
   final Color? color;
   final EdgeInsetsGeometry? padding;
+  final bool _sliver;
 
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
     final radius = BorderRadius.circular(OrbitRadii.large);
     final rimOpacity = OrbitColors.isDark ? 0.55 : 0.65;
+    final side =
+        BorderSide(color: OrbitColors.hairline.withOpacity(rimOpacity));
+    final backgroundColor = color ?? OrbitColors.surfaceRaised;
+    if (_sliver) {
+      return DecoratedSliver(
+        decoration: BoxDecoration(
+          color: backgroundColor,
+          borderRadius: radius,
+        ),
+        sliver: DecoratedSliver(
+          decoration: ShapeDecoration(
+            shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: side,
+            ),
+          ),
+          sliver: child,
+        ),
+      );
+    }
     final content =
         padding == null ? child : Padding(padding: padding!, child: child);
     return Material(
-      color: color ?? OrbitColors.surfaceRaised,
+      color: backgroundColor,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: radius,
-        side: BorderSide(color: OrbitColors.hairline.withOpacity(rimOpacity)),
+        side: side,
       ),
       child: content,
     );
@@ -673,6 +720,8 @@ class OrbitPhotoTile extends StatelessWidget {
     this.selecting = false,
     this.selected = false,
     this.aspectRatio = 1.0,
+    this.cellWidth,
+    this.cellHeight,
     this.onAspectRatio,
     this.heroTag,
   });
@@ -687,6 +736,8 @@ class OrbitPhotoTile extends StatelessWidget {
   final bool selecting;
   final bool selected;
   final double aspectRatio;
+  final double? cellWidth;
+  final double? cellHeight;
   final ValueChanged<double>? onAspectRatio;
   final String? heroTag;
 
@@ -695,136 +746,151 @@ class OrbitPhotoTile extends StatelessWidget {
     Theme.of(context);
     final radius = BorderRadius.circular(OrbitRadii.gridTile);
     final animDuration = OrbitMotion.duration(context, OrbitMotion.fast);
+    final width = cellWidth;
+    final height = cellHeight;
+    if (width != null && height != null) {
+      return _tile(context, radius, animDuration, width, height);
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.maxWidth;
         final clamped = aspectRatio.clamp(0.5, 2.0).toDouble();
-        return Stack(
-          children: [
-            GestureDetector(
-              onLongPress: onLongPress,
-              child: OrbitPressable(
-                borderRadius: radius,
-                scale: 0.94,
-                haptic: false,
-                semanticLabel: name,
-                onTap: onTap,
-                child: AnimatedPadding(
-                  duration: animDuration,
-                  curve: OrbitMotion.emphasizedDecelerate,
-                  padding: EdgeInsets.all(selected ? 4 : 0),
-                  child: AnimatedScale(
-                    scale: selected ? 0.92 : 1.0,
-                    duration: animDuration,
-                    curve: OrbitMotion.emphasizedDecelerate,
-                    child: ClipRRect(
-                      borderRadius: radius,
-                      child: SizedBox(
-                        width: size,
-                        height: size / clamped,
-                        child: ExcludeSemantics(
-                          child: ThumbnailImage(
-                            nodeId: nodeId,
-                            name: name,
-                            size: size,
-                            height: size / clamped,
-                            borderRadius: OrbitRadii.gridTile,
-                            loadThumbnail: loadThumbnail,
-                            onAspectRatio: onAspectRatio,
-                            heroTag: heroTag,
-                          ),
+        return _tile(context, radius, animDuration, size, size / clamped);
+      },
+    );
+  }
+
+  Widget _tile(
+    BuildContext context,
+    BorderRadius radius,
+    Duration animDuration,
+    double size,
+    double height,
+  ) {
+    Widget child = SizedBox(
+      width: size,
+      height: height,
+      child: ExcludeSemantics(
+        child: ThumbnailImage(
+          nodeId: nodeId,
+          name: name,
+          size: size,
+          height: height,
+          borderRadius: OrbitRadii.gridTile,
+          loadThumbnail: loadThumbnail,
+          onAspectRatio: onAspectRatio,
+          heroTag: heroTag,
+        ),
+      ),
+    );
+    if (selecting || selected) {
+      child = AnimatedPadding(
+        duration: animDuration,
+        curve: OrbitMotion.emphasizedDecelerate,
+        padding: EdgeInsets.all(selected ? 4 : 0),
+        child: AnimatedScale(
+          scale: selected ? 0.92 : 1.0,
+          duration: animDuration,
+          curve: OrbitMotion.emphasizedDecelerate,
+          child: child,
+        ),
+      );
+    }
+    return Stack(
+      children: [
+        GestureDetector(
+          onLongPress: onLongPress,
+          child: OrbitPressable(
+            borderRadius: radius,
+            scale: 0.94,
+            haptic: false,
+            semanticLabel: name,
+            onTap: onTap,
+            child: child,
+          ),
+        ),
+        if (selected)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  border: Border.all(color: OrbitColors.accent, width: 2.5),
+                ),
+              ),
+            ),
+          ),
+        if (selecting)
+          Positioned(
+            top: 8,
+            right: 8,
+            child: IgnorePointer(
+              child: Container(
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                ),
+                child: OrbitIcon(
+                  selected ? OrbitGlyph.checkCircle : OrbitGlyph.circle,
+                  key: ValueKey('select-check-$nodeId'),
+                  size: 22,
+                  filled: selected,
+                  color:
+                      selected ? OrbitColors.accent : OrbitColors.textSecondary,
+                ),
+              ),
+            ),
+          )
+        else if (bytes != null)
+          Positioned(
+            top: 8,
+            right: 8,
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.58),
+                  borderRadius: BorderRadius.circular(OrbitRadii.full),
+                ),
+                child: Text(
+                  formatBytes(bytes!),
+                  style: orbitTabularStyle(
+                    Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          height: 1.15,
                         ),
-                      ),
-                    ),
                   ),
                 ),
               ),
             ),
-            if (selected)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: radius,
-                      border: Border.all(color: OrbitColors.accent, width: 2.5),
-                    ),
-                  ),
+          ),
+        if (isVideo)
+          Positioned(
+            left: 8,
+            bottom: 8,
+            child: IgnorePointer(
+              child: Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.52),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: const OrbitIcon(
+                  OrbitGlyph.play,
+                  color: Colors.white,
+                  size: 15,
                 ),
               ),
-            if (selecting)
-              Positioned(
-                top: 8,
-                right: 8,
-                child: IgnorePointer(
-                  child: Container(
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                    ),
-                    child: OrbitIcon(
-                      selected ? OrbitGlyph.checkCircle : OrbitGlyph.circle,
-                      key: ValueKey('select-check-$nodeId'),
-                      size: 22,
-                      filled: selected,
-                      color: selected
-                          ? OrbitColors.accent
-                          : OrbitColors.textSecondary,
-                    ),
-                  ),
-                ),
-              )
-            else if (bytes != null)
-              Positioned(
-                top: 8,
-                right: 8,
-                child: IgnorePointer(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withOpacity(0.58),
-                      borderRadius: BorderRadius.circular(OrbitRadii.full),
-                    ),
-                    child: Text(
-                      formatBytes(bytes!),
-                      style: orbitTabularStyle(
-                        Theme.of(context).textTheme.labelSmall?.copyWith(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              height: 1.15,
-                            ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            if (isVideo)
-              Positioned(
-                left: 8,
-                bottom: 8,
-                child: IgnorePointer(
-                  child: Container(
-                    width: 26,
-                    height: 26,
-                    decoration: BoxDecoration(
-                      color: Colors.black.withOpacity(0.52),
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: const OrbitIcon(
-                      OrbitGlyph.play,
-                      color: Colors.white,
-                      size: 15,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
+            ),
+          ),
+      ],
     );
   }
 }
@@ -1035,22 +1101,29 @@ class OrbitTimelineScroll extends StatefulWidget {
 }
 
 class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
+  static const _labelInterval = Duration(milliseconds: 80);
   Timer? _hideTimer;
-  String? _label;
-  var _visible = false;
+  Timer? _labelTimer;
+  final ValueNotifier<bool> _visible = ValueNotifier(false);
+  final ValueNotifier<String?> _label = ValueNotifier(null);
+  DateTime? _lastLabelUpdate;
+  var _pendingFromDrag = false;
 
   @override
   void dispose() {
     _hideTimer?.cancel();
+    _labelTimer?.cancel();
+    _visible.dispose();
+    _label.dispose();
     super.dispose();
   }
 
   void _show() {
+    if (!_visible.value) _visible.value = true;
     _hideTimer?.cancel();
     _hideTimer = Timer(const Duration(milliseconds: 1200), () {
-      if (mounted) setState(() => _visible = false);
+      if (mounted) _visible.value = false;
     });
-    if (!_visible) setState(() => _visible = true);
   }
 
   void _updateLabel({bool fromDrag = false}) {
@@ -1067,12 +1140,37 @@ class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
       if (top <= widget.topOffset + 4) current = section;
     }
     final label = widget.labelFor(current.date);
-    if (label != _label) {
-      if (fromDrag && _label != null) {
+    final previous = _label.value;
+    if (label != previous) {
+      if (fromDrag && previous != null) {
         HapticFeedback.selectionClick();
       }
-      setState(() => _label = label);
+      _label.value = label;
     }
+  }
+
+  void _requestLabelUpdate({bool fromDrag = false}) {
+    if (fromDrag) _pendingFromDrag = true;
+    final now = DateTime.now();
+    final last = _lastLabelUpdate;
+    if (last == null || now.difference(last) >= _labelInterval) {
+      _labelTimer?.cancel();
+      _labelTimer = null;
+      _lastLabelUpdate = now;
+      final drag = _pendingFromDrag;
+      _pendingFromDrag = false;
+      _updateLabel(fromDrag: drag);
+      return;
+    }
+    if (_labelTimer != null) return;
+    _labelTimer = Timer(_labelInterval - now.difference(last), () {
+      _labelTimer = null;
+      if (!mounted) return;
+      _lastLabelUpdate = DateTime.now();
+      final drag = _pendingFromDrag;
+      _pendingFromDrag = false;
+      _updateLabel(fromDrag: drag);
+    });
   }
 
   void _onDrag(DragUpdateDetails details) {
@@ -1086,25 +1184,29 @@ class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
             .clamp(0.0, max)
             .toDouble();
     controller.jumpTo(target);
-    _updateLabel(fromDrag: true);
+    _requestLabelUpdate(fromDrag: true);
+  }
+
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification is ScrollStartNotification ||
+        notification is ScrollUpdateNotification) {
+      _show();
+      _requestLabelUpdate();
+    }
+    return false;
   }
 
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
     final showPill = widget.sections.length >= 2;
-    final label = _label ??
-        (widget.sections.isEmpty
-            ? ''
-            : widget.labelFor(widget.sections.first.date));
+    final fallbackLabel = widget.sections.isEmpty
+        ? ''
+        : widget.labelFor(widget.sections.first.date);
     return Stack(
       children: [
         NotificationListener<ScrollNotification>(
-          onNotification: (notification) {
-            _show();
-            _updateLabel();
-            return false;
-          },
+          onNotification: _onScrollNotification,
           child: widget.child,
         ),
         if (showPill)
@@ -1113,56 +1215,65 @@ class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
             top: 0,
             bottom: 0,
             child: Center(
-              child: AnimatedOpacity(
-                opacity: _visible ? 1 : 0,
-                duration: OrbitMotion.duration(context, OrbitMotion.fast),
-                curve: OrbitMotion.emphasizedDecelerate,
-                child: IgnorePointer(
-                  ignoring: !_visible,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onVerticalDragUpdate: _onDrag,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: OrbitColors.surfaceRaised.withOpacity(0.94),
-                        borderRadius: BorderRadius.circular(OrbitRadii.full),
-                        border: Border.all(color: OrbitColors.hairline),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.18),
-                            blurRadius: 12,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          OrbitIcon(
-                            OrbitGlyph.chevronUp,
-                            size: 16,
-                            color: OrbitColors.textPrimary,
-                          ),
-                          Text(
-                            label,
-                            style: orbitTabularStyle(
-                              Theme.of(context).textTheme.labelMedium?.copyWith(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: OrbitColors.textPrimary,
-                                  ),
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _visible,
+                builder: (context, visible, _) => AnimatedOpacity(
+                  opacity: visible ? 1 : 0,
+                  duration: OrbitMotion.duration(context, OrbitMotion.fast),
+                  curve: OrbitMotion.emphasizedDecelerate,
+                  child: IgnorePointer(
+                    ignoring: !visible,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onVerticalDragUpdate: _onDrag,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: OrbitColors.surfaceRaised.withOpacity(0.94),
+                          borderRadius: BorderRadius.circular(OrbitRadii.full),
+                          border: Border.all(color: OrbitColors.hairline),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.18),
+                              blurRadius: 12,
+                              offset: const Offset(0, 2),
                             ),
-                          ),
-                          OrbitIcon(
-                            OrbitGlyph.chevronDown,
-                            size: 16,
-                            color: OrbitColors.textPrimary,
-                          ),
-                        ],
+                          ],
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            OrbitIcon(
+                              OrbitGlyph.chevronUp,
+                              size: 16,
+                              color: OrbitColors.textPrimary,
+                            ),
+                            ValueListenableBuilder<String?>(
+                              valueListenable: _label,
+                              builder: (context, label, _) => Text(
+                                label ?? fallbackLabel,
+                                style: orbitTabularStyle(
+                                  Theme.of(context)
+                                      .textTheme
+                                      .labelMedium
+                                      ?.copyWith(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: OrbitColors.textPrimary,
+                                      ),
+                                ),
+                              ),
+                            ),
+                            OrbitIcon(
+                              OrbitGlyph.chevronDown,
+                              size: 16,
+                              color: OrbitColors.textPrimary,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

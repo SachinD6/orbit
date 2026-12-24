@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -811,10 +812,21 @@ Future<void> _waitForPrefix(
     if (await _prefixReady(router, localId, offset, limit, expectedSize)) {
       return;
     }
-    if (!DateTime.now().isBefore(deadline)) {
+    final remaining = deadline.difference(DateTime.now());
+    if (remaining <= Duration.zero) {
       throw const GatewayFailure('download prefix timed out');
     }
-    await Future<void>.delayed(pollInterval);
+    final wait = remaining < pollInterval ? remaining : pollInterval;
+    await router.awaitFileProgress(
+      localId,
+      (progress) => _progressCovers(
+        progress,
+        offset,
+        _neededPrefix(progress, limit, expectedSize),
+        limit,
+      ),
+      timeout: wait,
+    );
   }
 }
 
@@ -915,6 +927,10 @@ Future<Uint8List> _readExactPart(
 }
 
 Uint8List _decodeFilePartData(Object? data) {
+  if (data is TransferableTypedData) {
+    return data.materialize().asUint8List();
+  }
+  if (data is Uint8List) return data;
   if (data is String) return _decodeBase64(data);
   if (data is List) {
     return Uint8List.fromList(
@@ -925,8 +941,9 @@ Uint8List _decodeFilePartData(Object? data) {
 
 Uint8List _decodeBase64(String data) {
   final padding = (4 - data.length % 4) % 4;
+  final normalized = padding == 0 ? data : '$data${'=' * padding}';
   try {
-    return base64Decode(data + '=' * padding);
+    return base64Decode(normalized);
   } on FormatException {
     throw const GatewayFailure('file part data is not valid base64');
   }

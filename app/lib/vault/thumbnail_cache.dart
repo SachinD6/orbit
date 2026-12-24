@@ -17,13 +17,18 @@ bool isThumbnailImageName(String name) =>
 /// One decrypted thumbnail. [color] is three RGB bytes used as the
 /// placeholder behind the image while it decodes.
 class ThumbnailEntry {
-  const ThumbnailEntry({required this.color, required this.jpegBytes});
+  ThumbnailEntry({required this.color, required this.jpegBytes});
 
   final List<int> color;
   final Uint8List jpegBytes;
+  double? _aspectRatio;
 
   List<int> get averageColorRgb => color;
   Uint8List get jpeg => jpegBytes;
+
+  /// Cached JPEG width-over-height ratio, defaulting to `1.0` when [jpegBytes]
+  /// does not carry a readable start-of-frame segment.
+  double get aspectRatio => _aspectRatio ??= jpegAspectRatio(jpegBytes) ?? 1.0;
 }
 
 /// Average RGB over every 16th pixel in [rgba]. Short buffers sample only
@@ -104,11 +109,13 @@ class ThumbnailCache {
   final BlockCipher? _cipher;
   final Random _random = Random.secure();
 
-  // Small decoded-entry LRU. Reusing the same ThumbnailEntry keeps the
-  // jpegBytes identity stable, so Flutter's image cache hits on rebuilds and
-  // scrolling back does not repeat file IO and decryption.
-  static const int _memoryEntryLimit = 160;
+  // Decoded-entry LRU. Reusing the same ThumbnailEntry keeps the jpegBytes
+  // identity stable, so Flutter's image cache hits on rebuilds and scrolling
+  // back does not repeat file IO and decryption.
+  static const int _memoryEntryLimit = 500;
+  static const int _memoryBytesLimit = 16 * 1024 * 1024;
   final Map<String, ThumbnailEntry> _entries = {};
+  int _entriesBytes = 0;
   // Fingerprints stay in memory so a name or kind change invalidates a cached
   // entry even when the rename happened outside VaultService.
   final Map<String, String> _fingerprints = {};
@@ -124,11 +131,25 @@ class ThumbnailCache {
     return File(p.join(directory.path, '$nodeId.thumb'));
   }
 
+  /// Returns the cached RAM entry for [nodeId] without touching disk or the
+  /// database. Returns `null` on a miss, invalid id, or conflicting
+  /// [fingerprint].
+  ThumbnailEntry? peek(String nodeId, {String? fingerprint}) {
+    if (!_nodeIdPattern.hasMatch(nodeId)) return null;
+    if (!_fingerprintMatches(nodeId, fingerprint)) return null;
+    final cached = _entries.remove(nodeId);
+    if (cached == null) return null;
+    _entries[nodeId] = cached;
+    _rememberFingerprint(nodeId, fingerprint);
+    return cached;
+  }
+
   Future<void> put(
     String nodeId,
     Uint8List jpegBytes,
     List<int> averageColorRgb, {
     String? fingerprint,
+    bool cacheInMemory = false,
   }) async {
     _validateNodeId(nodeId);
     if (averageColorRgb.length != 3) {
@@ -159,24 +180,52 @@ class ThumbnailCache {
     stored.setAll(0, nonce);
     stored.setAll(nonce.length, sealed);
 
-    directory.createSync(recursive: true);
     final target = fileFor(nodeId);
     final temp = File('${target.path}.tmp-${_randomHex()}');
-    try {
-      temp.writeAsBytesSync(stored, flush: true);
-      temp.renameSync(target.path);
-    } on Object {
-      try {
-        if (temp.existsSync()) temp.deleteSync();
-      } on Object {
-        // Best effort. A leftover temp file holds only ciphertext.
+    if (Platform.isAndroid) {
+      if (!await directory.exists()) {
+        await directory.create(recursive: true);
       }
-      rethrow;
+      try {
+        await temp.writeAsBytes(stored);
+        await temp.rename(target.path);
+      } on Object {
+        try {
+          if (await temp.exists()) await temp.delete();
+        } on Object {
+          // Best effort. A leftover temp file holds only ciphertext.
+        }
+        rethrow;
+      }
+    } else {
+      directory.createSync(recursive: true);
+      try {
+        temp.writeAsBytesSync(stored, flush: true);
+        temp.renameSync(target.path);
+      } on Object {
+        try {
+          if (temp.existsSync()) temp.deleteSync();
+        } on Object {
+          // Best effort. A leftover temp file holds only ciphertext.
+        }
+        rethrow;
+      }
     }
     if (fingerprint != null) {
       _fingerprints[nodeId] = fingerprint;
     } else {
       _fingerprints.remove(nodeId);
+    }
+    if (cacheInMemory) {
+      _remember(
+        nodeId,
+        ThumbnailEntry(
+          color: List<int>.unmodifiable(averageColorRgb),
+          jpegBytes: jpegBytes,
+        ),
+      );
+    } else {
+      _removeFromMemory(nodeId);
     }
   }
 
@@ -198,8 +247,13 @@ class ThumbnailCache {
     final file = fileFor(nodeId);
     final Uint8List stored;
     try {
-      if (!file.existsSync()) return null;
-      stored = file.readAsBytesSync();
+      if (Platform.isAndroid) {
+        if (!await file.exists()) return null;
+        stored = await file.readAsBytes();
+      } else {
+        if (!file.existsSync()) return null;
+        stored = file.readAsBytesSync();
+      }
     } on Object {
       return null;
     }
@@ -236,11 +290,19 @@ class ThumbnailCache {
     }
   }
 
+  void _removeFromMemory(String nodeId) {
+    final removed = _entries.remove(nodeId);
+    if (removed != null) _entriesBytes -= removed.jpegBytes.length;
+  }
+
   void _remember(String nodeId, ThumbnailEntry entry) {
-    _entries.remove(nodeId);
+    _removeFromMemory(nodeId);
+    if (entry.jpegBytes.length > _memoryBytesLimit) return;
     _entries[nodeId] = entry;
-    while (_entries.length > _memoryEntryLimit) {
-      _entries.remove(_entries.keys.first);
+    _entriesBytes += entry.jpegBytes.length;
+    while (_entries.length > _memoryEntryLimit ||
+        _entriesBytes > _memoryBytesLimit) {
+      _removeFromMemory(_entries.keys.first);
     }
   }
 
@@ -250,11 +312,15 @@ class ThumbnailCache {
   }
 
   Future<void> _dropEntry(String nodeId) async {
-    _entries.remove(nodeId);
+    _removeFromMemory(nodeId);
     _fingerprints.remove(nodeId);
     try {
       final file = fileFor(nodeId);
-      if (file.existsSync()) file.deleteSync();
+      if (Platform.isAndroid) {
+        if (await file.exists()) await file.delete();
+      } else {
+        if (file.existsSync()) file.deleteSync();
+      }
     } on Object {
       // Quiet by design. A missing or locked cache file is stale data,
       // never a reason to fail the vault operation that dropped it.

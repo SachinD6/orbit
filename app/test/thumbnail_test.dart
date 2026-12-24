@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_models/models.dart';
@@ -212,12 +213,41 @@ void main() {
 
     test('a tampered thumb file reads as a miss', () async {
       await cache.put(_nodeId, _jpegLikePayload(), const [1, 2, 3]);
+      expect(cache.peek(_nodeId), isNull);
       final file = cache.fileFor(_nodeId);
       final stored = file.readAsBytesSync();
       stored[stored.length - 1] ^= 0xFF;
       file.writeAsBytesSync(stored, flush: true);
 
       expect(await cache.get(_nodeId), isNull);
+    });
+
+    test('cacheInMemory warms RAM for peek and respects fingerprints',
+        () async {
+      final jpeg = _jpegBytesWithSize(32, 16);
+      await cache.put(
+        _nodeId,
+        jpeg,
+        const [10, 20, 30],
+        fingerprint: 'fp-1',
+        cacheInMemory: true,
+      );
+
+      final hit = cache.peek(_nodeId, fingerprint: 'fp-1');
+      expect(hit, isNotNull);
+      expect(hit!.jpegBytes, jpeg);
+      expect(hit.color, [10, 20, 30]);
+      expect(hit.aspectRatio, closeTo(2.0, 0.001));
+      // Subsequent access returns the cached value.
+      expect(hit.aspectRatio, closeTo(2.0, 0.001));
+      expect(cache.peek(_nodeId, fingerprint: 'fp-2'), isNull);
+      expect(cache.peek('not-a-node-id'), isNull);
+
+      final noSof = ThumbnailEntry(
+        color: const [0, 0, 0],
+        jpegBytes: Uint8List.fromList([1, 2, 3]),
+      );
+      expect(noSof.aspectRatio, 1.0);
     });
 
     test('invalid node ids throw ArgumentError', () async {
@@ -347,9 +377,14 @@ void main() {
         file.deleteSync();
       }
       expect(await harness.service.thumbnailFor(nodeId), first);
+      expect(harness.service.peekThumbnail(nodeId), isNotNull);
+      final syncFuture = harness.service.thumbnailEntryFor(nodeId);
+      expect(syncFuture, isA<SynchronousFuture<ThumbnailEntry?>>());
+      expect((await syncFuture)?.jpegBytes, first);
 
       await harness.service.delete(nodeId);
       expect(cacheFile.existsSync(), isFalse);
+      expect(harness.service.peekThumbnail(nodeId), isNull);
     });
 
     test('an unknown node has no thumbnail', () async {

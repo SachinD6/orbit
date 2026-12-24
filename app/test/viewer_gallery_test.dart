@@ -1,8 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/main.dart';
+import 'package:orbit/vault/thumbnail_cache.dart';
+import 'package:orbit/vault/vault_service.dart';
 import 'package:orbit/viewer/gallery_entry.dart';
 import 'package:orbit/viewer/viewer_screen.dart';
 
@@ -301,4 +306,207 @@ void main() {
 
     await stopUi(tester);
   });
+
+  testWidgets(
+      'progressive thumbnail placeholder preserves semanticLabel contract and swaps to full-res image',
+      (tester) async {
+    final app = await startUi(tester);
+    final entries = await _importGallery(app);
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(OrbitApp)),
+      listen: false,
+    );
+    final completers = <String, Completer<Uint8List>>{
+      for (final entry in entries) entry.nodeId: Completer<Uint8List>(),
+    };
+    final requestedIds = <String>[];
+    final fakeService = _ProgressiveVaultService(
+      db: app.db,
+      gateway: app.gateway,
+      metadataGateway: container.read(metadataGatewayProvider),
+      session: app.session,
+      clockFactory: container.read(deviceClockProvider),
+      appDirectory: container.read(appDirectoryProvider),
+      bytesCompleters: completers,
+      thumbnails: {
+        entries[0].nodeId: ThumbnailEntry(
+          color: const [120, 120, 120],
+          jpegBytes: base64Decode(_png),
+        ),
+      },
+      onReadFileBytes: requestedIds.add,
+    );
+
+    final heroTag = 'hero-${entries[0].nodeId}';
+    final navigator =
+        tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      navigator.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => ProviderScope(
+            overrides: [vaultServiceProvider.overrideWithValue(fakeService)],
+            child: ViewerScreen(
+              nodeId: entries[0].nodeId,
+              name: entries[0].name,
+              gallery: entries,
+              initialIndex: 0,
+              heroTag: heroTag,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Mid-transition frame: placeholder Hero renders immediately, semanticLabel
+    // is NOT hijacked, and only the current image is requested.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(_imageNamed(entries[0].name), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Image && widget.semanticLabel == null,
+      ),
+      findsWidgets,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Hero && widget.tag == heroTag,
+      ),
+      findsWidgets,
+    );
+    expect(requestedIds, [entries[0].nodeId]);
+
+    // After the route transition completes, neighbor preload begins.
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(requestedIds, contains(entries[1].nodeId));
+
+    // Completing full-res decryption swaps cleanly to the semantic full-res image.
+    final fullBytes = base64Decode(_png);
+    for (final completer in completers.values) {
+      completer.complete(fullBytes);
+    }
+    await tester.pumpAndSettle();
+
+    final fullImageFinder = _imageNamed(entries[0].name);
+    expect(fullImageFinder, findsOneWidget);
+    final fullImage = tester.widget<Image>(fullImageFinder);
+    expect(fullImage.gaplessPlayback, isTrue);
+    final resized = fullImage.image as ResizeImage;
+    expect(resized.width, lessThanOrEqualTo(2048));
+    expect(resized.height, lessThanOrEqualTo(2048));
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Hero && widget.tag == heroTag,
+      ),
+      findsOneWidget,
+    );
+
+    await stopUi(tester);
+  });
+
+  testWidgets(
+      'vertical drag-to-dismiss transforms smoothly, skips idle Opacity, resets, and dismisses',
+      (tester) async {
+    final app = await startUi(tester);
+    final entries = await _importGallery(app);
+    await tester.pumpAndSettle();
+
+    await _openViewer(
+      tester,
+      ViewerScreen(
+        nodeId: entries[0].nodeId,
+        name: entries[0].name,
+        gallery: entries,
+        initialIndex: 0,
+      ),
+    );
+
+    final pager = find.byKey(const ValueKey('viewer-pager'));
+    Finder ancestorOpacity() => find.ancestor(
+          of: pager,
+          matching: find.byType(Opacity),
+        );
+    double maxVerticalTranslate() {
+      final transforms = tester.widgetList<Transform>(
+        find.ancestor(
+          of: pager,
+          matching: find.byType(Transform),
+        ),
+      );
+      var maxY = 0.0;
+      for (final transform in transforms) {
+        final y = transform.transform.getTranslation().y;
+        if (y.abs() > maxY.abs()) maxY = y;
+      }
+      return maxY;
+    }
+
+    // Idle state skips Opacity wrapper (no saveLayer) and has zero offset.
+    expect(ancestorOpacity(), findsNothing);
+    expect(maxVerticalTranslate(), 0);
+
+    // Small downward drag below threshold translates and fades smoothly.
+    final start = tester.getCenter(pager);
+    final shortDrag = await tester.startGesture(start);
+    await shortDrag.moveBy(const Offset(0, 20));
+    await tester.pump();
+    await shortDrag.moveBy(const Offset(0, 20));
+    await tester.pump();
+    await shortDrag.moveBy(const Offset(0, 20));
+    await tester.pump();
+
+    expect(maxVerticalTranslate(), closeTo(60, 0.5));
+    expect(ancestorOpacity(), findsOneWidget);
+
+    // Releasing below threshold springs back to zero and removes Opacity.
+    await shortDrag.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(ViewerScreen), findsOneWidget);
+    expect(_imageNamed('one.png'), findsOneWidget);
+    expect(maxVerticalTranslate(), 0);
+    expect(ancestorOpacity(), findsNothing);
+
+    // Downward drag past threshold dismisses the viewer route.
+    final dismissDrag = await tester.startGesture(start);
+    for (var i = 0; i < 8; i++) {
+      await dismissDrag.moveBy(const Offset(0, 30));
+      await tester.pump();
+    }
+    await dismissDrag.up();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ViewerScreen), findsNothing);
+
+    await stopUi(tester);
+  });
+}
+
+class _ProgressiveVaultService extends VaultService {
+  _ProgressiveVaultService({
+    required super.db,
+    required super.gateway,
+    required super.metadataGateway,
+    required super.session,
+    required super.clockFactory,
+    super.appDirectory,
+    required this.bytesCompleters,
+    required this.thumbnails,
+    required this.onReadFileBytes,
+  });
+
+  final Map<String, Completer<Uint8List>> bytesCompleters;
+  final Map<String, ThumbnailEntry> thumbnails;
+  final ValueChanged<String> onReadFileBytes;
+
+  @override
+  Future<Uint8List> readFileBytes(String nodeId) {
+    onReadFileBytes(nodeId);
+    return bytesCompleters[nodeId]?.future ?? super.readFileBytes(nodeId);
+  }
+
+  @override
+  ThumbnailEntry? peekThumbnail(String nodeId) => thumbnails[nodeId];
 }

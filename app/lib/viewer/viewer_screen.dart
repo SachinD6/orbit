@@ -22,6 +22,7 @@ import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
 import '../ui/tokens.dart';
+import '../vault/thumbnail_cache.dart';
 import '../vault/vault_service.dart';
 import 'document_preview.dart';
 import 'document_reader.dart';
@@ -47,7 +48,7 @@ const _imageExtensions = {
 };
 
 const int _isolateThresholdBytes = 512 * 1024;
-const int _maxBytesCacheTotal = 64 * 1024 * 1024;
+const int _maxBytesCacheTotal = 32 * 1024 * 1024;
 const int _maxGalleryTransforms = 20;
 const double _zoomLockScale = 1.02;
 
@@ -116,15 +117,19 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   double _dismissLastY = 0;
   Duration _dismissLastTime = Duration.zero;
   double _dismissVelocity = 0;
-  double _dismissOffset = 0;
+  final ValueNotifier<double> _dismissOffsetNotifier = ValueNotifier<double>(0);
   double _dismissResetFrom = 0;
   double _dismissResetTo = 0;
   var _dismissCandidate = false;
   var _dismissDragging = false;
+  var _dismissActive = false;
   var _dismissUpward = false;
   var _dismissSpringActive = false;
   var _dismissCompleting = false;
   var _restoreControlsAfterDismiss = false;
+  Animation<double>? _routeAnimation;
+  var _initialPreloadScheduled = false;
+  var _initialPreloadDone = false;
 
   bool get _isImage =>
       _imageExtensions.contains(p.extension(widget.name).toLowerCase());
@@ -170,7 +175,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       final requested = match >= 0 ? match : widget.initialIndex;
       _currentIndex = requested.clamp(0, _entries.length - 1);
       _pageController = PageController(initialPage: _currentIndex);
-      _preloadAround(_currentIndex);
+      // Immediately load only the current entry; defer neighbor preload until
+      // the route transition completes.
+      _bytesFor(_entries[_currentIndex]);
     }
     _bytes = !_galleryActive &&
             mediaContentTypeFor(widget.name) == null &&
@@ -193,6 +200,77 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     unawaited(_loadViewerState());
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_galleryActive || _initialPreloadDone || _initialPreloadScheduled) {
+      return;
+    }
+    final route = ModalRoute.of(context);
+    if (route != null && route.offstage) {
+      // HeroController briefly marks a newly pushed route offstage with
+      // kAlwaysCompleteAnimation during frame-0 measurement, then restores
+      // offstage = false in its own post-frame callback. Inspect the real
+      // transition animation after that callback runs.
+      _initialPreloadScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _initialPreloadDone) return;
+        _attachOrPreload(ModalRoute.of(context), inPostFrame: true);
+      });
+      return;
+    }
+    _attachOrPreload(route, inPostFrame: false);
+  }
+
+  void _attachOrPreload(
+    ModalRoute<dynamic>? route, {
+    required bool inPostFrame,
+  }) {
+    final animation = route?.animation;
+    if (animation == null || animation.status == AnimationStatus.completed) {
+      if (inPostFrame) {
+        _initialPreloadDone = true;
+        _preloadAround(_currentIndex);
+      } else {
+        _initialPreloadScheduled = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _initialPreloadDone) return;
+          _initialPreloadDone = true;
+          _preloadAround(_currentIndex);
+        });
+      }
+    } else if (_routeAnimation != animation) {
+      _detachRouteAnimation();
+      _routeAnimation = animation;
+      animation.addStatusListener(_onRouteAnimationStatus);
+    }
+  }
+
+  void _onRouteAnimationStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) {
+      _detachRouteAnimation();
+      if (!mounted || _initialPreloadDone) return;
+      _initialPreloadDone = true;
+      _preloadAround(_currentIndex);
+    } else if (status == AnimationStatus.dismissed) {
+      _detachRouteAnimation();
+    }
+  }
+
+  void _detachRouteAnimation() {
+    _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
+    _routeAnimation = null;
+  }
+
+  void _setDismissOffset(double nextOffset) {
+    final isActive = nextOffset != 0;
+    _dismissOffsetNotifier.value = nextOffset;
+    if (_dismissActive != isActive) {
+      _dismissActive = isActive;
+      setState(() {});
+    }
+  }
+
   void _onDismissAnimation() {
     if (!mounted) return;
     final t = _dismissSpringActive
@@ -200,10 +278,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
         : Curves.easeOutCubic.transform(
             _dismissController.value.clamp(0.0, 1.0),
           );
-    setState(() {
-      _dismissOffset =
-          _dismissResetFrom + (_dismissResetTo - _dismissResetFrom) * t;
-    });
+    _setDismissOffset(
+      _dismissResetFrom + (_dismissResetTo - _dismissResetFrom) * t,
+    );
   }
 
   void _onDismissPointerDown(PointerDownEvent event) {
@@ -224,7 +301,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     _dismissLastY = event.position.dy;
     _dismissLastTime = event.timeStamp;
     _dismissVelocity = 0;
-    _dismissCandidate = _dismissOffset == 0;
+    _dismissCandidate = _dismissOffsetNotifier.value == 0;
     _dismissDragging = false;
     _dismissUpward = false;
     if (_dismissCandidate) {
@@ -267,7 +344,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     final nextOffset = _dismissUpward
         ? (delta.dy * 0.28).clamp(-72.0, 0.0)
         : (delta.dy < 0 ? 0.0 : delta.dy);
-    setState(() => _dismissOffset = nextOffset);
+    _setDismissOffset(nextOffset);
   }
 
   void _onDismissPointerUp(PointerUpEvent event) {
@@ -287,9 +364,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     _dismissUpward = false;
     _dismissCandidate = false;
     if (!wasDragging || _dismissCompleting) return;
-    if (_dismissOffset < 0) {
+    final currentOffset = _dismissOffsetNotifier.value;
+    if (currentOffset < 0) {
       final openDetails =
-          !cancelled && (_dismissOffset <= -36 || _dismissVelocity < -700);
+          !cancelled && (currentOffset <= -36 || _dismissVelocity < -700);
       _springBackDismiss();
       if (openDetails) {
         HapticFeedback.lightImpact();
@@ -300,7 +378,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     final threshold =
         (MediaQuery.sizeOf(context).height * 0.12).clamp(96.0, 180.0);
     final shouldDismiss =
-        !cancelled && (_dismissOffset > threshold || _dismissVelocity > 900);
+        !cancelled && (currentOffset > threshold || _dismissVelocity > 900);
     if (shouldDismiss) {
       unawaited(_completeDismiss());
     } else {
@@ -310,11 +388,12 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
 
   void _springBackDismiss() {
     _restoreControlsAfterDismissIfNeeded();
-    if (_dismissOffset == 0 || MediaQuery.of(context).disableAnimations) {
-      if (_dismissOffset != 0) setState(() => _dismissOffset = 0);
+    if (_dismissOffsetNotifier.value == 0 ||
+        MediaQuery.of(context).disableAnimations) {
+      if (_dismissOffsetNotifier.value != 0) _setDismissOffset(0);
       return;
     }
-    _dismissResetFrom = _dismissOffset;
+    _dismissResetFrom = _dismissOffsetNotifier.value;
     _dismissResetTo = 0;
     _dismissSpringActive = true;
     final simulation = SpringSimulation(
@@ -326,7 +405,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     _dismissController.animateWith(simulation).whenComplete(() {
       if (!mounted || !_dismissSpringActive) return;
       _dismissSpringActive = false;
-      if (_dismissOffset != 0) setState(() => _dismissOffset = 0);
+      if (_dismissOffsetNotifier.value != 0) _setDismissOffset(0);
     });
   }
 
@@ -346,7 +425,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       Navigator.of(context).maybePop();
       return;
     }
-    _dismissResetFrom = _dismissOffset;
+    _dismissResetFrom = _dismissOffsetNotifier.value;
     _dismissResetTo = MediaQuery.sizeOf(context).height;
     await _dismissController.forward(from: 0);
     if (!mounted) return;
@@ -436,9 +515,11 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
 
   @override
   void dispose() {
+    _detachRouteAnimation();
     _pageController?.dispose();
     _zoomController.dispose();
     _dismissController.dispose();
+    _dismissOffsetNotifier.dispose();
     for (final transform in _galleryTransforms.values) {
       transform.dispose();
     }
@@ -464,24 +545,33 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
             : _preview(context, bytes, canOcr);
     if (_isImage) {
       final height = MediaQuery.sizeOf(context).height;
-      final progress =
-          (_dismissOffset.clamp(0.0, double.infinity) / (height * 0.45))
-              .clamp(0.0, 1.0);
       body = Listener(
         behavior: HitTestBehavior.translucent,
         onPointerDown: _onDismissPointerDown,
         onPointerMove: _onDismissPointerMove,
         onPointerUp: _onDismissPointerUp,
         onPointerCancel: _onDismissPointerCancel,
-        child: Transform.translate(
-          offset: Offset(0, _dismissOffset),
-          child: Transform.scale(
-            scale: 1 - progress * 0.10,
-            child: Opacity(
-              opacity: 1 - progress * 0.50,
-              child: body,
-            ),
-          ),
+        child: ValueListenableBuilder<double>(
+          valueListenable: _dismissOffsetNotifier,
+          child: body,
+          builder: (context, offset, child) {
+            final progress =
+                (offset.clamp(0.0, double.infinity) / (height * 0.45))
+                    .clamp(0.0, 1.0);
+            final content = progress <= 0.001
+                ? child!
+                : Opacity(
+                    opacity: 1 - progress * 0.50,
+                    child: child,
+                  );
+            return Transform.translate(
+              offset: Offset(0, offset),
+              child: Transform.scale(
+                scale: 1 - progress * 0.10,
+                child: content,
+              ),
+            );
+          },
         ),
       );
     }
@@ -559,7 +649,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     return PageView.builder(
       key: const ValueKey('viewer-pager'),
       controller: _pageController,
-      physics: _zoomed || _deleting || _dismissOffset != 0
+      physics: _zoomed || _deleting || _dismissActive
           ? const NeverScrollableScrollPhysics()
           : null,
       scrollBehavior: ScrollConfiguration.of(context).copyWith(
@@ -588,6 +678,17 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
         }
         final bytes = snapshot.data;
         if (bytes == null) {
+          final thumb =
+              ref.read(vaultServiceProvider).peekThumbnail(entry.nodeId);
+          if (thumb != null) {
+            return _thumbnailPlaceholder(
+              context,
+              thumb,
+              heroTag: widget.heroTag != null && entry.nodeId == widget.nodeId
+                  ? widget.heroTag
+                  : null,
+            );
+          }
           return Center(
             child: Semantics(
               label: l10n.viewerOpeningFile,
@@ -1341,7 +1442,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                     GlassSurface(
                       borderRadius:
                           const BorderRadius.all(Radius.circular(999)),
-                      blur: 16,
+                      blur: 0,
                       tint: surface,
                       opacity: darkChrome ? 0.78 : 0.94,
                       border: Border.all(color: border),
@@ -1375,7 +1476,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                     GlassSurface(
                       borderRadius:
                           const BorderRadius.all(Radius.circular(999)),
-                      blur: 16,
+                      blur: 0,
                       tint: surface,
                       opacity: darkChrome ? 0.78 : 0.94,
                       border: Border.all(color: border),
@@ -1463,7 +1564,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                       child: GlassSurface(
                         borderRadius:
                             const BorderRadius.all(Radius.circular(999)),
-                        blur: 16,
+                        blur: 0,
                         tint: OrbitViewerColors.menu,
                         opacity: 0.92,
                         border: Border.all(color: OrbitViewerColors.divider),
@@ -1579,7 +1680,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       child: ExcludeSemantics(
         child: GlassSurface(
           borderRadius: BorderRadius.circular(OrbitRadii.full),
-          blur: 8,
+          blur: 0,
           tint: Colors.black,
           opacity: 0.42,
           border: Border.all(color: Colors.white.withOpacity(0.16)),
@@ -1640,6 +1741,17 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     }
     final bytes = snapshot.data;
     if (bytes == null) {
+      if (_isImage) {
+        final thumb =
+            ref.read(vaultServiceProvider).peekThumbnail(widget.nodeId);
+        if (thumb != null) {
+          return _thumbnailPlaceholder(
+            context,
+            thumb,
+            heroTag: widget.heroTag,
+          );
+        }
+      }
       return Center(
         child: Semantics(
           label: l10n.viewerOpeningFile,
@@ -1659,6 +1771,31 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     return _DocumentBody(name: _currentName, bytes: bytes);
   }
 
+  Widget _thumbnailPlaceholder(
+    BuildContext context,
+    ThumbnailEntry entry, {
+    String? heroTag,
+  }) {
+    final l10n = context.l10n;
+    // Intentionally omit semanticLabel so tests and semantics only match the
+    // full-resolution image once decrypted.
+    Widget placeholder = Image.memory(
+      entry.jpegBytes,
+      fit: BoxFit.contain,
+      gaplessPlayback: true,
+      excludeFromSemantics: true,
+      errorBuilder: (context, error, stack) =>
+          const CircularProgressIndicator(color: Colors.white),
+    );
+    if (heroTag != null) {
+      placeholder = Hero(tag: heroTag, child: placeholder);
+    }
+    return Semantics(
+      label: l10n.viewerOpeningFile,
+      child: Center(child: placeholder),
+    );
+  }
+
   Widget _previewImage(
     BuildContext context,
     Uint8List bytes,
@@ -1666,10 +1803,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   ) {
     final size = MediaQuery.sizeOf(context);
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    // Two device pixels per logical pixel keeps pinch zoom sharp without
-    // decoding full camera resolution into memory.
-    final maxWidth = (size.width * dpr * 2).round().clamp(1, 4096);
-    final maxHeight = (size.height * dpr * 2).round().clamp(1, 4096);
+    // Cap decoded dimensions to screen device pixels (max 2048) to keep memory
+    // bounded and frame decoding fast.
+    final maxWidth = (size.width * dpr).round().clamp(1, 2048);
+    final maxHeight = (size.height * dpr).round().clamp(1, 2048);
     return Image(
       image: ResizeImage(
         MemoryImage(bytes),
@@ -1679,6 +1816,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       ),
       semanticLabel: semanticLabel,
       fit: BoxFit.contain,
+      gaplessPlayback: true,
       errorBuilder: (context, error, stack) => _previewMessage(
         context,
         OrbitGlyph.image,

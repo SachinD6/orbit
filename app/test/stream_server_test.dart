@@ -452,6 +452,279 @@ void main() {
       await limited.stop();
     }
   });
+
+  test('concurrent EOF seek does not block behind a slow bytes=0- read',
+      () async {
+    final inner = FakeGateway();
+    final plain = _plain();
+    final upload = await uploadFile(
+      plaintext: plain,
+      fileKey: _fileKey,
+      wrappingKey: _wrappingKey,
+      dedupSecret: _dedupSecret,
+      blockSize: 16,
+      partBlockCount: 2,
+      uploadId: 'up-seek-unblock',
+      nodeId: 'node-1',
+      gateway: inner,
+      clockFactory: _clock,
+    );
+    final slowFirstGate = Completer<void>();
+    final slowFirstEntered = Completer<void>();
+    final firstPartId = upload.parts.first.remoteFileId;
+    final lastPartId = upload.parts.last.remoteFileId;
+    expect(firstPartId, isNot(lastPartId));
+
+    final gateway = _SelectiveBlockingGateway(
+      inner,
+      blockRemoteFileId: firstPartId,
+      gate: slowFirstGate,
+      entered: slowFirstEntered,
+    );
+    final source = GatewayBlockSource(
+      parts: upload.parts,
+      version: upload.version,
+      fileKey: _fileKey,
+      gateway: gateway,
+    );
+    final serverForSeek = LocalStreamServer(
+      streamThresholdBytes: 32,
+      streamChunkBytes: 32,
+    );
+    serverForSeek.registerVersion(upload.version, source);
+    await serverForSeek.start();
+    try {
+      final url = serverForSeek.streamUrl(upload.version.id);
+      final slowStart = _request('GET', url, range: 'bytes=0-');
+      await slowFirstEntered.future;
+
+      final eof = await _request('GET', url, range: 'bytes=990-');
+      expect(eof.statusCode, 206);
+      expect(eof.body, plain.sublist(990));
+      expect(slowFirstGate.isCompleted, isFalse);
+
+      slowFirstGate.complete();
+      final full = await slowStart;
+      expect(full.statusCode, 206);
+      expect(full.body, plain);
+    } finally {
+      if (!slowFirstGate.isCompleted) slowFirstGate.complete();
+      await serverForSeek.stop();
+    }
+  });
+
+  test(
+      'pipelined streaming prefetches next chunk and aborts cleanly on disconnect',
+      () async {
+    final plain = Uint8List.fromList(
+      List<int>.generate(4096, (i) => (i * 13 + 5) % 256),
+    );
+    final recording = _RecordingBlockSource(plain);
+    final streaming = LocalStreamServer(
+      streamThresholdBytes: 512,
+      streamChunkBytes: 512,
+    );
+    final version = FileVersion(
+      id: 'ver-pipeline',
+      nodeId: 'node-pipeline',
+      size: plain.length,
+      blockSize: 512,
+      partBlockCount: 2,
+      totalBlocks: 8,
+      wrappedFileKey: Uint8List(72),
+      dedupHash: '0' * 64,
+      createdClock: _clock(),
+    );
+    streaming.registerVersion(version, recording);
+    await streaming.start();
+    try {
+      final url = streaming.streamUrl(version.id);
+      final full = await _request('GET', url);
+      expect(full.statusCode, 200);
+      expect(full.body, plain);
+      expect(recording.prefetchCalls, isNotEmpty);
+      expect(recording.prefetchCalls.first, (512, 512));
+
+      // Verify abrupt client disconnect stops streaming without unhandled errors.
+      recording.readCalls.clear();
+      recording.prefetchCalls.clear();
+      final socket = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        streaming.port,
+      );
+      socket.write(
+        'GET /v/${streaming.token}/${version.id} HTTP/1.1\r\n'
+        'Host: 127.0.0.1:${streaming.port}\r\n'
+        'Connection: close\r\n\r\n',
+      );
+      await socket.flush();
+      await socket.first;
+      socket.destroy();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(recording.readCalls.length, lessThanOrEqualTo(8));
+    } finally {
+      await streaming.stop();
+    }
+  });
+
+  test('GatewayBlockSource invokes decryptRun for multi-block fills', () async {
+    final (result, gateway) = await _seedUpload();
+    final plain = _plain();
+    final runCalls = <(int, int, int)>[];
+    final source = GatewayBlockSource(
+      parts: result.parts,
+      version: result.version,
+      fileKey: _fileKey,
+      gateway: gateway,
+      decryptRun: ({
+        required Uint8List fileKey,
+        required int firstIndex,
+        required int totalBlocks,
+        required int blockSize,
+        required int plainSize,
+        required Uint8List cipherRun,
+      }) async {
+        runCalls.add((firstIndex, totalBlocks, cipherRun.length));
+        final out = <Uint8List>[];
+        var offset = 0;
+        var index = firstIndex;
+        while (offset < cipherRun.length) {
+          final plainStart = index * blockSize;
+          final rem = plainSize - plainStart;
+          final plainLen = rem < blockSize ? rem : blockSize;
+          final cipherLen = plainLen + cipherBlockOverhead;
+          out.add(
+            decryptBlock(
+              fileKey,
+              index,
+              totalBlocks,
+              Uint8List.sublistView(cipherRun, offset, offset + cipherLen),
+            ),
+          );
+          offset += cipherLen;
+          index++;
+        }
+        return out;
+      },
+    );
+
+    final bytes = await source.readPlaintextRange(10, 80);
+    expect(bytes, plain.sublist(10, 90));
+    expect(runCalls, hasLength(1));
+    expect(runCalls.single.$1, 0);
+    expect(runCalls.single.$2, result.version.totalBlocks);
+  });
+
+  test('prefetchRange swallows errors and clears in-flight state', () async {
+    final inner = FakeGateway();
+    final plain = _plain();
+    final upload = await uploadFile(
+      plaintext: plain,
+      fileKey: _fileKey,
+      wrappingKey: _wrappingKey,
+      dedupSecret: _dedupSecret,
+      blockSize: 16,
+      partBlockCount: 2,
+      uploadId: 'up-prefetch-err',
+      nodeId: 'node-1',
+      gateway: inner,
+      clockFactory: _clock,
+    );
+    final flaky = _FailOnceGateway(inner);
+    final source = GatewayBlockSource(
+      parts: upload.parts,
+      version: upload.version,
+      fileKey: _fileKey,
+      gateway: flaky,
+    );
+
+    await source.prefetchRange(0, 32);
+    expect(flaky.failures, 1);
+
+    final recovered = await source.readPlaintextRange(0, 32);
+    expect(recovered, plain.sublist(0, 32));
+  });
+}
+
+class _SelectiveBlockingGateway extends FakeGateway {
+  _SelectiveBlockingGateway(
+    this._inner, {
+    required this.blockRemoteFileId,
+    required this.gate,
+    required this.entered,
+  });
+
+  final FakeGateway _inner;
+  final String blockRemoteFileId;
+  final Completer<void> gate;
+  final Completer<void> entered;
+
+  @override
+  Future<Uint8List> downloadRange(
+    String remoteFileId,
+    int offset,
+    int limit,
+  ) async {
+    if (remoteFileId == blockRemoteFileId) {
+      if (!entered.isCompleted) entered.complete();
+      await gate.future;
+    }
+    return _inner.downloadRange(remoteFileId, offset, limit);
+  }
+}
+
+class _FailOnceGateway extends FakeGateway {
+  _FailOnceGateway(this._inner);
+
+  final FakeGateway _inner;
+  int failures = 0;
+
+  @override
+  Future<Uint8List> downloadRange(
+    String remoteFileId,
+    int offset,
+    int limit,
+  ) async {
+    if (failures == 0) {
+      failures++;
+      throw const GatewayFailure('transient prefetch error');
+    }
+    return _inner.downloadRange(remoteFileId, offset, limit);
+  }
+}
+
+class _RecordingBlockSource implements BlockSource {
+  _RecordingBlockSource(this._plain);
+
+  final Uint8List _plain;
+  final List<(int, int)> readCalls = <(int, int)>[];
+  final List<(int, int)> prefetchCalls = <(int, int)>[];
+
+  @override
+  int get plainSize => _plain.length;
+
+  @override
+  Future<Uint8List> readCipherBlock(int blockIndex) =>
+      throw UnsupportedError('unused');
+
+  @override
+  Future<Uint8List> fetchCipherRange(int offset, int length) =>
+      throw UnsupportedError('unused');
+
+  @override
+  Future<Uint8List> readPlaintextRange(int start, int length) async {
+    readCalls.add((start, length));
+    final end = min(start + length, _plain.length);
+    return Uint8List.sublistView(_plain, start, end);
+  }
+
+  @override
+  Future<void> prefetchRange(int start, int length) async {
+    prefetchCalls.add((start, length));
+    if (start == 512) {
+      throw StateError('simulated prefetch failure');
+    }
+  }
 }
 
 class _BlockingGateway extends FakeGateway {

@@ -81,6 +81,25 @@ String vaultLocationFor(
       : l10n.commonVaultPath(parts.join(' / '));
 }
 
+String _vaultLocationForRows(
+  String? folderId,
+  Map<String, NodeRow> nodesById,
+  AppLocalizations l10n,
+) {
+  final parts = <String>[];
+  var current = folderId;
+  final seen = <String>{};
+  while (current != null && seen.add(current)) {
+    final node = nodesById[current];
+    if (node == null) break;
+    parts.insert(0, node.name);
+    current = node.parentId;
+  }
+  return parts.isEmpty
+      ? l10n.settingsVaultSection
+      : l10n.commonVaultPath(parts.join(' / '));
+}
+
 enum NodeAction {
   openWith,
   share,
@@ -939,6 +958,37 @@ class RecentGroup {
   final List<NodeRow> rows;
 }
 
+class _CachedMasonryGroup {
+  const _CachedMasonryGroup({
+    required this.columns,
+    required this.width,
+    required this.ids,
+    required this.ratios,
+    required this.layout,
+    required this.cells,
+  });
+
+  final int columns;
+  final double width;
+  final List<String> ids;
+  final List<double> ratios;
+  final OrbitMasonryLayout layout;
+  final List<OrbitMasonryCell?> cells;
+
+  bool matches(
+      int columns, double width, List<String> ids, List<double> ratios) {
+    if (this.columns != columns ||
+        this.width != width ||
+        this.ids.length != ids.length) {
+      return false;
+    }
+    for (var i = 0; i < ids.length; i++) {
+      if (this.ids[i] != ids[i] || this.ratios[i] != ratios[i]) return false;
+    }
+    return true;
+  }
+}
+
 /// Groups newest-first files by calendar day, newest day first.
 List<RecentGroup> groupRecentFiles(
   List<NodeRow> rows, {
@@ -978,6 +1028,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
   final _scrollController = ScrollController();
   final _headerKeys = <String, GlobalKey>{};
   final Set<String> _selected = <String>{};
+  final Map<String, _CachedMasonryGroup> _masonryCache = {};
   Key? _selectionBusyKey;
   var _selectionActionInFlight = false;
   var _grid = true;
@@ -1097,10 +1148,10 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
   Future<void> _openMenu(NodeRow row) async {
     final l10n = context.l10n;
     final db = ref.read(databaseProvider);
-    final nodes = await db.allNodes();
-    final location = vaultLocationFor(
+    final nodes = await db.ancestorNodesFor([row.parentId]);
+    final location = _vaultLocationForRows(
       row.parentId,
-      {for (final node in nodes) node.id: node},
+      nodes,
       l10n,
     );
     final size = row.kind == NodeKind.fileNode.index
@@ -1250,8 +1301,11 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
             labelFor: (date) => '${monthShort(l10n, date.month)} ${date.year}',
             child: OrbitScrollActivityTracker(
               onDraggingChanged: (dragging) {
-                if (_isDragging != dragging && mounted) {
+                if (_isDragging == dragging || !mounted) return;
+                if (_selected.isNotEmpty) {
                   setState(() => _isDragging = dragging);
+                } else {
+                  _isDragging = dragging;
                 }
               },
               child: OrbitExpandableHeaderSnap(
@@ -1333,16 +1387,6 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
 
   Widget _actionCapsule({required bool showViewToggle}) {
     final l10n = context.l10n;
-    final jobs = ref.watch(transferJobsProvider).valueOrNull;
-    final active = jobs == null
-        ? 0
-        : jobs
-            .where((row) =>
-                row.state == JobState.active.index ||
-                row.state == JobState.queued.index ||
-                row.state == JobState.paused.index ||
-                row.state == JobState.failed.index)
-            .length;
     return Material(
       color: OrbitColors.surfaceRaised,
       clipBehavior: Clip.antiAlias,
@@ -1372,27 +1416,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
               color: OrbitColors.hairline,
             ),
           ],
-          Semantics(
-            label: l10n.transfersTitle,
-            button: true,
-            child: IconButton(
-              key: const ValueKey('open-transfers'),
-              tooltip: l10n.transfersTitle,
-              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-              padding: EdgeInsets.zero,
-              onPressed: () {
-                HapticFeedback.selectionClick();
-                ref.read(transfersOpenProvider.notifier).state = true;
-              },
-              icon: Badge(
-                isLabelVisible: active > 0,
-                backgroundColor: OrbitColors.accent,
-                textColor: OrbitColors.onAccent,
-                label: Text('$active'),
-                child: const OrbitIcon(OrbitGlyph.swapVert, size: 21),
-              ),
-            ),
-          ),
+          const _RecentTransfersButton(),
         ],
       ),
     );
@@ -1527,6 +1551,86 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     );
   }
 
+  _CachedMasonryGroup _masonryFor(
+    RecentGroup group,
+    int columns,
+    double width,
+    Map<String, double> aspects,
+  ) {
+    final ids = [for (final row in group.rows) row.id];
+    final ratios = [for (final id in ids) aspects[id] ?? 1.0];
+    final cached = _masonryCache[group.title];
+    if (cached != null && cached.matches(columns, width, ids, ratios)) {
+      return cached;
+    }
+    final layout = OrbitMasonryLayout.compute(
+      itemCount: ids.length,
+      columns: columns,
+      width: width,
+      spacing: 4,
+      aspectRatioAt: (index) => ratios[index],
+    );
+    final cells = List<OrbitMasonryCell?>.filled(ids.length, null);
+    for (final cell in layout.cells) {
+      if (cell.index >= 0 && cell.index < cells.length) {
+        cells[cell.index] = cell;
+      }
+    }
+    final next = _CachedMasonryGroup(
+      columns: columns,
+      width: width,
+      ids: ids,
+      ratios: ratios,
+      layout: layout,
+      cells: cells,
+    );
+    _masonryCache[group.title] = next;
+    return next;
+  }
+
+  Widget _gridSliver(
+    BuildContext context,
+    RecentGroup group,
+    int columns,
+    double layoutWidth,
+    Map<String, int> sizes,
+    Map<String, double> aspects,
+    ThumbnailLoader loadThumbnail,
+    List<GalleryEntry> gallery,
+    Map<String, int> galleryIndex,
+    bool selecting,
+  ) {
+    final cached = _masonryFor(group, columns, layoutWidth, aspects);
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      sliver: OrbitMasonrySliver(
+        layout: cached.layout,
+        itemBuilder: (context, index) {
+          final row = group.rows[index];
+          final cell = cached.cells[index];
+          return OrbitPhotoTile(
+            key: ValueKey('recent-file-${row.id}'),
+            nodeId: row.id,
+            name: row.name,
+            bytes: sizes[row.id],
+            isVideo: matchesFileFilter(row.name, FileFilter.videos),
+            loadThumbnail: loadThumbnail,
+            aspectRatio: aspects[row.id] ?? 1.0,
+            cellWidth: cell?.width,
+            cellHeight: cell?.height,
+            onAspectRatio: (ratio) =>
+                rememberThumbnailAspect(ref, row.id, ratio),
+            heroTag: 'recent-${row.id}',
+            selecting: selecting,
+            selected: _selected.contains(row.id),
+            onTap: () => _onRowTap(row, gallery, galleryIndex, selecting),
+            onLongPress: () => _toggleSelected(row.id),
+          );
+        },
+      ),
+    );
+  }
+
   List<Widget> _gridSlivers(
     BuildContext context,
     List<RecentGroup> groups,
@@ -1545,43 +1649,21 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                 ? 4
                 : 3;
     final aspects = ref.watch(thumbnailAspectProvider);
-
-    Widget tileFor(NodeRow row) {
-      return OrbitPhotoTile(
-        key: ValueKey('recent-file-${row.id}'),
-        nodeId: row.id,
-        name: row.name,
-        bytes: sizes[row.id],
-        isVideo: matchesFileFilter(row.name, FileFilter.videos),
-        loadThumbnail: loadThumbnail,
-        aspectRatio: aspects[row.id] ?? 1.0,
-        onAspectRatio: (ratio) => rememberThumbnailAspect(ref, row.id, ratio),
-        heroTag: 'recent-${row.id}',
-        selecting: selecting,
-        selected: _selected.contains(row.id),
-        onTap: () => _onRowTap(row, gallery, galleryIndex, selecting),
-        onLongPress: () => _toggleSelected(row.id),
-      );
-    }
-
+    final layoutWidth = (width - 8).clamp(0.0, double.infinity).toDouble();
     return [
       for (final group in groups) ...[
         _header(context, group),
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          sliver: OrbitMasonrySliver(
-            layout: OrbitMasonryLayout.compute(
-              itemCount: group.rows.length,
-              columns: columns,
-              width: (width - 8).clamp(0.0, double.infinity),
-              spacing: 4,
-              aspectRatioAt: (index) {
-                final row = group.rows[index];
-                return aspects[row.id] ?? 1.0;
-              },
-            ),
-            itemBuilder: (context, index) => tileFor(group.rows[index]),
-          ),
+        _gridSliver(
+          context,
+          group,
+          columns,
+          layoutWidth,
+          sizes,
+          aspects,
+          loadThumbnail,
+          gallery,
+          galleryIndex,
+          selecting,
         ),
       ],
     ];
@@ -1599,30 +1681,32 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     return [
       for (final group in groups) ...[
         _header(context, group),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              OrbitSpacing.four,
-              0,
-              OrbitSpacing.four,
-              OrbitSpacing.two,
-            ),
-            child: OrbitCard(
-              child: Column(
-                children: [
-                  for (var i = 0; i < group.rows.length; i++) ...[
-                    if (i > 0) const OrbitRowDivider(indent: 68),
-                    _row(
-                      context,
-                      group.rows[i],
-                      sizes[group.rows[i].id],
-                      loadThumbnail,
-                      gallery,
-                      galleryIndex,
-                      selecting,
-                    ),
-                  ],
-                ],
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(
+            OrbitSpacing.four,
+            0,
+            OrbitSpacing.four,
+            OrbitSpacing.two,
+          ),
+          sliver: OrbitCard.sliver(
+            sliver: SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  if (index.isOdd) {
+                    return const OrbitRowDivider(indent: 68);
+                  }
+                  final row = group.rows[index ~/ 2];
+                  return _row(
+                    context,
+                    row,
+                    sizes[row.id],
+                    loadThumbnail,
+                    gallery,
+                    galleryIndex,
+                    selecting,
+                  );
+                },
+                childCount: group.rows.length * 2 - 1,
               ),
             ),
           ),
@@ -1723,6 +1807,46 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RecentTransfersButton extends ConsumerWidget {
+  const _RecentTransfersButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final jobs = ref.watch(transferJobsProvider).valueOrNull;
+    final active = jobs == null
+        ? 0
+        : jobs
+            .where((row) =>
+                row.state == JobState.active.index ||
+                row.state == JobState.queued.index ||
+                row.state == JobState.paused.index ||
+                row.state == JobState.failed.index)
+            .length;
+    return Semantics(
+      label: l10n.transfersTitle,
+      button: true,
+      child: IconButton(
+        key: const ValueKey('open-transfers'),
+        tooltip: l10n.transfersTitle,
+        constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+        padding: EdgeInsets.zero,
+        onPressed: () {
+          HapticFeedback.selectionClick();
+          ref.read(transfersOpenProvider.notifier).state = true;
+        },
+        icon: Badge(
+          isLabelVisible: active > 0,
+          backgroundColor: OrbitColors.accent,
+          textColor: OrbitColors.onAccent,
+          label: Text('$active'),
+          child: const OrbitIcon(OrbitGlyph.swapVert, size: 21),
         ),
       ),
     );

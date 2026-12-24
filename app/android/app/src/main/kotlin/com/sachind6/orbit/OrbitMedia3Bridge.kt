@@ -26,6 +26,7 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import io.flutter.plugin.common.BinaryMessenger
@@ -39,12 +40,21 @@ import kotlin.math.roundToInt
  * fetches the range from Telegram. Keep the player's read timeout above the
  * gateway's 60 second download timeout so slow remote ranges do not fail early.
  */
+@OptIn(UnstableApi::class)
 internal fun orbitStreamMediaSourceFactory(): DefaultMediaSourceFactory {
     val httpFactory = DefaultHttpDataSource.Factory()
         .setConnectTimeoutMs(15_000)
         .setReadTimeoutMs(120_000)
         .setAllowCrossProtocolRedirects(false)
     return DefaultMediaSourceFactory(httpFactory)
+}
+
+@OptIn(UnstableApi::class)
+internal fun orbitStreamLoadControl(): DefaultLoadControl {
+    return DefaultLoadControl.Builder()
+        .setBufferDurationsMs(15_000, 50_000, 500, 1_500)
+        .setPrioritizeTimeOverSizeThresholds(true)
+        .build()
 }
 
 @OptIn(UnstableApi::class)
@@ -94,10 +104,12 @@ class OrbitMedia3Bridge(
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            syncTicker()
             scheduleEmit()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            syncTicker()
             scheduleEmit()
         }
 
@@ -123,11 +135,11 @@ class OrbitMedia3Bridge(
         override fun run() {
             if (disposed || !tickerRunning) return
             val current = player
-            if (current != null &&
-                (current.isPlaying || current.playbackState == Player.STATE_BUFFERING)
-            ) {
-                emitStateNow()
+            if (!shouldRunTicker(current)) {
+                stopTicker()
+                return
             }
+            emitStateNow()
             if (tickerRunning) {
                 mainHandler.postDelayed(this, POSITION_UPDATE_MS)
             }
@@ -224,6 +236,7 @@ class OrbitMedia3Bridge(
                 .build()
             val exo = ExoPlayer.Builder(appContext)
                 .setMediaSourceFactory(orbitStreamMediaSourceFactory())
+                .setLoadControl(orbitStreamLoadControl())
                 .setAudioAttributes(attributes, true)
                 .setHandleAudioBecomingNoisy(true)
                 .build()
@@ -265,7 +278,6 @@ class OrbitMedia3Bridge(
             } catch (_: Exception) {
                 // Surface can be unavailable until the first frame.
             }
-            startTicker()
             result.success(textureId)
         } catch (_: Exception) {
             try {
@@ -338,6 +350,7 @@ class OrbitMedia3Bridge(
         exo.playWhenReady = autoPlay
         exo.prepare()
         refreshTracks(exo)
+        syncTicker()
         scheduleEmit()
         result.success(true)
     }
@@ -731,10 +744,29 @@ class OrbitMedia3Bridge(
         }
     }
 
+    private fun shouldRunTicker(exo: Player?): Boolean {
+        if (disposed || exo == null) return false
+        return exo.isPlaying || exo.playbackState == Player.STATE_BUFFERING
+    }
+
+    private fun syncTicker() {
+        if (shouldRunTicker(player)) {
+            startTicker()
+        } else {
+            stopTicker()
+        }
+    }
+
     private fun startTicker() {
-        if (tickerRunning) return
+        if (disposed || tickerRunning) return
         tickerRunning = true
         mainHandler.postDelayed(positionTicker, POSITION_UPDATE_MS)
+    }
+
+    private fun stopTicker() {
+        if (!tickerRunning) return
+        tickerRunning = false
+        mainHandler.removeCallbacks(positionTicker)
     }
 
     private fun scheduleEmit() {
@@ -807,15 +839,17 @@ class OrbitMedia3Bridge(
         } catch (_: Exception) {
             return emptyList()
         }
+        if (cues.isEmpty()) return emptyList()
         val texts = ArrayList<String>(cues.size)
         for (cue in cues) {
             val text = cue.text?.toString()?.trim()
             if (!text.isNullOrEmpty()) texts.add(text)
         }
-        return texts
+        return if (texts.isEmpty()) emptyList() else texts
     }
 
     private fun releasePlayerInternal() {
+        stopTicker()
         tickerRunning = false
         applyKeepScreenOn(false)
         mainHandler.removeCallbacks(positionTicker)

@@ -19,8 +19,8 @@ const String _indexFileName = 'index.json';
 /// * `gateway/parts/<remoteFileId>.part`
 /// * `gateway/index.json`
 ///
-/// File operations are synchronous because the local demo backend writes
-/// small parts and the widget tests drive it without a real event loop.
+/// File operations stay synchronous on host tests and use async I/O on Android
+/// so part writes and index updates do not block the UI isolate.
 class LocalGateway implements TelegramGateway, PartDeletionGateway {
   LocalGateway._(this._gatewayDirectory, this._partsDirectory);
 
@@ -30,6 +30,7 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
 
   final Map<String, Map<int, PartRef>> _uploads = {};
   int _nextMessageId = 1;
+  Future<void> _indexWriteChain = Future<void>.value();
 
   static Future<LocalGateway> open(Directory root) async {
     final gateway = Directory(p.join(root.path, 'gateway'));
@@ -53,6 +54,9 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
     int partCount,
     List<int> bytes,
   ) async {
+    if (Platform.isAndroid) {
+      return _sendPartAndroid(uploadId, partNumber, bytes);
+    }
     final existing = _uploads[uploadId]?[partNumber];
     if (existing != null) return existing;
 
@@ -93,11 +97,69 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
     return ref;
   }
 
+  Future<PartRef> _sendPartAndroid(
+    String uploadId,
+    int partNumber,
+    List<int> bytes,
+  ) async {
+    final existing = _uploads[uploadId]?[partNumber];
+    if (existing != null) return existing;
+
+    final messageId = _nextMessageId;
+    _nextMessageId = messageId + 1;
+    final remoteFileId = _randomHex(16);
+    final ref = PartRef(
+      versionId: '',
+      partNumber: partNumber,
+      chatId: localChatId,
+      messageId: messageId,
+      remoteFileId: remoteFileId,
+      remoteUniqueId: 'local-$remoteFileId',
+      offset: 0,
+      size: bytes.length,
+      blockCount: 0,
+    );
+    final partFile = File(p.join(_partsDirectory.path, '$remoteFileId.part'));
+    final partTemp = File('${partFile.path}.tmp');
+    await _writeTempPartAsync(partTemp, bytes);
+    try {
+      await partTemp.rename(partFile.path);
+    } on FileSystemException catch (error) {
+      await _deleteQuietlyAsync(partTemp);
+      throw GatewayFailure('local part rename failed: ${error.message}');
+    }
+
+    _uploads.putIfAbsent(uploadId, () => {})[partNumber] = ref;
+    try {
+      await _writeIndexAsync();
+    } on Object {
+      _uploads[uploadId]?.remove(partNumber);
+      if (_uploads[uploadId]?.isEmpty ?? false) _uploads.remove(uploadId);
+      await _deleteQuietlyAsync(partFile);
+      try {
+        await _writeIndexAsync();
+      } on Object {
+        // Keep the original failure; the next write retries from memory.
+      }
+      throw GatewayFailure('local index write failed for upload $uploadId');
+    }
+    return ref;
+  }
+
   void _writeTempPart(File temp, List<int> bytes) {
     try {
       temp.writeAsBytesSync(bytes, flush: true);
     } on FileSystemException catch (error) {
       _deleteQuietly(temp);
+      throw GatewayFailure('local part write failed: ${error.message}');
+    }
+  }
+
+  Future<void> _writeTempPartAsync(File temp, List<int> bytes) async {
+    try {
+      await temp.writeAsBytes(bytes);
+    } on FileSystemException catch (error) {
+      await _deleteQuietlyAsync(temp);
       throw GatewayFailure('local part write failed: ${error.message}');
     }
   }
@@ -113,6 +175,31 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
     }
     _checkRemoteId(remoteFileId);
     final file = File(p.join(_partsDirectory.path, '$remoteFileId.part'));
+    if (Platform.isAndroid) {
+      if (!await file.exists()) {
+        throw GatewayFailure('unknown local part $remoteFileId');
+      }
+      final length = await file.length();
+      if (offset > length || offset + limit > length) {
+        throw GatewayFailure(
+          'short read on $remoteFileId: wanted $offset+$limit of $length',
+        );
+      }
+      if (limit == 0) return Uint8List(0);
+      final raf = await file.open();
+      try {
+        await raf.setPosition(offset);
+        final bytes = await raf.read(limit);
+        if (bytes.length != limit) {
+          throw GatewayFailure(
+            'short read on $remoteFileId: got ${bytes.length} of $limit',
+          );
+        }
+        return bytes;
+      } finally {
+        await raf.close();
+      }
+    }
     if (!file.existsSync()) {
       throw GatewayFailure('unknown local part $remoteFileId');
     }
@@ -169,10 +256,19 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
     }
     if (indexChanged) {
       _uploads.removeWhere((_, upload) => upload.isEmpty);
-      _writeIndex();
+      if (Platform.isAndroid) {
+        await _writeIndexAsync();
+      } else {
+        _writeIndex();
+      }
     }
     for (final id in ids) {
-      _deleteQuietly(File(p.join(_partsDirectory.path, '$id.part')));
+      final partFile = File(p.join(_partsDirectory.path, '$id.part'));
+      if (Platform.isAndroid) {
+        await _deleteQuietlyAsync(partFile);
+      } else {
+        _deleteQuietly(partFile);
+      }
     }
   }
 
@@ -250,6 +346,23 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
     }
   }
 
+  Future<void> _writeIndexAsync() {
+    final write = _indexWriteChain.then((_) => _writeIndexFileAsync());
+    _indexWriteChain = write.then<void>((_) {}, onError: (Object _) {});
+    return write;
+  }
+
+  Future<void> _writeIndexFileAsync() async {
+    final temp = File('${_indexFile.path}.tmp');
+    try {
+      await temp.writeAsString(jsonEncode(_indexJson()));
+      await temp.rename(_indexFile.path);
+    } on FileSystemException catch (error) {
+      await _deleteQuietlyAsync(temp);
+      throw GatewayFailure('local index write failed: ${error.message}');
+    }
+  }
+
   Map<String, Object?> _indexJson() => {
         'format': _indexFormat,
         'nextMessageId': _nextMessageId,
@@ -293,6 +406,14 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
   void _deleteQuietly(File file) {
     try {
       if (file.existsSync()) file.deleteSync();
+    } on FileSystemException {
+      // A leftover temp file is harmless; the index never references it.
+    }
+  }
+
+  Future<void> _deleteQuietlyAsync(File file) async {
+    try {
+      if (await file.exists()) await file.delete();
     } on FileSystemException {
       // A leftover temp file is harmless; the index never references it.
     }

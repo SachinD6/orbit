@@ -402,6 +402,10 @@ class TransferQueue {
   Future<void> _bundleChain = Future<void>.value();
 
   final List<_PendingSleep> _sleepTimers = [];
+  static const Duration snapshotFlushDelay = Duration(seconds: 2);
+  Timer? _snapshotFlushTimer;
+  bool _snapshotFlushPending = false;
+  Future<void> _snapshotFlushInFlight = Future<void>.value();
   Future<void> _serial = Future<void>.value();
   Future<void>? _startFuture;
   Future<void>? _pumpFuture;
@@ -433,6 +437,7 @@ class TransferQueue {
   Future<void> freezeForMigration() async {
     if (_disposed || _frozen) return;
     _frozen = true;
+    _cancelSnapshotFlushTimer();
     _cancelSleepTimers();
     final pump = _pumpFuture;
     if (pump != null) {
@@ -469,6 +474,7 @@ class TransferQueue {
       await chain;
       if (identical(chain, _bundleChain)) break;
     }
+    await _flushPendingSnapshotNow();
   }
 
   /// Resumes queued work and any jobs paused by [freezeForMigration].
@@ -1281,6 +1287,8 @@ class TransferQueue {
               activeInputs,
               gateway: _floodGateway,
             );
+            _snapshotFlushPending = false;
+            _cancelSnapshotFlushTimer();
           }
           await _synchronized(() async {
             final rows = await _db.jobsNow();
@@ -1615,6 +1623,7 @@ class TransferQueue {
         timer.cancel();
       }
       _bundleIdleTimers.clear();
+      _cancelSnapshotFlushTimer();
       _cancelSleepTimers();
     }
     await _pumpFuture;
@@ -1633,6 +1642,7 @@ class TransferQueue {
     if (staging.isNotEmpty) {
       await Future.wait(staging.map((future) => future.catchError((_) {})));
     }
+    await _flushPendingSnapshotNow();
   }
 
   void _kick() {
@@ -1653,7 +1663,15 @@ class TransferQueue {
     while (!_disposed) {
       _kickRequested = false;
       final claimed = await _synchronized(_claimNextJobs);
-      if (claimed.isEmpty) break;
+      if (claimed.isEmpty) {
+        if (_snapshotFlushPending &&
+            _runningJobs.isEmpty &&
+            _bundleInFlight.isEmpty &&
+            _pendingBundles.isEmpty) {
+          unawaited(_flushPendingSnapshotNow());
+        }
+        break;
+      }
       for (final running in claimed) {
         final future = _processJob(running);
         _workerFutures.add(future);
@@ -1765,6 +1783,7 @@ class TransferQueue {
         await _awaitProgress(running);
         _checkStop(running);
         parityHandedOff = true;
+        final deferSnapshot = await _hasMoreUploadWork(job.id);
         await _vault.finalizeImport(
           parentId: job.parentId,
           name: job.name,
@@ -1773,7 +1792,16 @@ class TransferQueue {
           clock: _clock(),
           checkStop: () => _checkStop(running),
           parity: parity,
+          stagedPlaintext: _pendingFile(job.id),
+          deferSnapshot: deferSnapshot,
         );
+        if (deferSnapshot) {
+          _snapshotFlushPending = true;
+          _scheduleSnapshotFlush();
+        } else {
+          _snapshotFlushPending = false;
+          _cancelSnapshotFlushTimer();
+        }
       } finally {
         if (!parityHandedOff) await parity?.discard();
       }
@@ -2152,6 +2180,48 @@ class TransferQueue {
       pending.cancel();
     }
     _sleepTimers.clear();
+  }
+
+  Future<bool> _hasMoreUploadWork(String currentJobId) async {
+    if (_runningJobs.length > 1) return true;
+    if (_pendingBundles.isNotEmpty || _bundleInFlight.isNotEmpty) return true;
+    final rows = await _db.jobsNow();
+    for (final row in rows) {
+      if (row.id == currentJobId) continue;
+      if (row.state != JobState.queued.index) continue;
+      final payload = _tryDecodePayload(row.payload);
+      if (payload == null || payload.staging) continue;
+      return true;
+    }
+    return false;
+  }
+
+  void _scheduleSnapshotFlush() {
+    if (_disposed || _frozen) return;
+    _snapshotFlushTimer?.cancel();
+    _snapshotFlushTimer = Timer(snapshotFlushDelay, () {
+      _snapshotFlushTimer = null;
+      unawaited(_flushPendingSnapshotNow());
+    });
+  }
+
+  void _cancelSnapshotFlushTimer() {
+    _snapshotFlushTimer?.cancel();
+    _snapshotFlushTimer = null;
+  }
+
+  Future<void> _flushPendingSnapshotNow() {
+    _cancelSnapshotFlushTimer();
+    final next = _snapshotFlushInFlight.then((_) async {
+      try {
+        await _vault.flushPendingSnapshot();
+        _snapshotFlushPending = false;
+      } on Object {
+        // Best effort during idle/teardown; a later mutation or flush retries.
+      }
+    });
+    _snapshotFlushInFlight = next;
+    return next;
   }
 }
 

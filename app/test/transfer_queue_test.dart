@@ -7,11 +7,13 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_crypto/block_crypto.dart';
 import 'package:orbit/core_models/models.dart';
+import 'package:orbit/core_transfer/transfer.dart';
 import 'package:orbit/db/database.dart';
 import 'package:orbit/telegram_gateway/gateway.dart';
 import 'package:orbit/telegram_gateway/local_gateway.dart';
 import 'package:orbit/transfers/transfer_queue.dart';
 import 'package:orbit/vault/local_metadata_gateway.dart';
+import 'package:orbit/vault/metadata_sync.dart';
 import 'package:orbit/vault/secret_store.dart';
 import 'package:orbit/vault/vault_service.dart';
 import 'package:path/path.dart' as p;
@@ -1424,6 +1426,146 @@ void main() {
     expect(error, isNot(contains('content://com.android.providers/doc/123')));
     expect(error, contains('<path>'));
     expect(error, contains('<uri>'));
+  });
+
+  test('finalizeImport defers snapshots and flushes atomically', () async {
+    final harness = await _openHarness();
+    final pngBytes = Uint8List.fromList([
+      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, //
+      0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+      0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+      0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+      0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+      0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+      0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+      0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+      0x42, 0x60, 0x82,
+    ]);
+    final staged = _writeSource(harness, 'staged.png', pngBytes);
+    final firstUpload = await uploadFile(
+      plaintext: pngBytes,
+      fileKey: Uint8List.fromList(List<int>.filled(32, 3)),
+      wrappingKey: harness.session.filewrapKey,
+      dedupSecret: harness.session.dedupKey,
+      blockSize: importBlockSize,
+      partBlockCount: importPartBlockCount,
+      uploadId: 'u-first-00000001',
+      nodeId: '00000000000000000000000000000001',
+      gateway: harness.gateway,
+      clockFactory: harness.clock,
+    );
+    final secondUpload = await uploadFile(
+      plaintext: _patternBytes(128, 7),
+      fileKey: Uint8List.fromList(List<int>.filled(32, 4)),
+      wrappingKey: harness.session.filewrapKey,
+      dedupSecret: harness.session.dedupKey,
+      blockSize: importBlockSize,
+      partBlockCount: importPartBlockCount,
+      uploadId: 'u-second-0000002',
+      nodeId: '00000000000000000000000000000002',
+      gateway: harness.gateway,
+      clockFactory: harness.clock,
+    );
+
+    final firstId = await harness.vault.finalizeImport(
+      parentId: null,
+      name: 'staged.png',
+      version: firstUpload.version,
+      parts: firstUpload.parts,
+      clock: harness.clock(),
+      stagedPlaintext: staged,
+      deferSnapshot: true,
+    );
+    final secondId = await harness.vault.finalizeImport(
+      parentId: null,
+      name: 'note.bin',
+      version: secondUpload.version,
+      parts: secondUpload.parts,
+      clock: harness.clock(),
+      deferSnapshot: true,
+    );
+
+    expect(await harness.vault.readFileBytes(firstId), pngBytes);
+    expect(await harness.vault.readFileBytes(secondId), _patternBytes(128, 7));
+    expect(harness.vault.peekThumbnail(firstId), isNotNull);
+    final sync = MetadataSync(
+      gateway: harness.metadataGateway,
+      metadataKey: harness.session.metadataKey,
+      snapshotKey: harness.session.snapshotKey,
+      vaultId: harness.session.vaultId,
+    );
+    expect(await sync.loadLatestSnapshot(), isNull);
+    // 2 op messages posted, 0 snapshot messages posted so far.
+    expect(await harness.metadataGateway.loadMessages(), hasLength(2));
+
+    await harness.vault.flushPendingSnapshot();
+    final snapshot = await sync.loadLatestSnapshot();
+    expect(snapshot, isNotNull);
+    expect(snapshot!.nodes.map((node) => node.id),
+        containsAll([firstId, secondId]));
+    expect(await harness.metadataGateway.loadMessages(), hasLength(3));
+
+    // Clean flush is a no-op.
+    await harness.vault.flushPendingSnapshot();
+    expect(await harness.metadataGateway.loadMessages(), hasLength(3));
+  });
+
+  test('queue flushes deferred snapshot on freeze and dispose', () async {
+    final harness = await _openHarness();
+    final sync = MetadataSync(
+      gateway: harness.metadataGateway,
+      metadataKey: harness.session.metadataKey,
+      snapshotKey: harness.session.snapshotKey,
+      vaultId: harness.session.vaultId,
+    );
+    final first = _writeSource(harness, 'a.bin', _patternBytes(4096, 1));
+    final second = _writeSource(harness, 'b.bin', _patternBytes(4096, 2));
+    final firstStarted = Completer<void>();
+    final releaseFirst = Completer<void>();
+    final secondStarted = Completer<void>();
+    final releaseSecond = Completer<void>();
+    final gateway = _ControlGateway(harness.gateway);
+    gateway.beforeSend = (attempt) async {
+      if (attempt == 1) {
+        firstStarted.complete();
+        await releaseFirst.future;
+      } else if (attempt == 2) {
+        secondStarted.complete();
+        await releaseSecond.future;
+      }
+    };
+    final queue = harness.queue(gateway);
+
+    final firstId = await queue.enqueueUpload(
+      name: 'a.bin',
+      source: first,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    await firstStarted.future;
+    await queue.enqueueUpload(
+      name: 'b.bin',
+      source: second,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    releaseFirst.complete();
+    await _waitForJob(
+      harness.db,
+      firstId,
+      (row) => row.state == JobState.complete.index,
+    );
+    await secondStarted.future;
+    // First job deferred snapshot because the second job was queued.
+    expect(await sync.loadLatestSnapshot(), isNull);
+
+    releaseSecond.complete();
+    await queue.freezeForMigration();
+    final flushed = await sync.loadLatestSnapshot();
+    expect(flushed, isNotNull);
+    expect(flushed!.nodes.map((node) => node.name), contains('a.bin'));
+
+    await queue.dispose();
   });
 }
 

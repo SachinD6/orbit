@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -1553,6 +1555,120 @@ void main() {
       );
       expect(pagesRequested, 3);
       expect(result, ['1001', '1002', '1003']);
+    });
+
+    test('downloadRange decodes TransferableTypedData, Uint8List, and base64',
+        () async {
+      final rawBytes = Uint8List.fromList([1, 2, 3, 4, 5]);
+      final paddedBase64 = base64Encode(rawBytes);
+      expect(paddedBase64, endsWith('='));
+      final unpaddedBase64 = paddedBase64.replaceAll('=', '');
+      final cases = <(String, Object)>[
+        ('transferable', TransferableTypedData.fromList([rawBytes])),
+        ('uint8list', rawBytes),
+        ('base64-padded', paddedBase64),
+        ('base64-unpadded', unpaddedBase64),
+      ];
+      for (final (label, data) in cases) {
+        final harness = _Harness.make((request) {
+          switch (request['@type']) {
+            case 'getRemoteFile':
+              return [_file(id: 91, remoteId: label, size: rawBytes.length)];
+            case 'downloadFile':
+              return [
+                _file(
+                  id: 91,
+                  size: rawBytes.length,
+                  prefix: rawBytes.length,
+                  downloadingDone: true,
+                ),
+              ];
+            case 'readFilePart':
+              return [
+                {'@type': 'filePart', 'data': data},
+              ];
+            default:
+              return const [];
+          }
+        });
+        addTearDown(harness.dispose);
+        final result = await harness.gateway.downloadRange(
+          label,
+          0,
+          rawBytes.length,
+        );
+        expect(result, rawBytes, reason: label);
+      }
+    });
+
+    test('downloadRange wakes immediately on updateFile instead of polling',
+        () async {
+      final stored = [11, 22, 33, 44];
+      final transport = _FakeTransport(responder: (request) {
+        switch (request['@type']) {
+          case 'getRemoteFile':
+            return [_file(id: 55, remoteId: 'fast-wake', size: 4)];
+          case 'downloadFile':
+            return [_file(id: 55, size: 4, downloadingActive: true)];
+          case 'getFileDownloadedPrefixSize':
+            return [
+              {'@type': 'fileDownloadedPrefixSize', 'size': 0},
+            ];
+          case 'readFilePart':
+            return [_filePart(stored)];
+          case 'cancelDownloadFile':
+            return [
+              {'@type': 'ok'}
+            ];
+          default:
+            return const [];
+        }
+      });
+      final router = UpdateRouter(
+        const Stream<Map<String, dynamic>>.empty(),
+        sender: (request) => transport.send(jsonEncode(request)),
+      );
+      transport.router = router;
+      final tempDir = Directory.systemTemp.createTempSync('orbit-tdlib-wake-');
+      addTearDown(() async {
+        await router.close();
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+      final gateway = TdlibGateway(
+        router: router,
+        vaultId: _vaultId,
+        metadataKey: _key,
+        tempDirectory: tempDir,
+        blockInfoFor: _blockInfo,
+        vaultChatId: '$_chatId',
+        // Deliberately huge poll interval so passing fast proves event wake.
+        pollInterval: const Duration(seconds: 2),
+        downloadTimeout: const Duration(seconds: 5),
+      );
+
+      final stopwatch = Stopwatch()..start();
+      final downloadFuture = gateway.downloadRange('fast-wake', 0, 4);
+      Timer(const Duration(milliseconds: 15), () {
+        router.handleDecoded(
+          _updateFile(
+            _file(
+              id: 55,
+              size: 4,
+              downloadOffset: 0,
+              prefix: 4,
+              downloadingActive: true,
+            ),
+          ),
+        );
+      });
+      final bytes = await downloadFuture;
+      stopwatch.stop();
+      expect(bytes, stored);
+      expect(stopwatch.elapsed, lessThan(const Duration(milliseconds: 500)));
+      expect(
+        transport.requestsOfType('getFileDownloadedPrefixSize'),
+        hasLength(1),
+      );
     });
   });
 }

@@ -66,6 +66,14 @@ const _prefetchRows = 20;
 // About 20 list rows of scroll distance.
 const _prefetchPixels = 1600;
 
+int _compareChildRows(NodeRow a, NodeRow b) {
+  final byKind = a.kind.compareTo(b.kind);
+  if (byKind != 0) return byKind;
+  final byName = a.name.compareTo(b.name);
+  if (byName != 0) return byName;
+  return a.id.compareTo(b.id);
+}
+
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
 
@@ -110,6 +118,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   var _folderGeneration = 0;
   var _firstPageGeneration = 0;
   var _summaryFailed = false;
+  var _summaryInFlight = false;
+  var _summaryPending = false;
+  Set<String> _firstPageIds = const {};
   LibrarySummary? _summary;
   final Set<String> _movingIds = {};
   final Set<String> _openingActionIds = {};
@@ -305,7 +316,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final recent = _recentFolders();
     final isRoot = path.isEmpty && !_selecting;
     final slivers = <Widget>[
-      _header(context, path),
+      _header(context, path, visibleRows),
       if (isRoot) SliverToBoxAdapter(child: _homeSearchPill(context)),
       if (path.isNotEmpty)
         SliverToBoxAdapter(child: _breadcrumbs(context, path)),
@@ -530,6 +541,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     _sizes = const {};
     _summary = null;
     _summaryFailed = false;
+    _summaryPending = false;
+    _firstPageIds = const {};
     _firstLoading = true;
     _firstError = false;
     _moreLoading = false;
@@ -539,17 +552,43 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   void _applyFirstPage(List<ChildPageEntry> page) {
     _firstPageGeneration++;
+    final pageRows = [for (final entry in page) entry.row];
+    final pageIds = {for (final row in pageRows) row.id};
+    final previousFirstPageIds = _firstPageIds;
     setState(() {
-      _rows = [for (final entry in page) entry.row];
+      final hasMore = page.length >= _pageSize;
+      final preserved = <NodeRow>[];
+      if (hasMore) {
+        final seen = <String>{...pageIds};
+        final lastRow = pageRows.isEmpty ? null : pageRows.last;
+        for (final row in _rows) {
+          if (!seen.add(row.id)) continue;
+          if (previousFirstPageIds.contains(row.id) &&
+              _compareChildRows(row, lastRow!) <= 0) {
+            continue;
+          }
+          preserved.add(row);
+        }
+      }
+      final rows = [...pageRows, ...preserved];
+      if (preserved.isNotEmpty) rows.sort(_compareChildRows);
+      final previousCounts = _counts;
+      final previousSizes = _sizes;
+      _rows = rows;
       _counts = {
         for (final entry in page)
           if (entry.childCount != null) entry.row.id: entry.childCount!,
+        for (final row in preserved)
+          if (previousCounts[row.id] != null) row.id: previousCounts[row.id]!,
       };
       _sizes = {
         for (final entry in page)
           if (entry.size != null) entry.row.id: entry.size!,
+        for (final row in preserved)
+          if (previousSizes[row.id] != null) row.id: previousSizes[row.id]!,
       };
-      _hasMore = page.length >= _pageSize;
+      _firstPageIds = pageIds;
+      _hasMore = hasMore;
       _firstLoading = false;
       _firstError = false;
       _moreLoading = false;
@@ -559,22 +598,48 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     _scheduleScrollRestore();
   }
 
-  Future<void> _loadSummary() async {
-    final generation = _folderGeneration;
+  void _loadSummary() {
+    if (_summaryInFlight) {
+      _summaryPending = true;
+      return;
+    }
+    _summaryInFlight = true;
+    _summaryPending = false;
+    unawaited(_refreshSummary());
+  }
+
+  Future<void> _refreshSummary() async {
     try {
-      final summary = await ref.read(databaseProvider).librarySummary();
-      if (!mounted ||
-          generation != _folderGeneration ||
-          _folderParentId != null) {
-        return;
+      while (true) {
+        final generation = _folderGeneration;
+        try {
+          final summary = await ref.read(databaseProvider).librarySummary();
+          if (!mounted ||
+              generation != _folderGeneration ||
+              _folderParentId != null) {
+            return;
+          }
+          setState(() {
+            _summary = summary;
+            _summaryFailed = false;
+          });
+        } on Object {
+          if (!mounted ||
+              generation != _folderGeneration ||
+              _folderParentId != null) {
+            return;
+          }
+          setState(() => _summaryFailed = true);
+        }
+        if (!_summaryPending) return;
+        _summaryPending = false;
       }
-      setState(() {
-        _summary = summary;
-        _summaryFailed = false;
-      });
-    } on Object {
-      if (!mounted || generation != _folderGeneration) return;
-      setState(() => _summaryFailed = true);
+    } finally {
+      _summaryInFlight = false;
+      if (_summaryPending && mounted && _folderParentId == null) {
+        _summaryPending = false;
+        _loadSummary();
+      }
     }
   }
 
@@ -714,7 +779,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  Widget _header(BuildContext context, List<FolderCrumb> path) {
+  Widget _header(
+    BuildContext context,
+    List<FolderCrumb> path,
+    List<NodeRow> visible,
+  ) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final title = _selecting
@@ -722,7 +791,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         : path.isEmpty
             ? l10n.tabLibrary
             : path.last.name;
-    final visible = _displayRows();
     final allSelected = visible.isNotEmpty &&
         visible.every((row) => _selected.contains(row.id));
     final isRoot = path.isEmpty && !_selecting;
@@ -1765,6 +1833,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     required int count,
     required int bytes,
     required String semanticLabel,
+    String? semanticIdentifier,
     required VoidCallback onTap,
   }) {
     final theme = Theme.of(context);
@@ -1799,118 +1868,124 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               color: OrbitColors.hairline.withOpacity(isDark ? 0.55 : 0.65),
             ),
           );
-    return SizedBox(
-      width: width,
-      child: OrbitPressable(
-        key: key,
-        borderRadius: radius,
-        semanticLabel: semanticLabel,
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 70),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          decoration: cardDecoration,
-          child: ExcludeSemantics(
-            child: Row(
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: active
-                        ? iconColor
-                        : iconColor.withOpacity(isDark ? 0.16 : 0.10),
-                    borderRadius: BorderRadius.circular(14),
-                    boxShadow: active
-                        ? [
-                            BoxShadow(
-                              color: iconColor.withOpacity(
-                                isDark ? 0.26 : 0.22,
-                              ),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
+    final pressable = OrbitPressable(
+      key: key,
+      borderRadius: radius,
+      semanticLabel: semanticLabel,
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 70),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        decoration: cardDecoration,
+        child: ExcludeSemantics(
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: active
+                      ? iconColor
+                      : iconColor.withOpacity(isDark ? 0.16 : 0.10),
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: active
+                      ? [
+                          BoxShadow(
+                            color: iconColor.withOpacity(
+                              isDark ? 0.26 : 0.22,
                             ),
-                          ]
-                        : null,
-                  ),
-                  alignment: Alignment.center,
-                  child: OrbitIcon(
-                    glyph,
-                    size: 20,
-                    color: active ? OrbitColors.onAccent : iconColor,
-                  ),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ]
+                      : null,
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontSize: 15,
-                          height: 1.2,
-                          fontWeight: FontWeight.w700,
-                          color: OrbitColors.textPrimary,
-                        ),
+                alignment: Alignment.center,
+                child: OrbitIcon(
+                  glyph,
+                  size: 20,
+                  color: active ? OrbitColors.onAccent : iconColor,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontSize: 15,
+                        height: 1.2,
+                        fontWeight: FontWeight.w700,
+                        color: OrbitColors.textPrimary,
                       ),
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          Flexible(
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            formatBytes(bytes),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: orbitTabularStyle(
+                              theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 12.5,
+                                color: OrbitColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (active) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6.5,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: iconColor.withOpacity(
+                                isDark ? 0.24 : 0.14,
+                              ),
+                              borderRadius:
+                                  BorderRadius.circular(OrbitRadii.full),
+                            ),
                             child: Text(
-                              formatBytes(bytes),
+                              '$count',
                               maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: orbitTabularStyle(
-                                theme.textTheme.bodySmall?.copyWith(
-                                  fontSize: 12.5,
-                                  color: OrbitColors.textSecondary,
+                                theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: iconColor,
+                                  height: 1.2,
                                 ),
                               ),
                             ),
                           ),
-                          if (active) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6.5,
-                                vertical: 1.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: iconColor.withOpacity(
-                                  isDark ? 0.24 : 0.14,
-                                ),
-                                borderRadius:
-                                    BorderRadius.circular(OrbitRadii.full),
-                              ),
-                              child: Text(
-                                '$count',
-                                maxLines: 1,
-                                style: orbitTabularStyle(
-                                  theme.textTheme.labelSmall?.copyWith(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: iconColor,
-                                    height: 1.2,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
                         ],
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
+    );
+    return SizedBox(
+      width: width,
+      child: semanticIdentifier == null
+          ? pressable
+          : Semantics(
+              identifier: semanticIdentifier,
+              child: pressable,
+            ),
     );
   }
 
@@ -2010,6 +2085,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           l10n.itemsCount(count),
           pageLabel ?? label,
         ),
+        semanticIdentifier: 'category-$name',
         onTap: () => _openCategory(filter),
       );
     }

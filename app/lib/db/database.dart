@@ -578,6 +578,11 @@ class OrbitDatabase extends _$OrbitDatabase {
             await m.createTable(playbackPositions);
           }
         },
+        beforeOpen: (details) async {
+          for (final statement in _performanceIndexStatements) {
+            await customStatement(statement);
+          }
+        },
       );
 
   Future<List<NodeRow>> childrenOf(String? parentId) {
@@ -1408,6 +1413,19 @@ class OrbitDatabase extends _$OrbitDatabase {
   Future<void> saveVersion(FileVersion version, List<PartRef> refs) =>
       _saveVersionRows(version, refs);
 
+  /// Saves [node] and its [version] with [refs] in one transaction so watchers
+  /// fire once.
+  Future<void> saveNodeAndVersion(
+    OrbitNode node,
+    FileVersion version,
+    List<PartRef> refs,
+  ) {
+    return transaction(() async {
+      await saveNode(node);
+      await _saveVersionRows(version, refs);
+    });
+  }
+
   Future<void> _saveVersionRows(
     FileVersion version,
     List<PartRef> refs, {
@@ -1727,6 +1745,45 @@ class OrbitDatabase extends _$OrbitDatabase {
   Future<NodeRow?> nodeById(String id) =>
       (select(nodes)..where((table) => table.id.equals(id))).getSingleOrNull();
 
+  /// Ancestor rows for [parentIds], fetched iteratively in batches of 500 up
+  /// to 32 levels. Cycles and unknown ids terminate the walk.
+  Future<Map<String, NodeRow>> ancestorNodesFor(
+    Iterable<String?> parentIds,
+  ) async {
+    final result = <String, NodeRow>{};
+    var pending = <String>{
+      for (final id in parentIds)
+        if (id != null) id,
+    };
+    for (var depth = 0; depth < 32 && pending.isNotEmpty; depth++) {
+      final batch = [
+        for (final id in pending)
+          if (!result.containsKey(id)) id,
+      ];
+      if (batch.isEmpty) break;
+      for (var start = 0; start < batch.length; start += _inClauseBatchSize) {
+        final end = start + _inClauseBatchSize < batch.length
+            ? start + _inClauseBatchSize
+            : batch.length;
+        final chunk = batch.sublist(start, end);
+        final rows =
+            await (select(nodes)..where((table) => table.id.isIn(chunk))).get();
+        for (final row in rows) {
+          result[row.id] = row;
+        }
+      }
+      final next = <String>{};
+      for (final id in batch) {
+        final parentId = result[id]?.parentId;
+        if (parentId != null && !result.containsKey(parentId)) {
+          next.add(parentId);
+        }
+      }
+      pending = next;
+    }
+    return result;
+  }
+
   Future<OrbitNode?> orbitNodeById(String id) async {
     final row = await nodeById(id);
     return row == null ? null : _toNode(row);
@@ -1937,6 +1994,21 @@ class OrbitDatabase extends _$OrbitDatabase {
       .watch()
       .map((rows) => {for (final row in rows) row.nodeId});
 
+  /// Live nodes currently hidden from the library, ordered by kind and name.
+  Stream<List<NodeRow>> watchHiddenNodes() {
+    final query = select(nodes).join([
+      innerJoin(hiddenNodes, hiddenNodes.nodeId.equalsExp(nodes.id)),
+    ])
+      ..where(nodes.deletedPhysical.isNull())
+      ..orderBy([
+        OrderingTerm.asc(nodes.kind),
+        OrderingTerm.asc(nodes.name),
+      ]);
+    return query.watch().map(
+          (rows) => [for (final row in rows) row.readTable(nodes)],
+        );
+  }
+
   Future<void> addRecentSearch(String query, int usedAt) async {
     final trimmed = query.trim();
     if (trimmed.isEmpty) return;
@@ -2078,6 +2150,24 @@ class OrbitDatabase extends _$OrbitDatabase {
       });
     }
     return results;
+  }
+
+  /// Live nodes carrying [rawTag], normalized like stored tags and ordered by
+  /// lowercase name then id.
+  Future<List<NodeRow>> liveNodesByTag(String rawTag) async {
+    final tag = normalizeTag(rawTag);
+    if (tag.isEmpty) return const <NodeRow>[];
+    final query = select(nodes).join([
+      innerJoin(nodeTags, nodeTags.nodeId.equalsExp(nodes.id)),
+    ])
+      ..where(nodeTags.tag.equals(tag) & nodes.deletedPhysical.isNull());
+    final joined = await query.get();
+    final rows = [for (final row in joined) row.readTable(nodes)];
+    rows.sort((a, b) {
+      final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      return byName != 0 ? byName : a.id.compareTo(b.id);
+    });
+    return rows;
   }
 
   Future<void> saveBundleEntry(BundleEntryRow entry) =>
@@ -2452,6 +2542,15 @@ const _partialIndexStatements = <String>[
       'WHERE deleted_physical IS NOT NULL',
 ];
 
+const _performanceIndexStatements = <String>[
+  'CREATE INDEX IF NOT EXISTS nodes_live_kind_ext_updated ON nodes '
+      '(kind, ext, updated_physical DESC, updated_counter DESC, '
+      'updated_device DESC, id ASC) WHERE deleted_physical IS NULL',
+  'CREATE INDEX IF NOT EXISTS file_versions_node_created_size '
+      'ON file_versions (node_id, created_physical DESC, '
+      'created_counter DESC, created_device DESC, size)',
+];
+
 final _databaseKeyHexPattern = RegExp(r'^[0-9a-f]+$');
 
 void _checkDatabaseKeyHex(String databaseKeyHex) {
@@ -2495,6 +2594,7 @@ DatabaseSetup _keySetup(String databaseKeyHex) {
     // 16 MiB so library and recent scans stay warm across watch emissions.
     db.execute('PRAGMA busy_timeout = 5000');
     db.execute('PRAGMA journal_mode = WAL');
+    db.execute('PRAGMA synchronous = NORMAL');
     db.execute('PRAGMA temp_store = MEMORY');
     db.execute('PRAGMA cache_size = -16000');
   };

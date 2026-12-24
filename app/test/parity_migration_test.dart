@@ -118,6 +118,8 @@ void main() {
     raw.execute('DROP INDEX IF EXISTS file_versions_node_created');
     raw.execute('DROP INDEX IF EXISTS parts_version_number');
     raw.execute('DROP INDEX IF EXISTS nodes_live_kind_ext');
+    raw.execute('DROP INDEX IF EXISTS nodes_live_kind_ext_updated');
+    raw.execute('DROP INDEX IF EXISTS file_versions_node_created_size');
     raw.execute('DROP INDEX IF EXISTS nodes_trashed');
     raw.execute('ALTER TABLE nodes DROP COLUMN ext');
     raw.execute('PRAGMA user_version = 1');
