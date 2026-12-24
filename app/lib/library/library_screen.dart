@@ -19,6 +19,7 @@ import '../sharing/orbit_picker.dart';
 import '../transfers/transfers_button.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
+import '../ui/motion.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
@@ -40,12 +41,14 @@ import 'search_screen.dart';
 import 'selection_bar.dart';
 import 'storage_screen.dart';
 import 'tags_screen.dart';
+import 'trash_screen.dart';
 
 enum _LibraryAction {
   newFolder,
   rewind,
   hidden,
   favorites,
+  trash,
   storage,
   tags,
   health,
@@ -992,47 +995,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               icon: const OrbitIcon(OrbitGlyph.close),
             )
           : path.isEmpty
-              ? null
+              ? Padding(
+                  padding: const EdgeInsets.only(left: OrbitSpacing.three),
+                  child: Center(child: _drawerMenuButton(context)),
+                )
               : IconButton(
                   tooltip: l10n.actionBack,
                   onPressed: () => _jumpTo(path, path.length - 1),
                   icon: const OrbitIcon(OrbitGlyph.back),
                 ),
-      titleSpacing: isRoot ? OrbitSpacing.page : 0,
+      leadingWidth: isRoot ? 60 : null,
+      titleSpacing: 0,
       title: isRoot
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    color: OrbitColors.accentSoft,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  alignment: Alignment.center,
-                  child: OrbitIcon(
-                    OrbitGlyph.lock,
-                    size: 16,
-                    color: OrbitColors.accent,
-                    filled: true,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Flexible(
-                  child: Text(
-                    'Orbit',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                ),
-              ],
-            )
+          ? null
           : Semantics(
               identifier: 'library-title',
               header: true,
@@ -1055,62 +1030,41 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ),
           const SizedBox(width: OrbitSpacing.two),
         ] else ...[
-          if (isRoot) ...[
-            Material(
-              color: OrbitColors.surface,
-              shape: const CircleBorder(),
-              clipBehavior: Clip.antiAlias,
-              child: IconButton(
-                tooltip: l10n.settingsHealthTitle,
-                constraints:
-                    const BoxConstraints.tightFor(width: 44, height: 44),
-                padding: EdgeInsets.zero,
-                onPressed: () {
-                  HapticFeedback.selectionClick();
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (context) => const HealthScreen(),
-                    ),
-                  );
-                },
-                icon: OrbitIcon(
-                  OrbitGlyph.shieldCheck,
-                  size: 20,
-                  color: OrbitColors.success,
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-          ],
           const TransfersButton(),
-          const SizedBox(width: 6),
-          MergeSemantics(
-            child: Semantics(
-              identifier: 'library-more',
-              label: l10n.libraryOptionsTooltip,
-              button: true,
-              child: Material(
-                color: OrbitColors.surface,
-                shape: const CircleBorder(),
-                clipBehavior: Clip.antiAlias,
-                child: SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: PopupMenuButton<_LibraryAction>(
-                    key: const ValueKey('library-more'),
-                    tooltip: l10n.libraryOptionsTooltip,
-                    padding: EdgeInsets.zero,
-                    icon: const OrbitIcon(OrbitGlyph.moreHorizontal, size: 21),
-                    onSelected: _onLibraryMenu,
-                    itemBuilder: _libraryMenuItems,
-                  ),
-                ),
-              ),
-            ),
-          ),
+          if (!isRoot) ...[
+            const SizedBox(width: 6),
+            _drawerMenuButton(context),
+          ],
           const SizedBox(width: OrbitSpacing.three),
         ],
       ],
+    );
+  }
+
+  Widget _drawerMenuButton(BuildContext context) {
+    final l10n = context.l10n;
+    return MergeSemantics(
+      child: Semantics(
+        identifier: 'library-more',
+        label: l10n.libraryOptionsTooltip,
+        button: true,
+        child: Material(
+          color: OrbitColors.surface,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: IconButton(
+            key: const ValueKey('library-more'),
+            tooltip: l10n.libraryOptionsTooltip,
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+            padding: EdgeInsets.zero,
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              _openLibraryDrawer();
+            },
+            icon: const OrbitIcon(OrbitGlyph.menu, size: 21),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1190,78 +1144,189 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  List<PopupMenuEntry<_LibraryAction>> _libraryMenuItems(BuildContext context) {
+  Future<void> _openLibraryDrawer() async {
     final l10n = context.l10n;
-    PopupMenuItem<_LibraryAction> item({
-      required Key key,
-      required _LibraryAction action,
-      required OrbitGlyph glyph,
-      required String label,
-    }) {
-      return PopupMenuItem(
-        key: key,
-        value: action,
-        child: Row(
-          children: [
-            OrbitIcon(glyph, size: 20),
-            const SizedBox(width: 12),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+    final recent = _recentFolders();
+    final disableAnimations = MediaQuery.of(context).disableAnimations;
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: Colors.black.withOpacity(OrbitColors.isDark ? 0.62 : 0.34),
+      transitionDuration:
+          disableAnimations ? Duration.zero : const Duration(milliseconds: 240),
+      pageBuilder: (dialogContext, _, __) {
+        final theme = Theme.of(dialogContext);
+        final screenWidth = MediaQuery.sizeOf(dialogContext).width;
+        Widget drawerRow({
+          required Key key,
+          required OrbitGlyph glyph,
+          required String label,
+          required VoidCallback onTap,
+        }) {
+          return Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(OrbitRadii.small),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              key: key,
+              onTap: () {
+                HapticFeedback.selectionClick();
+                Navigator.of(dialogContext).pop();
+                onTap();
+              },
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      OrbitIcon(
+                        glyph,
+                        size: 20,
+                        color: OrbitColors.textPrimary,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w500,
+                            color: OrbitColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ],
-        ),
-      );
-    }
+          );
+        }
 
-    return [
-      item(
-        key: const ValueKey('library-menu-new-folder'),
-        action: _LibraryAction.newFolder,
-        glyph: OrbitGlyph.folderPlus,
-        label: l10n.libraryNewFolder,
-      ),
-      item(
-        key: const ValueKey('library-menu-rewind'),
-        action: _LibraryAction.rewind,
-        glyph: OrbitGlyph.history,
-        label: l10n.libraryRewindThisFolder,
-      ),
-      const PopupMenuDivider(),
-      item(
-        key: const ValueKey('library-menu-favorites'),
-        action: _LibraryAction.favorites,
-        glyph: OrbitGlyph.star,
-        label: l10n.favoritesTitle,
-      ),
-      item(
-        key: const ValueKey('library-menu-hidden'),
-        action: _LibraryAction.hidden,
-        glyph: OrbitGlyph.visibilityOff,
-        label: l10n.hiddenItemsTitle,
-      ),
-      item(
-        key: const ValueKey('library-menu-storage'),
-        action: _LibraryAction.storage,
-        glyph: OrbitGlyph.storage,
-        label: l10n.storageTitle,
-      ),
-      item(
-        key: const ValueKey('library-menu-tags'),
-        action: _LibraryAction.tags,
-        glyph: OrbitGlyph.tag,
-        label: l10n.ocrTagsLabel,
-      ),
-      item(
-        key: const ValueKey('library-menu-health'),
-        action: _LibraryAction.health,
-        glyph: OrbitGlyph.shieldCheck,
-        label: l10n.settingsHealthTitle,
-      ),
-    ];
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: SizedBox(
+            key: const ValueKey('library-drawer'),
+            width: screenWidth * 0.5,
+            height: double.infinity,
+            child: Material(
+              color: OrbitColors.settingsBackground,
+              shape: Border(
+                right: BorderSide(color: OrbitColors.settingsCardBorder),
+              ),
+              child: SafeArea(
+                right: false,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(10, 52, 10, 24),
+                  children: [
+                    drawerRow(
+                      key: const ValueKey('library-menu-new-folder'),
+                      glyph: OrbitGlyph.folderPlus,
+                      label: l10n.libraryNewFolder,
+                      onTap: () => _onLibraryMenu(_LibraryAction.newFolder),
+                    ),
+                    if (_folderParentId != null)
+                      drawerRow(
+                        key: const ValueKey('library-menu-rewind'),
+                        glyph: OrbitGlyph.history,
+                        label: l10n.libraryRewindThisFolder,
+                        onTap: () => _onLibraryMenu(_LibraryAction.rewind),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: OrbitColors.settingsDivider,
+                      ),
+                    ),
+                    drawerRow(
+                      key: const ValueKey('library-menu-favorites'),
+                      glyph: OrbitGlyph.star,
+                      label: l10n.favoritesTitle,
+                      onTap: () => _onLibraryMenu(_LibraryAction.favorites),
+                    ),
+                    drawerRow(
+                      key: const ValueKey('library-menu-hidden'),
+                      glyph: OrbitGlyph.visibilityOff,
+                      label: l10n.hiddenItemsTitle,
+                      onTap: () => _onLibraryMenu(_LibraryAction.hidden),
+                    ),
+                    drawerRow(
+                      key: const ValueKey('library-menu-trash'),
+                      glyph: OrbitGlyph.trash,
+                      label: l10n.settingsTrashTitle,
+                      onTap: () => _onLibraryMenu(_LibraryAction.trash),
+                    ),
+                    drawerRow(
+                      key: const ValueKey('library-menu-tags'),
+                      glyph: OrbitGlyph.tag,
+                      label: l10n.ocrTagsLabel,
+                      onTap: () => _onLibraryMenu(_LibraryAction.tags),
+                    ),
+                    drawerRow(
+                      key: const ValueKey('library-menu-storage'),
+                      glyph: OrbitGlyph.storage,
+                      label: l10n.storageTitle,
+                      onTap: () => _onLibraryMenu(_LibraryAction.storage),
+                    ),
+                    drawerRow(
+                      key: const ValueKey('library-menu-health'),
+                      glyph: OrbitGlyph.shieldCheck,
+                      label: l10n.settingsHealthTitle,
+                      onTap: () => _onLibraryMenu(_LibraryAction.health),
+                    ),
+                    if (recent.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        child: Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: OrbitColors.settingsDivider,
+                        ),
+                      ),
+                      for (final folder in recent)
+                        drawerRow(
+                          key: ValueKey('drawer-recent-${folder.id}'),
+                          glyph: OrbitGlyph.folder,
+                          label: folder.name,
+                          onTap: () => _openFolderById(folder.id),
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+      transitionBuilder: (dialogContext, animation, _, child) {
+        if (disableAnimations) return child;
+        final offset = Tween<Offset>(
+          begin: const Offset(-1, 0),
+          end: Offset.zero,
+        ).animate(
+          CurvedAnimation(
+            parent: animation,
+            curve: OrbitMotion.emphasizedDecelerate,
+          ),
+        );
+        return SlideTransition(position: offset, child: child);
+      },
+    );
   }
 
   Future<void> _openSearch() async {
@@ -1286,6 +1351,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         _openHiddenItems();
       case _LibraryAction.favorites:
         _openFavorites();
+      case _LibraryAction.trash:
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (context) => const TrashScreen(),
+          ),
+        );
       case _LibraryAction.storage:
         _openStorage();
       case _LibraryAction.tags:

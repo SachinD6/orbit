@@ -107,6 +107,7 @@ enum OrbitGlyph {
   textSize,
   send,
   phone,
+  globe,
 }
 
 const String _svgOpen =
@@ -403,6 +404,8 @@ String _body(OrbitGlyph glyph, {bool filled = false}) => switch (glyph) {
           '<path d="m9.7 12.8 4.6-4.6"/>',
       OrbitGlyph.phone =>
         '<path d="M7.2 4.5h2.6l1.2 3.6-1.8 1.3a11 11 0 0 0 5.4 5.4l1.3-1.8 3.6 1.2v2.6a1.8 1.8 0 0 1-1.9 1.8C10.2 18 6 13.8 5.4 6.4a1.8 1.8 0 0 1 1.8-1.9Z"/>',
+      OrbitGlyph.globe => '<circle cx="12" cy="12" r="8.5"/>'
+          '<path d="M3.8 12h16.4M12 3.5a13 13 0 0 1 0 17M12 3.5a13 13 0 0 0 0 17"/>',
     };
 
 var _svgCacheConfigured = false;

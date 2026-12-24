@@ -95,6 +95,8 @@ void main() {
     final app = await startUi(tester);
     await tester.tap(find.byKey(const ValueKey('tab-settings')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-language-nav')));
+    await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('language-system')), findsOneWidget);
     expect(find.byKey(const ValueKey('language-en')), findsOneWidget);
@@ -105,19 +107,19 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('language-es')));
     await tester.pumpAndSettle();
     expect(await LocaleStore(app.db).load(), 'es');
-    expect(find.text('Ajustes'), findsWidgets);
-    expect(find.text('Frase de recuperación'), findsOneWidget);
+    expect(find.text('Idioma'), findsOneWidget);
+    expect(find.text('Español'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('language-hi')));
     await tester.pumpAndSettle();
     expect(await LocaleStore(app.db).load(), 'hi');
-    expect(find.text('सेटिंग्स'), findsWidgets);
-    expect(find.text('रिकवरी वाक्यांश'), findsOneWidget);
+    expect(find.text('भाषा'), findsOneWidget);
+    expect(find.text('हिन्दी'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('language-system')));
     await tester.pumpAndSettle();
     expect(await LocaleStore(app.db).load(), localeSystem);
-    expect(find.text('Settings'), findsWidgets);
+    expect(find.text('Language'), findsOneWidget);
     await stopUi(tester);
   });
 }

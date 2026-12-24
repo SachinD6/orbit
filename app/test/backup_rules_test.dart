@@ -449,8 +449,10 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('tab-settings')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
+    await tester.pumpAndSettle();
 
-    expect(find.text('BACKUP'), findsOneWidget);
+    expect(find.text('Backup'), findsOneWidget);
     expect(find.text('Wi-Fi only'), findsOneWidget);
     expect(find.text('Charging only'), findsOneWidget);
     expect(find.text('Camera folder'), findsOneWidget);

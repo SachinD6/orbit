@@ -258,7 +258,8 @@ void main() {
     await stopUi(tester);
   });
 
-  testWidgets('library more menu lists new folder and rewind', (tester) async {
+  testWidgets('library more menu lists new folder and trash at root',
+      (tester) async {
     await startUi(tester);
 
     await tester.tap(find.byKey(const ValueKey('library-more')));
@@ -267,7 +268,8 @@ void main() {
       find.byKey(const ValueKey('library-menu-new-folder')),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('library-menu-rewind')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-menu-trash')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-menu-rewind')), findsNothing);
 
     await stopUi(tester);
   });

@@ -60,19 +60,29 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('tab-settings')));
     await tester.pumpAndSettle();
 
+    expect(find.byKey(const ValueKey('settings-trash')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-open-storage')), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('settings-appearance-nav')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-security-nav')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-backup-nav')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-language-nav')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-about-nav')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('settings-trash')));
+    await tester.pumpAndSettle();
+    expect(find.text('Trash is empty.'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('settings-security-nav')));
+    await tester.pumpAndSettle();
     expect(find.text('Recovery phrase'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('settings-recovery-phrase')),
       findsOneWidget,
     );
     expect(find.text('Local index'), findsOneWidget);
-    expect(find.byKey(const ValueKey('settings-trash')), findsOneWidget);
-    expect(find.byKey(const ValueKey('settings-export')), findsOneWidget);
-    expect(find.text('Export decrypted'), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('settings-trash')));
-    await tester.pumpAndSettle();
-    expect(find.text('Trash is empty.'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
 
@@ -83,11 +93,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('settings-health')), findsOneWidget);
-    expect(find.text('Where files live'), findsOneWidget);
-    expect(find.text('Design gallery'), findsOneWidget);
-    expect(find.text('Telegram API'), findsOneWidget);
-    expect(find.text('Source code'), findsOneWidget);
-    expect(find.text('MIT license'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('settings-health')));
     await tester.pumpAndSettle();
@@ -97,7 +102,20 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const ValueKey('settings-about-nav')));
+    await tester.pumpAndSettle();
+    expect(find.text('Where files live'), findsOneWidget);
+    expect(find.text('Design gallery'), findsOneWidget);
+    expect(find.text('Telegram API'), findsOneWidget);
+    expect(find.text('Source code'), findsOneWidget);
+    expect(find.text('MIT license'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('settings-export')), findsOneWidget);
+    expect(find.text('Export decrypted'), findsOneWidget);
     await stopUi(tester);
   });
 
@@ -107,6 +125,8 @@ void main() {
     final store = InMemoryTelegramCredentialStore();
     await startUi(tester, telegramCredentialStore: store);
     await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
     await tester.pumpAndSettle();
 
     final tile = find.byKey(const ValueKey('settings-telegram-backup'));
@@ -172,6 +192,8 @@ void main() {
     await startUi(tester, telegramCredentialStore: store);
     await tester.tap(find.byKey(const ValueKey('tab-settings')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
+    await tester.pumpAndSettle();
 
     final tile = find.byKey(const ValueKey('settings-telegram-backup'));
     await tester.scrollUntilVisible(
@@ -236,6 +258,8 @@ void main() {
       ],
     );
     await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
     await tester.pumpAndSettle();
     final tile = find.byKey(const ValueKey('settings-telegram-backup'));
     await tester.scrollUntilVisible(
@@ -310,6 +334,8 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('tab-settings')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
+    await tester.pumpAndSettle();
     final tile = find.byKey(const ValueKey('settings-telegram-backup'));
     await tester.scrollUntilVisible(
       tile,
@@ -376,6 +402,8 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('tab-settings')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
+    await tester.pumpAndSettle();
     final tile = find.byKey(const ValueKey('settings-telegram-backup'));
     await tester.scrollUntilVisible(
       tile,
@@ -407,6 +435,8 @@ void main() {
     final store = _DelayedBackendStore();
     await startUi(tester, telegramCredentialStore: store);
     await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
     await tester.pumpAndSettle();
     final tile = find.byKey(const ValueKey('settings-telegram-backup'));
     await tester.scrollUntilVisible(
@@ -447,6 +477,8 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('tab-settings')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
+    await tester.pumpAndSettle();
     final tile = find.byKey(const ValueKey('settings-telegram-backup'));
     await tester.scrollUntilVisible(
       tile,
@@ -469,7 +501,9 @@ void main() {
     final app = await startUi(tester);
     await tester.tap(find.byKey(const ValueKey('tab-settings')));
     await tester.pumpAndSettle();
-    expect(find.text('APPEARANCE'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('settings-appearance-nav')));
+    await tester.pumpAndSettle();
+    expect(find.text('Color scheme'), findsOneWidget);
     expect(OrbitColors.isDark, isFalse);
     expect(await ThemeModeStore(app.db).load(), ThemeMode.system);
 
@@ -479,19 +513,9 @@ void main() {
     expect(await ThemeModeStore(app.db).load(), ThemeMode.dark);
     final settingsContext = tester.element(find.byType(Scaffold).first);
     expect(Theme.of(settingsContext).brightness, Brightness.dark);
-    final darkSearchBox = tester.widget<Container>(
-      find
-          .ancestor(
-            of: find.byKey(const ValueKey('nav-search')),
-            matching: find.byType(Container),
-          )
-          .first,
-    );
+    expect(OrbitColors.settingsBackground, const Color(0xFF000000));
+    expect(OrbitColors.settingsCard, const Color(0xFF131417));
     expect(OrbitColors.surfaceRaised, const Color(0xFF1D2026));
-    expect(
-      (darkSearchBox.decoration as BoxDecoration).color,
-      OrbitColors.surfaceRaised,
-    );
 
     await tester.tap(find.byKey(const ValueKey('theme-light')));
     await tester.pumpAndSettle();
@@ -499,19 +523,7 @@ void main() {
     expect(await ThemeModeStore(app.db).load(), ThemeMode.light);
     final lightContext = tester.element(find.byType(Scaffold).first);
     expect(Theme.of(lightContext).brightness, Brightness.light);
-    final lightSearchBox = tester.widget<Container>(
-      find
-          .ancestor(
-            of: find.byKey(const ValueKey('nav-search')),
-            matching: find.byType(Container),
-          )
-          .first,
-    );
     expect(OrbitColors.surfaceRaised, const Color(0xFFFFFFFF));
-    expect(
-      (lightSearchBox.decoration as BoxDecoration).color,
-      OrbitColors.surfaceRaised,
-    );
     await stopUi(tester);
   });
 
@@ -522,6 +534,12 @@ void main() {
     await tester.pumpAndSettle();
 
     final toggle = find.byKey(const ValueKey('settings-ocr-toggle'));
+    await tester.scrollUntilVisible(
+      toggle,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     expect(toggle, findsOneWidget);
     expect(find.text('On-device OCR'), findsOneWidget);
     expect(find.textContaining('on this phone'), findsWidgets);
@@ -543,6 +561,8 @@ void main() {
       (tester) async {
     await startUi(tester);
     await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
     await tester.pumpAndSettle();
 
     final export = find.byKey(const ValueKey('settings-export'));
@@ -568,6 +588,8 @@ void main() {
       (tester) async {
     final app = await startUi(tester);
     await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
     await tester.pumpAndSettle();
 
     final toggle = find.byKey(const ValueKey('settings-resilient-toggle'));
@@ -606,18 +628,20 @@ void main() {
     final app = await startUi(tester);
     await tester.tap(find.byKey(const ValueKey('tab-settings')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-appearance-nav')));
+    await tester.pumpAndSettle();
 
     final toggle = find.byKey(const ValueKey('settings-dynamic-color-toggle'));
     expect(toggle, findsOneWidget);
     expect(tester.widget<Switch>(toggle).value, isTrue);
     expect(await DynamicColorStore(app.db).load(), isTrue);
 
-    await tester.tap(toggle);
+    await tester.tap(find.byKey(const ValueKey('accent-orbit-blue')));
     await tester.pumpAndSettle();
     expect(tester.widget<Switch>(toggle).value, isFalse);
     expect(await DynamicColorStore(app.db).load(), isFalse);
 
-    await tester.tap(toggle);
+    await tester.tap(find.byKey(const ValueKey('accent-dynamic')));
     await tester.pumpAndSettle();
     expect(tester.widget<Switch>(toggle).value, isTrue);
     expect(await DynamicColorStore(app.db).load(), isTrue);
@@ -632,6 +656,19 @@ void main() {
     final hero = find.byKey(const ValueKey('settings-vault-hero'));
     expect(hero, findsOneWidget);
     await tester.tap(hero);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('storage-screen')), findsOneWidget);
+    await stopUi(tester);
+  });
+
+  testWidgets('Open Storage button opens storage screen', (tester) async {
+    await startUi(tester);
+    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pumpAndSettle();
+
+    final button = find.byKey(const ValueKey('settings-open-storage'));
+    expect(button, findsOneWidget);
+    await tester.tap(button);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('storage-screen')), findsOneWidget);
     await stopUi(tester);

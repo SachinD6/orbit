@@ -4531,6 +4531,84 @@ abstract class AppLocalizations {
   /// **'5 minutes'**
   String get settingsLockFiveMinutes;
 
+  /// No description provided for @settingsDataPrivacySection.
+  ///
+  /// In en, this message translates to:
+  /// **'Data & privacy'**
+  String get settingsDataPrivacySection;
+
+  /// No description provided for @settingsColorSchemeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Color scheme'**
+  String get settingsColorSchemeLabel;
+
+  /// No description provided for @settingsAccentLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Accent'**
+  String get settingsAccentLabel;
+
+  /// No description provided for @settingsAccentOrbitBlue.
+  ///
+  /// In en, this message translates to:
+  /// **'Orbit blue'**
+  String get settingsAccentOrbitBlue;
+
+  /// No description provided for @settingsAccentDynamic.
+  ///
+  /// In en, this message translates to:
+  /// **'Dynamic'**
+  String get settingsAccentDynamic;
+
+  /// No description provided for @settingsOpenSourceSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Open source & legal'**
+  String get settingsOpenSourceSection;
+
+  /// No description provided for @settingsSecurityLockOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get settingsSecurityLockOn;
+
+  /// No description provided for @settingsSecurityLockOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get settingsSecurityLockOff;
+
+  /// No description provided for @settingsBackupStatusConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Telegram'**
+  String get settingsBackupStatusConnected;
+
+  /// No description provided for @settingsBackupStatusWifi.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi'**
+  String get settingsBackupStatusWifi;
+
+  /// No description provided for @settingsBackupStatusLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Local'**
+  String get settingsBackupStatusLocal;
+
+  /// No description provided for @settingsOcrShortSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Recognize text in photos and PDFs on this phone. Nothing leaves your device.'**
+  String get settingsOcrShortSubtitle;
+
+  /// No description provided for @settingsVersionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version}'**
+  String settingsVersionLabel(String version);
+
   /// No description provided for @librarySortTooltip.
   ///
   /// In en, this message translates to:

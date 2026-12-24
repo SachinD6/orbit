@@ -1461,6 +1461,26 @@
   "settingsLockImmediately": "Immediately",
   "settingsLockOneMinute": "1 minute",
   "settingsLockFiveMinutes": "5 minutes",
+  "settingsDataPrivacySection": "Data & privacy",
+  "settingsColorSchemeLabel": "Color scheme",
+  "settingsAccentLabel": "Accent",
+  "settingsAccentOrbitBlue": "Orbit blue",
+  "settingsAccentDynamic": "Dynamic",
+  "settingsOpenSourceSection": "Open source & legal",
+  "settingsSecurityLockOn": "On",
+  "settingsSecurityLockOff": "Off",
+  "settingsBackupStatusConnected": "Telegram",
+  "settingsBackupStatusWifi": "Wi-Fi",
+  "settingsBackupStatusLocal": "Local",
+  "settingsOcrShortSubtitle": "Recognize text in photos and PDFs on this phone. Nothing leaves your device.",
+  "settingsVersionLabel": "Version {version}",
+  "@settingsVersionLabel": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "librarySortTooltip": "Sort",
   "librarySortDate": "Date",
   "librarySortAscending": "Ascending",

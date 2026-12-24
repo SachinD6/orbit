@@ -52,12 +52,33 @@ void main() {
       matching: find.byType(Scrollable),
     );
     await tester.scrollUntilVisible(
-      find.text('MIT license'),
+      find.text('On-device OCR'),
       200,
       scrollable: settingsList,
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('settings-about-nav')),
+      -200,
+      scrollable: settingsList,
+    );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('settings-about-nav')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-about-nav')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('MIT license'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('tab-library')));
     await tester.pumpAndSettle();
