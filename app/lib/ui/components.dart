@@ -319,7 +319,7 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
           if (wasSynchronouslyLoaded || reduceMotion) return child;
           return AnimatedOpacity(
             opacity: frame == null ? 0 : 1,
-            duration: const Duration(milliseconds: 160),
+            duration: OrbitMotion.duration(context, OrbitMotion.fast),
             curve: Curves.easeOut,
             child: child,
           );
@@ -649,16 +649,22 @@ class OrbitPressable extends StatefulWidget {
     super.key,
     required this.child,
     required this.onTap,
+    this.onLongPress,
     this.borderRadius,
+    this.customBorder,
     this.semanticLabel,
+    this.includeSemantics = true,
     this.haptic = true,
     this.scale = 0.975,
   });
 
   final Widget child;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final BorderRadius? borderRadius;
+  final ShapeBorder? customBorder;
   final String? semanticLabel;
+  final bool includeSemantics;
   final bool haptic;
   final double scale;
 
@@ -676,33 +682,50 @@ class _OrbitPressableState extends State<OrbitPressable> {
 
   @override
   Widget build(BuildContext context) {
-    final enabled = widget.onTap != null;
+    final onTap = widget.onTap;
+    final onLongPress = widget.onLongPress;
+    final enabled = onTap != null || onLongPress != null;
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final borderRadius =
+        widget.customBorder == null ? widget.borderRadius : null;
+    final content = AnimatedScale(
+      scale: _pressed && enabled && !reduceMotion ? widget.scale : 1.0,
+      duration: OrbitMotion.duration(context, OrbitMotion.fast),
+      curve: OrbitMotion.emphasizedDecelerate,
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: borderRadius,
+        shape: widget.customBorder,
+        clipBehavior: (borderRadius == null && widget.customBorder == null)
+            ? Clip.none
+            : Clip.antiAlias,
+        child: InkWell(
+          borderRadius: borderRadius,
+          customBorder: widget.customBorder,
+          onTap: onTap == null
+              ? null
+              : () {
+                  if (widget.haptic) HapticFeedback.selectionClick();
+                  onTap();
+                },
+          onLongPress: onLongPress == null
+              ? null
+              : () {
+                  if (widget.haptic) HapticFeedback.selectionClick();
+                  onLongPress();
+                },
+          onHighlightChanged: _setPressed,
+          child: widget.child,
+        ),
+      ),
+    );
+    // RenderMetaData participates in hit tests where RenderTransform does not.
+    if (!widget.includeSemantics) return MetaData(child: content);
     return Semantics(
       button: true,
       enabled: enabled,
       label: widget.semanticLabel,
-      child: AnimatedScale(
-        scale: _pressed && enabled ? widget.scale : 1.0,
-        duration: OrbitMotion.duration(context, OrbitMotion.fast),
-        curve: OrbitMotion.emphasizedDecelerate,
-        child: Material(
-          type: MaterialType.transparency,
-          borderRadius: widget.borderRadius,
-          clipBehavior:
-              widget.borderRadius == null ? Clip.none : Clip.antiAlias,
-          child: InkWell(
-            borderRadius: widget.borderRadius,
-            onTap: enabled
-                ? () {
-                    if (widget.haptic) HapticFeedback.selectionClick();
-                    widget.onTap!();
-                  }
-                : null,
-            onHighlightChanged: _setPressed,
-            child: widget.child,
-          ),
-        ),
-      ),
+      child: content,
     );
   }
 }

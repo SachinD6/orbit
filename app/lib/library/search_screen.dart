@@ -762,32 +762,39 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         if (_answered && _results.isNotEmpty)
           _resultInfo(context, filtered.length),
         Expanded(
-          child: !_answered
-              ? const Center(child: OrbitLoadingBlock())
-              : filtered.isEmpty
-                  ? OrbitEmptyState(
-                      glyph: OrbitGlyph.searchOff,
-                      title: l10n.searchNoMatchesTitle,
-                      body: l10n.searchNoMatchesBody,
-                    )
-                  : ListView.builder(
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: const EdgeInsets.fromLTRB(
-                        OrbitSpacing.page,
-                        OrbitSpacing.two,
-                        OrbitSpacing.page,
-                        OrbitSpacing.six,
+          child: OrbitContentSwitcher(
+            child: !_answered
+                ? const Center(
+                    key: ValueKey('search-loading'),
+                    child: OrbitLoadingBlock(),
+                  )
+                : filtered.isEmpty
+                    ? OrbitEmptyState(
+                        key: const ValueKey('search-empty'),
+                        glyph: OrbitGlyph.searchOff,
+                        title: l10n.searchNoMatchesTitle,
+                        body: l10n.searchNoMatchesBody,
+                      )
+                    : ListView.builder(
+                        key: const ValueKey('search-content'),
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        padding: const EdgeInsets.fromLTRB(
+                          OrbitSpacing.page,
+                          OrbitSpacing.two,
+                          OrbitSpacing.page,
+                          OrbitSpacing.six,
+                        ),
+                        itemCount: filtered.length,
+                        itemBuilder: (context, index) => _row(
+                          context,
+                          filtered[index],
+                          loadThumbnail,
+                          selecting,
+                          filtered,
+                        ),
                       ),
-                      itemCount: filtered.length,
-                      itemBuilder: (context, index) => _row(
-                        context,
-                        filtered[index],
-                        loadThumbnail,
-                        selecting,
-                        filtered,
-                      ),
-                    ),
+          ),
         ),
       ],
     );

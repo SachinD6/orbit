@@ -288,3 +288,84 @@ class OrbitSkeleton extends StatelessWidget {
     );
   }
 }
+
+/// Fades cleanly between loading, empty, error, and content views without shaders.
+class OrbitContentSwitcher extends StatelessWidget {
+  const OrbitContentSwitcher({
+    super.key,
+    required this.child,
+    this.duration = OrbitMotion.medium,
+  });
+
+  final Widget child;
+  final Duration duration;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: OrbitMotion.duration(context, duration),
+      switchInCurve: OrbitMotion.emphasizedDecelerate,
+      switchOutCurve: OrbitMotion.emphasizedAccelerate,
+      transitionBuilder: (child, animation) =>
+          FadeTransition(opacity: animation, child: child),
+      child: child,
+    );
+  }
+}
+
+/// Fades a sliver group in once when a CustomScrollView leaves its loading state.
+class OrbitSliverReveal extends StatefulWidget {
+  const OrbitSliverReveal({
+    super.key,
+    required this.sliver,
+    this.duration = OrbitMotion.medium,
+  });
+
+  final Widget sliver;
+  final Duration duration;
+
+  @override
+  State<OrbitSliverReveal> createState() => _OrbitSliverRevealState();
+}
+
+class _OrbitSliverRevealState extends State<OrbitSliverReveal>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+  );
+  late final CurvedAnimation _opacity = CurvedAnimation(
+    parent: _controller,
+    curve: OrbitMotion.emphasizedDecelerate,
+  );
+  var _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    final resolved = OrbitMotion.duration(context, widget.duration);
+    if (resolved == Duration.zero) {
+      _controller.value = 1;
+    } else {
+      _controller.duration = resolved;
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _opacity.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverFadeTransition(
+      opacity: _opacity,
+      sliver: widget.sliver,
+    );
+  }
+}

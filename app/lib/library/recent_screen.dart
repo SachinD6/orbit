@@ -757,42 +757,51 @@ Future<void> _showHistory(
                   child: FutureBuilder<List<OrbitOp>>(
                     future: future,
                     builder: (context, snapshot) {
+                      final Widget body;
                       if (snapshot.hasError) {
-                        return Padding(
+                        body = Padding(
+                          key: const ValueKey('history-error'),
                           padding: const EdgeInsets.all(OrbitSpacing.four),
                           child: Text(l10n.rewindLoadFailed),
                         );
-                      }
-                      if (!snapshot.hasData) {
-                        return const Center(child: OrbitLoadingBlock());
-                      }
-                      final ops = snapshot.data!;
-                      if (ops.isEmpty) {
-                        return Padding(
-                          padding: const EdgeInsets.all(OrbitSpacing.four),
-                          child: Text(l10n.rewindEmptyTitle),
+                      } else if (!snapshot.hasData) {
+                        body = const Center(
+                          key: ValueKey('history-loading'),
+                          child: OrbitLoadingBlock(),
                         );
-                      }
-                      return ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: ops.length,
-                        itemBuilder: (context, index) {
-                          final op = ops[index];
-                          return ListTile(
-                            key: ValueKey('history-op-$index'),
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: OrbitIcon(
-                              _historyIcon(op.kind),
-                              color: OrbitColors.accent,
-                            ),
-                            title: Text(_historyLabel(op, l10n)),
-                            subtitle: Text(
-                              formatFullDate(op.clock.physicalMillis),
-                            ),
+                      } else {
+                        final ops = snapshot.data!;
+                        if (ops.isEmpty) {
+                          body = Padding(
+                            key: const ValueKey('history-empty'),
+                            padding: const EdgeInsets.all(OrbitSpacing.four),
+                            child: Text(l10n.rewindEmptyTitle),
                           );
-                        },
-                      );
+                        } else {
+                          body = ListView.builder(
+                            key: const ValueKey('history-content'),
+                            shrinkWrap: true,
+                            itemCount: ops.length,
+                            itemBuilder: (context, index) {
+                              final op = ops[index];
+                              return ListTile(
+                                key: ValueKey('history-op-$index'),
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                leading: OrbitIcon(
+                                  _historyIcon(op.kind),
+                                  color: OrbitColors.accent,
+                                ),
+                                title: Text(_historyLabel(op, l10n)),
+                                subtitle: Text(
+                                  formatFullDate(op.clock.physicalMillis),
+                                ),
+                              );
+                            },
+                          );
+                        }
+                      }
+                      return OrbitContentSwitcher(child: body);
                     },
                   ),
                 ),
@@ -1047,7 +1056,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     if (filter == FileFilter.all) return;
     HapticFeedback.selectionClick();
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      OrbitPageRoute<void>(
         builder: (_) => CategoryScreen(filter: filter),
       ),
     );
@@ -1473,13 +1482,16 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     final l10n = context.l10n;
     if (files.hasError) {
       return [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.all(OrbitSpacing.six),
-            child: Text(
-              l10n.recentLoadFailed,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium,
+        OrbitSliverReveal(
+          key: const ValueKey('recent-error'),
+          sliver: SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(OrbitSpacing.six),
+              child: Text(
+                l10n.recentLoadFailed,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
             ),
           ),
         ),
@@ -1495,16 +1507,19 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     }
     if (rows.isEmpty) {
       return [
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: OrbitEmptyState(
-            glyph: OrbitGlyph.recent,
-            title: l10n.recentEmptyTitle,
-            body: l10n.recentEmptyBody,
-            primaryLabel: widget.onBrowseLibrary == null
-                ? null
-                : l10n.recentBrowseLibrary,
-            onPrimary: widget.onBrowseLibrary,
+        OrbitSliverReveal(
+          key: const ValueKey('recent-empty'),
+          sliver: SliverFillRemaining(
+            hasScrollBody: false,
+            child: OrbitEmptyState(
+              glyph: OrbitGlyph.recent,
+              title: l10n.recentEmptyTitle,
+              body: l10n.recentEmptyBody,
+              primaryLabel: widget.onBrowseLibrary == null
+                  ? null
+                  : l10n.recentBrowseLibrary,
+              onPrimary: widget.onBrowseLibrary,
+            ),
           ),
         ),
       ];
@@ -1601,32 +1616,34 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     bool selecting,
   ) {
     final cached = _masonryFor(group, columns, layoutWidth, aspects);
-    return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      sliver: OrbitMasonrySliver(
-        layout: cached.layout,
-        itemBuilder: (context, index) {
-          final row = group.rows[index];
-          final cell = cached.cells[index];
-          return OrbitPhotoTile(
-            key: ValueKey('recent-file-${row.id}'),
-            nodeId: row.id,
-            name: row.name,
-            bytes: sizes[row.id],
-            isVideo: matchesFileFilter(row.name, FileFilter.videos),
-            loadThumbnail: loadThumbnail,
-            aspectRatio: aspects[row.id] ?? 1.0,
-            cellWidth: cell?.width,
-            cellHeight: cell?.height,
-            onAspectRatio: (ratio) =>
-                rememberThumbnailAspect(ref, row.id, ratio),
-            heroTag: 'recent-${row.id}',
-            selecting: selecting,
-            selected: _selected.contains(row.id),
-            onTap: () => _onRowTap(row, gallery, galleryIndex, selecting),
-            onLongPress: () => _toggleSelected(row.id),
-          );
-        },
+    return OrbitSliverReveal(
+      sliver: SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        sliver: OrbitMasonrySliver(
+          layout: cached.layout,
+          itemBuilder: (context, index) {
+            final row = group.rows[index];
+            final cell = cached.cells[index];
+            return OrbitPhotoTile(
+              key: ValueKey('recent-file-${row.id}'),
+              nodeId: row.id,
+              name: row.name,
+              bytes: sizes[row.id],
+              isVideo: matchesFileFilter(row.name, FileFilter.videos),
+              loadThumbnail: loadThumbnail,
+              aspectRatio: aspects[row.id] ?? 1.0,
+              cellWidth: cell?.width,
+              cellHeight: cell?.height,
+              onAspectRatio: (ratio) =>
+                  rememberThumbnailAspect(ref, row.id, ratio),
+              heroTag: 'recent-${row.id}',
+              selecting: selecting,
+              selected: _selected.contains(row.id),
+              onTap: () => _onRowTap(row, gallery, galleryIndex, selecting),
+              onLongPress: () => _toggleSelected(row.id),
+            );
+          },
+        ),
       ),
     );
   }
@@ -1681,32 +1698,34 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     return [
       for (final group in groups) ...[
         _header(context, group),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(
-            OrbitSpacing.four,
-            0,
-            OrbitSpacing.four,
-            OrbitSpacing.two,
-          ),
-          sliver: OrbitCard.sliver(
-            sliver: SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  if (index.isOdd) {
-                    return const OrbitRowDivider(indent: 68);
-                  }
-                  final row = group.rows[index ~/ 2];
-                  return _row(
-                    context,
-                    row,
-                    sizes[row.id],
-                    loadThumbnail,
-                    gallery,
-                    galleryIndex,
-                    selecting,
-                  );
-                },
-                childCount: group.rows.length * 2 - 1,
+        OrbitSliverReveal(
+          sliver: SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              OrbitSpacing.four,
+              0,
+              OrbitSpacing.four,
+              OrbitSpacing.two,
+            ),
+            sliver: OrbitCard.sliver(
+              sliver: SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
+                    if (index.isOdd) {
+                      return const OrbitRowDivider(indent: 68);
+                    }
+                    final row = group.rows[index ~/ 2];
+                    return _row(
+                      context,
+                      row,
+                      sizes[row.id],
+                      loadThumbnail,
+                      gallery,
+                      galleryIndex,
+                      selecting,
+                    );
+                  },
+                  childCount: group.rows.length * 2 - 1,
+                ),
               ),
             ),
           ),
@@ -1760,8 +1779,11 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
       type: MaterialType.transparency,
       child: Ink(
         color: selected ? OrbitColors.accentSoft : Colors.transparent,
-        child: InkWell(
+        child: OrbitPressable(
           key: ValueKey('recent-file-${row.id}'),
+          includeSemantics: false,
+          haptic: false,
+          scale: 0.985,
           onTap: () => _onRowTap(row, gallery, galleryIndex, selecting),
           onLongPress: () => _toggleSelected(row.id),
           child: ConstrainedBox(

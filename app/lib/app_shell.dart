@@ -68,28 +68,29 @@ class _AppShellState extends ConsumerState<AppShell> {
       updateControllerProvider.select((state) => state.showBanner),
     );
     final wide = MediaQuery.sizeOf(context).width >= 720;
-    final tabStack = IndexedStack(
+    final tabs = [
+      const LibraryScreen(),
+      if (_visitedTabs.contains(1))
+        RecentScreen(onBrowseLibrary: () => _select(0))
+      else
+        const SizedBox.shrink(),
+      if (_visitedTabs.contains(2))
+        const SettingsScreen()
+      else
+        const SizedBox.shrink(),
+    ];
+    final tabViewport = _TabViewport(
       index: index,
-      children: [
-        const LibraryScreen(),
-        if (_visitedTabs.contains(1))
-          RecentScreen(onBrowseLibrary: () => _select(0))
-        else
-          const SizedBox.shrink(),
-        if (_visitedTabs.contains(2))
-          const SettingsScreen()
-        else
-          const SizedBox.shrink(),
-      ],
+      active: !transfersOpen,
+      children: tabs,
     );
-    // Keep the tab stack mounted under Transfers so opening it and coming
-    // back never reloads page one, counts, sizes, or thumbnail state.
+    // Keep tabs mounted under Transfers so returning never reloads state or thumbnails.
     final screen = Stack(
       children: [
         Positioned.fill(
           child: Offstage(
             offstage: transfersOpen,
-            child: TickerMode(enabled: !transfersOpen, child: tabStack),
+            child: tabViewport,
           ),
         ),
         if (transfersOpen) const Positioned.fill(child: _TransfersOverlay()),
@@ -193,13 +194,13 @@ class _AppShellState extends ConsumerState<AppShell> {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 960),
-                    child: _TabTransition(index: index, child: screen),
+                    child: screen,
                   ),
                 ),
               ),
             ],
           )
-        : _TabTransition(index: index, child: screen);
+        : screen;
     final navRadius = BorderRadius.circular(OrbitRadii.nav);
     final navGlass = Container(
       decoration: BoxDecoration(
@@ -230,9 +231,12 @@ class _AppShellState extends ConsumerState<AppShell> {
                     button: true,
                     selected: i == index,
                     label: navSegments[i].label,
-                    child: InkWell(
+                    child: OrbitPressable(
                       key: ValueKey('tab-${navSegments[i].key}'),
                       customBorder: const StadiumBorder(),
+                      includeSemantics: false,
+                      haptic: false,
+                      scale: 0.95,
                       onTap: () => _select(i),
                       child: Center(
                         child: AnimatedContainer(
@@ -397,32 +401,30 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 }
 
-class _NavSearchButton extends ConsumerStatefulWidget {
+class _NavSearchButton extends ConsumerWidget {
   const _NavSearchButton();
 
   @override
-  ConsumerState<_NavSearchButton> createState() => _NavSearchButtonState();
-}
-
-class _NavSearchButtonState extends ConsumerState<_NavSearchButton> {
-  var _pressed = false;
-
-  void _setPressed(bool value) {
-    if (_pressed == value) return;
-    setState(() => _pressed = value);
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     Theme.of(context);
-    final disableAnimations = MediaQuery.of(context).disableAnimations;
     return Semantics(
       label: context.l10n.librarySearchTooltip,
       button: true,
-      child: AnimatedScale(
-        scale: _pressed && !disableAnimations ? 0.92 : 1.0,
-        duration: OrbitMotion.duration(context, OrbitMotion.fast),
-        curve: OrbitMotion.emphasizedDecelerate,
+      child: OrbitPressable(
+        key: const ValueKey('nav-search'),
+        customBorder: const CircleBorder(),
+        includeSemantics: false,
+        scale: 0.92,
+        onTap: () async {
+          final folder = await Navigator.of(context).push<NodeRow>(
+            OrbitPageRoute<NodeRow>(
+              builder: (_) => const SearchScreen(),
+            ),
+          );
+          if (folder == null || !context.mounted) return;
+          await revealFolder(ref, folder.id);
+          ref.read(selectedTabProvider.notifier).state = 0;
+        },
         child: Container(
           width: 62,
           height: 62,
@@ -444,32 +446,11 @@ class _NavSearchButtonState extends ConsumerState<_NavSearchButton> {
               ),
             ],
           ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              key: const ValueKey('nav-search'),
-              customBorder: const CircleBorder(),
-              onHighlightChanged: _setPressed,
-              onTap: () async {
-                HapticFeedback.selectionClick();
-                final folder = await Navigator.of(context).push<NodeRow>(
-                  MaterialPageRoute<NodeRow>(
-                    builder: (_) => const SearchScreen(),
-                  ),
-                );
-                if (folder == null || !context.mounted) return;
-                await revealFolder(ref, folder.id);
-                ref.read(selectedTabProvider.notifier).state = 0;
-              },
-              child: SizedBox.expand(
-                child: Center(
-                  child: OrbitIcon(
-                    OrbitGlyph.search,
-                    size: 25,
-                    color: OrbitColors.textPrimary,
-                  ),
-                ),
-              ),
+          child: Center(
+            child: OrbitIcon(
+              OrbitGlyph.search,
+              size: 25,
+              color: OrbitColors.textPrimary,
             ),
           ),
         ),
@@ -607,17 +588,22 @@ class _UpdateBanner extends ConsumerWidget {
   }
 }
 
-class _TabTransition extends StatefulWidget {
-  const _TabTransition({required this.index, required this.child});
+class _TabViewport extends StatefulWidget {
+  const _TabViewport({
+    required this.index,
+    required this.active,
+    required this.children,
+  });
 
   final int index;
-  final Widget child;
+  final bool active;
+  final List<Widget> children;
 
   @override
-  State<_TabTransition> createState() => _TabTransitionState();
+  State<_TabViewport> createState() => _TabViewportState();
 }
 
-class _TabTransitionState extends State<_TabTransition>
+class _TabViewportState extends State<_TabViewport>
     with SingleTickerProviderStateMixin {
   static const _transitionDuration = Duration(milliseconds: 220);
 
@@ -625,21 +611,33 @@ class _TabTransitionState extends State<_TabTransition>
     vsync: this,
     duration: _transitionDuration,
     value: 1,
-  );
+  )..addStatusListener((status) {
+      if (status == AnimationStatus.completed && _previousIndex != null) {
+        setState(() => _previousIndex = null);
+      }
+    });
+
+  int? _previousIndex;
   double _direction = 1.0;
 
   @override
-  void didUpdateWidget(covariant _TabTransition oldWidget) {
+  void didUpdateWidget(covariant _TabViewport oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!widget.active && _previousIndex != null) {
+      _previousIndex = null;
+      _controller.value = 1;
+    }
     if (oldWidget.index == widget.index) return;
     _direction = widget.index > oldWidget.index ? 1.0 : -1.0;
     final duration = OrbitMotion.duration(context, _transitionDuration);
-    _controller.duration = duration;
-    if (duration == Duration.zero) {
+    if (!widget.active || duration == Duration.zero) {
+      _previousIndex = null;
       _controller.value = 1;
-    } else {
-      _controller.forward(from: 0);
+      return;
     }
+    _previousIndex = oldWidget.index;
+    _controller.duration = duration;
+    _controller.forward(from: 0);
   }
 
   @override
@@ -650,21 +648,78 @@ class _TabTransitionState extends State<_TabTransition>
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.of(context).disableAnimations) return widget.child;
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
     return AnimatedBuilder(
       animation: _controller,
-      child: widget.child,
-      builder: (context, child) {
-        final t = OrbitMotion.emphasizedDecelerate.transform(_controller.value);
-        return Opacity(
-          opacity: t.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(_direction * 10.0 * (1.0 - t), 0),
-            child: child,
-          ),
+      builder: (context, _) {
+        final transitioning =
+            !reduceMotion && _previousIndex != null && _controller.value < 1;
+        final enter = OrbitMotion.emphasizedDecelerate.transform(
+          _controller.value,
+        );
+        final exit = OrbitMotion.emphasizedAccelerate.transform(
+          _controller.value,
+        );
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            for (var i = 0; i < widget.children.length; i++)
+              _buildSlot(
+                slot: i,
+                child: widget.children[i],
+                transitioning: transitioning,
+                enter: enter,
+                exit: exit,
+              ),
+          ],
         );
       },
     );
+  }
+
+  Widget _buildSlot({
+    required int slot,
+    required Widget child,
+    required bool transitioning,
+    required double enter,
+    required double exit,
+  }) {
+    final isCurrent = slot == widget.index;
+    final isPrevious = transitioning && slot == _previousIndex;
+    final visible = isCurrent || isPrevious;
+    final content = TickerMode(
+      enabled: widget.active && visible,
+      child: Offstage(
+        offstage: !visible,
+        child: IgnorePointer(
+          ignoring: !isCurrent,
+          child: ExcludeSemantics(
+            excluding: !isCurrent,
+            child: child,
+          ),
+        ),
+      ),
+    );
+    if (!transitioning) return content;
+    if (isCurrent) {
+      return Opacity(
+        opacity: enter.clamp(0.0, 1.0),
+        child: Transform.translate(
+          offset: Offset(_direction * 10.0 * (1.0 - enter), 0),
+          child: content,
+        ),
+      );
+    }
+    if (isPrevious) {
+      return Opacity(
+        opacity: (1.0 - exit).clamp(0.0, 1.0),
+        child: Transform.translate(
+          offset: Offset(-_direction * 10.0 * exit, 0),
+          child: content,
+        ),
+      );
+    }
+    return content;
   }
 }
 
@@ -673,13 +728,11 @@ class _TransfersOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final duration = MediaQuery.of(context).disableAnimations
-        ? Duration.zero
-        : const Duration(milliseconds: 240);
+    final duration = OrbitMotion.duration(context, OrbitMotion.medium);
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
       duration: duration,
-      curve: Curves.easeOutCubic,
+      curve: OrbitMotion.emphasizedDecelerate,
       builder: (context, value, child) => Opacity(
         opacity: value.clamp(0.0, 1.0),
         child: Transform.translate(

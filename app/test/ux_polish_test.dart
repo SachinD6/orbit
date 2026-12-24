@@ -491,4 +491,172 @@ void main() {
       expect(tester.takeException(), isNull, reason: 'scale=$scale scrolled');
     }
   });
+
+  testWidgets('OrbitPressable supports long press and honors reduced motion',
+      (tester) async {
+    var longPressed = 0;
+    Future<void> pump({required bool reduceMotion}) async {
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(disableAnimations: reduceMotion),
+          child: MaterialApp(
+            theme: orbitTheme(),
+            home: Scaffold(
+              body: Center(
+                child: OrbitPressable(
+                  key: const ValueKey('pressable-target'),
+                  customBorder: const CircleBorder(),
+                  includeSemantics: false,
+                  scale: 0.9,
+                  onTap: null,
+                  onLongPress: () => longPressed++,
+                  child: const SizedBox(width: 64, height: 64),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    await pump(reduceMotion: false);
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('pressable-target'))),
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(
+      tester
+          .widget<AnimatedScale>(
+            find.descendant(
+              of: find.byKey(const ValueKey('pressable-target')),
+              matching: find.byType(AnimatedScale),
+            ),
+          )
+          .scale,
+      0.9,
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(longPressed, 1);
+
+    await pump(reduceMotion: true);
+    final reducedGesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('pressable-target'))),
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(
+      tester
+          .widget<AnimatedScale>(
+            find.descendant(
+              of: find.byKey(const ValueKey('pressable-target')),
+              matching: find.byType(AnimatedScale),
+            ),
+          )
+          .scale,
+      1.0,
+    );
+    await reducedGesture.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('content switcher and sliver reveal honor reduced motion',
+      (tester) async {
+    Future<void> pumpSwitcher({
+      required bool loaded,
+      required bool reduceMotion,
+    }) {
+      return tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(disableAnimations: reduceMotion),
+          child: MaterialApp(
+            theme: orbitTheme(),
+            home: Scaffold(
+              body: OrbitContentSwitcher(
+                child: loaded
+                    ? const Text('Loaded', key: ValueKey('loaded'))
+                    : const OrbitLoadingBlock(key: ValueKey('loading')),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    await pumpSwitcher(loaded: false, reduceMotion: false);
+    await pumpSwitcher(loaded: true, reduceMotion: false);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.byKey(const ValueKey('loading')), findsOneWidget);
+    expect(find.byKey(const ValueKey('loaded')), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('loading')), findsNothing);
+    expect(find.byKey(const ValueKey('loaded')), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await pumpSwitcher(loaded: false, reduceMotion: true);
+    await tester.pump();
+    await pumpSwitcher(loaded: true, reduceMotion: true);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('loading')), findsNothing);
+    expect(find.byKey(const ValueKey('loaded')), findsOneWidget);
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: false),
+        child: MaterialApp(
+          theme: orbitTheme(),
+          home: const Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                OrbitSliverReveal(
+                  key: ValueKey('sliver-reveal'),
+                  sliver: SliverToBoxAdapter(child: Text('Sliver content')),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 60));
+    final animOpacity = tester
+        .widget<SliverFadeTransition>(find.byType(SliverFadeTransition))
+        .opacity
+        .value;
+    expect(animOpacity, lessThan(1.0));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<SliverFadeTransition>(find.byType(SliverFadeTransition))
+          .opacity
+          .value,
+      1.0,
+    );
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: MaterialApp(
+          theme: orbitTheme(),
+          home: const Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                OrbitSliverReveal(
+                  key: ValueKey('sliver-reveal-reduced'),
+                  sliver: SliverToBoxAdapter(child: Text('Instant sliver')),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester
+          .widget<SliverFadeTransition>(find.byType(SliverFadeTransition))
+          .opacity
+          .value,
+      1.0,
+    );
+  });
 }

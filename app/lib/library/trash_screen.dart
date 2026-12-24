@@ -243,57 +243,66 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
         ),
         body: SafeArea(
           top: false,
-          child: _loading
-              ? const Center(child: OrbitLoadingBlock())
-              : _loadError != null
-                  ? _errorBody(context)
-                  : entries == null || entries.isEmpty
-                      ? OrbitEmptyState(
-                          key: const ValueKey('trash-empty-state'),
-                          glyph: OrbitGlyph.trash,
-                          title: l10n.trashEmptyTitle,
-                          body: l10n.trashEmptyBody,
-                        )
-                      : Column(
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                OrbitSpacing.four,
-                                OrbitSpacing.two,
-                                OrbitSpacing.four,
-                                OrbitSpacing.one,
-                              ),
-                              child: Align(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: Text(
-                                  l10n.itemsCount(entries.length),
-                                  key: const ValueKey('trash-count'),
-                                  style: orbitTabularStyle(
-                                    Theme.of(context).textTheme.bodySmall,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: ListView.builder(
+          child: OrbitContentSwitcher(
+            child: _loading
+                ? const Center(
+                    key: ValueKey('trash-loading'),
+                    child: OrbitLoadingBlock(),
+                  )
+                : _loadError != null
+                    ? KeyedSubtree(
+                        key: const ValueKey('trash-error-view'),
+                        child: _errorBody(context),
+                      )
+                    : entries == null || entries.isEmpty
+                        ? OrbitEmptyState(
+                            key: const ValueKey('trash-empty-state'),
+                            glyph: OrbitGlyph.trash,
+                            title: l10n.trashEmptyTitle,
+                            body: l10n.trashEmptyBody,
+                          )
+                        : Column(
+                            key: const ValueKey('trash-content'),
+                            children: [
+                              Padding(
                                 padding: const EdgeInsets.fromLTRB(
                                   OrbitSpacing.four,
-                                  OrbitSpacing.one,
+                                  OrbitSpacing.two,
                                   OrbitSpacing.four,
-                                  OrbitSpacing.six,
+                                  OrbitSpacing.one,
                                 ),
-                                itemCount: entries.length,
-                                itemBuilder: (context, index) => Padding(
-                                  padding: const EdgeInsets.only(
-                                    bottom: OrbitSpacing.two,
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: Text(
+                                    l10n.itemsCount(entries.length),
+                                    key: const ValueKey('trash-count'),
+                                    style: orbitTabularStyle(
+                                      Theme.of(context).textTheme.bodySmall,
+                                    ),
                                   ),
-                                  child: _row(context, entries[index]),
                                 ),
                               ),
-                            ),
-                            if (selecting) _batchBar(context),
-                          ],
-                        ),
+                              Expanded(
+                                child: ListView.builder(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    OrbitSpacing.four,
+                                    OrbitSpacing.one,
+                                    OrbitSpacing.four,
+                                    OrbitSpacing.six,
+                                  ),
+                                  itemCount: entries.length,
+                                  itemBuilder: (context, index) => Padding(
+                                    padding: const EdgeInsets.only(
+                                      bottom: OrbitSpacing.two,
+                                    ),
+                                    child: _row(context, entries[index]),
+                                  ),
+                                ),
+                              ),
+                              if (selecting) _batchBar(context),
+                            ],
+                          ),
+          ),
         ),
       ),
     );
@@ -412,7 +421,12 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                 ),
         ),
       ),
-      child: InkWell(
+      child: OrbitPressable(
+        borderRadius: BorderRadius.circular(OrbitRadii.large),
+        includeSemantics: false,
+        haptic: false,
+        scale: 0.985,
+        onTap: null,
         onLongPress: () => _toggleSelected(node.id),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(

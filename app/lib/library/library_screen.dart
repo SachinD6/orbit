@@ -1332,7 +1332,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Future<void> _openSearch() async {
     HapticFeedback.selectionClick();
     final folder = await Navigator.of(context).push<NodeRow>(
-      MaterialPageRoute<NodeRow>(
+      OrbitPageRoute<NodeRow>(
         builder: (_) => const SearchScreen(),
       ),
     );
@@ -1353,7 +1353,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         _openFavorites();
       case _LibraryAction.trash:
         Navigator.of(context).push(
-          MaterialPageRoute<void>(
+          OrbitPageRoute<void>(
             builder: (context) => const TrashScreen(),
           ),
         );
@@ -1363,7 +1363,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         _openTags();
       case _LibraryAction.health:
         Navigator.of(context).push(
-          MaterialPageRoute<void>(
+          OrbitPageRoute<void>(
             builder: (context) => const HealthScreen(),
           ),
         );
@@ -3478,7 +3478,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final rows = _selectedRows();
     if (rows.isEmpty) return;
     final outcome = await Navigator.of(context).push<MoveCopyOutcome>(
-      MaterialPageRoute(
+      OrbitPageRoute(
         builder: (_) => MoveCopyPicker(
           nodeIds: [for (final row in rows) row.id],
           moving: moving,
@@ -3684,7 +3684,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Future<void> _openFavorites() async {
     if (_selecting) _endSelection();
     final folderId = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (context) => const FavoritesScreen()),
+      OrbitPageRoute(builder: (context) => const FavoritesScreen()),
     );
     if (!mounted || folderId == null) return;
     await _openFolderById(folderId);
@@ -3692,26 +3692,26 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   void _openHiddenItems() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (context) => const HiddenItemsScreen()),
+      OrbitPageRoute(builder: (context) => const HiddenItemsScreen()),
     );
   }
 
   void _openStorage() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (context) => const StorageScreen()),
+      OrbitPageRoute(builder: (context) => const StorageScreen()),
     );
   }
 
   void _openTags() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (context) => const TagsScreen()),
+      OrbitPageRoute(builder: (context) => const TagsScreen()),
     );
   }
 
   void _openCategory(FileFilter filter) {
     if (_selecting) _endSelection();
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      OrbitPageRoute<void>(
         builder: (context) => CategoryScreen(filter: filter),
       ),
     );
@@ -3727,7 +3727,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final index = images.indexWhere((entry) => entry.nodeId == row.id);
     final gallery = index < 0 ? null : images;
     Navigator.of(context).push<bool>(
-      MaterialPageRoute(
+      OrbitPageRoute(
         builder: (context) => ViewerScreen(
           nodeId: row.id,
           name: row.name,
@@ -3742,7 +3742,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   void _openRewind() {
     final path = ref.read(libraryPathProvider);
     Navigator.of(context).push(
-      MaterialPageRoute(
+      OrbitPageRoute(
         builder: (context) => RewindScreen(
           folderId: path.isEmpty ? null : path.last.id,
           folderName: path.isEmpty ? context.l10n.tabLibrary : path.last.name,

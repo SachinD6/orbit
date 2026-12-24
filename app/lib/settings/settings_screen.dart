@@ -15,6 +15,7 @@ import '../library/trash_screen.dart';
 import '../main.dart';
 import '../onboarding/telegram_signin_screen.dart';
 import '../security/app_lock_store.dart';
+import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/gallery.dart';
 import '../ui/locale_store.dart';
@@ -446,13 +447,10 @@ class _AccentPreviewCard extends StatelessWidget {
       color: OrbitColors.settingsCard,
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap == null
-            ? null
-            : () {
-                HapticFeedback.selectionClick();
-                onTap!();
-              },
+      child: OrbitPressable(
+        borderRadius: BorderRadius.circular(20),
+        includeSemantics: false,
+        onTap: onTap,
         child: AnimatedContainer(
           duration: OrbitMotion.duration(context, OrbitMotion.fast),
           padding: const EdgeInsets.all(12),
@@ -1728,11 +1726,10 @@ class _SettingsRow extends StatelessWidget {
       ),
     );
     if (onTap == null || busy) return content;
-    return InkWell(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap!();
-      },
+    return OrbitPressable(
+      includeSemantics: false,
+      scale: 0.985,
+      onTap: onTap,
       child: content,
     );
   }
@@ -1763,7 +1760,9 @@ class _SettingsSwitchRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final interactive = enabled && !busy;
-    return InkWell(
+    return OrbitPressable(
+      includeSemantics: false,
+      scale: 0.985,
       onTap: interactive ? () => onChanged(!value) : null,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: _settingsRowMinHeight),
@@ -1837,7 +1836,9 @@ class _SettingsPrivacyToggleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
+    return OrbitPressable(
+      includeSemantics: false,
+      scale: 0.985,
       onTap: busy ? null : () => onChanged(!value),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
@@ -1977,15 +1978,12 @@ class _ReferenceSegmentedControl<T> extends StatelessWidget {
       selected: selected,
       enabled: enabled,
       inMutuallyExclusiveGroup: true,
-      child: InkWell(
+      child: OrbitPressable(
         key: option.key,
         borderRadius: BorderRadius.circular(10),
-        onTap: enabled
-            ? () {
-                HapticFeedback.selectionClick();
-                onSelected(option.value);
-              }
-            : null,
+        includeSemantics: false,
+        scale: 0.97,
+        onTap: enabled ? () => onSelected(option.value) : null,
         child: AnimatedContainer(
           duration: OrbitMotion.duration(context, OrbitMotion.fast),
           curve: OrbitMotion.emphasized,

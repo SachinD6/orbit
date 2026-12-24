@@ -242,148 +242,162 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                   child: FutureBuilder<List<_TaggedFile>>(
                     future: future,
                     builder: (context, snapshot) {
+                      final Widget sheetBody;
                       if (snapshot.hasError) {
-                        return Padding(
+                        sheetBody = Padding(
+                          key: const ValueKey('tag-files-error'),
                           padding: const EdgeInsets.all(OrbitSpacing.four),
                           child: Text(l10n.tagsFilesLoadFailed),
                         );
-                      }
-                      if (!snapshot.hasData) {
-                        return const Center(child: OrbitLoadingBlock());
-                      }
-                      final files = snapshot.data!;
-                      if (files.isEmpty) {
-                        return Padding(
-                          padding: const EdgeInsets.all(OrbitSpacing.four),
-                          child: Text(l10n.tagsFilesEmpty),
+                      } else if (!snapshot.hasData) {
+                        sheetBody = const Center(
+                          key: ValueKey('tag-files-loading'),
+                          child: OrbitLoadingBlock(),
                         );
-                      }
-                      final images = <GalleryEntry>[
-                        for (final file in files)
-                          if (file.row.kind == NodeKind.fileNode.index &&
-                              matchesFileFilter(
-                                file.row.name,
-                                FileFilter.images,
-                              ))
-                            GalleryEntry(
-                              nodeId: file.row.id,
-                              name: file.row.name,
-                            ),
-                      ];
-                      return ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: files.length,
-                        itemBuilder: (context, index) {
-                          final file = files[index];
-                          final row = file.row;
-                          final folder = row.kind == NodeKind.folder.index;
-                          final imageIndex = images.indexWhere(
-                            (entry) => entry.nodeId == row.id,
+                      } else {
+                        final files = snapshot.data!;
+                        if (files.isEmpty) {
+                          sheetBody = Padding(
+                            key: const ValueKey('tag-files-empty'),
+                            padding: const EdgeInsets.all(OrbitSpacing.four),
+                            child: Text(l10n.tagsFilesEmpty),
                           );
-                          return Padding(
-                            key: ValueKey('tag-file-${row.id}'),
-                            padding: const EdgeInsets.only(
-                              bottom: OrbitSpacing.two,
-                            ),
-                            child: InkWell(
-                              borderRadius:
-                                  BorderRadius.circular(OrbitRadii.medium),
-                              onTap: () {
-                                if (folder) {
-                                  Navigator.of(sheetContext).pop();
-                                  return;
-                                }
-                                Navigator.of(sheetContext).push(
-                                  OrbitPageRoute<void>(
-                                    builder: (context) => ViewerScreen(
-                                      nodeId: row.id,
-                                      name: row.name,
-                                      gallery: imageIndex >= 0 ? images : null,
-                                      initialIndex:
-                                          imageIndex >= 0 ? imageIndex : 0,
-                                    ),
-                                  ),
-                                );
-                              },
-                              child: ConstrainedBox(
-                                constraints:
-                                    const BoxConstraints(minHeight: 60),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: OrbitSpacing.one,
-                                    vertical: OrbitSpacing.two - 2,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      if (folder)
-                                        TypeTile(
-                                          name: row.name,
-                                          folder: true,
-                                          size: 44,
-                                        )
-                                      else
-                                        FileTile(
+                        } else {
+                          final images = <GalleryEntry>[
+                            for (final file in files)
+                              if (file.row.kind == NodeKind.fileNode.index &&
+                                  matchesFileFilter(
+                                    file.row.name,
+                                    FileFilter.images,
+                                  ))
+                                GalleryEntry(
+                                  nodeId: file.row.id,
+                                  name: file.row.name,
+                                ),
+                          ];
+                          sheetBody = ListView.builder(
+                            key: const ValueKey('tag-files-content'),
+                            shrinkWrap: true,
+                            itemCount: files.length,
+                            itemBuilder: (context, index) {
+                              final file = files[index];
+                              final row = file.row;
+                              final folder = row.kind == NodeKind.folder.index;
+                              final imageIndex = images.indexWhere(
+                                (entry) => entry.nodeId == row.id,
+                              );
+                              return Padding(
+                                key: ValueKey('tag-file-${row.id}'),
+                                padding: const EdgeInsets.only(
+                                  bottom: OrbitSpacing.two,
+                                ),
+                                child: InkWell(
+                                  borderRadius:
+                                      BorderRadius.circular(OrbitRadii.medium),
+                                  onTap: () {
+                                    if (folder) {
+                                      Navigator.of(sheetContext).pop();
+                                      return;
+                                    }
+                                    Navigator.of(sheetContext).push(
+                                      OrbitPageRoute<void>(
+                                        builder: (context) => ViewerScreen(
                                           nodeId: row.id,
                                           name: row.name,
-                                          size: 44,
-                                          loadThumbnail: loadThumbnail,
-                                        ),
-                                      const SizedBox(width: OrbitSpacing.three),
-                                      Expanded(
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              row.name,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: Theme.of(sheetContext)
-                                                  .textTheme
-                                                  .titleSmall
-                                                  ?.copyWith(
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              file.location,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: Theme.of(sheetContext)
-                                                  .textTheme
-                                                  .bodySmall
-                                                  ?.copyWith(
-                                                    color: OrbitColors
-                                                        .textSecondary,
-                                                  ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              folder
-                                                  ? l10n.commonFolder
-                                                  : (file.size == null
-                                                      ? '—'
-                                                      : formatBytes(
-                                                          file.size!)),
-                                              style: orbitTabularStyle(
-                                                Theme.of(sheetContext)
-                                                    .textTheme
-                                                    .bodySmall,
-                                              ),
-                                            ),
-                                          ],
+                                          gallery:
+                                              imageIndex >= 0 ? images : null,
+                                          initialIndex:
+                                              imageIndex >= 0 ? imageIndex : 0,
                                         ),
                                       ),
-                                    ],
+                                    );
+                                  },
+                                  child: ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(minHeight: 60),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: OrbitSpacing.one,
+                                        vertical: OrbitSpacing.two - 2,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          if (folder)
+                                            TypeTile(
+                                              name: row.name,
+                                              folder: true,
+                                              size: 44,
+                                            )
+                                          else
+                                            FileTile(
+                                              nodeId: row.id,
+                                              name: row.name,
+                                              size: 44,
+                                              loadThumbnail: loadThumbnail,
+                                            ),
+                                          const SizedBox(
+                                              width: OrbitSpacing.three),
+                                          Expanded(
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  row.name,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: Theme.of(sheetContext)
+                                                      .textTheme
+                                                      .titleSmall
+                                                      ?.copyWith(
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                      ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  file.location,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: Theme.of(sheetContext)
+                                                      .textTheme
+                                                      .bodySmall
+                                                      ?.copyWith(
+                                                        color: OrbitColors
+                                                            .textSecondary,
+                                                      ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  folder
+                                                      ? l10n.commonFolder
+                                                      : (file.size == null
+                                                          ? '—'
+                                                          : formatBytes(
+                                                              file.size!)),
+                                                  style: orbitTabularStyle(
+                                                    Theme.of(sheetContext)
+                                                        .textTheme
+                                                        .bodySmall,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
+                              );
+                            },
                           );
-                        },
-                      );
+                        }
+                      }
+                      return OrbitContentSwitcher(child: sheetBody);
                     },
                   ),
                 ),
@@ -474,47 +488,54 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                     );
                   }
                   final tags = snapshot.data;
+                  final Widget body;
                   if (tags == null) {
-                    return const Center(child: OrbitLoadingBlock());
-                  }
-                  if (tags.isEmpty) {
-                    return OrbitEmptyState(
+                    body = const Center(
+                      key: ValueKey('tags-loading'),
+                      child: OrbitLoadingBlock(),
+                    );
+                  } else if (tags.isEmpty) {
+                    body = OrbitEmptyState(
                       key: const ValueKey('tags-empty'),
                       glyph: OrbitGlyph.tag,
                       title: l10n.tagsEmptyTitle,
                       body: l10n.tagsEmptyBody,
                     );
-                  }
-                  final filtered = [
-                    for (final tag in tags)
-                      if (_query.isEmpty || tag.tag.contains(_query)) tag,
-                  ];
-                  if (filtered.isEmpty) {
-                    return OrbitEmptyState(
-                      key: const ValueKey('tags-no-matches'),
-                      glyph: OrbitGlyph.searchOff,
-                      title: l10n.tagsNoMatchesTitle,
-                      body: l10n.tagsNoMatchesBody,
-                    );
-                  }
-                  return ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(
-                      OrbitSpacing.four,
-                      OrbitSpacing.one,
-                      OrbitSpacing.four,
-                      OrbitSpacing.six,
-                    ),
-                    itemCount: filtered.length,
-                    itemBuilder: (context, index) {
-                      final tag = filtered[index];
-                      return Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: OrbitSpacing.two,
-                        ),
-                        child: _tagRow(context, tag),
+                  } else {
+                    final filtered = [
+                      for (final tag in tags)
+                        if (_query.isEmpty || tag.tag.contains(_query)) tag,
+                    ];
+                    if (filtered.isEmpty) {
+                      body = OrbitEmptyState(
+                        key: const ValueKey('tags-no-matches'),
+                        glyph: OrbitGlyph.searchOff,
+                        title: l10n.tagsNoMatchesTitle,
+                        body: l10n.tagsNoMatchesBody,
                       );
-                    },
-                  );
+                    } else {
+                      body = ListView.builder(
+                        key: const ValueKey('tags-content'),
+                        padding: const EdgeInsets.fromLTRB(
+                          OrbitSpacing.four,
+                          OrbitSpacing.one,
+                          OrbitSpacing.four,
+                          OrbitSpacing.six,
+                        ),
+                        itemCount: filtered.length,
+                        itemBuilder: (context, index) {
+                          final tag = filtered[index];
+                          return Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: OrbitSpacing.two,
+                            ),
+                            child: _tagRow(context, tag),
+                          );
+                        },
+                      );
+                    }
+                  }
+                  return OrbitContentSwitcher(child: body);
                 },
               ),
             ),
@@ -529,8 +550,11 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
     final l10n = context.l10n;
     final busy = _busy.contains(tag.tag);
     return OrbitCard(
-      child: InkWell(
+      child: OrbitPressable(
         key: ValueKey('tag-row-${tag.tag}'),
+        borderRadius: BorderRadius.circular(OrbitRadii.large),
+        includeSemantics: false,
+        scale: 0.985,
         onTap: () => _openTag(tag),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 60),
