@@ -332,7 +332,7 @@ void main() {
     expect(find.text('movie.bin'), findsOneWidget);
     expect(find.text('Complete'), findsOneWidget);
     expect(find.text('4 of 4 parts'), findsOneWidget);
-    expect(find.text('COMPLETED'), findsOneWidget);
+    expect(find.text('Completed'), findsOneWidget);
     expect(find.byKey(ValueKey('transfer-pause-$jobId')), findsNothing);
     expect(find.byKey(ValueKey('transfer-cancel-$jobId')), findsNothing);
 

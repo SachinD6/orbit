@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core_models/models.dart';
@@ -7,6 +6,7 @@ import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ocr/tagging.dart';
+import '../ui/clean_surfaces.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
@@ -15,6 +15,7 @@ import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../viewer/gallery_entry.dart';
 import '../viewer/viewer_screen.dart';
+import 'category_screen.dart';
 
 class TagsScreen extends ConsumerStatefulWidget {
   const TagsScreen({super.key});
@@ -397,129 +398,106 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final l10n = context.l10n;
-    final theme = Theme.of(context);
-    return Scaffold(
+    return CleanPageScaffold(
       key: const ValueKey('tags-screen'),
-      backgroundColor: OrbitColors.background,
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: l10n.actionBack,
-          icon: const OrbitIcon(OrbitGlyph.back),
-          onPressed: () {
-            HapticFeedback.selectionClick();
-            Navigator.of(context).maybePop();
-          },
-        ),
-        title: Text(l10n.ocrTagsLabel),
-      ),
-      body: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                OrbitSpacing.four,
-                OrbitSpacing.two,
-                OrbitSpacing.four,
-                OrbitSpacing.two,
-              ),
-              child: TextField(
-                key: const ValueKey('tags-search-field'),
-                controller: _searchController,
-                textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                  hintText: l10n.tagsSearchHint,
-                  prefixIcon: const OrbitIcon(OrbitGlyph.search),
-                  suffixIcon: _query.isEmpty
-                      ? null
-                      : IconButton(
-                          key: const ValueKey('tags-search-clear'),
-                          tooltip: l10n.searchClearTooltip,
-                          onPressed: _clearSearch,
-                          icon: const OrbitIcon(OrbitGlyph.close),
-                        ),
+      title: l10n.ocrTagsLabel,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final inset = cleanContentInset(constraints.maxWidth);
+          return Column(
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  OrbitSpacing.page + inset,
+                  2,
+                  OrbitSpacing.page + inset,
+                  12,
                 ),
-                onChanged: (value) =>
-                    setState(() => _query = value.trim().toLowerCase()),
+                child: CleanSearchField(
+                  fieldKey: const ValueKey('tags-search-field'),
+                  clearKey: const ValueKey('tags-search-clear'),
+                  controller: _searchController,
+                  hintText: l10n.tagsSearchHint,
+                  hasQuery: _query.isNotEmpty,
+                  clearTooltip: l10n.searchClearTooltip,
+                  onChanged: (value) =>
+                      setState(() => _query = value.trim().toLowerCase()),
+                  onClear: _clearSearch,
+                ),
               ),
-            ),
-            Expanded(
-              child: StreamBuilder<List<TagCount>>(
-                stream: _tagsStream,
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
-                    return Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(OrbitSpacing.six),
-                        child: Column(
-                          key: const ValueKey('tags-error'),
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              l10n.tagsLoadFailed,
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: OrbitSpacing.four),
-                            FilledButton.icon(
-                              key: const ValueKey('tags-retry'),
-                              onPressed: _reloadTags,
-                              icon: const OrbitIcon(OrbitGlyph.rotate),
-                              label: Text(l10n.actionRetry),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }
-                  final tags = snapshot.data;
-                  if (tags == null) {
-                    return const Center(child: OrbitLoadingBlock());
-                  }
-                  if (tags.isEmpty) {
-                    return OrbitEmptyState(
-                      key: const ValueKey('tags-empty'),
-                      glyph: OrbitGlyph.tag,
-                      title: l10n.tagsEmptyTitle,
-                      body: l10n.tagsEmptyBody,
-                    );
-                  }
-                  final filtered = [
-                    for (final tag in tags)
-                      if (_query.isEmpty || tag.tag.contains(_query)) tag,
-                  ];
-                  if (filtered.isEmpty) {
-                    return OrbitEmptyState(
-                      key: const ValueKey('tags-no-matches'),
-                      glyph: OrbitGlyph.searchOff,
-                      title: l10n.tagsNoMatchesTitle,
-                      body: l10n.tagsNoMatchesBody,
-                    );
-                  }
-                  return ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(
-                      OrbitSpacing.four,
-                      OrbitSpacing.one,
-                      OrbitSpacing.four,
-                      OrbitSpacing.six,
-                    ),
-                    itemCount: filtered.length,
-                    itemBuilder: (context, index) {
-                      final tag = filtered[index];
-                      return Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: OrbitSpacing.two,
-                        ),
-                        child: _tagRow(context, tag),
+              Expanded(
+                child: StreamBuilder<List<TagCount>>(
+                  stream: _tagsStream,
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return CleanEmptyCard(
+                        key: const ValueKey('tags-error'),
+                        glyph: OrbitGlyph.alert,
+                        iconColor: OrbitColors.danger,
+                        title: l10n.tagsLoadFailed,
+                        body: l10n.tagsEmptyBody,
+                        primaryKey: const ValueKey('tags-retry'),
+                        primaryLabel: l10n.actionRetry,
+                        onPrimary: _reloadTags,
                       );
-                    },
-                  );
-                },
+                    }
+                    final tags = snapshot.data;
+                    if (tags == null) {
+                      return const Center(child: OrbitLoadingBlock());
+                    }
+                    if (tags.isEmpty) {
+                      return CleanEmptyCard(
+                        key: const ValueKey('tags-empty'),
+                        glyph: OrbitGlyph.tag,
+                        title: l10n.tagsEmptyTitle,
+                        body: l10n.tagsEmptyBody,
+                      );
+                    }
+                    final filtered = [
+                      for (final tag in tags)
+                        if (_query.isEmpty || tag.tag.contains(_query)) tag,
+                    ];
+                    if (filtered.isEmpty) {
+                      return CleanEmptyCard(
+                        key: const ValueKey('tags-no-matches'),
+                        glyph: OrbitGlyph.searchOff,
+                        title: l10n.tagsNoMatchesTitle,
+                        body: l10n.tagsNoMatchesBody,
+                      );
+                    }
+                    return CustomScrollView(
+                      slivers: [
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            OrbitSpacing.page + inset,
+                            2,
+                            OrbitSpacing.page + inset,
+                            36,
+                          ),
+                          sliver: CleanSliverCard(
+                            sliver: SliverList(
+                              delegate: SliverChildBuilderDelegate(
+                                (context, index) {
+                                  if (index.isOdd) {
+                                    return const CleanDivider(indent: 52);
+                                  }
+                                  return _tagRow(context, filtered[index ~/ 2]);
+                                },
+                                childCount: filtered.length * 2 - 1,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -528,27 +506,29 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
     final theme = Theme.of(context);
     final l10n = context.l10n;
     final busy = _busy.contains(tag.tag);
-    return OrbitCard(
+    return Material(
+      type: MaterialType.transparency,
       child: InkWell(
         key: ValueKey('tag-row-${tag.tag}'),
         onTap: () => _openTag(tag),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 60),
+          constraints:
+              const BoxConstraints(minHeight: CleanMetrics.rowMinHeight),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
-              OrbitSpacing.three,
+              CleanMetrics.rowHorizontalPadding,
+              10,
               OrbitSpacing.two,
-              OrbitSpacing.one,
-              OrbitSpacing.two,
+              10,
             ),
             child: Row(
               children: [
-                IconBadge(
-                  glyph: OrbitGlyph.tag,
-                  color: OrbitColors.accent,
-                  size: 40,
+                OrbitIcon(
+                  OrbitGlyph.tag,
+                  size: CleanMetrics.glyphSize,
+                  color: OrbitColors.textPrimary,
                 ),
-                const SizedBox(width: OrbitSpacing.three),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -558,14 +538,20 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                         tag.tag,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w500,
+                          color: OrbitColors.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         l10n.filesCount(tag.count),
-                        style: orbitTabularStyle(theme.textTheme.bodySmall),
+                        style: orbitTabularStyle(
+                          theme.textTheme.bodySmall?.copyWith(
+                            color: OrbitColors.textSecondary,
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -580,7 +566,11 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                           height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const OrbitIcon(OrbitGlyph.edit, size: 20),
+                      : OrbitIcon(
+                          OrbitGlyph.edit,
+                          size: 19,
+                          color: OrbitColors.textSecondary,
+                        ),
                 ),
                 IconButton(
                   key: ValueKey('tag-delete-${tag.tag}'),
@@ -594,7 +584,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                         )
                       : OrbitIcon(
                           OrbitGlyph.trash,
-                          size: 20,
+                          size: 19,
                           color: OrbitColors.danger,
                         ),
                 ),

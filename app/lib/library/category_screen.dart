@@ -7,12 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
+import '../ui/clean_surfaces.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/masonry_grid.dart';
 import '../ui/motion.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
+import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../viewer/gallery_entry.dart';
 import '../viewer/viewer_screen.dart';
@@ -227,9 +229,9 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     }
     final scale =
         MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 3.0).toDouble();
-    final toolbarHeight = 70 + (scale - 1) * 34;
+    final toolbarHeight = 62 + (scale - 1) * 28;
     final tabsHeight =
-        (OrbitFilterTabs.baseHeight * scale).clamp(48.0, 96.0).toDouble();
+        (CleanFilterTabs.baseHeight * scale).clamp(46.0, 92.0).toDouble();
     final visible = entries ?? const <CategoryFileEntry>[];
     final allSelected = visible.isNotEmpty &&
         visible.every((entry) => _selected.contains(entry.row.id));
@@ -253,7 +255,8 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       },
       child: ScaffoldMessenger(
         key: _messengerKey,
-        child: OrbitBackdrop(
+        child: ColoredBox(
+          color: OrbitColors.settingsBackground,
           child: Scaffold(
             key: const ValueKey('category-page'),
             backgroundColor: Colors.transparent,
@@ -289,98 +292,126 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                       slivers: [
                         SliverAppBar(
                           pinned: true,
+                          automaticallyImplyLeading: false,
                           toolbarHeight: toolbarHeight,
-                          bottom: OrbitFilterTabs(
+                          titleSpacing: 0,
+                          bottom: CleanFilterTabs(
                             active: widget.filter,
                             onSelect: _onTabSelect,
                             height: tabsHeight,
                           ),
-                          backgroundColor: OrbitColors.background,
+                          backgroundColor: OrbitColors.settingsBackground,
                           surfaceTintColor: Colors.transparent,
                           scrolledUnderElevation: 0,
-                          flexibleSpace: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: OrbitColors.background,
-                              border: Border(
-                                bottom: BorderSide(
-                                  color: OrbitColors.hairline.withOpacity(
-                                    OrbitColors.isDark ? 0.65 : 0.75,
+                          title: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: OrbitSpacing.page,
+                            ),
+                            child: SizedBox(
+                              height: toolbarHeight,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: _selecting
+                                        ? CleanCircleButton(
+                                            key: const ValueKey(
+                                              'selection-close',
+                                            ),
+                                            glyph: OrbitGlyph.close,
+                                            tooltip: l10n.actionCloseSelection,
+                                            onPressed: _endSelection,
+                                          )
+                                        : CleanCircleButton(
+                                            glyph: OrbitGlyph.chevronLeft,
+                                            tooltip: l10n.actionBack,
+                                            onPressed: () =>
+                                                Navigator.of(context)
+                                                    .maybePop(),
+                                          ),
                                   ),
-                                ),
+                                  Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: _selecting ? 92 : 56,
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
+                                      children: [
+                                        Semantics(
+                                          header: true,
+                                          child: Text(
+                                            _selecting
+                                                ? l10n.selectionCount(
+                                                    _selected.length,
+                                                  )
+                                                : localizedFilterLabel(
+                                                    widget.filter,
+                                                    l10n,
+                                                  ),
+                                            key: const ValueKey(
+                                              'category-title',
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.center,
+                                            style: _selecting
+                                                ? orbitTabularStyle(
+                                                    cleanTitleStyle(context),
+                                                  )
+                                                : cleanTitleStyle(context),
+                                          ),
+                                        ),
+                                        if (countLabel != null && !_selecting)
+                                          Text(
+                                            countLabel,
+                                            key: const ValueKey(
+                                              'category-count',
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.center,
+                                            style: orbitTabularStyle(
+                                              theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                fontSize: 12.5,
+                                                color:
+                                                    OrbitColors.textSecondary,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: _selecting
+                                        ? TextButton(
+                                            key: const ValueKey(
+                                              'selection-select-all',
+                                            ),
+                                            onPressed: _toggleSelectAll,
+                                            child: Text(
+                                              allSelected
+                                                  ? l10n.actionClearAll
+                                                  : l10n.actionSelectAll,
+                                              style: TextStyle(
+                                                color: OrbitColors.accent,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          )
+                                        : (entries != null &&
+                                                entries.isNotEmpty)
+                                            ? _viewToggle()
+                                            : const SizedBox.shrink(),
+                                  ),
+                                ],
                               ),
                             ),
-                            child: const SizedBox.expand(),
                           ),
-                          leading: _selecting
-                              ? IconButton(
-                                  key: const ValueKey('selection-close'),
-                                  tooltip: l10n.actionCloseSelection,
-                                  onPressed: _endSelection,
-                                  icon: const OrbitIcon(OrbitGlyph.close),
-                                )
-                              : IconButton(
-                                  tooltip: l10n.actionBack,
-                                  onPressed: () {
-                                    HapticFeedback.selectionClick();
-                                    Navigator.of(context).maybePop();
-                                  },
-                                  icon: const OrbitIcon(OrbitGlyph.back),
-                                ),
-                          titleSpacing: 0,
-                          title: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Semantics(
-                                header: true,
-                                child: Text(
-                                  _selecting
-                                      ? l10n.selectionCount(_selected.length)
-                                      : localizedFilterLabel(
-                                          widget.filter, l10n),
-                                  key: const ValueKey('category-title'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.headlineSmall,
-                                ),
-                              ),
-                              if (countLabel != null && !_selecting)
-                                Text(
-                                  countLabel,
-                                  key: const ValueKey('category-count'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall
-                                      ?.copyWith(
-                                        color: OrbitColors.textSecondary,
-                                      ),
-                                ),
-                            ],
-                          ),
-                          actions: [
-                            if (_selecting) ...[
-                              TextButton(
-                                key: const ValueKey('selection-select-all'),
-                                onPressed: _toggleSelectAll,
-                                child: Text(
-                                  allSelected
-                                      ? l10n.actionClearAll
-                                      : l10n.actionSelectAll,
-                                  style: TextStyle(
-                                    color: OrbitColors.accent,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: OrbitSpacing.two),
-                            ] else ...[
-                              if (entries != null && entries.isNotEmpty)
-                                _viewToggle(),
-                              const SizedBox(width: OrbitSpacing.two),
-                            ],
-                          ],
                         ),
                         ..._body(
                           context,
@@ -708,25 +739,13 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   }
 
   Widget _viewToggle() {
-    return Material(
-      color: OrbitColors.surfaceRaised,
-      clipBehavior: Clip.antiAlias,
-      shape: StadiumBorder(
-        side: BorderSide(color: OrbitColors.hairline),
-      ),
-      child: IconButton(
-        key: const ValueKey('category-view-toggle'),
-        tooltip: _grid
-            ? context.l10n.libraryShowListTooltip
-            : context.l10n.libraryShowGridTooltip,
-        constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-        padding: EdgeInsets.zero,
-        onPressed: () => setState(() => _grid = !_grid),
-        icon: OrbitIcon(
-          _grid ? OrbitGlyph.list : OrbitGlyph.library,
-          size: 21,
-        ),
-      ),
+    return CleanCircleButton(
+      key: const ValueKey('category-view-toggle'),
+      glyph: _grid ? OrbitGlyph.list : OrbitGlyph.library,
+      tooltip: _grid
+          ? context.l10n.libraryShowListTooltip
+          : context.l10n.libraryShowGridTooltip,
+      onPressed: () => setState(() => _grid = !_grid),
     );
   }
 
@@ -743,7 +762,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       return [
         SliverFillRemaining(
           hasScrollBody: false,
-          child: OrbitEmptyState(
+          child: CleanEmptyCard(
             glyph: OrbitGlyph.alert,
             title: l10n.categoryLoadFailedTitle,
             body: l10n.categoryLoadFailedBody,
@@ -767,10 +786,9 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       return [
         SliverFillRemaining(
           hasScrollBody: false,
-          child: OrbitEmptyState(
+          child: CleanEmptyCard(
             key: const ValueKey('category-empty'),
             icon: filterIcon(widget.filter),
-            iconColor: filterTint(widget.filter),
             title: _emptyTitle(l10n),
             body: l10n.categoryEmptyBody,
             primaryLabel: l10n.categoryBackToLibrary,
@@ -887,7 +905,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
         itemBuilder: (context, index) {
           final entry = group.entries[index];
           final cell = cached.cells[index];
-          return OrbitPhotoTile(
+          return CleanPhotoTile(
             key: ValueKey('category-item-${entry.row.id}'),
             nodeId: entry.row.id,
             name: entry.row.name,
@@ -932,7 +950,11 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     return IconButton(
       key: ValueKey('menu-${entry.row.id}'),
       tooltip: context.l10n.libraryMoreActionsTooltip(entry.row.name),
-      icon: const OrbitIcon(OrbitGlyph.more, size: 20),
+      icon: OrbitIcon(
+        OrbitGlyph.more,
+        size: 19,
+        color: OrbitColors.textSecondary,
+      ),
       onPressed: () => _openActions(entry),
     );
   }
@@ -947,17 +969,17 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
         _sectionHeader(context, group),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(
-            OrbitSpacing.four,
+            OrbitSpacing.page,
             0,
-            OrbitSpacing.four,
-            OrbitSpacing.two,
+            OrbitSpacing.page,
+            OrbitSpacing.three,
           ),
-          sliver: OrbitCard.sliver(
+          sliver: CleanSliverCard(
             sliver: SliverList(
               delegate: SliverChildBuilderDelegate(
                 (context, index) {
                   if (index.isOdd) {
-                    return const OrbitRowDivider(indent: 68);
+                    return const CleanDivider(indent: 74);
                   }
                   return _listRow(
                     context,
@@ -1015,74 +1037,91 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       );
     }
     return Material(
-      color: selected ? OrbitColors.accentSoft : Colors.transparent,
-      child: InkWell(
-        key: ValueKey('category-item-${row.id}'),
-        onTap: () => _onEntryTap(entry),
-        onLongPress: () => _enterSelection(row),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 60),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: OrbitSpacing.three,
-              vertical: OrbitSpacing.two,
+      type: MaterialType.transparency,
+      child: Ink(
+        color: selected ? OrbitColors.accentSoft : Colors.transparent,
+        child: InkWell(
+          key: ValueKey('category-item-${row.id}'),
+          onTap: () => _onEntryTap(entry),
+          onLongPress: () => _enterSelection(row),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: CleanMetrics.rowMinHeight + 2,
             ),
-            child: Row(
-              children: [
-                if (_selecting) ...[
-                  TimelineSelectionCheck(
-                    key: ValueKey('select-check-${row.id}'),
-                    selected: selected,
-                  ),
-                  const SizedBox(width: OrbitSpacing.two),
-                ],
-                thumb,
-                const SizedBox(width: OrbitSpacing.three),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        row.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              height: 1.3,
-                            ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        _meta(entry),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-                if (isAudio) ...[
-                  const SizedBox(width: OrbitSpacing.two),
-                  ExcludeSemantics(
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: OrbitColors.accentSoft,
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: OrbitIcon(
-                        OrbitGlyph.play,
-                        size: 18,
-                        color: OrbitColors.accent,
-                      ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                CleanMetrics.rowHorizontalPadding - 2,
+                10,
+                OrbitSpacing.two,
+                10,
+              ),
+              child: Row(
+                children: [
+                  if (_selecting) ...[
+                    TimelineSelectionCheck(
+                      key: ValueKey('select-check-${row.id}'),
+                      selected: selected,
+                    ),
+                    const SizedBox(width: OrbitSpacing.two),
+                  ],
+                  thumb,
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          row.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w500,
+                                    color: OrbitColors.textPrimary,
+                                    height: 1.3,
+                                  ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _meta(entry),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: orbitTabularStyle(
+                            Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: OrbitColors.textSecondary,
+                                ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                  if (isAudio) ...[
+                    const SizedBox(width: OrbitSpacing.two),
+                    ExcludeSemantics(
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: OrbitColors.settingsSubtleButton,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: OrbitColors.settingsCardBorder,
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: OrbitIcon(
+                          OrbitGlyph.play,
+                          size: 16,
+                          color: OrbitColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (!_selecting) _rowMenuButton(entry),
                 ],
-                if (!_selecting) _rowMenuButton(entry),
-              ],
+              ),
             ),
           ),
         ),
@@ -1198,14 +1237,14 @@ class _TimelineDateHeaderDelegate extends SliverPersistentHeaderDelegate {
       child: Semantics(
         header: true,
         child: ColoredBox(
-          color: OrbitColors.background,
+          color: OrbitColors.settingsBackground,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  color: OrbitColors.hairline.withOpacity(0.7),
-                ),
-              ),
+              border: overlapsContent
+                  ? Border(
+                      bottom: BorderSide(color: OrbitColors.settingsDivider),
+                    )
+                  : null,
             ),
             child: Padding(
               padding: const EdgeInsetsDirectional.only(
@@ -1220,12 +1259,11 @@ class _TimelineDateHeaderDelegate extends SliverPersistentHeaderDelegate {
                       key: textKey,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontSize: 15,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontSize: 14,
                         height: 1.25,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.1,
-                        color: OrbitColors.textPrimary,
+                        fontWeight: FontWeight.w600,
+                        color: OrbitColors.textSecondary,
                       ),
                     ),
                   ),
@@ -1240,7 +1278,7 @@ class _TimelineDateHeaderDelegate extends SliverPersistentHeaderDelegate {
                     onPressed: onToggle,
                     icon: TimelineSelectionCheck(
                       selected: allSelected,
-                      size: 24,
+                      size: 22,
                     ),
                   ),
                 ],
@@ -1268,22 +1306,34 @@ class TimelineSelectionCheck extends StatelessWidget {
     super.key,
     required this.selected,
     this.size = 22,
+    this.overMedia = false,
   });
 
   final bool selected;
   final double size;
+  final bool overMedia;
 
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
+    final bg = selected
+        ? OrbitColors.accent
+        : overMedia
+            ? Colors.black.withOpacity(0.32)
+            : OrbitColors.settingsCard;
+    final border = selected
+        ? OrbitColors.accent
+        : overMedia
+            ? Colors.white.withOpacity(0.85)
+            : OrbitColors.textSecondary.withOpacity(0.45);
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: selected ? OrbitColors.accent : OrbitColors.surfaceRaised,
+        color: bg,
         shape: BoxShape.circle,
         border: Border.all(
-          color: selected ? OrbitColors.accent : OrbitColors.textSecondary,
+          color: border,
           width: 1.5,
         ),
       ),
@@ -1291,10 +1341,576 @@ class TimelineSelectionCheck extends StatelessWidget {
       child: selected
           ? OrbitIcon(
               OrbitGlyph.check,
-              size: size * 0.68,
+              size: size * 0.65,
               color: OrbitColors.onAccent,
             )
           : null,
+    );
+  }
+}
+
+/// Calm focus-block sliver matching [CleanGroupCard] for lazy list timelines.
+class CleanSliverCard extends StatelessWidget {
+  const CleanSliverCard({super.key, required this.sliver});
+
+  final Widget sliver;
+
+  @override
+  Widget build(BuildContext context) {
+    Theme.of(context);
+    final radius = BorderRadius.circular(CleanMetrics.cardRadius);
+    return DecoratedSliver(
+      decoration: BoxDecoration(
+        color: OrbitColors.settingsCard,
+        borderRadius: radius,
+      ),
+      sliver: DecoratedSliver(
+        decoration: ShapeDecoration(
+          shape: RoundedRectangleBorder(
+            borderRadius: radius,
+            side: BorderSide(color: OrbitColors.settingsCardBorder),
+          ),
+        ),
+        sliver: sliver,
+      ),
+    );
+  }
+}
+
+/// Calm horizontal filter chip bar matching the Settings segmented look.
+class CleanFilterTabs extends StatelessWidget implements PreferredSizeWidget {
+  const CleanFilterTabs({
+    super.key,
+    required this.active,
+    required this.onSelect,
+    this.height = baseHeight,
+  });
+
+  static const baseHeight = 46.0;
+
+  final FileFilter active;
+  final ValueChanged<FileFilter> onSelect;
+  final double height;
+
+  @override
+  Size get preferredSize => Size.fromHeight(height);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = context.l10n;
+    const filters = FileFilter.values;
+    return SizedBox(
+      height: height,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(
+          horizontal: OrbitSpacing.page,
+          vertical: 5,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            for (var i = 0; i < filters.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              _buildChip(context, theme, l10n, filters[i]),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChip(
+    BuildContext context,
+    ThemeData theme,
+    AppLocalizations l10n,
+    FileFilter filter,
+  ) {
+    final isActive = filter == active;
+    final label = localizedFilterLabel(filter, l10n);
+    return Center(
+      child: Semantics(
+        button: true,
+        selected: isActive,
+        label: label,
+        child: AnimatedContainer(
+          duration: OrbitMotion.duration(context, OrbitMotion.fast),
+          curve: OrbitMotion.emphasizedDecelerate,
+          constraints: const BoxConstraints(minHeight: 34),
+          decoration: BoxDecoration(
+            color: isActive ? OrbitColors.accentSoft : OrbitColors.settingsCard,
+            borderRadius: BorderRadius.circular(OrbitRadii.full),
+            border: Border.all(
+              color: isActive
+                  ? OrbitColors.accent.withOpacity(
+                      OrbitColors.isDark ? 0.34 : 0.28,
+                    )
+                  : OrbitColors.settingsCardBorder,
+            ),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              key: ValueKey('timeline-tab-${filter.name}'),
+              customBorder: const StadiumBorder(),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                onSelect(filter);
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                child: Center(
+                  widthFactor: 1.0,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontSize: 13.5,
+                      fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
+                      height: 1.2,
+                      color: isActive
+                          ? OrbitColors.accent
+                          : OrbitColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Restrained masonry grid tile with 10dp corners, subtle bottom-right size
+/// scrim, and crisp selection checkmark.
+class CleanPhotoTile extends StatelessWidget {
+  const CleanPhotoTile({
+    super.key,
+    required this.nodeId,
+    required this.name,
+    required this.loadThumbnail,
+    required this.onTap,
+    required this.onLongPress,
+    this.bytes,
+    this.isVideo = false,
+    this.selecting = false,
+    this.selected = false,
+    this.aspectRatio = 1.0,
+    this.cellWidth,
+    this.cellHeight,
+    this.onAspectRatio,
+    this.heroTag,
+  });
+
+  final String nodeId;
+  final String name;
+  final ThumbnailLoader loadThumbnail;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+  final int? bytes;
+  final bool isVideo;
+  final bool selecting;
+  final bool selected;
+  final double aspectRatio;
+  final double? cellWidth;
+  final double? cellHeight;
+  final ValueChanged<double>? onAspectRatio;
+  final String? heroTag;
+
+  @override
+  Widget build(BuildContext context) {
+    Theme.of(context);
+    final radius = BorderRadius.circular(OrbitRadii.gridTile);
+    final animDuration = OrbitMotion.duration(context, OrbitMotion.fast);
+    final width = cellWidth;
+    final height = cellHeight;
+    if (width != null && height != null) {
+      return _tile(context, radius, animDuration, width, height);
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.maxWidth;
+        final clamped = aspectRatio.clamp(0.5, 2.0).toDouble();
+        return _tile(context, radius, animDuration, size, size / clamped);
+      },
+    );
+  }
+
+  Widget _tile(
+    BuildContext context,
+    BorderRadius radius,
+    Duration animDuration,
+    double size,
+    double height,
+  ) {
+    Widget child = SizedBox(
+      width: size,
+      height: height,
+      child: ExcludeSemantics(
+        child: ThumbnailImage(
+          nodeId: nodeId,
+          name: name,
+          size: size,
+          height: height,
+          borderRadius: OrbitRadii.gridTile,
+          loadThumbnail: loadThumbnail,
+          onAspectRatio: onAspectRatio,
+          heroTag: heroTag,
+        ),
+      ),
+    );
+    if (selecting || selected) {
+      child = AnimatedPadding(
+        duration: animDuration,
+        curve: OrbitMotion.emphasizedDecelerate,
+        padding: EdgeInsets.all(selected ? 4 : 0),
+        child: AnimatedScale(
+          scale: selected ? 0.93 : 1.0,
+          duration: animDuration,
+          curve: OrbitMotion.emphasizedDecelerate,
+          child: child,
+        ),
+      );
+    }
+    return Stack(
+      children: [
+        GestureDetector(
+          onLongPress: onLongPress,
+          child: OrbitPressable(
+            borderRadius: radius,
+            scale: 0.96,
+            haptic: false,
+            semanticLabel: name,
+            onTap: onTap,
+            child: child,
+          ),
+        ),
+        if (selected)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  border: Border.all(color: OrbitColors.accent, width: 2),
+                ),
+              ),
+            ),
+          ),
+        if (selecting)
+          Positioned(
+            top: 6,
+            right: 6,
+            child: IgnorePointer(
+              child: TimelineSelectionCheck(
+                key: ValueKey('select-check-$nodeId'),
+                selected: selected,
+                size: 21,
+                overMedia: true,
+              ),
+            ),
+          )
+        else if (bytes != null)
+          Positioned(
+            right: 5,
+            bottom: 5,
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 5,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.50),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  formatBytes(bytes!),
+                  style: orbitTabularStyle(
+                    Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: Colors.white.withOpacity(0.94),
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1.15,
+                        ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (isVideo)
+          Positioned(
+            left: 5,
+            bottom: 5,
+            child: IgnorePointer(
+              child: Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.50),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: const OrbitIcon(
+                  OrbitGlyph.play,
+                  color: Colors.white,
+                  size: 12,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Quiet empty state inside a [CleanGroupCard] with a monochrome 21dp glyph
+/// instead of a large tinted circle blob.
+class CleanEmptyCard extends StatelessWidget {
+  const CleanEmptyCard({
+    super.key,
+    this.glyph,
+    this.icon,
+    required this.title,
+    required this.body,
+    this.primaryLabel,
+    this.onPrimary,
+    this.primaryKey,
+    this.secondaryLabel,
+    this.onSecondary,
+    this.iconColor,
+  }) : assert(glyph != null || icon != null);
+
+  final OrbitGlyph? glyph;
+  final IconData? icon;
+  final String title;
+  final String body;
+  final String? primaryLabel;
+  final VoidCallback? onPrimary;
+  final Key? primaryKey;
+  final String? secondaryLabel;
+  final VoidCallback? onSecondary;
+  final Color? iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fg = iconColor ?? OrbitColors.textSecondary;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: OrbitSpacing.page,
+            vertical: OrbitSpacing.six,
+          ),
+          child: CleanGroupCard(
+            dividers: false,
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
+            children: [
+              Center(
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: OrbitColors.settingsSubtleButton,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: OrbitColors.settingsCardBorder),
+                  ),
+                  alignment: Alignment.center,
+                  child: glyph != null
+                      ? OrbitIcon(
+                          glyph!,
+                          size: CleanMetrics.glyphSize,
+                          color: fg,
+                        )
+                      : Icon(
+                          icon,
+                          size: CleanMetrics.glyphSize,
+                          color: fg,
+                        ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: OrbitColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                body,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontSize: 14,
+                  color: OrbitColors.textSecondary,
+                  height: 1.45,
+                ),
+              ),
+              if (primaryLabel != null || secondaryLabel != null) ...[
+                const SizedBox(height: 20),
+                Wrap(
+                  spacing: OrbitSpacing.two,
+                  runSpacing: OrbitSpacing.two,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    if (primaryLabel != null)
+                      FilledButton(
+                        key: primaryKey,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: OrbitColors.settingsCta,
+                          foregroundColor: OrbitColors.settingsCtaForeground,
+                          shape: const StadiumBorder(),
+                          minimumSize: const Size(0, 44),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 22,
+                            vertical: 11,
+                          ),
+                        ),
+                        onPressed: onPrimary,
+                        child: Text(primaryLabel!),
+                      ),
+                    if (secondaryLabel != null)
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: OrbitColors.textPrimary,
+                          side: BorderSide(
+                            color: OrbitColors.settingsCardBorder,
+                          ),
+                          shape: const StadiumBorder(),
+                          minimumSize: const Size(0, 44),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 11,
+                          ),
+                        ),
+                        onPressed: onSecondary,
+                        child: Text(secondaryLabel!),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Consistent calm pill search field matching [CleanGroupCard] surfaces.
+class CleanSearchField extends StatelessWidget {
+  const CleanSearchField({
+    super.key,
+    this.fieldKey,
+    this.clearKey,
+    required this.controller,
+    this.focusNode,
+    this.autofocus = false,
+    required this.hintText,
+    required this.hasQuery,
+    this.focused = false,
+    required this.onChanged,
+    this.onSubmitted,
+    this.onClear,
+    this.clearTooltip,
+  });
+
+  final Key? fieldKey;
+  final Key? clearKey;
+  final TextEditingController controller;
+  final FocusNode? focusNode;
+  final bool autofocus;
+  final String hintText;
+  final bool hasQuery;
+  final bool focused;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final VoidCallback? onClear;
+  final String? clearTooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AnimatedContainer(
+      duration: OrbitMotion.duration(context, OrbitMotion.fast),
+      constraints: const BoxConstraints(minHeight: 44),
+      padding: EdgeInsets.only(
+        left: 14,
+        right: hasQuery && onClear != null ? 4 : 14,
+      ),
+      decoration: BoxDecoration(
+        color: OrbitColors.settingsCard,
+        borderRadius: BorderRadius.circular(OrbitRadii.full),
+        border: Border.all(
+          color: focused
+              ? OrbitColors.settingsSegmentBorder
+              : OrbitColors.settingsCardBorder,
+        ),
+      ),
+      child: Row(
+        children: [
+          OrbitIcon(
+            OrbitGlyph.search,
+            size: 19,
+            color: OrbitColors.textSecondary,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              key: fieldKey,
+              controller: controller,
+              focusNode: focusNode,
+              autofocus: autofocus,
+              textInputAction: TextInputAction.search,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontSize: 15,
+                color: OrbitColors.textPrimary,
+              ),
+              decoration: InputDecoration(
+                hintText: hintText,
+                hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                  fontSize: 15,
+                  color: OrbitColors.textSecondary,
+                ),
+                isDense: true,
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(vertical: 11),
+              ),
+              onChanged: onChanged,
+              onSubmitted: onSubmitted,
+            ),
+          ),
+          if (hasQuery && onClear != null)
+            IconButton(
+              key: clearKey,
+              tooltip: clearTooltip ?? context.l10n.searchClearTooltip,
+              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+              padding: EdgeInsets.zero,
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                onClear!();
+              },
+              icon: OrbitIcon(
+                OrbitGlyph.close,
+                size: 17,
+                color: OrbitColors.textSecondary,
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

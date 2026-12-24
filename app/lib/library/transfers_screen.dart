@@ -8,12 +8,14 @@ import '../l10n/l10n.dart';
 import '../main.dart';
 import '../transfers/transfer_queue.dart';
 import '../transfers/transfer_ui.dart';
+import '../ui/clean_surfaces.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
 import '../ui/tokens.dart';
+import 'category_screen.dart';
 
 class TransfersScreen extends ConsumerStatefulWidget {
   const TransfersScreen({super.key});
@@ -35,9 +37,12 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     final jobs = ref.watch(transferJobsProvider);
     return ScaffoldMessenger(
       key: _messengerKey,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: SafeArea(child: _body(context, jobs)),
+      child: ColoredBox(
+        color: OrbitColors.settingsBackground,
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: SafeArea(bottom: false, child: _body(context, jobs)),
+        ),
       ),
     );
   }
@@ -47,73 +52,56 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     ThemeData theme,
     AppLocalizations l10n,
     List<TransferJobView> active,
+    double inset,
   ) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        OrbitSpacing.four,
-        OrbitSpacing.three,
-        OrbitSpacing.four,
-        OrbitSpacing.two,
+    return CleanPageHeader(
+      title: l10n.transfersTitle,
+      backKey: const ValueKey('transfers-back'),
+      onBack: () => ref.read(transfersOpenProvider.notifier).state = false,
+      padding: EdgeInsets.fromLTRB(
+        OrbitSpacing.page + inset,
+        10,
+        OrbitSpacing.page + inset,
+        14,
       ),
-      child: Row(
-        children: [
-          Material(
-            color: OrbitColors.surfaceRaised,
-            shape: CircleBorder(
-              side: BorderSide(color: OrbitColors.hairline),
+      actions: [
+        if (active.isNotEmpty)
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 11,
+              vertical: 6,
             ),
-            clipBehavior: Clip.antiAlias,
-            child: IconButton(
-              key: const ValueKey('transfers-back'),
-              tooltip: l10n.actionBack,
-              onPressed: () {
-                HapticFeedback.selectionClick();
-                ref.read(transfersOpenProvider.notifier).state = false;
-              },
-              icon: const OrbitIcon(OrbitGlyph.back),
-            ),
-          ),
-          const SizedBox(width: OrbitSpacing.three),
-          Expanded(
-            child: Text(
-              l10n.transfersTitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.displaySmall,
-            ),
-          ),
-          if (active.isNotEmpty)
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: OrbitSpacing.three,
-                vertical: 6,
-              ),
-              decoration: BoxDecoration(
-                color: OrbitColors.accentSoft,
-                borderRadius: BorderRadius.circular(OrbitRadii.full),
-              ),
-              child: Text(
-                l10n.transfersActiveCount(active.length),
-                style: orbitTabularStyle(
-                  theme.textTheme.labelMedium?.copyWith(
-                    color: OrbitColors.accent,
-                    fontWeight: FontWeight.w700,
-                  ),
+            decoration: BoxDecoration(
+              color: OrbitColors.accentSoft,
+              borderRadius: BorderRadius.circular(OrbitRadii.full),
+              border: Border.all(
+                color: OrbitColors.accent.withOpacity(
+                  OrbitColors.isDark ? 0.34 : 0.28,
                 ),
               ),
             ),
-        ],
-      ),
+            child: Text(
+              l10n.transfersActiveCount(active.length),
+              style: orbitTabularStyle(
+                theme.textTheme.labelMedium?.copyWith(
+                  fontSize: 12.5,
+                  color: OrbitColors.accent,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
   Widget _cardPadding(Widget child) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        OrbitSpacing.four,
+        OrbitSpacing.page,
         0,
-        OrbitSpacing.four,
-        OrbitSpacing.three,
+        OrbitSpacing.page,
+        12,
       ),
       child: child,
     );
@@ -131,72 +119,92 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     final hasError = jobsAsync.hasError;
     final loading = rows == null;
     final empty = !hasError && !loading && active.isEmpty && completed.isEmpty;
-    final itemCount = hasError || loading || empty
-        ? 2
-        : 1 + active.length + (completed.isNotEmpty ? 1 + completed.length : 0);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final inset =
-            constraints.maxWidth > 720 ? (constraints.maxWidth - 720) / 2 : 0.0;
-        return CustomScrollView(
-          slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(inset, 0, inset, 112),
-              sliver: SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    if (index == 0) {
-                      return _header(context, theme, l10n, active);
-                    }
-                    if (hasError) {
-                      return _message(context, l10n.transfersLoadFailed);
-                    }
-                    if (loading) return const OrbitLoadingBlock();
-                    if (empty) {
-                      return Padding(
-                        padding: const EdgeInsets.only(
-                          top: OrbitSpacing.eight,
-                        ),
-                        child: OrbitEmptyState(
-                          glyph: OrbitGlyph.upload,
-                          title: l10n.transfersEmptyTitle,
-                          body: l10n.transfersEmptyBody,
-                          primaryLabel: l10n.transfersBrowseLibrary,
-                          onPrimary: _browseLibrary,
-                        ),
-                      );
-                    }
-                    final activeIndex = index - 1;
-                    if (activeIndex < active.length) {
-                      final view = active[activeIndex];
-                      return _cardPadding(
-                        _TransferJobCard(
-                          key: ValueKey('transfer-job-${view.id}'),
-                          view: view,
-                          onPause: () => _act(() => _queue.pause(view.id)),
-                          onResume: () => _act(() => _queue.resume(view.id)),
-                          onCancel: () => _act(() => _queue.cancel(view.id)),
-                          onRetry: () => _act(() => _queue.retry(view.id)),
-                          onPrioritize: () =>
-                              _act(() => _queue.prioritize(view.id)),
-                        ),
-                      );
-                    }
-                    final completedIndex = activeIndex - active.length;
-                    if (completedIndex == 0) {
-                      return SectionHeading(l10n.transfersCompletedSection);
-                    }
-                    final view = completed[completedIndex - 1];
-                    return _cardPadding(
-                      _TransferJobCard(
-                        key: ValueKey('transfer-job-${view.id}'),
-                        view: view,
-                        loadThumbnail: loadThumbnail,
-                      ),
-                    );
-                  },
-                  childCount: itemCount,
+        final inset = cleanContentInset(constraints.maxWidth);
+        if (hasError || loading || empty) {
+          return Column(
+            children: [
+              _header(context, theme, l10n, active, inset),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 92),
+                  child: hasError
+                      ? _message(context, l10n.transfersLoadFailed)
+                      : loading
+                          ? const Center(child: OrbitLoadingBlock())
+                          : CleanEmptyCard(
+                              glyph: OrbitGlyph.upload,
+                              title: l10n.transfersEmptyTitle,
+                              body: l10n.transfersEmptyBody,
+                              primaryLabel: l10n.transfersBrowseLibrary,
+                              onPrimary: _browseLibrary,
+                            ),
                 ),
+              ),
+            ],
+          );
+        }
+        final itemCount =
+            active.length + (completed.isNotEmpty ? 1 + completed.length : 0);
+        return Column(
+          children: [
+            _header(context, theme, l10n, active, inset),
+            Expanded(
+              child: CustomScrollView(
+                slivers: [
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(inset, 4, inset, 112),
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) {
+                          if (index < active.length) {
+                            final view = active[index];
+                            return _cardPadding(
+                              _TransferJobCard(
+                                key: ValueKey('transfer-job-${view.id}'),
+                                view: view,
+                                onPause: () =>
+                                    _act(() => _queue.pause(view.id)),
+                                onResume: () =>
+                                    _act(() => _queue.resume(view.id)),
+                                onCancel: () =>
+                                    _act(() => _queue.cancel(view.id)),
+                                onRetry: () =>
+                                    _act(() => _queue.retry(view.id)),
+                                onPrioritize: () =>
+                                    _act(() => _queue.prioritize(view.id)),
+                              ),
+                            );
+                          }
+                          final completedIndex = index - active.length;
+                          if (completedIndex == 0) {
+                            return Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                OrbitSpacing.page,
+                                10,
+                                OrbitSpacing.page,
+                                0,
+                              ),
+                              child: CleanSectionLabel(
+                                l10n.transfersCompletedSection,
+                              ),
+                            );
+                          }
+                          final view = completed[completedIndex - 1];
+                          return _cardPadding(
+                            _TransferJobCard(
+                              key: ValueKey('transfer-job-${view.id}'),
+                              view: view,
+                              loadThumbnail: loadThumbnail,
+                            ),
+                          );
+                        },
+                        childCount: itemCount,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -399,135 +407,132 @@ class _TransferJobCardState extends State<_TransferJobCard> {
         ? 0.0
         : (job.bytesDone / job.bytesTotal).clamp(0.0, 1.0);
     final color = job.staging ? OrbitColors.accent : _stateColor(view.state);
-    return OrbitCard(
-      child: Padding(
-        padding: const EdgeInsets.all(OrbitSpacing.three + 2),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return CleanGroupCard(
+      dividers: false,
+      padding: const EdgeInsets.all(16),
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                FileTile(
-                  key: ValueKey(
-                    'transfer-file-${view.id}-${view.state.index}-${job.staging}',
-                  ),
-                  nodeId: job.nodeId,
-                  name: job.name,
-                  size: 44,
-                  loadThumbnail: view.state == JobState.complete
-                      ? widget.loadThumbnail
-                      : null,
-                ),
-                const SizedBox(width: OrbitSpacing.three),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        job.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: OrbitSpacing.two,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: color.withOpacity(0.12),
-                          borderRadius: BorderRadius.circular(OrbitRadii.full),
-                          border: Border.all(color: color.withOpacity(0.24)),
-                        ),
-                        child: Text(
-                          _stateLabel(view.state, staging: job.staging),
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: color,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (!job.staging) ...[
-                  const SizedBox(width: OrbitSpacing.two),
+            FileTile(
+              key: ValueKey(
+                'transfer-file-${view.id}-${view.state.index}-${job.staging}',
+              ),
+              nodeId: job.nodeId,
+              name: job.name,
+              size: 44,
+              loadThumbnail:
+                  view.state == JobState.complete ? widget.loadThumbnail : null,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    '${(progress * 100).round()}%',
-                    style: orbitTabularStyle(
-                      theme.textTheme.titleSmall?.copyWith(
-                        color: color,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    job.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: OrbitColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    _stateLabel(view.state, staging: job.staging),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: color,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
-              ],
-            ),
-            if (view.state == JobState.failed &&
-                error != null &&
-                error.isNotEmpty) ...[
-              const SizedBox(height: OrbitSpacing.two),
-              Text(
-                error,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: OrbitColors.danger),
               ),
-            ],
-            const SizedBox(height: OrbitSpacing.three),
-            _TransferProgressBar(progress: progress, color: color),
-            const SizedBox(height: OrbitSpacing.two),
-            if (view.job.partCount > 1) ...[
-              _PartMap(segments: partSegmentStates(view)),
-              const SizedBox(height: OrbitSpacing.two),
-            ],
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.transfersPartsProgress(
-                      job.partsDone,
-                      job.partCount,
-                    ),
-                    style: orbitTabularStyle(theme.textTheme.bodySmall),
-                  ),
-                ),
-                Text(
-                  l10n.transfersBytesProgress(
-                    formatBytes(job.bytesDone),
-                    formatBytes(job.bytesTotal),
-                  ),
-                  style: orbitTabularStyle(theme.textTheme.bodySmall),
-                ),
-              ],
             ),
-            if (view.state == JobState.active && !job.staging) ...[
-              const SizedBox(height: 2),
+            if (!job.staging) ...[
+              const SizedBox(width: OrbitSpacing.two),
               Text(
-                _speedLabel(job),
-                key: ValueKey('transfer-speed-${view.id}'),
+                '${(progress * 100).round()}%',
                 style: orbitTabularStyle(
-                  theme.textTheme.bodySmall?.copyWith(
-                    color: OrbitColors.accent,
+                  theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 14.5,
+                    color: OrbitColors.textSecondary,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
             ],
-            if (controls.isNotEmpty) ...[
-              const SizedBox(height: OrbitSpacing.three),
-              Wrap(
-                spacing: OrbitSpacing.two,
-                runSpacing: OrbitSpacing.two,
-                children: controls,
-              ),
-            ],
           ],
         ),
-      ),
+        if (view.state == JobState.failed &&
+            error != null &&
+            error.isNotEmpty) ...[
+          const SizedBox(height: OrbitSpacing.two),
+          Text(
+            error,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style:
+                theme.textTheme.bodySmall?.copyWith(color: OrbitColors.danger),
+          ),
+        ],
+        const SizedBox(height: 12),
+        _TransferProgressBar(progress: progress, color: color),
+        const SizedBox(height: 8),
+        if (view.job.partCount > 1) ...[
+          _PartMap(segments: partSegmentStates(view)),
+          const SizedBox(height: 8),
+        ],
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                l10n.transfersPartsProgress(
+                  job.partsDone,
+                  job.partCount,
+                ),
+                style: orbitTabularStyle(
+                  theme.textTheme.bodySmall?.copyWith(
+                    color: OrbitColors.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+            Text(
+              l10n.transfersBytesProgress(
+                formatBytes(job.bytesDone),
+                formatBytes(job.bytesTotal),
+              ),
+              style: orbitTabularStyle(
+                theme.textTheme.bodySmall?.copyWith(
+                  color: OrbitColors.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (view.state == JobState.active && !job.staging) ...[
+          const SizedBox(height: 2),
+          Text(
+            _speedLabel(job),
+            key: ValueKey('transfer-speed-${view.id}'),
+            style: orbitTabularStyle(
+              theme.textTheme.bodySmall?.copyWith(
+                color: OrbitColors.accent,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+        if (controls.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: OrbitSpacing.two,
+            runSpacing: OrbitSpacing.two,
+            children: controls,
+          ),
+        ],
+      ],
     );
   }
 
@@ -708,11 +713,12 @@ class _TransferJobCardState extends State<_TransferJobCard> {
             key: key,
             onPressed: onPressed,
             style: OutlinedButton.styleFrom(
-              backgroundColor: OrbitColors.accentSoft,
-              foregroundColor: OrbitColors.accent,
-              disabledBackgroundColor: OrbitColors.surface,
+              backgroundColor: OrbitColors.settingsSubtleButton,
+              foregroundColor: OrbitColors.textPrimary,
+              disabledBackgroundColor: OrbitColors.settingsWell,
               disabledForegroundColor: OrbitColors.textSecondary,
-              side: BorderSide(color: OrbitColors.accent.withOpacity(0.32)),
+              side: BorderSide(color: OrbitColors.settingsCardBorder),
+              shape: const StadiumBorder(),
             ),
             icon: iconWidget,
             label: Text(label),
@@ -742,16 +748,17 @@ class _TransferProgressBar extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(OrbitRadii.full),
       child: SizedBox(
-        height: 6,
+        height: 4,
         child: Stack(
           fit: StackFit.expand,
           children: [
-            ColoredBox(color: OrbitColors.surface),
-            FractionallySizedBox(
-              alignment: Alignment.centerLeft,
-              widthFactor: value,
-              child: ColoredBox(color: color),
-            ),
+            ColoredBox(color: OrbitColors.settingsDivider),
+            if (value > 0)
+              FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: value,
+                child: ColoredBox(color: color),
+              ),
           ],
         ),
       ),
