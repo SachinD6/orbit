@@ -8,7 +8,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as p;
 
 import '../core_models/models.dart';
 import '../db/database.dart';
@@ -17,6 +16,7 @@ import '../l10n/l10n.dart';
 import '../main.dart';
 import '../sharing/orbit_picker.dart';
 import '../transfers/transfers_button.dart';
+import '../ui/clean_surfaces.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/motion.dart';
@@ -429,81 +429,55 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Widget _subfolderFabBar(BuildContext context) {
     final l10n = context.l10n;
-    final softShadow = [
-      BoxShadow(
-        color: Colors.black.withOpacity(OrbitColors.isDark ? 0.34 : 0.14),
-        blurRadius: 16,
-        offset: const Offset(0, 6),
-      ),
-    ];
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
           width: 48,
           height: 48,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: softShadow,
-            ),
-            child: FloatingActionButton.small(
-              key: const ValueKey('new-folder-fab'),
-              heroTag: 'library-new-folder',
-              tooltip: l10n.libraryNewFolder,
-              backgroundColor: OrbitColors.accentSoft,
-              foregroundColor: OrbitColors.accent,
-              elevation: 0,
-              focusElevation: 0,
-              hoverElevation: 0,
-              highlightElevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              onPressed: _newFolder,
-              child: const OrbitIcon(OrbitGlyph.folderPlus, size: 20),
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(OrbitRadii.full),
-            boxShadow: [
-              BoxShadow(
-                color: OrbitColors.accent
-                    .withOpacity(OrbitColors.isDark ? 0.24 : 0.28),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: FloatingActionButton.extended(
-            key: const ValueKey('import-fab'),
-            heroTag: 'library-import',
-            tooltip: l10n.libraryImportTooltip,
-            backgroundColor: OrbitColors.accent,
-            foregroundColor: OrbitColors.onAccent,
+          child: FloatingActionButton.small(
+            key: const ValueKey('new-folder-fab'),
+            heroTag: 'library-new-folder',
+            tooltip: l10n.libraryNewFolder,
+            backgroundColor: OrbitColors.settingsSubtleButton,
+            foregroundColor: OrbitColors.textPrimary,
             elevation: 0,
             focusElevation: 0,
             hoverElevation: 0,
             highlightElevation: 0,
-            shape: const StadiumBorder(),
-            extendedPadding: const EdgeInsets.symmetric(horizontal: 16),
-            extendedIconLabelSpacing: 6,
-            onPressed: _staging ? null : _importFile,
-            icon: _staging
-                ? SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: OrbitColors.onAccent,
-                    ),
-                  )
-                : const OrbitIcon(OrbitGlyph.add, size: 20),
-            label: Text(l10n.libraryImport),
+            shape: CircleBorder(
+              side: BorderSide(color: OrbitColors.settingsCardBorder),
+            ),
+            onPressed: _newFolder,
+            child: const OrbitIcon(OrbitGlyph.folderPlus, size: 20),
           ),
+        ),
+        const SizedBox(width: 10),
+        FloatingActionButton.extended(
+          key: const ValueKey('import-fab'),
+          heroTag: 'library-import',
+          tooltip: l10n.libraryImportTooltip,
+          backgroundColor: OrbitColors.settingsCta,
+          foregroundColor: OrbitColors.settingsCtaForeground,
+          elevation: 0,
+          focusElevation: 0,
+          hoverElevation: 0,
+          highlightElevation: 0,
+          shape: const StadiumBorder(),
+          extendedPadding: const EdgeInsets.symmetric(horizontal: 18),
+          extendedIconLabelSpacing: 6,
+          onPressed: _staging ? null : _importFile,
+          icon: _staging
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: OrbitColors.settingsCtaForeground,
+                  ),
+                )
+              : const OrbitIcon(OrbitGlyph.add, size: 20),
+          label: Text(l10n.libraryImport),
         ),
       ],
     );
@@ -959,7 +933,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     List<NodeRow> visible,
   ) {
     final l10n = context.l10n;
-    final theme = Theme.of(context);
     final title = _selecting
         ? l10n.selectionCount(_selected.length)
         : path.isEmpty
@@ -971,18 +944,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     return SliverAppBar(
       pinned: true,
       toolbarHeight: isRoot ? 54 : 56,
-      backgroundColor: OrbitColors.background,
+      backgroundColor: OrbitColors.settingsBackground,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       flexibleSpace: DecoratedBox(
         decoration: BoxDecoration(
-          color: OrbitColors.background,
+          color: OrbitColors.settingsBackground,
           border: isRoot
               ? null
               : Border(
-                  bottom: BorderSide(
-                    color: OrbitColors.hairline.withOpacity(0.6),
-                  ),
+                  bottom: BorderSide(color: OrbitColors.settingsDivider),
                 ),
         ),
         child: const SizedBox.expand(),
@@ -996,15 +967,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             )
           : path.isEmpty
               ? Padding(
-                  padding: const EdgeInsets.only(left: OrbitSpacing.three),
+                  padding: const EdgeInsets.only(left: OrbitSpacing.page),
                   child: Center(child: _drawerMenuButton(context)),
                 )
-              : IconButton(
-                  tooltip: l10n.actionBack,
-                  onPressed: () => _jumpTo(path, path.length - 1),
-                  icon: const OrbitIcon(OrbitGlyph.back),
+              : Padding(
+                  padding: const EdgeInsets.only(left: OrbitSpacing.two),
+                  child: Center(
+                    child: CleanCircleButton(
+                      glyph: OrbitGlyph.chevronLeft,
+                      tooltip: l10n.actionBack,
+                      onPressed: () => _jumpTo(path, path.length - 1),
+                    ),
+                  ),
                 ),
-      leadingWidth: isRoot ? 60 : null,
+      leadingWidth: isRoot ? 60 : 64,
       titleSpacing: 0,
       title: isRoot
           ? null
@@ -1016,7 +992,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 key: const ValueKey('library-title'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.headlineSmall,
+                style: cleanTitleStyle(context),
               ),
             ),
       actions: [
@@ -1032,10 +1008,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ] else ...[
           const TransfersButton(),
           if (!isRoot) ...[
-            const SizedBox(width: 6),
+            const SizedBox(width: 8),
             _drawerMenuButton(context),
           ],
-          const SizedBox(width: OrbitSpacing.three),
+          const SizedBox(width: OrbitSpacing.page),
         ],
       ],
     );
@@ -1048,21 +1024,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         identifier: 'library-more',
         label: l10n.libraryOptionsTooltip,
         button: true,
-        child: Material(
-          color: OrbitColors.surface,
-          shape: const CircleBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: IconButton(
-            key: const ValueKey('library-more'),
-            tooltip: l10n.libraryOptionsTooltip,
-            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-            padding: EdgeInsets.zero,
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              _openLibraryDrawer();
-            },
-            icon: const OrbitIcon(OrbitGlyph.menu, size: 21),
-          ),
+        child: CleanCircleButton(
+          key: const ValueKey('library-more'),
+          glyph: OrbitGlyph.menu,
+          tooltip: l10n.libraryOptionsTooltip,
+          onPressed: _openLibraryDrawer,
         ),
       ),
     );
@@ -1075,20 +1041,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         OrbitSpacing.page,
-        2,
+        0,
         OrbitSpacing.page,
         10,
       ),
       child: Container(
         constraints: const BoxConstraints(minHeight: 46),
         decoration: BoxDecoration(
-          color: OrbitColors.surfaceRaised,
+          color: OrbitColors.settingsCard,
           borderRadius: radius,
-          border: Border.all(
-            color: OrbitColors.hairline.withOpacity(
-              OrbitColors.isDark ? 0.65 : 0.78,
-            ),
-          ),
+          border: Border.all(color: OrbitColors.settingsCardBorder),
         ),
         child: Row(
           children: [
@@ -1104,7 +1066,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 onPressed: _openSearch,
                 icon: OrbitIcon(
                   OrbitGlyph.search,
-                  size: 20,
+                  size: 19,
                   color: OrbitColors.textSecondary,
                 ),
               ),
@@ -1129,7 +1091,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyLarge?.copyWith(
-                        fontSize: 15.5,
+                        fontSize: 15,
                         color: OrbitColors.textSecondary,
                         fontWeight: FontWeight.w400,
                       ),
@@ -1152,58 +1114,54 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       context: context,
       barrierDismissible: true,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: Colors.black.withOpacity(OrbitColors.isDark ? 0.62 : 0.34),
+      barrierColor: Colors.black.withOpacity(OrbitColors.isDark ? 0.68 : 0.34),
       transitionDuration:
           disableAnimations ? Duration.zero : const Duration(milliseconds: 240),
       pageBuilder: (dialogContext, _, __) {
         final theme = Theme.of(dialogContext);
         final screenWidth = MediaQuery.sizeOf(dialogContext).width;
+        final drawerWidth = (screenWidth * 0.72).clamp(240.0, 320.0);
         Widget drawerRow({
           required Key key,
           required OrbitGlyph glyph,
           required String label,
           required VoidCallback onTap,
         }) {
-          return Material(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(OrbitRadii.small),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: key,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                Navigator.of(dialogContext).pop();
-                onTap();
-              },
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  child: Row(
-                    children: [
-                      OrbitIcon(
-                        glyph,
-                        size: 20,
-                        color: OrbitColors.textPrimary,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w500,
-                            color: OrbitColors.textPrimary,
-                          ),
+          return InkWell(
+            key: key,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              Navigator.of(dialogContext).pop();
+              onTap();
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: CleanMetrics.rowHorizontalPadding,
+                  vertical: 13,
+                ),
+                child: Row(
+                  children: [
+                    OrbitIcon(
+                      glyph,
+                      size: CleanMetrics.glyphSize,
+                      color: OrbitColors.textPrimary,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w500,
+                          color: OrbitColors.textPrimary,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -1214,7 +1172,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           alignment: Alignment.centerLeft,
           child: SizedBox(
             key: const ValueKey('library-drawer'),
-            width: screenWidth * 0.5,
+            width: drawerWidth,
             height: double.infinity,
             child: Material(
               color: OrbitColors.settingsBackground,
@@ -1224,87 +1182,92 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               child: SafeArea(
                 right: false,
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(10, 52, 10, 24),
+                  padding: const EdgeInsets.fromLTRB(14, 18, 14, 28),
                   children: [
-                    drawerRow(
-                      key: const ValueKey('library-menu-new-folder'),
-                      glyph: OrbitGlyph.folderPlus,
-                      label: l10n.libraryNewFolder,
-                      onTap: () => _onLibraryMenu(_LibraryAction.newFolder),
-                    ),
-                    if (_folderParentId != null)
-                      drawerRow(
-                        key: const ValueKey('library-menu-rewind'),
-                        glyph: OrbitGlyph.history,
-                        label: l10n.libraryRewindThisFolder,
-                        onTap: () => _onLibraryMenu(_LibraryAction.rewind),
-                      ),
                     Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      child: Divider(
-                        height: 1,
-                        thickness: 1,
-                        color: OrbitColors.settingsDivider,
+                      padding: const EdgeInsets.fromLTRB(8, 2, 8, 18),
+                      child: Text(
+                        l10n.tabLibrary,
+                        style: cleanTitleStyle(dialogContext),
                       ),
                     ),
-                    drawerRow(
-                      key: const ValueKey('library-menu-favorites'),
-                      glyph: OrbitGlyph.star,
-                      label: l10n.favoritesTitle,
-                      onTap: () => _onLibraryMenu(_LibraryAction.favorites),
+                    CleanGroupCard(
+                      children: [
+                        drawerRow(
+                          key: const ValueKey('library-menu-new-folder'),
+                          glyph: OrbitGlyph.folderPlus,
+                          label: l10n.libraryNewFolder,
+                          onTap: () => _onLibraryMenu(_LibraryAction.newFolder),
+                        ),
+                        if (_folderParentId != null)
+                          drawerRow(
+                            key: const ValueKey('library-menu-rewind'),
+                            glyph: OrbitGlyph.history,
+                            label: l10n.libraryRewindThisFolder,
+                            onTap: () => _onLibraryMenu(_LibraryAction.rewind),
+                          ),
+                      ],
                     ),
-                    drawerRow(
-                      key: const ValueKey('library-menu-hidden'),
-                      glyph: OrbitGlyph.visibilityOff,
-                      label: l10n.hiddenItemsTitle,
-                      onTap: () => _onLibraryMenu(_LibraryAction.hidden),
+                    const SizedBox(height: 12),
+                    CleanGroupCard(
+                      children: [
+                        drawerRow(
+                          key: const ValueKey('library-menu-favorites'),
+                          glyph: OrbitGlyph.star,
+                          label: l10n.favoritesTitle,
+                          onTap: () => _onLibraryMenu(_LibraryAction.favorites),
+                        ),
+                        drawerRow(
+                          key: const ValueKey('library-menu-hidden'),
+                          glyph: OrbitGlyph.visibilityOff,
+                          label: l10n.hiddenItemsTitle,
+                          onTap: () => _onLibraryMenu(_LibraryAction.hidden),
+                        ),
+                        drawerRow(
+                          key: const ValueKey('library-menu-trash'),
+                          glyph: OrbitGlyph.trash,
+                          label: l10n.settingsTrashTitle,
+                          onTap: () => _onLibraryMenu(_LibraryAction.trash),
+                        ),
+                        drawerRow(
+                          key: const ValueKey('library-menu-tags'),
+                          glyph: OrbitGlyph.tag,
+                          label: l10n.ocrTagsLabel,
+                          onTap: () => _onLibraryMenu(_LibraryAction.tags),
+                        ),
+                      ],
                     ),
-                    drawerRow(
-                      key: const ValueKey('library-menu-trash'),
-                      glyph: OrbitGlyph.trash,
-                      label: l10n.settingsTrashTitle,
-                      onTap: () => _onLibraryMenu(_LibraryAction.trash),
-                    ),
-                    drawerRow(
-                      key: const ValueKey('library-menu-tags'),
-                      glyph: OrbitGlyph.tag,
-                      label: l10n.ocrTagsLabel,
-                      onTap: () => _onLibraryMenu(_LibraryAction.tags),
-                    ),
-                    drawerRow(
-                      key: const ValueKey('library-menu-storage'),
-                      glyph: OrbitGlyph.storage,
-                      label: l10n.storageTitle,
-                      onTap: () => _onLibraryMenu(_LibraryAction.storage),
-                    ),
-                    drawerRow(
-                      key: const ValueKey('library-menu-health'),
-                      glyph: OrbitGlyph.shieldCheck,
-                      label: l10n.settingsHealthTitle,
-                      onTap: () => _onLibraryMenu(_LibraryAction.health),
+                    const SizedBox(height: 12),
+                    CleanGroupCard(
+                      children: [
+                        drawerRow(
+                          key: const ValueKey('library-menu-storage'),
+                          glyph: OrbitGlyph.storage,
+                          label: l10n.storageTitle,
+                          onTap: () => _onLibraryMenu(_LibraryAction.storage),
+                        ),
+                        drawerRow(
+                          key: const ValueKey('library-menu-health'),
+                          glyph: OrbitGlyph.shieldCheck,
+                          label: l10n.settingsHealthTitle,
+                          onTap: () => _onLibraryMenu(_LibraryAction.health),
+                        ),
+                      ],
                     ),
                     if (recent.isNotEmpty) ...[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        child: Divider(
-                          height: 1,
-                          thickness: 1,
-                          color: OrbitColors.settingsDivider,
-                        ),
+                      const SizedBox(height: 18),
+                      CleanSectionLabel(l10n.sidebarRecentFolders),
+                      CleanGroupCard(
+                        children: [
+                          for (final folder in recent)
+                            drawerRow(
+                              key: ValueKey('drawer-recent-${folder.id}'),
+                              glyph: OrbitGlyph.folder,
+                              label: folder.name,
+                              onTap: () => _openFolderById(folder.id),
+                            ),
+                        ],
                       ),
-                      for (final folder in recent)
-                        drawerRow(
-                          key: ValueKey('drawer-recent-${folder.id}'),
-                          glyph: OrbitGlyph.folder,
-                          label: folder.name,
-                          onTap: () => _openFolderById(folder.id),
-                        ),
                     ],
                   ],
                 ),
@@ -1417,7 +1380,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     // counting while keeping the total exact.
     final nonAppOtherBytes =
         math.max(0, summary.otherBytes - summary.appsBytes);
-    final nonAppOtherCount = math.max(0, summary.other - summary.apps);
     final totalBytes = summary.imagesBytes +
         summary.videosBytes +
         summary.audioBytes +
@@ -1449,258 +1411,217 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         color: filterTint(FileFilter.other),
       ),
     ];
-    final dotSummary = <(int, Color)>[
-      (summary.images, filterTint(FileFilter.images)),
-      (summary.videos, filterTint(FileFilter.videos)),
-      (summary.audio, filterTint(FileFilter.audio)),
-      (summary.documents, filterTint(FileFilter.documents)),
-      (summary.apps, OrbitColors.accent),
-      (nonAppOtherCount, filterTint(FileFilter.other)),
-    ].where((entry) => entry.$1 > 0).take(4).toList();
-    final cardSurface = Color.alphaBlend(
-      OrbitColors.accent.withOpacity(OrbitColors.isDark ? 0.10 : 0.045),
-      OrbitColors.surfaceRaised,
-    );
-    final cardRadius = BorderRadius.circular(OrbitRadii.large);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        OrbitSpacing.page,
-        2,
-        OrbitSpacing.page,
-        0,
-      ),
-      child: Container(
-        key: const ValueKey('home-vault-pulse'),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        decoration: BoxDecoration(
-          color: cardSurface,
-          borderRadius: cardRadius,
-          border: Border.all(
-            color: OrbitColors.hairline.withOpacity(
-              OrbitColors.isDark ? 0.65 : 0.72,
+    final cardRadius = BorderRadius.circular(CleanMetrics.cardRadius);
+    final subtitleText = summary.files > 0
+        ? l10n.itemsCount(summary.files)
+        : l10n.libraryEncryptedOnPhone;
+    final largeText = MediaQuery.textScalerOf(context).scale(13) > 18;
+    final storageLink = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            l10n.storageTitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: OrbitColors.textSecondary,
             ),
           ),
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Semantics(
-              button: true,
-              label: l10n.storageTitle,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(OrbitRadii.medium),
-                onTap: _openStorage,
-                child: OrbitStorageDial(
-                  totalBytes: totalBytes,
-                  segments: segments,
-                  size: 92,
+        const SizedBox(width: 2),
+        OrbitIcon(
+          OrbitGlyph.chevronRight,
+          size: 14,
+          color: OrbitColors.textSecondary.withOpacity(0.8),
+        ),
+      ],
+    );
+    final subtitleWidget = Text(
+      subtitleText,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: orbitTabularStyle(
+        theme.textTheme.bodySmall?.copyWith(
+          fontSize: 13,
+          color: OrbitColors.textSecondary,
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        OrbitSpacing.page,
+        0,
+        OrbitSpacing.page,
+        2,
+      ),
+      child: Material(
+        key: const ValueKey('home-vault-pulse'),
+        color: OrbitColors.settingsCard,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: cardRadius,
+          side: BorderSide(color: OrbitColors.settingsCardBorder),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Semantics(
+                button: true,
+                label: l10n.storageTitle,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(OrbitRadii.medium),
+                  onTap: _openStorage,
+                  child: OrbitStorageDial(
+                    totalBytes: totalBytes,
+                    segments: segments,
+                    size: 82,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  InkWell(
-                    borderRadius: BorderRadius.circular(OrbitRadii.small),
-                    onTap: _openStorage,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            l10n.storageStoredInVault,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    InkWell(
+                      borderRadius: BorderRadius.circular(OrbitRadii.small),
+                      onTap: _openStorage,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              l10n.storageStoredInVault,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: OrbitColors.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            if (largeText) ...[
+                              subtitleWidget,
+                              const SizedBox(height: 2),
+                              storageLink,
+                            ] else
+                              Row(
+                                children: [
+                                  Expanded(child: subtitleWidget),
+                                  const SizedBox(width: 8),
+                                  storageLink,
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Tooltip(
+                            message: l10n.libraryImportTooltip,
+                            child: FilledButton(
+                              key: const ValueKey('import-fab'),
+                              onPressed: _staging ? null : _importFile,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: OrbitColors.settingsCta,
+                                foregroundColor:
+                                    OrbitColors.settingsCtaForeground,
+                                disabledBackgroundColor:
+                                    OrbitColors.settingsCta.withOpacity(0.65),
+                                disabledForegroundColor:
+                                    OrbitColors.settingsCtaForeground,
+                                minimumSize: const Size(0, 38),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 6,
+                                ),
+                                shape: const StadiumBorder(),
+                                elevation: 0,
+                              ),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (_staging)
+                                      SizedBox(
+                                        width: 17,
+                                        height: 17,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color:
+                                              OrbitColors.settingsCtaForeground,
+                                        ),
+                                      )
+                                    else
+                                      OrbitIcon(
+                                        OrbitGlyph.add,
+                                        size: 18,
+                                        color:
+                                            OrbitColors.settingsCtaForeground,
+                                      ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      l10n.libraryImport,
+                                      maxLines: 1,
+                                      style:
+                                          theme.textTheme.labelLarge?.copyWith(
+                                        color:
+                                            OrbitColors.settingsCtaForeground,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Material(
+                          color: OrbitColors.settingsSubtleButton,
+                          shape: CircleBorder(
+                            side: BorderSide(
+                              color: OrbitColors.settingsCardBorder,
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: IconButton(
+                            key: const ValueKey('new-folder-fab'),
+                            tooltip: l10n.libraryNewFolder,
+                            onPressed: _newFolder,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 40,
+                              height: 40,
+                            ),
+                            padding: EdgeInsets.zero,
+                            icon: OrbitIcon(
+                              OrbitGlyph.folderPlus,
+                              size: 19,
                               color: OrbitColors.textPrimary,
                             ),
                           ),
-                          const SizedBox(height: 5),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: dotSummary.isEmpty
-                                    ? Text(
-                                        l10n.libraryEncryptedOnPhone,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style:
-                                            theme.textTheme.bodySmall?.copyWith(
-                                          fontSize: 12,
-                                          color: OrbitColors.textSecondary,
-                                        ),
-                                      )
-                                    : Wrap(
-                                        spacing: 7,
-                                        runSpacing: 2,
-                                        children: [
-                                          for (final item in dotSummary)
-                                            Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Container(
-                                                  width: 7,
-                                                  height: 7,
-                                                  decoration: BoxDecoration(
-                                                    color: item.$2,
-                                                    shape: BoxShape.circle,
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 3),
-                                                Text(
-                                                  '${item.$1}',
-                                                  style: orbitTabularStyle(
-                                                    theme.textTheme.labelSmall
-                                                        ?.copyWith(
-                                                      fontSize: 12,
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                      color: OrbitColors
-                                                          .textSecondary,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                        ],
-                                      ),
-                              ),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: OrbitColors.accentSoft,
-                                    borderRadius:
-                                        BorderRadius.circular(OrbitRadii.full),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          l10n.storageTitle,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: theme.textTheme.labelMedium
-                                              ?.copyWith(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: OrbitColors.accent,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 1),
-                                      OrbitIcon(
-                                        OrbitGlyph.chevronRight,
-                                        size: 13,
-                                        color: OrbitColors.accent,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Tooltip(
-                          message: l10n.libraryImportTooltip,
-                          child: FilledButton(
-                            key: const ValueKey('import-fab'),
-                            onPressed: _staging ? null : _importFile,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: OrbitColors.accent,
-                              foregroundColor: OrbitColors.onAccent,
-                              disabledBackgroundColor:
-                                  OrbitColors.accent.withOpacity(0.65),
-                              disabledForegroundColor: OrbitColors.onAccent,
-                              minimumSize: const Size(0, 40),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 8,
-                              ),
-                              shape: const StadiumBorder(),
-                              elevation: 0,
-                            ),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (_staging)
-                                    SizedBox(
-                                      width: 17,
-                                      height: 17,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: OrbitColors.onAccent,
-                                      ),
-                                    )
-                                  else
-                                    OrbitIcon(
-                                      OrbitGlyph.add,
-                                      size: 18,
-                                      color: OrbitColors.onAccent,
-                                    ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    l10n.libraryImport,
-                                    maxLines: 1,
-                                    style: theme.textTheme.labelLarge?.copyWith(
-                                      color: OrbitColors.onAccent,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Material(
-                        color: OrbitColors.accentSoft,
-                        borderRadius: BorderRadius.circular(14),
-                        clipBehavior: Clip.antiAlias,
-                        child: IconButton(
-                          key: const ValueKey('new-folder-fab'),
-                          tooltip: l10n.libraryNewFolder,
-                          onPressed: _newFolder,
-                          constraints: const BoxConstraints.tightFor(
-                            width: 44,
-                            height: 40,
-                          ),
-                          padding: EdgeInsets.zero,
-                          icon: OrbitIcon(
-                            OrbitGlyph.folderPlus,
-                            size: 20,
-                            color: OrbitColors.accent,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1737,10 +1658,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
+        OrbitSpacing.page + 4,
+        13,
         OrbitSpacing.page,
-        OrbitSpacing.three,
-        OrbitSpacing.page,
-        OrbitSpacing.two,
+        6,
       ),
       child: Row(
         children: [
@@ -1751,50 +1672,42 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.3,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.1,
+                  color: OrbitColors.textSecondary,
                 ),
               ),
             ),
           ),
           if (onViewAll != null)
-            Material(
-              color: OrbitColors.accentSoft,
-              shape: const StadiumBorder(),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                key: const ValueKey('home-recent-view-all'),
-                onTap: onViewAll,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          context.l10n.homeViewAll,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: OrbitColors.accent,
-                          ),
-                        ),
+            InkWell(
+              key: const ValueKey('home-recent-view-all'),
+              borderRadius: BorderRadius.circular(OrbitRadii.full),
+              onTap: onViewAll,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      context.l10n.homeViewAll,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                        color: OrbitColors.textSecondary,
                       ),
-                      const SizedBox(width: 2),
-                      OrbitIcon(
-                        OrbitGlyph.chevronRight,
-                        size: 14,
-                        color: OrbitColors.accent,
-                      ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 2),
+                    OrbitIcon(
+                      OrbitGlyph.chevronRight,
+                      size: 15,
+                      color: OrbitColors.textSecondary.withOpacity(0.8),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -1832,23 +1745,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 horizontal: OrbitSpacing.page,
               ),
               child: Container(
-                constraints: const BoxConstraints(minHeight: 112),
+                constraints: const BoxConstraints(minHeight: 104),
                 padding: const EdgeInsets.all(OrbitSpacing.four),
                 decoration: BoxDecoration(
-                  color: OrbitColors.surfaceRaised,
-                  borderRadius: BorderRadius.circular(OrbitRadii.large),
-                  border: Border.all(
-                    color: OrbitColors.hairline.withOpacity(
-                      OrbitColors.isDark ? 0.55 : 0.65,
-                    ),
-                  ),
+                  color: OrbitColors.settingsCard,
+                  borderRadius: BorderRadius.circular(CleanMetrics.cardRadius),
+                  border: Border.all(color: OrbitColors.settingsCardBorder),
                 ),
                 child: Row(
                   children: [
                     OrbitIcon(
                       OrbitGlyph.recent,
-                      size: 28,
-                      color: OrbitColors.accent,
+                      size: 24,
+                      color: OrbitColors.textSecondary,
                     ),
                     const SizedBox(width: OrbitSpacing.three),
                     Expanded(
@@ -1902,9 +1811,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final theme = Theme.of(context);
     final isVideo = matchesFileFilter(row.name, FileFilter.videos);
     final isImage = matchesFileFilter(row.name, FileFilter.images);
-    final extRaw = p.extension(row.name).replaceFirst('.', '').toUpperCase();
-    final ext = extRaw.length > 4 ? extRaw.substring(0, 4) : extRaw;
-    const radius = BorderRadius.all(Radius.circular(22));
+    const radius = BorderRadius.all(Radius.circular(20));
     return OrbitPressable(
       key: ValueKey('home-recent-${row.id}'),
       borderRadius: radius,
@@ -1917,19 +1824,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       child: ClipRRect(
         borderRadius: radius,
         child: SizedBox(
-          width: 146,
-          height: 168,
+          width: 134,
+          height: 138,
           child: Stack(
             fit: StackFit.expand,
             children: [
-              ColoredBox(color: OrbitColors.surface),
+              ColoredBox(color: OrbitColors.settingsCard),
               ExcludeSemantics(
                 child: ThumbnailImage(
                   nodeId: row.id,
                   name: row.name,
-                  width: 152,
-                  height: 192,
-                  borderRadius: 22,
+                  width: 134,
+                  height: 138,
+                  borderRadius: 20,
                   loadThumbnail: _loadThumbnail,
                   heroTag: 'home-recent-${row.id}',
                 ),
@@ -1942,7 +1849,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                height: 82,
+                height: 60,
                 child: IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -1951,75 +1858,25 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         end: Alignment.bottomCenter,
                         colors: [
                           Colors.transparent,
-                          Colors.black.withOpacity(0.76),
+                          Colors.black.withOpacity(0.68),
                         ],
                       ),
                     ),
                   ),
                 ),
               ),
-              if (ext.isNotEmpty && isThumbnailImageName(row.name))
-                Positioned(
-                  top: 10,
-                  left: 10,
-                  child: ExcludeSemantics(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.48),
-                        borderRadius: BorderRadius.circular(OrbitRadii.full),
-                      ),
-                      child: Text(
-                        ext,
-                        maxLines: 1,
-                        style: orbitTabularStyle(
-                          theme.textTheme.labelSmall?.copyWith(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.4,
-                            color: Colors.white,
-                            height: 1.2,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              if (isVideo)
-                Positioned(
-                  left: 10,
-                  bottom: 34,
-                  child: ExcludeSemantics(
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.52),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const OrbitIcon(
-                        OrbitGlyph.play,
-                        color: Colors.white,
-                        size: 20,
-                      ),
-                    ),
-                  ),
-                ),
               Positioned(
                 left: 10,
                 right: 10,
-                bottom: 10,
+                bottom: 9,
                 child: ExcludeSemantics(
                   child: Text(
                     row.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
                       color: Colors.white,
                       height: 1.2,
                     ),
@@ -2032,9 +1889,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     decoration: BoxDecoration(
                       borderRadius: radius,
                       border: Border.all(
-                        color: OrbitColors.isDark
-                            ? Colors.white.withOpacity(0.14)
-                            : OrbitColors.hairline.withOpacity(0.55),
+                        color: OrbitColors.settingsCardBorder,
                       ),
                     ),
                   ),
@@ -2070,7 +1925,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     required Key key,
     required double width,
     required OrbitGlyph glyph,
-    required Color iconColor,
     required String label,
     required int count,
     required int bytes,
@@ -2079,140 +1933,76 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     required VoidCallback onTap,
   }) {
     final theme = Theme.of(context);
-    final isDark = OrbitColors.isDark;
-    const radius = BorderRadius.all(Radius.circular(22));
+    const radius = BorderRadius.all(Radius.circular(20));
     final active = count > 0;
-    final cardDecoration = active
-        ? BoxDecoration(
-            borderRadius: radius,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Color.alphaBlend(
-                  iconColor.withOpacity(isDark ? 0.18 : 0.11),
-                  OrbitColors.surfaceRaised,
-                ),
-                Color.alphaBlend(
-                  iconColor.withOpacity(isDark ? 0.06 : 0.035),
-                  OrbitColors.surfaceRaised,
-                ),
-              ],
-            ),
-            border: Border.all(
-              color: iconColor.withOpacity(isDark ? 0.28 : 0.18),
-            ),
-          )
-        : BoxDecoration(
-            color: OrbitColors.surfaceRaised,
-            borderRadius: radius,
-            border: Border.all(
-              color: OrbitColors.hairline.withOpacity(isDark ? 0.55 : 0.65),
-            ),
-          );
+    final glyphColor = active
+        ? OrbitColors.textPrimary
+        : OrbitColors.textSecondary.withOpacity(0.75);
     final pressable = OrbitPressable(
       key: key,
       borderRadius: radius,
       semanticLabel: semanticLabel,
       onTap: onTap,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 70),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        decoration: cardDecoration,
+        constraints: const BoxConstraints(minHeight: 68),
+        padding: const EdgeInsets.fromLTRB(13, 9, 13, 9),
+        decoration: BoxDecoration(
+          color: OrbitColors.settingsCard,
+          borderRadius: radius,
+          border: Border.all(color: OrbitColors.settingsCardBorder),
+        ),
         child: ExcludeSemantics(
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: active
-                      ? iconColor
-                      : iconColor.withOpacity(isDark ? 0.16 : 0.10),
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: active
-                      ? [
-                          BoxShadow(
-                            color: iconColor.withOpacity(
-                              isDark ? 0.26 : 0.22,
-                            ),
-                            blurRadius: 10,
-                            offset: const Offset(0, 3),
-                          ),
-                        ]
-                      : null,
-                ),
-                alignment: Alignment.center,
-                child: OrbitIcon(
-                  glyph,
-                  size: 20,
-                  color: active ? OrbitColors.onAccent : iconColor,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontSize: 15,
-                        height: 1.2,
-                        fontWeight: FontWeight.w700,
-                        color: OrbitColors.textPrimary,
+              Row(
+                children: [
+                  OrbitIcon(
+                    glyph,
+                    size: 20,
+                    color: glyphColor,
+                  ),
+                  const Spacer(),
+                  Text(
+                    '$count',
+                    maxLines: 1,
+                    style: orbitTabularStyle(
+                      theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: active
+                            ? OrbitColors.textSecondary
+                            : OrbitColors.textSecondary.withOpacity(0.55),
                       ),
                     ),
-                    const SizedBox(height: 3),
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            formatBytes(bytes),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: orbitTabularStyle(
-                              theme.textTheme.bodySmall?.copyWith(
-                                fontSize: 12.5,
-                                color: OrbitColors.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (active) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6.5,
-                              vertical: 1.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: iconColor.withOpacity(
-                                isDark ? 0.24 : 0.14,
-                              ),
-                              borderRadius:
-                                  BorderRadius.circular(OrbitRadii.full),
-                            ),
-                            child: Text(
-                              '$count',
-                              maxLines: 1,
-                              style: orbitTabularStyle(
-                                theme.textTheme.labelSmall?.copyWith(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: iconColor,
-                                  height: 1.2,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 15,
+                  height: 1.2,
+                  fontWeight: FontWeight.w600,
+                  color: active
+                      ? OrbitColors.textPrimary
+                      : OrbitColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                formatBytes(bytes),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: orbitTabularStyle(
+                  theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 12.5,
+                    color: OrbitColors.textSecondary,
+                  ),
                 ),
               ),
             ],
@@ -2228,76 +2018,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               identifier: semanticIdentifier,
               child: pressable,
             ),
-    );
-  }
-
-  Widget _collectionBentoCard({
-    required Key key,
-    required double width,
-    required OrbitGlyph glyph,
-    required Color iconColor,
-    required String label,
-    required String semanticLabel,
-    required VoidCallback onTap,
-  }) {
-    final theme = Theme.of(context);
-    const radius = BorderRadius.all(Radius.circular(20));
-    return SizedBox(
-      width: width,
-      child: OrbitPressable(
-        key: key,
-        borderRadius: radius,
-        semanticLabel: semanticLabel,
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 62),
-          padding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 10,
-          ),
-          decoration: BoxDecoration(
-            color: OrbitColors.surfaceRaised,
-            borderRadius: radius,
-            border: Border.all(
-              color: OrbitColors.hairline.withOpacity(
-                OrbitColors.isDark ? 0.55 : 0.65,
-              ),
-            ),
-          ),
-          child: ExcludeSemantics(
-            child: Row(
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: iconColor.withOpacity(
-                      OrbitColors.isDark ? 0.20 : 0.12,
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  alignment: Alignment.center,
-                  child: OrbitIcon(glyph, size: 20, color: iconColor),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontSize: 15,
-                      height: 1.2,
-                      fontWeight: FontWeight.w700,
-                      color: OrbitColors.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -2318,7 +2038,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         key: ValueKey('category-$name'),
         width: cardWidth,
         glyph: glyph,
-        iconColor: filterTint(filter),
         label: label,
         count: count,
         bytes: bytes,
@@ -2332,109 +2051,158 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _homeSectionHeader(context, l10n.homeCategoriesTitle),
-          _wideCardGrid(
-            (cardWidth) => [
-              card(
-                cardWidth,
-                name: 'images',
-                glyph: pinnedCategoryGlyph(FileFilter.images),
-                label: localizedFilterLabel(FileFilter.images, l10n),
-                count: summary.images,
-                bytes: summary.imagesBytes,
-                filter: FileFilter.images,
-              ),
-              card(
-                cardWidth,
-                name: 'videos',
-                glyph: pinnedCategoryGlyph(FileFilter.videos),
-                label: localizedFilterLabel(FileFilter.videos, l10n),
-                count: summary.videos,
-                bytes: summary.videosBytes,
-                filter: FileFilter.videos,
-              ),
-              card(
-                cardWidth,
-                name: 'audio',
-                glyph: pinnedCategoryGlyph(FileFilter.audio),
-                label: localizedFilterLabel(FileFilter.audio, l10n),
-                count: summary.audio,
-                bytes: summary.audioBytes,
-                filter: FileFilter.audio,
-              ),
-              card(
-                cardWidth,
-                name: 'documents',
-                glyph: pinnedCategoryGlyph(FileFilter.documents),
-                label: localizedFilterLabel(FileFilter.documents, l10n),
-                count: summary.documents,
-                bytes: summary.documentsBytes,
-                filter: FileFilter.documents,
-              ),
-              // Apps is an .apk lens over Other until it gets its own
-              // filter; the card still shows apk-only count and bytes.
-              card(
-                cardWidth,
-                name: 'apps',
-                glyph: OrbitGlyph.grid,
-                label: l10n.homeCategoryApps,
-                count: summary.apps,
-                bytes: summary.appsBytes,
-                filter: FileFilter.other,
-                pageLabel: localizedFilterLabel(FileFilter.other, l10n),
-              ),
-              card(
-                cardWidth,
-                name: 'other',
-                glyph: pinnedCategoryGlyph(FileFilter.other),
-                label: localizedFilterLabel(FileFilter.other, l10n),
-                count: summary.other,
-                bytes: summary.otherBytes,
-                filter: FileFilter.other,
-              ),
-            ],
-          ),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _homeSectionHeader(context, l10n.homeCategoriesTitle),
+        _wideCardGrid(
+          (cardWidth) => [
+            card(
+              cardWidth,
+              name: 'images',
+              glyph: pinnedCategoryGlyph(FileFilter.images),
+              label: localizedFilterLabel(FileFilter.images, l10n),
+              count: summary.images,
+              bytes: summary.imagesBytes,
+              filter: FileFilter.images,
+            ),
+            card(
+              cardWidth,
+              name: 'videos',
+              glyph: pinnedCategoryGlyph(FileFilter.videos),
+              label: localizedFilterLabel(FileFilter.videos, l10n),
+              count: summary.videos,
+              bytes: summary.videosBytes,
+              filter: FileFilter.videos,
+            ),
+            card(
+              cardWidth,
+              name: 'audio',
+              glyph: pinnedCategoryGlyph(FileFilter.audio),
+              label: localizedFilterLabel(FileFilter.audio, l10n),
+              count: summary.audio,
+              bytes: summary.audioBytes,
+              filter: FileFilter.audio,
+            ),
+            card(
+              cardWidth,
+              name: 'documents',
+              glyph: pinnedCategoryGlyph(FileFilter.documents),
+              label: localizedFilterLabel(FileFilter.documents, l10n),
+              count: summary.documents,
+              bytes: summary.documentsBytes,
+              filter: FileFilter.documents,
+            ),
+            // Apps is an .apk lens over Other until it gets its own
+            // filter; the card still shows apk-only count and bytes.
+            card(
+              cardWidth,
+              name: 'apps',
+              glyph: OrbitGlyph.grid,
+              label: l10n.homeCategoryApps,
+              count: summary.apps,
+              bytes: summary.appsBytes,
+              filter: FileFilter.other,
+              pageLabel: localizedFilterLabel(FileFilter.other, l10n),
+            ),
+            card(
+              cardWidth,
+              name: 'other',
+              glyph: pinnedCategoryGlyph(FileFilter.other),
+              label: localizedFilterLabel(FileFilter.other, l10n),
+              count: summary.other,
+              bytes: summary.otherBytes,
+              filter: FileFilter.other,
+            ),
+          ],
+        ),
+      ],
     );
   }
 
   Widget _collectionsSection(BuildContext context) {
     final l10n = context.l10n;
     return Padding(
-      padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
+      padding: const EdgeInsets.only(bottom: OrbitSpacing.one),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _homeSectionHeader(context, l10n.homeCollectionsTitle),
-          _wideCardGrid(
-            (cardWidth) => [
-              _collectionBentoCard(
-                key: const ValueKey('collection-favorites'),
-                width: cardWidth,
-                glyph: OrbitGlyph.star,
-                iconColor: OrbitColors.warning,
-                label: l10n.favoritesTitle,
-                semanticLabel: l10n.favoritesTitle,
-                onTap: _openFavorites,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.page),
+            child: CleanGroupCard(
+              children: [
+                _collectionRow(
+                  context,
+                  key: const ValueKey('collection-favorites'),
+                  glyph: OrbitGlyph.star,
+                  title: l10n.favoritesTitle,
+                  onTap: _openFavorites,
+                ),
+                _collectionRow(
+                  context,
+                  key: const ValueKey('collection-safe-folder'),
+                  glyph: OrbitGlyph.lock,
+                  title: l10n.homeSafeFolder,
+                  onTap: () => _toast(l10n.homeSafeFolderSoon),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _collectionRow(
+    BuildContext context, {
+    required Key key,
+    required OrbitGlyph glyph,
+    required String title,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      key: key,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: CleanMetrics.rowHorizontalPadding,
+            vertical: 11,
+          ),
+          child: Row(
+            children: [
+              OrbitIcon(
+                glyph,
+                size: CleanMetrics.glyphSize,
+                color: OrbitColors.textPrimary,
               ),
-              _collectionBentoCard(
-                key: const ValueKey('collection-safe-folder'),
-                width: cardWidth,
-                glyph: OrbitGlyph.lock,
-                iconColor: OrbitColors.accent,
-                label: l10n.homeSafeFolder,
-                semanticLabel: l10n.homeSafeFolder,
-                onTap: () => _toast(l10n.homeSafeFolderSoon),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: OrbitColors.textPrimary,
+                      ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              OrbitIcon(
+                OrbitGlyph.chevronRight,
+                size: 18,
+                color: OrbitColors.textSecondary.withOpacity(0.75),
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -2470,13 +2238,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     decoration: BoxDecoration(
                       color: selected
-                          ? OrbitColors.accent
-                          : OrbitColors.surfaceRaised,
+                          ? OrbitColors.settingsCta
+                          : OrbitColors.settingsCard,
                       borderRadius: BorderRadius.circular(OrbitRadii.full),
                       border: Border.all(
                         color: selected
                             ? Colors.transparent
-                            : OrbitColors.hairline,
+                            : OrbitColors.settingsCardBorder,
                       ),
                     ),
                     child: Center(
@@ -2487,9 +2255,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.labelMedium?.copyWith(
                           color: selected
-                              ? OrbitColors.onAccent
+                              ? OrbitColors.settingsCtaForeground
                               : OrbitColors.textPrimary,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -2509,10 +2277,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final activeSort = _sortField != LibrarySortField.defaultOrder;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
+        OrbitSpacing.page + 4,
+        10,
         OrbitSpacing.page,
-        OrbitSpacing.two,
-        OrbitSpacing.page,
-        OrbitSpacing.two,
+        8,
       ),
       child: Row(
         children: [
@@ -2524,10 +2292,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   l10n.tabLibrary,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.1,
+                    color: OrbitColors.textSecondary,
                   ),
                 ),
               ),
@@ -2537,13 +2306,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           const SizedBox(width: OrbitSpacing.two),
           Container(
             decoration: BoxDecoration(
-              color: OrbitColors.surfaceRaised,
+              color: OrbitColors.settingsCard,
               borderRadius: BorderRadius.circular(OrbitRadii.full),
-              border: Border.all(
-                color: OrbitColors.hairline.withOpacity(
-                  OrbitColors.isDark ? 0.65 : 0.72,
-                ),
-              ),
+              border: Border.all(color: OrbitColors.settingsCardBorder),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -2671,8 +2436,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Widget _pillDivider() {
     return Container(
       width: 1,
-      height: 20,
-      color: OrbitColors.hairline,
+      height: 18,
+      color: OrbitColors.settingsDivider,
     );
   }
 
@@ -2959,17 +2724,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final isFirst = index == 0;
     final isLast = index == total - 1;
     final radius = BorderRadius.vertical(
-      top: Radius.circular(isFirst ? 24.0 : 0.0),
-      bottom: Radius.circular(isLast ? 24.0 : 0.0),
+      top: Radius.circular(isFirst ? CleanMetrics.cardRadius : 0.0),
+      bottom: Radius.circular(isLast ? CleanMetrics.cardRadius : 0.0),
     );
-    final rimColor = OrbitColors.hairline.withOpacity(
-      OrbitColors.isDark ? 0.55 : 0.65,
-    );
+    final rimColor = OrbitColors.settingsCardBorder;
     Widget child = CustomPaint(
       foregroundPainter: _GroupedRowBorderPainter(
         color: rimColor,
-        topRadius: isFirst ? 24.0 : 0.0,
-        bottomRadius: isLast ? 24.0 : 0.0,
+        topRadius: isFirst ? CleanMetrics.cardRadius : 0.0,
+        bottomRadius: isLast ? CleanMetrics.cardRadius : 0.0,
         isFirst: isFirst,
         isLast: isLast,
       ),
@@ -2978,7 +2741,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         decoration: BoxDecoration(
           color: selected
               ? OrbitColors.accentSoft.withOpacity(0.85)
-              : OrbitColors.surfaceRaised,
+              : OrbitColors.settingsCard,
           borderRadius: radius,
         ),
         child: Material(
@@ -2998,11 +2761,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   }
                 },
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 64),
+                  constraints: const BoxConstraints(minHeight: 62),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: OrbitSpacing.three,
-                      vertical: OrbitSpacing.two,
+                    padding: const EdgeInsets.fromLTRB(
+                      14,
+                      9,
+                      6,
+                      9,
                     ),
                     child: Row(
                       children: [
@@ -3017,8 +2782,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           ),
                           const SizedBox(width: OrbitSpacing.one),
                         ],
-                        _leadingTile(row, folder, size: 44),
-                        const SizedBox(width: OrbitSpacing.three),
+                        _leadingTile(row, folder, size: 42),
+                        const SizedBox(width: 14),
                         Expanded(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -3028,9 +2793,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                 row.name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.3,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w500,
+                                  color: OrbitColors.textPrimary,
+                                  height: 1.28,
                                 ),
                               ),
                               const SizedBox(height: 2),
@@ -3038,7 +2805,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                 _subtitle(row, folder, counts, sizes),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall,
+                                style: orbitTabularStyle(
+                                  theme.textTheme.bodySmall?.copyWith(
+                                    fontSize: 12.5,
+                                    color: OrbitColors.textSecondary,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
@@ -3054,7 +2826,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                 ),
               ),
-              if (!isLast) const OrbitRowDivider(indent: 68),
+              if (!isLast) const CleanDivider(indent: 70),
             ],
           ),
         ),
@@ -3081,19 +2853,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final selected = _selected.contains(row.id);
     final busy =
         _movingIds.contains(row.id) || _openingActionIds.contains(row.id);
-    final radius = BorderRadius.circular(22);
+    final radius = BorderRadius.circular(20);
     Widget child = AnimatedContainer(
       key: ValueKey('grid-${row.id}'),
       duration: orbitFade(context),
       decoration: BoxDecoration(
         color: selected
             ? OrbitColors.accentSoft.withOpacity(0.85)
-            : OrbitColors.surfaceRaised,
+            : OrbitColors.settingsCard,
         borderRadius: radius,
         border: Border.all(
-          color: selected
-              ? OrbitColors.accent
-              : OrbitColors.hairline.withOpacity(0.55),
+          color: selected ? OrbitColors.accent : OrbitColors.settingsCardBorder,
         ),
       ),
       child: Material(
@@ -3244,11 +3014,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       child: Tooltip(
         message: context.l10n.libraryDragToMoveHint,
         child: Padding(
-          padding: EdgeInsets.all(compact ? 1 : 3),
+          padding: EdgeInsets.all(compact ? 1 : 2),
           child: OrbitIcon(
             OrbitGlyph.dragHandle,
-            size: compact ? 16 : 18,
-            color: OrbitColors.textSecondary,
+            size: compact ? 15 : 16,
+            color: OrbitColors.textSecondary.withOpacity(0.28),
           ),
         ),
       ),
@@ -3287,7 +3057,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Widget _leadingTile(NodeRow row, bool folder, {double size = 44}) {
     if (folder) {
-      return TypeTile(name: row.name, folder: true, size: size);
+      return ExcludeSemantics(
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: OrbitColors.settingsSubtleButton,
+            borderRadius: BorderRadius.circular(OrbitRadii.tile),
+            border: Border.all(color: OrbitColors.settingsCardBorder),
+          ),
+          alignment: Alignment.center,
+          child: OrbitIcon(
+            OrbitGlyph.folder,
+            size: size * 0.48,
+            color: OrbitColors.textPrimary,
+          ),
+        ),
+      );
     }
     return FileTile(
       nodeId: row.id,
@@ -3302,7 +3088,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     return IconButton(
       key: ValueKey('menu-${row.id}'),
       tooltip: l10n.libraryMoreActionsTooltip(row.name),
-      icon: const OrbitIcon(OrbitGlyph.more, size: 20),
+      icon: OrbitIcon(
+        OrbitGlyph.more,
+        size: 20,
+        color: OrbitColors.textSecondary,
+      ),
       onPressed: () => _openActions(row),
     );
   }

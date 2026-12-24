@@ -112,24 +112,24 @@ class _AppShellState extends ConsumerState<AppShell> {
         label: l10n.tabSettings,
       ),
     ];
-    final rimOpacity = OrbitColors.isDark ? 0.65 : 0.75;
+    final rimBorder = Border.all(color: OrbitColors.settingsCardBorder);
+    final dockShadows = [
+      BoxShadow(
+        color: Colors.black.withOpacity(OrbitColors.isDark ? 0.45 : 0.06),
+        blurRadius: 20,
+        offset: const Offset(0, 6),
+      ),
+    ];
     final railGlass = Container(
       decoration: BoxDecoration(
-        color: OrbitColors.surfaceRaised,
+        color: OrbitColors.settingsCard,
         borderRadius: const BorderRadius.all(Radius.circular(OrbitRadii.nav)),
-        border: Border.all(
-          color: OrbitColors.hairline.withOpacity(rimOpacity),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(OrbitColors.isDark ? 0.28 : 0.07),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
+        border: rimBorder,
+        boxShadow: dockShadows,
       ),
       clipBehavior: Clip.antiAlias,
       child: NavigationRail(
+        backgroundColor: Colors.transparent,
         selectedIndex: index,
         onDestinationSelected: _select,
         leading: const Padding(
@@ -203,18 +203,10 @@ class _AppShellState extends ConsumerState<AppShell> {
     final navRadius = BorderRadius.circular(OrbitRadii.nav);
     final navGlass = Container(
       decoration: BoxDecoration(
-        color: OrbitColors.surfaceRaised,
+        color: OrbitColors.settingsCard,
         borderRadius: navRadius,
-        border: Border.all(
-          color: OrbitColors.hairline.withOpacity(rimOpacity),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(OrbitColors.isDark ? 0.30 : 0.08),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        border: rimBorder,
+        boxShadow: dockShadows,
       ),
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
@@ -325,7 +317,8 @@ class _AppShellState extends ConsumerState<AppShell> {
             ],
           )
         : mainBody;
-    final scaffold = OrbitBackdrop(
+    final scaffold = ColoredBox(
+      color: OrbitColors.settingsBackground,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: wide
@@ -345,8 +338,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                             colors: [
-                              OrbitColors.background.withOpacity(0.0),
-                              OrbitColors.background,
+                              OrbitColors.settingsBackground.withOpacity(0.0),
+                              OrbitColors.settingsBackground,
                             ],
                           ),
                         ),
@@ -427,20 +420,16 @@ class _NavSearchButtonState extends ConsumerState<_NavSearchButton> {
           width: 62,
           height: 62,
           decoration: BoxDecoration(
-            color: OrbitColors.surfaceRaised,
+            color: OrbitColors.settingsCard,
             shape: BoxShape.circle,
-            border: Border.all(
-              color: OrbitColors.hairline.withOpacity(
-                OrbitColors.isDark ? 0.65 : 0.75,
-              ),
-            ),
+            border: Border.all(color: OrbitColors.settingsCardBorder),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withOpacity(
-                  OrbitColors.isDark ? 0.30 : 0.08,
+                  OrbitColors.isDark ? 0.45 : 0.06,
                 ),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
+                blurRadius: 20,
+                offset: const Offset(0, 6),
               ),
             ],
           ),
@@ -505,13 +494,9 @@ class _UpdateBanner extends ConsumerWidget {
             constraints: const BoxConstraints(maxWidth: 960),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: OrbitColors.surfaceRaised,
+                color: OrbitColors.settingsCard,
                 borderRadius: radius,
-                border: Border.all(
-                  color: OrbitColors.hairline.withOpacity(
-                    OrbitColors.isDark ? 0.55 : 0.65,
-                  ),
-                ),
+                border: Border.all(color: OrbitColors.settingsCardBorder),
               ),
               child: Material(
                 type: MaterialType.transparency,
@@ -744,15 +729,11 @@ class _TransferPill extends ConsumerWidget {
         excludeSemantics: true,
         onTap: open,
         child: Material(
-          color: OrbitColors.surfaceRaised,
+          color: OrbitColors.settingsCard,
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
             borderRadius: radius,
-            side: BorderSide(
-              color: OrbitColors.hairline.withOpacity(
-                OrbitColors.isDark ? 0.55 : 0.65,
-              ),
-            ),
+            side: BorderSide(color: OrbitColors.settingsCardBorder),
           ),
           child: InkWell(
             key: const ValueKey('transfer-pill'),

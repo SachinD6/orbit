@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
-import '../ui/components.dart';
+import '../ui/clean_surfaces.dart';
 import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 import 'library_view_store.dart';
@@ -32,15 +32,14 @@ class LibrarySidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final l10n = context.l10n;
     return Container(
       key: const ValueKey('library-sidebar'),
-      width: 260,
+      width: 268,
       decoration: BoxDecoration(
-        color: OrbitColors.surface,
+        color: OrbitColors.settingsBackground,
         border: Border(
-          right: BorderSide(color: OrbitColors.hairline.withOpacity(0.5)),
+          right: BorderSide(color: OrbitColors.settingsCardBorder),
         ),
       ),
       child: ListView(
@@ -51,134 +50,111 @@ class LibrarySidebar extends StatelessWidget {
           OrbitSpacing.eight,
         ),
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              OrbitSpacing.two,
-              0,
-              OrbitSpacing.two,
-              OrbitSpacing.two,
-            ),
-            child: Text(
-              l10n.sidebarQuickAccess,
-              style: theme.textTheme.labelSmall,
-            ),
-          ),
-          _quickTile(
-            context,
-            key: const ValueKey('sidebar-favorites'),
-            glyph: OrbitGlyph.star,
-            label: l10n.favoritesTitle,
-            onTap: onOpenFavorites,
-          ),
-          _quickTile(
-            context,
-            key: const ValueKey('sidebar-categories'),
-            glyph: OrbitGlyph.grid,
-            label: l10n.sidebarCategories,
-            onTap: onOpenCategories,
-          ),
-          _quickTile(
-            context,
-            key: const ValueKey('sidebar-hidden'),
-            glyph: OrbitGlyph.visibilityOff,
-            label: l10n.hiddenItemsTitle,
-            onTap: onOpenHidden,
-          ),
-          _quickTile(
-            context,
-            key: const ValueKey('sidebar-storage'),
-            glyph: OrbitGlyph.storage,
-            label: l10n.storageTitle,
-            onTap: onOpenStorage,
-          ),
-          _quickTile(
-            context,
-            key: const ValueKey('sidebar-tags'),
-            glyph: OrbitGlyph.tag,
-            label: l10n.ocrTagsLabel,
-            onTap: onOpenTags,
+          CleanSectionLabel(l10n.tabLibrary),
+          CleanGroupCard(
+            children: [
+              _sidebarRow(
+                context,
+                key: const ValueKey('sidebar-favorites'),
+                glyph: OrbitGlyph.star,
+                label: l10n.favoritesTitle,
+                onTap: onOpenFavorites,
+              ),
+              _sidebarRow(
+                context,
+                key: const ValueKey('sidebar-categories'),
+                glyph: OrbitGlyph.grid,
+                label: l10n.sidebarCategories,
+                onTap: onOpenCategories,
+              ),
+              _sidebarRow(
+                context,
+                key: const ValueKey('sidebar-hidden'),
+                glyph: OrbitGlyph.visibilityOff,
+                label: l10n.hiddenItemsTitle,
+                onTap: onOpenHidden,
+              ),
+              _sidebarRow(
+                context,
+                key: const ValueKey('sidebar-storage'),
+                glyph: OrbitGlyph.storage,
+                label: l10n.storageTitle,
+                onTap: onOpenStorage,
+              ),
+              _sidebarRow(
+                context,
+                key: const ValueKey('sidebar-tags'),
+                glyph: OrbitGlyph.tag,
+                label: l10n.ocrTagsLabel,
+                onTap: onOpenTags,
+              ),
+            ],
           ),
           if (recentFolders.isNotEmpty) ...[
-            _sectionLabel(context, l10n.sidebarRecentFolders),
-            for (final folder in recentFolders)
-              ListTile(
-                key: ValueKey('sidebar-recent-${folder.id}'),
-                dense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: OrbitSpacing.two,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(OrbitRadii.medium),
-                ),
-                leading: TypeTile(
-                  name: folder.name,
-                  folder: true,
-                  size: 32,
-                ),
-                title: Text(
-                  folder.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: folder.id == currentFolderId
-                        ? FontWeight.w700
-                        : FontWeight.w500,
-                    color: folder.id == currentFolderId
-                        ? OrbitColors.accent
-                        : OrbitColors.textPrimary,
+            const SizedBox(height: OrbitSpacing.five),
+            CleanSectionLabel(l10n.sidebarRecentFolders),
+            CleanGroupCard(
+              children: [
+                for (final folder in recentFolders)
+                  _sidebarRow(
+                    context,
+                    key: ValueKey('sidebar-recent-${folder.id}'),
+                    glyph: OrbitGlyph.folder,
+                    label: folder.name,
+                    selected: folder.id == currentFolderId,
+                    onTap: () => onOpenFolder(folder.id),
                   ),
-                ),
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  onOpenFolder(folder.id);
-                },
-              ),
+              ],
+            ),
           ],
         ],
       ),
     );
   }
 
-  Widget _sectionLabel(BuildContext context, String label) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        OrbitSpacing.two,
-        OrbitSpacing.four,
-        OrbitSpacing.two,
-        OrbitSpacing.one,
-      ),
-      child: Text(
-        label.toUpperCase(),
-        style: Theme.of(context).textTheme.labelSmall,
-      ),
-    );
-  }
-
-  Widget _quickTile(
+  Widget _sidebarRow(
     BuildContext context, {
     required Key key,
     required OrbitGlyph glyph,
     required String label,
     required VoidCallback onTap,
+    bool selected = false,
   }) {
-    return ListTile(
+    final fg = selected ? OrbitColors.accent : OrbitColors.textPrimary;
+    return InkWell(
       key: key,
-      dense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.two),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(OrbitRadii.medium),
-      ),
-      leading: OrbitIcon(glyph, size: 20, color: OrbitColors.textSecondary),
-      title: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.titleSmall,
-      ),
       onTap: () {
         HapticFeedback.selectionClick();
         onTap();
       },
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 50),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: CleanMetrics.rowHorizontalPadding,
+            vertical: 12,
+          ),
+          child: Row(
+            children: [
+              OrbitIcon(glyph, size: 20, color: fg),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontSize: 15,
+                        fontWeight:
+                            selected ? FontWeight.w600 : FontWeight.w500,
+                        color: fg,
+                      ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
