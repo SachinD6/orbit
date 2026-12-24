@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -44,8 +45,15 @@ final telegramBackendProvider = FutureProvider<String>((ref) async {
 });
 
 final _settingsStorageSummaryProvider =
-    FutureProvider.autoDispose<StorageSummary>((ref) async {
-  return ref.watch(vaultServiceProvider).storageSummary();
+    StreamProvider.autoDispose<StorageSummary>((ref) async* {
+  final db = ref.watch(databaseProvider);
+  final vault = ref.watch(vaultServiceProvider);
+  yield await vault.storageSummary();
+  await for (final _ in db.tableUpdates(
+    TableUpdateQuery.onAllTables([db.nodes, db.fileVersions]),
+  )) {
+    yield await vault.storageSummary();
+  }
 });
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -1271,30 +1279,33 @@ class AboutSettingsScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     return showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: OrbitColors.settingsCard,
       builder: (sheetContext) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: OrbitColors.textPrimary,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: OrbitColors.textPrimary,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                body,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: OrbitColors.textSecondary,
-                  height: 1.45,
+                const SizedBox(height: 10),
+                Text(
+                  body,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: OrbitColors.textSecondary,
+                    height: 1.45,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1915,7 +1926,7 @@ class _ReferenceSegmentedControl<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
-    return Container(
+    final well = Container(
       padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
         color: OrbitColors.settingsWell,
@@ -1943,6 +1954,18 @@ class _ReferenceSegmentedControl<T> extends StatelessWidget {
                 ],
               ),
       ),
+    );
+    if (!busy) return well;
+    return Row(
+      children: [
+        Expanded(child: well),
+        const SizedBox(width: OrbitSpacing.two),
+        const SizedBox(
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      ],
     );
   }
 

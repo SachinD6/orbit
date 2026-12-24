@@ -1148,16 +1148,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final l10n = context.l10n;
     final recent = _recentFolders();
     final disableAnimations = MediaQuery.of(context).disableAnimations;
-    final screenWidth = MediaQuery.sizeOf(context).width;
     await showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
-      barrierLabel: l10n.actionCloseSelection,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       barrierColor: Colors.black.withOpacity(OrbitColors.isDark ? 0.62 : 0.34),
       transitionDuration:
           disableAnimations ? Duration.zero : const Duration(milliseconds: 240),
       pageBuilder: (dialogContext, _, __) {
         final theme = Theme.of(dialogContext);
+        final screenWidth = MediaQuery.sizeOf(dialogContext).width;
         Widget drawerRow({
           required Key key,
           required OrbitGlyph glyph,
