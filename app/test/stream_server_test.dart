@@ -581,6 +581,74 @@ void main() {
     }
   });
 
+  test('stop destroys detached sockets and blocks post-shutdown reads',
+      () async {
+    final plain = Uint8List.fromList(
+      List<int>.generate(4096, (i) => (i * 17 + 3) % 256),
+    );
+    final recording = _RecordingBlockSource(plain);
+    final streaming = LocalStreamServer(
+      streamThresholdBytes: 512,
+      streamChunkBytes: 512,
+    );
+    final version = FileVersion(
+      id: 'ver-stop-detached',
+      nodeId: 'node-stop-detached',
+      size: plain.length,
+      blockSize: 512,
+      partBlockCount: 2,
+      totalBlocks: 8,
+      wrappedFileKey: Uint8List(72),
+      dedupHash: '1' * 64,
+      createdClock: _clock(),
+    );
+    streaming.registerVersion(version, recording);
+    await streaming.start();
+    final blockedGate = Completer<void>();
+    final readEntered = Completer<void>();
+    recording.gateOffset = 512;
+    recording.entered = readEntered;
+    recording.gate = blockedGate;
+    final socket = await Socket.connect(
+      InternetAddress.loopbackIPv4,
+      streaming.port,
+    );
+    final closed = Completer<void>();
+    socket.listen(
+      (_) {},
+      onDone: () {
+        if (!closed.isCompleted) closed.complete();
+      },
+      onError: (Object _) {
+        if (!closed.isCompleted) closed.complete();
+      },
+    );
+    try {
+      socket.write(
+        'GET /v/${streaming.token}/${version.id} HTTP/1.1\r\n'
+        'Host: 127.0.0.1:${streaming.port}\r\n'
+        'Connection: close\r\n\r\n',
+      );
+      await socket.flush();
+      await readEntered.future;
+      final readsAtStop = recording.readCalls.length;
+      final prefetchesAtStop = recording.prefetchCalls.length;
+
+      await streaming.stop();
+      await closed.future.timeout(const Duration(seconds: 5));
+
+      blockedGate.complete();
+      await pumpEventQueue();
+      expect(recording.readCalls.length, readsAtStop);
+      expect(recording.prefetchCalls.length, prefetchesAtStop);
+    } finally {
+      if (!blockedGate.isCompleted) blockedGate.complete();
+      recording.gate = null;
+      socket.destroy();
+      await streaming.stop();
+    }
+  });
+
   test('GatewayBlockSource invokes decryptRun for multi-block fills', () async {
     final (result, gateway) = await _seedUpload();
     final plain = _plain();

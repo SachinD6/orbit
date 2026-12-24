@@ -15,6 +15,7 @@ import 'package:orbit/ui/components.dart';
 import 'package:orbit/vault/local_metadata_gateway.dart';
 import 'package:orbit/vault/secret_store.dart';
 import 'package:orbit/vault/thumbnail_cache.dart';
+import 'package:orbit/vault/thumbnail_generator.dart';
 import 'package:orbit/vault/vault_service.dart';
 import 'package:path/path.dart' as p;
 
@@ -607,7 +608,84 @@ void main() {
 
       await stopUi(tester);
     });
+
+    test('rename invalidates an in-flight thumbnail before it warms the cache',
+        () async {
+      final harness = await _harness();
+      final staleJpeg = _jpegBytesWithSize(8, 8);
+      final freshJpeg = _jpegBytesWithSize(16, 16);
+      final entered = Completer<void>();
+      final gate = Completer<void>();
+      final generator = _GatedThumbnailGenerator(
+        staleEntry: ThumbnailEntry(
+          color: const [1, 2, 3],
+          jpegBytes: staleJpeg,
+        ),
+        freshEntry: ThumbnailEntry(
+          color: const [4, 5, 6],
+          jpegBytes: freshJpeg,
+        ),
+        entered: entered,
+        gate: gate,
+      );
+      final service = VaultService(
+        db: harness.db,
+        gateway: harness.gateway,
+        metadataGateway: LocalMetadataGateway(harness.dataDirectory),
+        session: harness.session,
+        clockFactory: () => const HybridClock(
+          physicalMillis: 1700000001000,
+          counter: 1,
+          deviceId: 'thumb-race-test',
+        ),
+        appDirectory: harness.appDirectory,
+        thumbnailGenerator: generator,
+      );
+      final nodeId = await service.importFile(null, 'photo.png', [1, 2, 3, 4]);
+
+      final firstFuture = service.thumbnailEntryFor(nodeId);
+      await entered.future;
+      await service.rename(nodeId, 'renamed.png');
+      gate.complete();
+
+      expect(await firstFuture, isNull);
+      expect(service.peekThumbnail(nodeId), isNull);
+
+      final fresh = await service.thumbnailEntryFor(nodeId);
+      expect(fresh, isNotNull);
+      expect(fresh!.color, [4, 5, 6]);
+      expect(fresh.jpegBytes, freshJpeg);
+      expect(generator.generatedNames, ['photo.png', 'renamed.png']);
+    });
   });
+}
+
+class _GatedThumbnailGenerator extends ThumbnailGenerator {
+  _GatedThumbnailGenerator({
+    required this.staleEntry,
+    required this.freshEntry,
+    required this.entered,
+    required this.gate,
+  });
+
+  final ThumbnailEntry staleEntry;
+  final ThumbnailEntry freshEntry;
+  final Completer<void> entered;
+  Completer<void>? gate;
+  final List<String> generatedNames = [];
+
+  @override
+  Future<ThumbnailEntry?> generate(ThumbnailRequest request) async {
+    generatedNames.add(request.name);
+    final currentGate = gate;
+    if (currentGate != null) {
+      gate = null;
+      if (!entered.isCompleted) entered.complete();
+      await currentGate.future;
+      return staleEntry;
+    }
+    return freshEntry;
+  }
 }
 
 class _HookBlockCipher implements BlockCipher {

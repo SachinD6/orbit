@@ -1753,6 +1753,97 @@ void main() {
       await queue.dispose();
     }
   });
+
+  test('dispose waits for in-flight start before deciding snapshot flush',
+      () async {
+    final harness = await _openHarness();
+    final upload = await uploadFile(
+      plaintext: _patternBytes(256, 9),
+      fileKey: Uint8List.fromList(List<int>.filled(32, 10)),
+      wrappingKey: harness.session.filewrapKey,
+      dedupSecret: harness.session.dedupKey,
+      blockSize: importBlockSize,
+      partBlockCount: importPartBlockCount,
+      uploadId: 'u-dispose-start-001',
+      nodeId: '00000000000000000000000000000022',
+      gateway: harness.gateway,
+      clockFactory: harness.clock,
+    );
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    final vault = _GatedPendingSnapshotVault(
+      db: harness.db,
+      gateway: harness.gateway,
+      metadataGateway: harness.metadataGateway,
+      session: harness.session,
+      clockFactory: harness.clock,
+      entered: entered,
+      release: release,
+    );
+    final nodeId = await vault.finalizeImport(
+      parentId: null,
+      name: 'dispose-race.bin',
+      version: upload.version,
+      parts: upload.parts,
+      clock: harness.clock(),
+      deferSnapshot: true,
+    );
+    final sync = MetadataSync(
+      gateway: harness.metadataGateway,
+      metadataKey: harness.session.metadataKey,
+      snapshotKey: harness.session.snapshotKey,
+      vaultId: harness.session.vaultId,
+    );
+    final queue = TransferQueue(
+      db: harness.db,
+      vault: vault,
+      gateway: harness.gateway,
+      stagingRoot: harness.stagingRoot,
+      session: harness.session,
+      clockFactory: harness.clock,
+      snapshotFlushDelay: const Duration(milliseconds: 20),
+    );
+    final startFuture = queue.start();
+    await entered.future;
+    final disposeFuture = queue.dispose();
+    await pumpEventQueue();
+    release.complete();
+
+    await disposeFuture;
+    await startFuture;
+
+    expect(await vault.hasPendingSnapshot(), isFalse);
+    expect(await harness.db.getSetting('vault.pending_snapshot'), '0');
+    final snapshot = await sync.loadLatestSnapshot();
+    expect(snapshot, isNotNull);
+    expect(snapshot!.nodes.map((node) => node.id), contains(nodeId));
+  });
+}
+
+class _GatedPendingSnapshotVault extends VaultService {
+  _GatedPendingSnapshotVault({
+    required super.db,
+    required super.gateway,
+    required super.metadataGateway,
+    required super.session,
+    required super.clockFactory,
+    required this.entered,
+    required this.release,
+  });
+
+  final Completer<void> entered;
+  final Completer<void> release;
+  bool _gatedOnce = true;
+
+  @override
+  Future<bool> hasPendingSnapshot() async {
+    if (_gatedOnce) {
+      _gatedOnce = false;
+      if (!entered.isCompleted) entered.complete();
+      await release.future;
+    }
+    return super.hasPendingSnapshot();
+  }
 }
 
 class _FlakyPostMetadataGateway implements MutableMetadataGateway {

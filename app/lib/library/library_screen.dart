@@ -684,6 +684,28 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 afterKindNameId: request.cursor,
               );
         } on Object {
+          if (!mounted ||
+              request.folderGeneration != _folderGeneration ||
+              request.firstGeneration != _firstPageGeneration ||
+              request.tailGeneration != _tailRevalidationGeneration ||
+              _moreLoading ||
+              _rows.length != request.expectedRowCount) {
+            continue;
+          }
+          final firstPage = request.firstPage;
+          setState(() {
+            _rows = [for (final entry in firstPage) entry.row];
+            _counts = {
+              for (final entry in firstPage)
+                if (entry.childCount != null) entry.row.id: entry.childCount!,
+            };
+            _sizes = {
+              for (final entry in firstPage)
+                if (entry.size != null) entry.row.id: entry.size!,
+            };
+            _hasMore = firstPage.length >= _pageSize;
+            _moreError = true;
+          });
           continue;
         }
         if (!mounted ||
@@ -726,6 +748,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       } else if (mounted &&
           _hasMore &&
           !_moreLoading &&
+          !_moreError &&
           _scrollController.hasClients &&
           _scrollController.position.extentAfter <= _prefetchPixels) {
         _scheduleLoadMore();
@@ -821,6 +844,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   void _scheduleLoadMore() {
     if (_loadScheduled ||
         _moreLoading ||
+        _moreError ||
         _tailRevalidationInFlight ||
         !_hasMore ||
         _rows.isEmpty) {
@@ -835,6 +859,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Future<void> _loadNextPage() async {
     if (_moreLoading ||
+        _moreError ||
         _tailRevalidationInFlight ||
         !_hasMore ||
         _rows.isEmpty) {

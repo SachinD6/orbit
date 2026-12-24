@@ -162,6 +162,7 @@ class VaultService {
   final ThumbnailCache? _thumbnailCache;
   final ThumbnailGenerator _thumbnailGenerator;
   final Map<String, Future<ThumbnailEntry?>> _thumbnailLoads = {};
+  final Map<String, int> _thumbnailGenerations = <String, int>{};
   final int _metadataCompactionThreshold;
   final Random _random = Random.secure();
   final Set<String> _appliedOpIds = <String>{};
@@ -370,11 +371,13 @@ class VaultService {
         cache != null &&
         isThumbnailImageName(fileName)) {
       try {
+        final thumbGeneration = _thumbnailGenerations[nodeId] ?? 0;
         final thumb = await _thumbnailGenerator.generateFromPlaintextFile(
           name: fileName,
           file: stagedPlaintext,
         );
-        if (thumb != null) {
+        if (thumb != null &&
+            (_thumbnailGenerations[nodeId] ?? 0) == thumbGeneration) {
           final fingerprint =
               '${node.kind.index}:${node.name}:${node.updatedClock.physicalMillis}:${node.updatedClock.counter}';
           await cache.put(
@@ -1498,12 +1501,14 @@ class VaultService {
     ThumbnailCache cache,
     String nodeId,
   ) async {
+    final generation = _thumbnailGenerations[nodeId] ?? 0;
     try {
       final node = await _db.nodeById(nodeId);
       if (node == null || node.kind != NodeKind.fileNode.index) return null;
       final fingerprint =
           '${node.kind}:${node.name}:${node.updatedPhysical}:${node.updatedCounter}';
       final hit = await cache.get(nodeId, fingerprint: fingerprint);
+      if ((_thumbnailGenerations[nodeId] ?? 0) != generation) return null;
       if (hit != null) return hit;
       final current = await _currentVersion(nodeId);
       if (current == null) return null;
@@ -1522,6 +1527,7 @@ class VaultService {
       );
       final entry = await _thumbnailGenerator.generate(request);
       if (entry == null) return null;
+      if ((_thumbnailGenerations[nodeId] ?? 0) != generation) return null;
       try {
         await cache.put(
           nodeId,
@@ -1615,6 +1621,8 @@ class VaultService {
   }
 
   Future<void> _deleteThumbnail(String nodeId) async {
+    _thumbnailGenerations[nodeId] = (_thumbnailGenerations[nodeId] ?? 0) + 1;
+    _thumbnailLoads.remove(nodeId);
     _thumbnailGenerator.invalidateNode(nodeId);
     final cache = _thumbnailCache;
     if (cache == null) return;

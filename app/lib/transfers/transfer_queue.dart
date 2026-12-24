@@ -1655,6 +1655,10 @@ class TransferQueue {
       _cancelSnapshotFlushTimer();
       _cancelSleepTimers();
     }
+    final startFuture = _startFuture;
+    if (startFuture != null) {
+      await startFuture.catchError((_) {});
+    }
     await _pumpFuture;
     final workers = [..._workerFutures];
     if (workers.isNotEmpty) {

@@ -127,7 +127,7 @@ void main() {
     expect(reloaded, hasLength(2));
   });
 
-  test('deleteMessages ignores missing files and propagates real errors',
+  test('deleteMessages ignores missing files and removes stored messages',
       () async {
     final root = _tempRoot();
     final gateway = LocalMetadataGateway(root);
@@ -143,17 +143,29 @@ void main() {
     // Normal delete removes the target message.
     await gateway.deleteMessages([stored.first.id!]);
     expect(await gateway.loadStoredMessages(), hasLength(1));
+  });
 
-    // A genuine filesystem error (read-only metadata directory) propagates.
+  test('deleteMessages propagates filesystem errors on read-only directory',
+      () async {
+    final root = _tempRoot();
+    final gateway = LocalMetadataGateway(root);
+    await gateway.postMessage([1]);
+    final stored = await gateway.loadStoredMessages();
+    expect(stored, hasLength(1));
+
     final metadataDirectory = Directory(p.join(root.path, 'metadata'));
     final chmod = Process.runSync('chmod', ['500', metadataDirectory.path]);
-    if (chmod.exitCode != 0) return;
+    if (chmod.exitCode != 0) {
+      markTestSkipped('chmod 500 failed');
+      return;
+    }
     try {
       final probe = File(p.join(metadataDirectory.path, 'probe'));
       try {
         probe.writeAsStringSync('x');
         probe.deleteSync();
-        return; // Permissions are not enforced (for example as root).
+        markTestSkipped('filesystem permissions are not enforced');
+        return;
       } on FileSystemException {
         // Directory is non-writable, so deletion must fail.
       }

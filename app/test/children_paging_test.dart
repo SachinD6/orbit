@@ -1,9 +1,11 @@
 import 'dart:typed_data';
 
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_models/models.dart';
 import 'package:orbit/db/database.dart';
+import 'package:orbit/main.dart';
 import 'package:orbit/ui/format.dart';
 
 import 'sqlcipher_host.dart';
@@ -503,6 +505,99 @@ void main() {
 
     await stopUi(tester);
   });
+
+  testWidgets(
+      'failed tail revalidation drops stale rows and exposes retryable error',
+      (tester) async {
+    final db = _FailingTailDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await startUi(
+      tester,
+      overrides: [databaseProvider.overrideWithValue(db)],
+    );
+    await db.saveNode(_node('reval-fail', 'RevalFail'));
+    for (var i = 0; i < 120; i++) {
+      final padded = i.toString().padLeft(3, '0');
+      await db.saveNode(
+        _node('rf$padded', 'folder-$padded', parentId: 'reval-fail'),
+      );
+    }
+    for (var i = 0; i < 10; i++) {
+      final padded = i.toString().padLeft(3, '0');
+      await db.saveNode(
+        _node(
+          'rx$padded',
+          'file-$padded.txt',
+          parentId: 'reval-fail',
+          kind: NodeKind.fileNode,
+        ),
+      );
+    }
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('row-reval-fail')));
+    await tester.pumpAndSettle();
+
+    await _scrollDownUntil(tester, find.byKey(const ValueKey('row-rx009')));
+    expect(find.byKey(const ValueKey('row-rx009')), findsOneWidget);
+
+    db.failNextTailRevalidation = true;
+    await db.saveNode(
+      _node('rf-new', 'folder-000a', parentId: 'reval-fail'),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(db.failedTailCalls, 1);
+    expect(find.byKey(const ValueKey('row-rx009')), findsNothing);
+    await _scrollDownUntil(
+      tester,
+      find.byKey(const ValueKey('library-load-more-error')),
+    );
+    expect(
+      find.byKey(const ValueKey('library-load-more-error')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('library-load-more-error')));
+    await tester.pumpAndSettle();
+
+    await _scrollDownUntil(tester, find.byKey(const ValueKey('row-rx009')));
+    expect(find.byKey(const ValueKey('row-rx009')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('library-load-more-error')),
+      findsNothing,
+    );
+
+    await stopUi(tester);
+  });
+}
+
+class _FailingTailDatabase extends OrbitDatabase {
+  _FailingTailDatabase(super.executor);
+
+  bool failNextTailRevalidation = false;
+  int failedTailCalls = 0;
+
+  @override
+  Future<List<ChildPageEntry>> childrenPageWithMeta(
+    String? parentId, {
+    required int limit,
+    required String? afterKindNameId,
+  }) async {
+    if (failNextTailRevalidation && afterKindNameId != null) {
+      failNextTailRevalidation = false;
+      failedTailCalls++;
+      throw StateError('injected tail revalidation failure');
+    }
+    return super.childrenPageWithMeta(
+      parentId,
+      limit: limit,
+      afterKindNameId: afterKindNameId,
+    );
+  }
 }
 
 Future<void> _scrollDownUntil(WidgetTester tester, Finder finder) async {

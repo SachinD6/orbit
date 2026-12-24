@@ -34,7 +34,10 @@ class LocalStreamServer {
   final Map<String, String> _contentTypeOverrides;
   final Map<String, _StreamRegistration> _versions =
       <String, _StreamRegistration>{};
+  final Map<Socket, void Function()> _activeStreams =
+      <Socket, void Function()>{};
   HttpServer? _server;
+  bool _stopped = false;
   String _token = '';
   int _inFlight = 0;
 
@@ -51,16 +54,24 @@ class LocalStreamServer {
 
   Future<void> start() async {
     if (_server != null) return;
+    _stopped = false;
     _token = _newToken();
     _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     _server!.listen(_handleRequest);
   }
 
   Future<void> stop() async {
+    _stopped = true;
     final server = _server;
     _server = null;
     _token = '';
     _versions.clear();
+    final active = _activeStreams.entries.toList();
+    _activeStreams.clear();
+    for (final entry in active) {
+      entry.value();
+      entry.key.destroy();
+    }
     if (server != null) {
       await server.close(force: true);
     }
@@ -269,6 +280,10 @@ class LocalStreamServer {
     } catch (_) {
       return;
     }
+    if (_stopped || _server == null) {
+      socket.destroy();
+      return;
+    }
     var clientClosed = false;
     final disconnected = Completer<void>();
     void markClosed() {
@@ -277,6 +292,7 @@ class LocalStreamServer {
       if (!disconnected.isCompleted) disconnected.complete();
     }
 
+    _activeStreams[socket] = markClosed;
     final readSub = socket.listen(
       (_) {},
       onDone: markClosed,
@@ -290,18 +306,18 @@ class LocalStreamServer {
     var offset = start;
     var remaining = length;
     try {
-      while (remaining > 0 && !clientClosed) {
+      while (remaining > 0 && !clientClosed && !_stopped) {
         final take =
             remaining < streamChunkBytes ? remaining : streamChunkBytes;
         final chunk =
             await registration.source.readPlaintextRange(offset, take);
-        if (clientClosed) break;
+        if (clientClosed || _stopped) break;
         if (chunk.length != take) {
           throw StateError('short plaintext read');
         }
         final nextOffset = offset + take;
         final nextRemaining = remaining - take;
-        if (nextRemaining > 0 && !clientClosed) {
+        if (nextRemaining > 0 && !clientClosed && !_stopped) {
           final nextTake = nextRemaining < streamChunkBytes
               ? nextRemaining
               : streamChunkBytes;
@@ -315,15 +331,16 @@ class LocalStreamServer {
         offset = nextOffset;
         remaining = nextRemaining;
       }
-      if (!clientClosed) {
+      if (!clientClosed && !_stopped) {
         final closeFuture = socket.close().catchError((Object _) {});
         await Future.any<void>([closeFuture, disconnected.future]);
       }
     } catch (_) {
       markClosed();
     } finally {
+      _activeStreams.remove(socket);
       await readSub.cancel();
-      if (clientClosed) {
+      if (clientClosed || _stopped) {
         socket.destroy();
       }
     }
