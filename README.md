@@ -109,18 +109,38 @@ Read [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md), [THREAT_MODEL.md](THREAT_MODEL.
 
 ## For developers
 
+Want to run Orbit locally or contribute? Follow the step-by-step
+**[Local development setup guide](docs/LOCAL_SETUP.md)** (exact tool versions,
+host libsodium/SQLCipher setup, local-vault dev mode without Telegram keys,
+optional TDLib build, and troubleshooting).
+
+Quick start:
+
 ```bash
 cd app
 flutter pub get
+flutter run --dart-define=ORBIT_E2E=1   # Local-vault dev mode (no Telegram keys needed)
+```
+
+Before opening a pull request:
+
+```bash
+cd app
+find lib test -name '*.dart' -not -path 'lib/l10n/gen/*' -print0 \
+  | xargs -0 dart format --output=none --set-exit-if-changed
 flutter analyze
 flutter test --concurrency=1
 flutter build apk --debug
 ```
 
-Requires Flutter 3.24.5, Android SDK (NDK 27), Java 17, and host libsodium/SQLCipher for full tests. Release builds require the maintainer keystore in `app/android/key.properties` (see [docs/RELEASE.md](docs/RELEASE.md)).
+Requires Flutter **3.24.5** (Dart **3.5.4**), Java **17**, Android SDK (API 35,
+NDK **27.1.12297006**, CMake **3.22.1**), and host `libsodium`/SQLCipher for
+full tests. Release builds require the maintainer keystore in
+`app/android/key.properties` (see [docs/RELEASE.md](docs/RELEASE.md)).
 
 | Guide | What is inside |
 | --- | --- |
+| [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md) | Step-by-step local setup, dev modes, tests, and troubleshooting |
 | [AGENTS.md](AGENTS.md) | Always-on rules, commands, and task map for coding agents |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Setup, verification gates, invariants, and how changes ship |
 | [docs/AGENT_GUIDE.md](docs/AGENT_GUIDE.md) | Architecture, data flows, task recipes, debugging, test map |
