@@ -99,7 +99,7 @@ void main() {
       expect(sheet.showDragHandle, isTrue);
       expect(sheet.elevation, 0);
       expect(sheet.modalElevation, 0);
-      expect(sheet.backgroundColor, OrbitColors.surfaceRaised);
+      expect(sheet.backgroundColor, OrbitColors.settingsBackground);
       expect(sheet.dragHandleColor, isNotNull);
       expect(sheet.dragHandleSize, const Size(36, 4));
       final sheetShape = sheet.shape! as RoundedRectangleBorder;
@@ -112,7 +112,7 @@ void main() {
       final dialogShape = theme.dialogTheme.shape! as RoundedRectangleBorder;
       expect(
         dialogShape.borderRadius,
-        BorderRadius.circular(OrbitRadii.dialog),
+        BorderRadius.circular(OrbitRadii.large),
       );
       expect(theme.dialogTheme.elevation, 0);
       expect(theme.snackBarTheme.behavior, SnackBarBehavior.floating);

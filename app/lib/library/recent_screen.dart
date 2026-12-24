@@ -11,6 +11,7 @@ import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
 import '../sharing/share_service.dart';
+import '../ui/clean_surfaces.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/masonry_grid.dart';
@@ -1264,12 +1265,9 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     final groups = groupRecentFiles(rows, l10n: l10n);
     final tabsScale =
         MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 3.0).toDouble();
+    final toolbarHeight = 62 + (tabsScale - 1) * 24;
     final tabsHeight =
-        (OrbitFilterTabs.baseHeight * tabsScale).clamp(48.0, 96.0).toDouble();
-    final headerMetrics = OrbitExpandableHeader.metricsFor(
-      context,
-      forceCollapsed: selecting,
-    );
+        (CleanFilterTabs.baseHeight * tabsScale).clamp(46.0, 92.0).toDouble();
     final sections = [
       for (final group in groups)
         TimelineSection(
@@ -1284,82 +1282,127 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
           _clearSelection();
         }
       },
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        bottomNavigationBar: selecting
-            ? OrbitScrollVisibility(
-                visible: !_isDragging,
-                child: _selectionBar(context),
-              )
-            : null,
-        body: SafeArea(
-          top: false,
-          child: OrbitTimelineScroll(
-            controller: _scrollController,
-            sections: sections,
-            topOffset: headerMetrics.collapsedHeight + tabsHeight,
-            labelFor: (date) => '${monthShort(l10n, date.month)} ${date.year}',
-            child: OrbitScrollActivityTracker(
-              onDraggingChanged: (dragging) {
-                if (_isDragging == dragging || !mounted) return;
-                if (_selected.isNotEmpty) {
-                  setState(() => _isDragging = dragging);
-                } else {
-                  _isDragging = dragging;
-                }
-              },
-              child: OrbitExpandableHeaderSnap(
-                controller: _scrollController,
-                collapseExtent: headerMetrics.collapseExtent,
+      child: ColoredBox(
+        color: OrbitColors.settingsBackground,
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          bottomNavigationBar: selecting
+              ? OrbitScrollVisibility(
+                  visible: !_isDragging,
+                  child: _selectionBar(context),
+                )
+              : null,
+          body: SafeArea(
+            top: false,
+            child: OrbitTimelineScroll(
+              controller: _scrollController,
+              sections: sections,
+              topOffset: toolbarHeight + tabsHeight,
+              labelFor: (date) =>
+                  '${monthShort(l10n, date.month)} ${date.year}',
+              child: OrbitScrollActivityTracker(
+                onDraggingChanged: (dragging) {
+                  if (_isDragging == dragging || !mounted) return;
+                  if (_selected.isNotEmpty) {
+                    setState(() => _isDragging = dragging);
+                  } else {
+                    _isDragging = dragging;
+                  }
+                },
                 child: LayoutBuilder(
                   builder: (context, constraints) => CustomScrollView(
                     controller: _scrollController,
                     slivers: [
-                      OrbitExpandableHeader(
-                        title: selecting
-                            ? l10n.selectionCount(_selected.length)
-                            : l10n.tabRecent,
-                        titleKey: selecting
-                            ? const ValueKey('recent-selection-count')
-                            : null,
-                        forceCollapsed: selecting,
+                      SliverAppBar(
+                        pinned: true,
                         automaticallyImplyLeading: false,
-                        leading: selecting
-                            ? IconButton(
-                                key: const ValueKey('selection-close'),
-                                tooltip: l10n.actionCloseSelection,
-                                onPressed: _clearSelection,
-                                icon: const OrbitIcon(OrbitGlyph.close),
-                              )
-                            : null,
-                        bottom: OrbitFilterTabs(
+                        toolbarHeight: toolbarHeight,
+                        titleSpacing: 0,
+                        backgroundColor: OrbitColors.settingsBackground,
+                        surfaceTintColor: Colors.transparent,
+                        scrolledUnderElevation: 0,
+                        bottom: CleanFilterTabs(
                           active: FileFilter.all,
                           onSelect: _onTabSelect,
                           height: tabsHeight,
                         ),
-                        actions: selecting
-                            ? [
-                                TextButton(
-                                  key: const ValueKey('selection-select-all'),
-                                  onPressed: rows.isEmpty
-                                      ? null
-                                      : () => _toggleSelectAll(rows),
-                                  child: Text(
-                                    _allSelected(rows)
-                                        ? l10n.actionClearAll
-                                        : l10n.actionSelectAll,
-                                    style: TextStyle(
-                                      color: OrbitColors.accent,
-                                      fontWeight: FontWeight.w700,
+                        title: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: OrbitSpacing.page,
+                          ),
+                          child: SizedBox(
+                            height: toolbarHeight,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                if (selecting)
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: CleanCircleButton(
+                                      key: const ValueKey('selection-close'),
+                                      glyph: OrbitGlyph.close,
+                                      tooltip: l10n.actionCloseSelection,
+                                      onPressed: _clearSelection,
+                                    ),
+                                  ),
+                                Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: selecting
+                                        ? 96
+                                        : (rows.isNotEmpty ? 104 : 56),
+                                  ),
+                                  child: Semantics(
+                                    header: true,
+                                    child: Text(
+                                      selecting
+                                          ? l10n.selectionCount(
+                                              _selected.length,
+                                            )
+                                          : l10n.tabRecent,
+                                      key: selecting
+                                          ? const ValueKey(
+                                              'recent-selection-count',
+                                            )
+                                          : null,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: selecting
+                                          ? orbitTabularStyle(
+                                              cleanTitleStyle(context),
+                                            )
+                                          : cleanTitleStyle(context),
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: OrbitSpacing.two),
-                              ]
-                            : [
-                                _actionCapsule(showViewToggle: rows.isNotEmpty),
-                                const SizedBox(width: OrbitSpacing.four),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: selecting
+                                      ? TextButton(
+                                          key: const ValueKey(
+                                            'selection-select-all',
+                                          ),
+                                          onPressed: rows.isEmpty
+                                              ? null
+                                              : () => _toggleSelectAll(rows),
+                                          child: Text(
+                                            _allSelected(rows)
+                                                ? l10n.actionClearAll
+                                                : l10n.actionSelectAll,
+                                            style: TextStyle(
+                                              color: OrbitColors.accent,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        )
+                                      : _trailingActions(
+                                          showViewToggle: rows.isNotEmpty,
+                                        ),
+                                ),
                               ],
+                            ),
+                          ),
+                        ),
                       ),
                       ..._body(
                         context,
@@ -1372,7 +1415,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                         constraints.maxWidth,
                       ),
                       const SliverToBoxAdapter(
-                        child: SizedBox(height: 36),
+                        child: SizedBox(height: 112),
                       ),
                     ],
                   ),
@@ -1385,40 +1428,24 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     );
   }
 
-  Widget _actionCapsule({required bool showViewToggle}) {
+  Widget _trailingActions({required bool showViewToggle}) {
     final l10n = context.l10n;
-    return Material(
-      color: OrbitColors.surfaceRaised,
-      clipBehavior: Clip.antiAlias,
-      shape: StadiumBorder(
-        side: BorderSide(color: OrbitColors.hairline),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (showViewToggle) ...[
-            IconButton(
-              key: const ValueKey('recent-view-toggle'),
-              tooltip: _grid
-                  ? l10n.libraryShowListTooltip
-                  : l10n.libraryShowGridTooltip,
-              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-              padding: EdgeInsets.zero,
-              onPressed: () => setState(() => _grid = !_grid),
-              icon: OrbitIcon(
-                _grid ? OrbitGlyph.list : OrbitGlyph.library,
-                size: 21,
-              ),
-            ),
-            Container(
-              width: 1,
-              height: 20,
-              color: OrbitColors.hairline,
-            ),
-          ],
-          const _RecentTransfersButton(),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (showViewToggle) ...[
+          CleanCircleButton(
+            key: const ValueKey('recent-view-toggle'),
+            glyph: _grid ? OrbitGlyph.list : OrbitGlyph.library,
+            tooltip: _grid
+                ? l10n.libraryShowListTooltip
+                : l10n.libraryShowGridTooltip,
+            onPressed: () => setState(() => _grid = !_grid),
+          ),
+          const SizedBox(width: 8),
         ],
-      ),
+        const _RecentTransfersButton(),
+      ],
     );
   }
 
@@ -1497,7 +1524,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
       return [
         SliverFillRemaining(
           hasScrollBody: false,
-          child: OrbitEmptyState(
+          child: CleanEmptyCard(
             glyph: OrbitGlyph.recent,
             title: l10n.recentEmptyTitle,
             body: l10n.recentEmptyBody,
@@ -1608,7 +1635,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
         itemBuilder: (context, index) {
           final row = group.rows[index];
           final cell = cached.cells[index];
-          return OrbitPhotoTile(
+          return CleanPhotoTile(
             key: ValueKey('recent-file-${row.id}'),
             nodeId: row.id,
             name: row.name,
@@ -1683,17 +1710,17 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
         _header(context, group),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(
-            OrbitSpacing.four,
+            OrbitSpacing.page,
             0,
-            OrbitSpacing.four,
-            OrbitSpacing.two,
+            OrbitSpacing.page,
+            OrbitSpacing.three,
           ),
-          sliver: OrbitCard.sliver(
+          sliver: CleanSliverCard(
             sliver: SliverList(
               delegate: SliverChildBuilderDelegate(
                 (context, index) {
                   if (index.isOdd) {
-                    return const OrbitRowDivider(indent: 68);
+                    return const CleanDivider(indent: 74);
                   }
                   final row = group.rows[index ~/ 2];
                   return _row(
@@ -1765,16 +1792,20 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
           onTap: () => _onRowTap(row, gallery, galleryIndex, selecting),
           onLongPress: () => _toggleSelected(row.id),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 60),
+            constraints: const BoxConstraints(
+              minHeight: CleanMetrics.rowMinHeight + 2,
+            ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: OrbitSpacing.three,
-                vertical: OrbitSpacing.two,
+              padding: const EdgeInsets.fromLTRB(
+                CleanMetrics.rowHorizontalPadding - 2,
+                10,
+                OrbitSpacing.two,
+                10,
               ),
               child: Row(
                 children: [
                   tile,
-                  const SizedBox(width: OrbitSpacing.three),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -1784,8 +1815,10 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                           row.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            fontWeight: FontWeight.w600,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                            color: OrbitColors.textPrimary,
                             height: 1.3,
                           ),
                         ),
@@ -1794,7 +1827,11 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                           meta,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall,
+                          style: orbitTabularStyle(
+                            theme.textTheme.bodySmall?.copyWith(
+                              color: OrbitColors.textSecondary,
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -1804,7 +1841,11 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                       key: ValueKey('recent-menu-${row.id}'),
                       tooltip: l10n.libraryMoreActionsTooltip(row.name),
                       onPressed: () => _openMenu(row),
-                      icon: const OrbitIcon(OrbitGlyph.more, size: 20),
+                      icon: OrbitIcon(
+                        OrbitGlyph.more,
+                        size: 19,
+                        color: OrbitColors.textSecondary,
+                      ),
                     ),
                 ],
               ),
@@ -1835,21 +1876,32 @@ class _RecentTransfersButton extends ConsumerWidget {
     return Semantics(
       label: l10n.transfersTitle,
       button: true,
-      child: IconButton(
-        key: const ValueKey('open-transfers'),
-        tooltip: l10n.transfersTitle,
-        constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-        padding: EdgeInsets.zero,
-        onPressed: () {
-          HapticFeedback.selectionClick();
-          ref.read(transfersOpenProvider.notifier).state = true;
-        },
-        icon: Badge(
-          isLabelVisible: active > 0,
-          backgroundColor: OrbitColors.accent,
-          textColor: OrbitColors.onAccent,
-          label: Text('$active'),
-          child: const OrbitIcon(OrbitGlyph.swapVert, size: 21),
+      child: Material(
+        color: OrbitColors.settingsSubtleButton,
+        shape: CircleBorder(
+          side: BorderSide(color: OrbitColors.settingsCardBorder),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: IconButton(
+          key: const ValueKey('open-transfers'),
+          tooltip: l10n.transfersTitle,
+          constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+          padding: EdgeInsets.zero,
+          onPressed: () {
+            HapticFeedback.selectionClick();
+            ref.read(transfersOpenProvider.notifier).state = true;
+          },
+          icon: Badge(
+            isLabelVisible: active > 0,
+            backgroundColor: OrbitColors.accent,
+            textColor: OrbitColors.onAccent,
+            label: Text('$active'),
+            child: OrbitIcon(
+              OrbitGlyph.swapVert,
+              size: 20,
+              color: OrbitColors.textPrimary,
+            ),
+          ),
         ),
       ),
     );

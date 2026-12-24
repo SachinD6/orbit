@@ -10,10 +10,12 @@ import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
 import '../sharing/share_service.dart';
+import '../ui/clean_surfaces.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
+import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 import 'archive_screen.dart';
@@ -196,6 +198,32 @@ class _FileActionSheet extends StatelessWidget {
             if (size != null) formatBytes(size!),
             relativeDate(row.updatedPhysical, l10n: l10n),
           ].join(' · ');
+    final quickActions = <Widget>[
+      if (file)
+        _actionRow(
+          context,
+          key: ValueKey('action-open-with-${row.id}'),
+          glyph: OrbitGlyph.openInNew,
+          label: l10n.actionOpenWith,
+          action: FileAction.openWith,
+        ),
+      if (file)
+        _actionRow(
+          context,
+          key: ValueKey('action-share-${row.id}'),
+          glyph: OrbitGlyph.share,
+          label: l10n.actionShare,
+          action: FileAction.share,
+        ),
+      if (file)
+        _actionRow(
+          context,
+          key: ValueKey('menu-save-copy-${row.id}'),
+          glyph: OrbitGlyph.download,
+          label: l10n.librarySaveCopy,
+          action: FileAction.saveCopy,
+        ),
+    ];
     return SafeArea(
       top: false,
       child: ConstrainedBox(
@@ -204,133 +232,138 @@ class _FileActionSheet extends StatelessWidget {
           key: const ValueKey('file-action-sheet'),
           padding: const EdgeInsets.fromLTRB(
             OrbitSpacing.four,
+            OrbitSpacing.one,
             OrbitSpacing.four,
-            OrbitSpacing.four,
-            OrbitSpacing.four,
+            OrbitSpacing.six,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
+              CleanGroupCard(
                 children: [
-                  if (folder)
-                    TypeTile(name: row.name, folder: true, size: 52)
-                  else
-                    FileTile(
-                      nodeId: row.id,
-                      name: row.name,
-                      size: 52,
-                      loadThumbnail: loadThumbnail,
-                    ),
-                  const SizedBox(width: OrbitSpacing.three),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  Padding(
+                    padding: const EdgeInsets.all(OrbitSpacing.four),
+                    child: Row(
                       children: [
-                        Text(
-                          row.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          meta,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall
-                              ?.copyWith(color: OrbitColors.textSecondary),
-                        ),
-                        Text(
-                          location,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall
-                              ?.copyWith(color: OrbitColors.textSecondary),
+                        if (folder)
+                          TypeTile(name: row.name, folder: true, size: 52)
+                        else
+                          FileTile(
+                            nodeId: row.id,
+                            name: row.name,
+                            size: 52,
+                            loadThumbnail: loadThumbnail,
+                          ),
+                        const SizedBox(width: OrbitSpacing.three),
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                row.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: OrbitColors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                meta,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: orbitTabularStyle(
+                                  theme.textTheme.bodySmall?.copyWith(
+                                    color: OrbitColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                location,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: OrbitColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
                   ),
                 ],
               ),
-              const Divider(height: OrbitSpacing.four),
-              if (file)
-                _tile(
-                  context,
-                  key: ValueKey('action-open-with-${row.id}'),
-                  glyph: OrbitGlyph.openInNew,
-                  label: l10n.actionOpenWith,
-                  action: FileAction.openWith,
-                ),
-              if (file)
-                _tile(
-                  context,
-                  key: ValueKey('action-share-${row.id}'),
-                  glyph: OrbitGlyph.share,
-                  label: l10n.actionShare,
-                  action: FileAction.share,
-                ),
-              _tile(
-                context,
-                key: ValueKey('action-favorite-${row.id}'),
-                glyph: OrbitGlyph.star,
-                label: favorite ? l10n.favoriteRemove : l10n.favoriteAdd,
-                action: FileAction.favorite,
-                filled: favorite,
+              if (quickActions.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                CleanGroupCard(children: quickActions),
+              ],
+              const SizedBox(height: 12),
+              CleanGroupCard(
+                children: [
+                  _actionRow(
+                    context,
+                    key: ValueKey('action-favorite-${row.id}'),
+                    glyph: OrbitGlyph.star,
+                    label: favorite ? l10n.favoriteRemove : l10n.favoriteAdd,
+                    action: FileAction.favorite,
+                    filled: favorite,
+                  ),
+                  _actionRow(
+                    context,
+                    key: ValueKey('menu-rename-${row.id}'),
+                    glyph: OrbitGlyph.edit,
+                    label: l10n.actionRename,
+                    action: FileAction.rename,
+                  ),
+                  _actionRow(
+                    context,
+                    key: ValueKey('menu-details-${row.id}'),
+                    glyph: OrbitGlyph.info,
+                    label: l10n.actionDetails,
+                    action: FileAction.details,
+                  ),
+                  _actionRow(
+                    context,
+                    key: ValueKey('action-history-${row.id}'),
+                    glyph: OrbitGlyph.history,
+                    label: l10n.actionHistory,
+                    action: FileAction.history,
+                  ),
+                  if (file && isZipName(row.name))
+                    _actionRow(
+                      context,
+                      key: ValueKey('action-archive-${row.id}'),
+                      glyph: OrbitGlyph.archive,
+                      label: l10n.libraryBrowseArchive,
+                      action: FileAction.archive,
+                    ),
+                  _actionRow(
+                    context,
+                    key: ValueKey('action-hide-${row.id}'),
+                    glyph: OrbitGlyph.visibilityOff,
+                    label: l10n.libraryHideFromLibrary,
+                    action: FileAction.hide,
+                  ),
+                ],
               ),
-              if (file)
-                _tile(
-                  context,
-                  key: ValueKey('menu-save-copy-${row.id}'),
-                  glyph: OrbitGlyph.download,
-                  label: l10n.librarySaveCopy,
-                  action: FileAction.saveCopy,
-                ),
-              _tile(
-                context,
-                key: ValueKey('menu-rename-${row.id}'),
-                glyph: OrbitGlyph.edit,
-                label: l10n.actionRename,
-                action: FileAction.rename,
-              ),
-              _tile(
-                context,
-                key: ValueKey('menu-details-${row.id}'),
-                glyph: OrbitGlyph.info,
-                label: l10n.actionDetails,
-                action: FileAction.details,
-              ),
-              _tile(
-                context,
-                key: ValueKey('action-history-${row.id}'),
-                glyph: OrbitGlyph.history,
-                label: l10n.actionHistory,
-                action: FileAction.history,
-              ),
-              if (file && isZipName(row.name))
-                _tile(
-                  context,
-                  key: ValueKey('action-archive-${row.id}'),
-                  glyph: OrbitGlyph.archive,
-                  label: l10n.libraryBrowseArchive,
-                  action: FileAction.archive,
-                ),
-              _tile(
-                context,
-                key: ValueKey('action-hide-${row.id}'),
-                glyph: OrbitGlyph.visibilityOff,
-                label: l10n.libraryHideFromLibrary,
-                action: FileAction.hide,
-              ),
-              _tile(
-                context,
-                key: ValueKey('menu-delete-${row.id}'),
-                glyph: OrbitGlyph.trash,
-                label: l10n.actionDelete,
-                action: FileAction.delete,
-                danger: true,
+              const SizedBox(height: 12),
+              CleanGroupCard(
+                children: [
+                  _actionRow(
+                    context,
+                    key: ValueKey('menu-delete-${row.id}'),
+                    glyph: OrbitGlyph.trash,
+                    label: l10n.actionDelete,
+                    action: FileAction.delete,
+                    danger: true,
+                  ),
+                ],
               ),
             ],
           ),
@@ -339,7 +372,7 @@ class _FileActionSheet extends StatelessWidget {
     );
   }
 
-  Widget _tile(
+  Widget _actionRow(
     BuildContext context, {
     required Key key,
     required OrbitGlyph glyph,
@@ -348,13 +381,13 @@ class _FileActionSheet extends StatelessWidget {
     bool danger = false,
     bool filled = false,
   }) {
-    final color = danger ? OrbitColors.danger : null;
-    return ListTile(
+    final color = danger ? OrbitColors.danger : OrbitColors.textPrimary;
+    return CleanRow(
       key: key,
-      dense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.two),
       leading: OrbitIcon(glyph, size: 21, color: color, filled: filled),
-      title: Text(label, style: TextStyle(color: color)),
+      title: label,
+      destructive: danger,
+      showChevron: false,
       onTap: () => Navigator.of(context).pop(action),
     );
   }
@@ -649,88 +682,97 @@ class _DetailsSheet extends StatelessWidget {
         key: const ValueKey('details-sheet'),
         padding: const EdgeInsets.fromLTRB(
           OrbitSpacing.four,
-          0,
+          OrbitSpacing.one,
           OrbitSpacing.four,
           OrbitSpacing.six,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(l10n.actionDetails, style: theme.textTheme.titleLarge),
-            const SizedBox(height: OrbitSpacing.four),
-            Row(
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                l10n.actionDetails,
+                textAlign: TextAlign.center,
+                style: cleanTitleStyle(context),
+              ),
+            ),
+            const SizedBox(height: 12),
+            CleanGroupCard(
               children: [
-                if (folder)
-                  TypeTile(name: row.name, folder: true, size: 48)
-                else
-                  FileTile(
-                    nodeId: row.id,
-                    name: row.name,
-                    size: 48,
-                    loadThumbnail: loadThumbnail,
-                  ),
-                const SizedBox(width: OrbitSpacing.three),
-                Expanded(
-                  child: Text(
-                    row.name,
-                    style: theme.textTheme.titleMedium,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                Padding(
+                  padding: const EdgeInsets.all(OrbitSpacing.four),
+                  child: Row(
+                    children: [
+                      if (folder)
+                        TypeTile(name: row.name, folder: true, size: 48)
+                      else
+                        FileTile(
+                          nodeId: row.id,
+                          name: row.name,
+                          size: 48,
+                          loadThumbnail: loadThumbnail,
+                        ),
+                      const SizedBox(width: OrbitSpacing.three),
+                      Expanded(
+                        child: Text(
+                          row.name,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: OrbitColors.textPrimary,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: OrbitSpacing.four),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: OrbitSpacing.three,
-                vertical: OrbitSpacing.one,
-              ),
-              decoration: BoxDecoration(
-                color: OrbitColors.surface,
-                borderRadius: BorderRadius.circular(OrbitRadii.large),
-                border: Border.all(
-                  color: OrbitColors.hairline.withOpacity(0.6),
-                ),
-              ),
-              child: Column(
-                children: [
-                  for (final entry in rows)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: OrbitSpacing.two + 2,
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          OrbitIcon(
-                            entry.$1,
-                            size: 20,
-                            color: OrbitColors.accent,
+            const SizedBox(height: 12),
+            CleanGroupCard(
+              children: [
+                for (final entry in rows)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: CleanMetrics.rowHorizontalPadding,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        OrbitIcon(
+                          entry.$1,
+                          size: 20,
+                          color: OrbitColors.textSecondary,
+                        ),
+                        const SizedBox(width: 14),
+                        Text(
+                          entry.$2,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: OrbitColors.textSecondary,
                           ),
-                          const SizedBox(width: OrbitSpacing.three),
-                          Text(
-                            entry.$2,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: OrbitColors.textSecondary,
-                            ),
-                          ),
-                          const SizedBox(width: OrbitSpacing.four),
-                          Expanded(
-                            child: Text(
-                              entry.$3,
-                              textAlign: TextAlign.end,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
+                        ),
+                        const SizedBox(width: OrbitSpacing.four),
+                        Expanded(
+                          child: Text(
+                            entry.$3,
+                            textAlign: TextAlign.end,
+                            style: orbitTabularStyle(
+                              theme.textTheme.bodyMedium?.copyWith(
+                                color: OrbitColors.textPrimary,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ],
         ),

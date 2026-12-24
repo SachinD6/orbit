@@ -36,7 +36,8 @@ abstract final class OrbitToast {
     Duration? duration,
     double bottomOffset = 0,
   }) {
-    if (messenger == null) return;
+    if (messenger == null || !messenger.mounted) return;
+    final theme = Theme.of(messenger.context);
     messenger.removeCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(
@@ -50,10 +51,28 @@ abstract final class OrbitToast {
             (actionLabel == null
                 ? const Duration(milliseconds: 2600)
                 : const Duration(milliseconds: 4200)),
-        content: Text(message),
+        backgroundColor: OrbitColors.settingsCard,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: OrbitColors.settingsCardBorder),
+        ),
+        content: Text(
+          message,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontSize: 14.5,
+            height: 1.3,
+            fontWeight: FontWeight.w500,
+            color: OrbitColors.textPrimary,
+          ),
+        ),
         action: actionLabel == null || onAction == null
             ? null
-            : SnackBarAction(label: actionLabel, onPressed: onAction),
+            : SnackBarAction(
+                label: actionLabel,
+                textColor: OrbitColors.accent,
+                onPressed: onAction,
+              ),
       ),
     );
   }
@@ -87,6 +106,13 @@ abstract final class OrbitConfirmDialog {
         key: key,
         alignment: alignment,
         insetPadding: insetPadding,
+        backgroundColor: OrbitColors.settingsCard,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: OrbitColors.settingsCardBorder),
+        ),
         title: Text(title),
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360),

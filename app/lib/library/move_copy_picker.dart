@@ -7,6 +7,7 @@ import '../core_models/models.dart';
 import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
+import '../ui/clean_surfaces.dart';
 import '../ui/components.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
@@ -170,163 +171,181 @@ class _MoveCopyPickerState extends ConsumerState<MoveCopyPicker> {
     final l10n = context.l10n;
     final db = ref.watch(databaseProvider);
     final moving = widget.moving;
-    return Scaffold(
-      key: const ValueKey('move-copy-picker'),
-      backgroundColor: OrbitColors.background,
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: l10n.actionBack,
-          icon: const OrbitIcon(OrbitGlyph.back),
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        title: Text(moving ? l10n.pickerMoveToTitle : l10n.pickerCopyToTitle),
-      ),
-      body: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            SizedBox(
-              height: 48,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: OrbitSpacing.three,
+    final destinationName = _path.isEmpty ? l10n.tabLibrary : _path.last.name;
+    return ColoredBox(
+      color: OrbitColors.settingsBackground,
+      child: Scaffold(
+        key: const ValueKey('move-copy-picker'),
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          child: Column(
+            children: [
+              CleanPageHeader(
+                title: moving ? l10n.pickerMoveToTitle : l10n.pickerCopyToTitle,
+              ),
+              SizedBox(
+                height: 42,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: OrbitSpacing.page,
+                  ),
+                  children: [
+                    _crumb(l10n.tabLibrary, 0, selected: _path.isEmpty),
+                    for (var i = 0; i < _path.length; i++) ...[
+                      Center(
+                        child: OrbitIcon(
+                          OrbitGlyph.chevronRight,
+                          size: 16,
+                          color: OrbitColors.textSecondary,
+                        ),
+                      ),
+                      _crumb(
+                        _path[i].name,
+                        i + 1,
+                        selected: i == _path.length - 1,
+                      ),
+                    ],
+                  ],
                 ),
-                children: [
-                  _crumb(l10n.tabLibrary, 0, selected: _path.isEmpty),
-                  for (var i = 0; i < _path.length; i++) ...[
-                    Center(
-                      child: OrbitIcon(
-                        OrbitGlyph.chevronRight,
-                        size: 18,
-                        color: OrbitColors.textSecondary,
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  OrbitSpacing.page,
+                  12,
+                  OrbitSpacing.page,
+                  12,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        destinationName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: OrbitColors.textPrimary,
+                                ),
                       ),
                     ),
-                    _crumb(
-                      _path[i].name,
-                      i + 1,
-                      selected: i == _path.length - 1,
+                    const SizedBox(width: OrbitSpacing.two),
+                    SizedBox(
+                      height: 40,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('picker-new-folder'),
+                        onPressed: _newFolder,
+                        icon: const OrbitIcon(OrbitGlyph.folderPlus, size: 18),
+                        label: Text(l10n.libraryNewFolder),
+                      ),
                     ),
                   ],
-                ],
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                OrbitSpacing.four,
-                OrbitSpacing.one,
-                OrbitSpacing.four,
-                OrbitSpacing.two,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _path.isEmpty ? l10n.tabLibrary : _path.last.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  OutlinedButton.icon(
-                    key: const ValueKey('picker-new-folder'),
-                    onPressed: _newFolder,
-                    icon: const OrbitIcon(OrbitGlyph.folderPlus, size: 18),
-                    label: Text(l10n.libraryNewFolder),
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: _blockedReady
-                  ? StreamBuilder<List<NodeRow>>(
-                      stream: db.watchChildrenOf(_destinationId),
-                      builder: (context, snapshot) {
-                        if (snapshot.hasError) {
-                          return Center(
-                            child: Text(
-                              l10n.pickerLoadFailed,
-                              style: Theme.of(context).textTheme.bodyMedium,
-                            ),
-                          );
-                        }
-                        if (!snapshot.hasData) {
-                          return const Center(child: OrbitLoadingBlock());
-                        }
-                        final folders = [
-                          for (final row in snapshot.data!)
-                            if (row.kind == NodeKind.folder.index &&
-                                !_hidden.contains(row.id) &&
-                                !(moving && _blocked.contains(row.id)))
-                              row,
-                        ]..sort(
-                            (a, b) => a.name.toLowerCase().compareTo(
-                                  b.name.toLowerCase(),
-                                ),
-                          );
-                        if (folders.isEmpty) {
-                          return Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(OrbitSpacing.six),
+              Expanded(
+                child: _blockedReady
+                    ? StreamBuilder<List<NodeRow>>(
+                        stream: db.watchChildrenOf(_destinationId),
+                        builder: (context, snapshot) {
+                          if (snapshot.hasError) {
+                            return Center(
                               child: Text(
-                                l10n.pickerNoFolders,
-                                style: TextStyle(
-                                  color: OrbitColors.textSecondary,
+                                l10n.pickerLoadFailed,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.copyWith(
+                                      color: OrbitColors.textSecondary,
+                                    ),
+                              ),
+                            );
+                          }
+                          if (!snapshot.hasData) {
+                            return const Center(child: OrbitLoadingBlock());
+                          }
+                          final folders = [
+                            for (final row in snapshot.data!)
+                              if (row.kind == NodeKind.folder.index &&
+                                  !_hidden.contains(row.id) &&
+                                  !(moving && _blocked.contains(row.id)))
+                                row,
+                          ]..sort(
+                              (a, b) => a.name.toLowerCase().compareTo(
+                                    b.name.toLowerCase(),
+                                  ),
+                            );
+                          if (folders.isEmpty) {
+                            return Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(OrbitSpacing.six),
+                                child: Text(
+                                  l10n.pickerNoFolders,
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.copyWith(
+                                        color: OrbitColors.textSecondary,
+                                      ),
                                 ),
                               ),
-                            ),
-                          );
-                        }
-                        return ListView.builder(
-                          itemCount: folders.length,
-                          itemBuilder: (context, index) {
-                            final folder = folders[index];
-                            return ListTile(
-                              key: ValueKey('picker-folder-${folder.id}'),
-                              leading: TypeTile(
-                                name: folder.name,
-                                folder: true,
-                                size: 36,
-                              ),
-                              title: Text(
-                                folder.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              trailing: const OrbitIcon(
-                                OrbitGlyph.chevronRight,
-                              ),
-                              onTap: () => _openFolder(folder),
                             );
-                          },
-                        );
-                      },
-                    )
-                  : const Center(child: OrbitLoadingBlock()),
-            ),
-            const Divider(height: 1),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                OrbitSpacing.four,
-                OrbitSpacing.three,
-                OrbitSpacing.four,
-                OrbitSpacing.four,
+                          }
+                          return ListView(
+                            padding: const EdgeInsets.fromLTRB(
+                              OrbitSpacing.page,
+                              0,
+                              OrbitSpacing.page,
+                              16,
+                            ),
+                            children: [
+                              CleanGroupCard(
+                                children: [
+                                  for (final folder in folders)
+                                    CleanRow(
+                                      key: ValueKey(
+                                        'picker-folder-${folder.id}',
+                                      ),
+                                      leading: TypeTile(
+                                        name: folder.name,
+                                        folder: true,
+                                        size: 36,
+                                      ),
+                                      title: folder.name,
+                                      onTap: () => _openFolder(folder),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          );
+                        },
+                      )
+                    : const Center(child: OrbitLoadingBlock()),
               ),
-              child: SizedBox(
-                width: double.infinity,
-                child: OrbitBusyButton(
-                  key: const ValueKey('picker-confirm'),
-                  busy: _busy,
-                  onPressed: _confirm,
-                  expanded: true,
-                  child: Text(
-                    moving ? l10n.pickerMoveHere : l10n.pickerCopyHere,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  OrbitSpacing.page,
+                  4,
+                  OrbitSpacing.page,
+                  16,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: OrbitBusyButton(
+                    key: const ValueKey('picker-confirm'),
+                    busy: _busy,
+                    onPressed: _confirm,
+                    expanded: true,
+                    child: Text(
+                      moving ? l10n.pickerMoveHere : l10n.pickerCopyHere,
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -336,30 +355,44 @@ class _MoveCopyPickerState extends ConsumerState<MoveCopyPicker> {
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2),
-        child: InkWell(
-          key: ValueKey('picker-crumb-$index'),
-          borderRadius: BorderRadius.circular(OrbitRadii.full),
-          onTap: selected ? null : () => _jumpTo(index),
-          child: Container(
-            constraints: const BoxConstraints(maxWidth: 160),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(
-              color: selected ? OrbitColors.accent : OrbitColors.surfaceRaised,
-              borderRadius: BorderRadius.circular(OrbitRadii.full),
-              border: Border.all(
-                color: selected ? Colors.transparent : OrbitColors.hairline,
-              ),
+        child: Material(
+          color: selected
+              ? OrbitColors.settingsSegmentActive
+              : OrbitColors.settingsWell,
+          shape: StadiumBorder(
+            side: BorderSide(
+              color: selected
+                  ? OrbitColors.settingsSegmentBorder
+                  : OrbitColors.settingsCardBorder,
             ),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: selected
-                        ? OrbitColors.onAccent
-                        : OrbitColors.textPrimary,
-                    fontWeight: FontWeight.w700,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: ValueKey('picker-crumb-$index'),
+            onTap: selected ? null : () => _jumpTo(index),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: 160,
+                minHeight: 36,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Center(
+                  widthFactor: 1,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: selected
+                              ? OrbitColors.textPrimary
+                              : OrbitColors.textSecondary,
+                          fontWeight:
+                              selected ? FontWeight.w600 : FontWeight.w500,
+                        ),
                   ),
+                ),
+              ),
             ),
           ),
         ),

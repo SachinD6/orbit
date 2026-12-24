@@ -25,7 +25,8 @@ class SelectionAction {
   final bool danger;
 }
 
-/// Bottom contextual action bar shared by Library and Category selection mode.
+/// Bottom contextual action dock shared by Library and Category selection mode.
+/// Rendered as a calm Settings-style focus card over the OLED canvas.
 class FileSelectionBar extends StatelessWidget {
   const FileSelectionBar({
     super.key,
@@ -38,7 +39,7 @@ class FileSelectionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Theme.of(context);
+    final radius = BorderRadius.circular(24);
     return Material(
       key: const ValueKey('selection-bar'),
       type: MaterialType.transparency,
@@ -50,34 +51,33 @@ class FileSelectionBar extends StatelessWidget {
           OrbitSpacing.three,
           OrbitSpacing.three,
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Flexible(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: OrbitColors.toastBackground,
-                  borderRadius: BorderRadius.circular(OrbitRadii.nav),
-                  border: Border.all(
-                    color: Colors.white.withOpacity(
-                      OrbitColors.isDark ? 0.10 : 0.12,
+        child: Align(
+          alignment: Alignment.center,
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: radius,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(
+                      OrbitColors.isDark ? 0.48 : 0.12,
                     ),
+                    blurRadius: 24,
+                    offset: const Offset(0, 10),
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(
-                        OrbitColors.isDark ? 0.36 : 0.20,
-                      ),
-                      blurRadius: 20,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
+                ],
+              ),
+              child: Material(
+                color: OrbitColors.settingsCard,
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: radius,
+                  side: BorderSide(color: OrbitColors.settingsCardBorder),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: OrbitSpacing.two,
-                    vertical: OrbitSpacing.one + 2,
-                  ),
+                  padding: const EdgeInsets.all(OrbitSpacing.one + 2),
                   child: Wrap(
                     alignment: WrapAlignment.center,
                     spacing: OrbitSpacing.one,
@@ -94,7 +94,7 @@ class FileSelectionBar extends StatelessWidget {
                 ),
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -132,14 +132,14 @@ class _ActionButtonState extends State<_ActionButton> {
   @override
   Widget build(BuildContext context) {
     final action = widget.action;
-    final color =
-        action.danger ? OrbitViewerColors.danger : OrbitColors.toastForeground;
+    final color = action.danger ? OrbitColors.danger : OrbitColors.textPrimary;
     final enabled = widget.enabled && !widget.busy;
     final radius = BorderRadius.circular(OrbitRadii.medium);
     final labelStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
           color: color,
           fontSize: 12,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w500,
+          letterSpacing: 0.1,
         );
     return Semantics(
       button: true,
@@ -148,7 +148,7 @@ class _ActionButtonState extends State<_ActionButton> {
       onTap: enabled ? _handleTap : null,
       excludeSemantics: true,
       child: AnimatedScale(
-        scale: _pressed && enabled ? 0.94 : 1.0,
+        scale: _pressed && enabled ? 0.96 : 1.0,
         duration: OrbitMotion.duration(context, OrbitMotion.fast),
         curve: OrbitMotion.emphasizedDecelerate,
         child: Material(
@@ -167,12 +167,12 @@ class _ActionButtonState extends State<_ActionButton> {
               constraints: const BoxConstraints(
                 minWidth: 64,
                 maxWidth: 132,
-                minHeight: 52,
+                minHeight: 54,
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: OrbitSpacing.two,
-                  vertical: OrbitSpacing.one,
+                  vertical: OrbitSpacing.one + 2,
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -190,13 +190,13 @@ class _ActionButtonState extends State<_ActionButton> {
                     else if (action.glyph != null)
                       OrbitIcon(
                         action.glyph!,
-                        size: 22,
+                        size: 20,
                         color: color,
                         filled: action.filledGlyph,
                       )
                     else
-                      Icon(action.icon, size: 22, color: color),
-                    const SizedBox(height: 2),
+                      Icon(action.icon, size: 20, color: color),
+                    const SizedBox(height: 4),
                     Text(
                       action.label,
                       maxLines: 1,

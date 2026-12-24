@@ -8,10 +8,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_models/models.dart';
 import 'package:orbit/db/database.dart';
+import 'package:orbit/library/category_screen.dart';
 import 'package:orbit/library/recent_screen.dart';
 import 'package:orbit/main.dart';
 import 'package:orbit/sharing/share_service.dart';
-import 'package:orbit/ui/components.dart';
 import 'package:orbit/ui/format.dart';
 import 'package:orbit/ui/orbit_icons.dart';
 import 'package:path/path.dart' as p;
@@ -202,10 +202,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('recent-view-toggle')));
     await tester.pumpAndSettle();
 
-    expect(find.byType(OrbitCard), findsNWidgets(2));
+    expect(find.byType(CleanSliverCard), findsNWidgets(2));
     expect(
       find.descendant(
-        of: find.byType(OrbitCard),
+        of: find.byType(CleanSliverCard),
         matching: find.byWidgetPredicate(
           (widget) =>
               widget is Material && widget.type == MaterialType.transparency,

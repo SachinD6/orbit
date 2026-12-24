@@ -8,15 +8,16 @@ import '../core_models/models.dart';
 import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
+import '../ui/clean_surfaces.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
-import '../ui/motion.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../viewer/gallery_entry.dart';
 import '../viewer/viewer_screen.dart';
+import 'category_screen.dart';
 import 'recent_screen.dart';
 import 'search_history_store.dart';
 
@@ -447,7 +448,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    Theme.of(context);
     final l10n = context.l10n;
     final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
     final selecting = _selected.isNotEmpty;
@@ -462,123 +463,122 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
           setState(_selected.clear);
         }
       },
-      child: OrbitBackdrop(
+      child: ColoredBox(
+        color: OrbitColors.settingsBackground,
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          appBar: AppBar(
-            titleSpacing: OrbitSpacing.one,
-            backgroundColor: Colors.transparent,
-            leading: selecting
-                ? IconButton(
-                    key: const ValueKey('selection-close'),
-                    tooltip: l10n.actionCloseSelection,
-                    onPressed: () => setState(_selected.clear),
-                    icon: const OrbitIcon(OrbitGlyph.close),
-                  )
-                : IconButton(
-                    tooltip: l10n.actionBack,
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      Navigator.of(context).maybePop();
-                    },
-                    icon: const OrbitIcon(OrbitGlyph.back),
-                  ),
-            title: selecting
-                ? Text(
-                    l10n.selectionCount(_selected.length),
-                    key: const ValueKey('search-selection-count'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: orbitTabularStyle(
-                      theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  )
-                : AnimatedContainer(
-                    duration: OrbitMotion.duration(context, OrbitMotion.fast),
-                    height: 46,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: OrbitSpacing.three,
-                    ),
-                    decoration: BoxDecoration(
-                      color: OrbitColors.surfaceRaised,
-                      borderRadius: BorderRadius.circular(OrbitRadii.medium),
-                      border: Border.all(
-                        color: _focused
-                            ? OrbitColors.accent.withOpacity(0.55)
-                            : OrbitColors.hairline,
-                        width: _focused ? 1.4 : 1,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        OrbitIcon(
-                          OrbitGlyph.search,
-                          size: 20,
-                          color: _focused
-                              ? OrbitColors.accent
-                              : OrbitColors.textSecondary,
-                        ),
-                        const SizedBox(width: OrbitSpacing.two),
-                        Expanded(
-                          child: TextField(
-                            key: const ValueKey('search-field'),
-                            controller: _controller,
-                            focusNode: _focusNode,
-                            autofocus: true,
-                            textInputAction: TextInputAction.search,
-                            style: theme.textTheme.bodyLarge,
-                            decoration: InputDecoration(
-                              hintText: l10n.searchHint,
-                              filled: false,
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              contentPadding: EdgeInsets.zero,
-                            ),
-                            onChanged: _onChanged,
-                            onSubmitted: _submit,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-            actions: selecting
-                ? [
-                    TextButton(
-                      key: const ValueKey('selection-select-all'),
-                      onPressed: visible.isEmpty ? null : _toggleSelectAll,
-                      child: Text(
-                        allSelected
-                            ? l10n.actionClearAll
-                            : l10n.actionSelectAll,
-                        style: TextStyle(
-                          color: OrbitColors.accent,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: OrbitSpacing.two),
-                  ]
-                : [
-                    if (_query.isNotEmpty)
-                      IconButton(
-                        key: const ValueKey('search-clear'),
-                        tooltip: l10n.searchClearTooltip,
-                        onPressed: () {
-                          HapticFeedback.selectionClick();
-                          _controller.clear();
-                          _onChanged('');
-                        },
-                        icon: const OrbitIcon(OrbitGlyph.close),
-                      ),
-                    const SizedBox(width: OrbitSpacing.two),
-                  ],
-          ),
           bottomNavigationBar: selecting ? _selectionBar(context) : null,
           body: SafeArea(
-            child: _body(context, loadThumbnail, selecting),
+            bottom: !selecting,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final inset = cleanContentInset(constraints.maxWidth);
+                return Column(
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        OrbitSpacing.page + inset,
+                        10,
+                        OrbitSpacing.page + inset,
+                        10,
+                      ),
+                      child: selecting
+                          ? SizedBox(
+                              height: CleanMetrics.headerHeight,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: CleanCircleButton(
+                                      key: const ValueKey('selection-close'),
+                                      glyph: OrbitGlyph.close,
+                                      tooltip: l10n.actionCloseSelection,
+                                      onPressed: () =>
+                                          setState(_selected.clear),
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 92,
+                                    ),
+                                    child: Text(
+                                      l10n.selectionCount(_selected.length),
+                                      key: const ValueKey(
+                                        'search-selection-count',
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: orbitTabularStyle(
+                                        cleanTitleStyle(context),
+                                      ),
+                                    ),
+                                  ),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton(
+                                      key: const ValueKey(
+                                        'selection-select-all',
+                                      ),
+                                      onPressed: visible.isEmpty
+                                          ? null
+                                          : _toggleSelectAll,
+                                      child: Text(
+                                        allSelected
+                                            ? l10n.actionClearAll
+                                            : l10n.actionSelectAll,
+                                        style: TextStyle(
+                                          color: OrbitColors.accent,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : Row(
+                              children: [
+                                CleanCircleButton(
+                                  glyph: OrbitGlyph.chevronLeft,
+                                  tooltip: l10n.actionBack,
+                                  onPressed: () =>
+                                      Navigator.of(context).maybePop(),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: CleanSearchField(
+                                    fieldKey: const ValueKey('search-field'),
+                                    clearKey: const ValueKey('search-clear'),
+                                    controller: _controller,
+                                    focusNode: _focusNode,
+                                    autofocus: true,
+                                    hintText: l10n.searchHint,
+                                    hasQuery: _query.isNotEmpty,
+                                    focused: _focused,
+                                    onChanged: _onChanged,
+                                    onSubmitted: _submit,
+                                    clearTooltip: l10n.searchClearTooltip,
+                                    onClear: () {
+                                      _controller.clear();
+                                      _onChanged('');
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: inset),
+                        child: _body(context, loadThumbnail, selecting),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -604,7 +604,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                 height: 16,
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
-            : OrbitIcon(glyph),
+            : OrbitIcon(glyph, size: 19),
         label: Text(label),
       );
     }
@@ -612,8 +612,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     return Container(
       key: const ValueKey('selection-bar'),
       decoration: BoxDecoration(
-        color: OrbitColors.surfaceRaised,
-        border: Border(top: BorderSide(color: OrbitColors.hairline)),
+        color: OrbitColors.settingsCard,
+        border: Border(top: BorderSide(color: OrbitColors.settingsCardBorder)),
       ),
       child: SafeArea(
         top: false,
@@ -662,7 +662,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     bool selecting,
   ) {
     final l10n = context.l10n;
-    final theme = Theme.of(context);
     final hidden =
         ref.watch(nodeHiddenIdsProvider).valueOrNull ?? const <String>{};
     if (_query.isEmpty) {
@@ -670,7 +669,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         children: [
           if (widget.scopeFolderId != null) _scopeBar(context),
           Expanded(
-            child: OrbitEmptyState(
+            child: CleanEmptyCard(
               glyph: OrbitGlyph.search,
               title: l10n.searchEmptyTitle,
               body: l10n.searchEmptyBody,
@@ -684,57 +683,52 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                 OrbitSpacing.page,
                 OrbitSpacing.six,
               ),
-              child: OrbitCard(
-                padding: const EdgeInsets.fromLTRB(
-                  OrbitSpacing.four,
-                  OrbitSpacing.two,
-                  OrbitSpacing.four,
-                  OrbitSpacing.four,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.searchRecent,
-                            style: theme.textTheme.labelSmall,
-                          ),
-                        ),
-                        TextButton(
-                          key: const ValueKey('search-recent-clear'),
-                          onPressed: _clearingRecent ? null : _clearRecent,
-                          child: _clearingRecent
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : Text(l10n.actionClear),
-                        ),
-                      ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  CleanSectionLabel(
+                    l10n.searchRecent,
+                    trailing: TextButton(
+                      key: const ValueKey('search-recent-clear'),
+                      onPressed: _clearingRecent ? null : _clearRecent,
+                      child: _clearingRecent
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : Text(l10n.actionClear),
                     ),
-                    const SizedBox(height: OrbitSpacing.two),
-                    Wrap(
-                      spacing: OrbitSpacing.two,
-                      runSpacing: OrbitSpacing.two,
-                      children: [
-                        for (final query in _recentQueries)
-                          ActionChip(
-                            label: Text(
-                              query,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                  ),
+                  CleanGroupCard(
+                    dividers: false,
+                    padding: const EdgeInsets.all(14),
+                    children: [
+                      Wrap(
+                        spacing: OrbitSpacing.two,
+                        runSpacing: OrbitSpacing.two,
+                        children: [
+                          for (final query in _recentQueries)
+                            ActionChip(
+                              backgroundColor: OrbitColors.settingsSubtleButton,
+                              side: BorderSide(
+                                color: OrbitColors.settingsCardBorder,
+                              ),
+                              shape: const StadiumBorder(),
+                              label: Text(
+                                query,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              onPressed: () => _useQuery(query),
                             ),
-                            onPressed: () => _useQuery(query),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
         ],
@@ -745,7 +739,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         children: [
           if (widget.scopeFolderId != null) _scopeBar(context),
           Expanded(
-            child: OrbitEmptyState(
+            child: CleanEmptyCard(
               glyph: OrbitGlyph.searchOff,
               title: l10n.searchFailedTitle,
               body: l10n.searchFailedBody,
@@ -765,31 +759,77 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
           child: !_answered
               ? const Center(child: OrbitLoadingBlock())
               : filtered.isEmpty
-                  ? OrbitEmptyState(
+                  ? CleanEmptyCard(
                       glyph: OrbitGlyph.searchOff,
                       title: l10n.searchNoMatchesTitle,
                       body: l10n.searchNoMatchesBody,
                     )
-                  : ListView.builder(
+                  : CustomScrollView(
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: const EdgeInsets.fromLTRB(
-                        OrbitSpacing.page,
-                        OrbitSpacing.two,
-                        OrbitSpacing.page,
-                        OrbitSpacing.six,
-                      ),
-                      itemCount: filtered.length,
-                      itemBuilder: (context, index) => _row(
-                        context,
-                        filtered[index],
-                        loadThumbnail,
-                        selecting,
-                        filtered,
-                      ),
+                      slivers: [
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(
+                            OrbitSpacing.page,
+                            OrbitSpacing.two,
+                            OrbitSpacing.page,
+                            OrbitSpacing.six,
+                          ),
+                          sliver: CleanSliverCard(
+                            sliver: SliverList(
+                              delegate: SliverChildBuilderDelegate(
+                                (context, index) {
+                                  if (index.isOdd) {
+                                    return const CleanDivider(indent: 74);
+                                  }
+                                  return _row(
+                                    context,
+                                    filtered[index ~/ 2],
+                                    loadThumbnail,
+                                    selecting,
+                                    filtered,
+                                  );
+                                },
+                                childCount: filtered.length * 2 - 1,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
         ),
       ],
+    );
+  }
+
+  Widget _cleanChoiceChip({
+    required Key key,
+    required String label,
+    required bool selected,
+    required VoidCallback onSelected,
+  }) {
+    return ChoiceChip(
+      key: key,
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          color: selected ? OrbitColors.accent : OrbitColors.textSecondary,
+        ),
+      ),
+      selected: selected,
+      showCheckmark: false,
+      backgroundColor: OrbitColors.settingsCard,
+      selectedColor: OrbitColors.accentSoft,
+      side: BorderSide(
+        color: selected
+            ? OrbitColors.accent.withOpacity(OrbitColors.isDark ? 0.34 : 0.28)
+            : OrbitColors.settingsCardBorder,
+      ),
+      shape: const StadiumBorder(),
+      onSelected: (_) => onSelected(),
+      visualDensity: VisualDensity.compact,
     );
   }
 
@@ -797,9 +837,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        OrbitSpacing.four,
-        OrbitSpacing.two,
-        OrbitSpacing.four,
+        OrbitSpacing.page,
+        OrbitSpacing.one,
+        OrbitSpacing.page,
         0,
       ),
       child: Align(
@@ -808,21 +848,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
           spacing: OrbitSpacing.two,
           runSpacing: OrbitSpacing.one,
           children: [
-            ChoiceChip(
+            _cleanChoiceChip(
               key: const ValueKey('search-scope-vault'),
-              label: Text(l10n.settingsVaultSection),
+              label: l10n.settingsVaultSection,
               selected: !_folderScoped,
-              onSelected: (_) => setState(() => _folderScoped = false),
-              visualDensity: VisualDensity.compact,
+              onSelected: () => setState(() => _folderScoped = false),
             ),
             Tooltip(
               message: widget.scopeName ?? l10n.searchThisFolder,
-              child: ChoiceChip(
+              child: _cleanChoiceChip(
                 key: const ValueKey('search-scope-folder'),
-                label: Text(l10n.searchThisFolder),
+                label: l10n.searchThisFolder,
                 selected: _folderScoped,
-                onSelected: (_) => setState(() => _folderScoped = true),
-                visualDensity: VisualDensity.compact,
+                onSelected: () => setState(() => _folderScoped = true),
               ),
             ),
           ],
@@ -834,7 +872,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   Widget _filterBar(BuildContext context) {
     final l10n = context.l10n;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.four),
+      padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.page),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -843,12 +881,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
             runSpacing: 2,
             children: [
               for (final filter in FileFilter.values)
-                ChoiceChip(
+                _cleanChoiceChip(
                   key: ValueKey('search-filter-${filter.name}'),
-                  label: Text(localizedFilterLabel(filter, l10n)),
+                  label: localizedFilterLabel(filter, l10n),
                   selected: _filter == filter,
-                  onSelected: (_) => setState(() => _filter = filter),
-                  visualDensity: VisualDensity.compact,
+                  onSelected: () => setState(() => _filter = filter),
                 ),
             ],
           ),
@@ -857,20 +894,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
             runSpacing: 2,
             children: [
               for (final date in _DateFilter.values)
-                ChoiceChip(
+                _cleanChoiceChip(
                   key: ValueKey('search-date-${date.name}'),
-                  label: Text(_dateFilterLabel(date, l10n)),
+                  label: _dateFilterLabel(date, l10n),
                   selected: _dateFilter == date,
-                  onSelected: (_) => setState(() => _dateFilter = date),
-                  visualDensity: VisualDensity.compact,
+                  onSelected: () => setState(() => _dateFilter = date),
                 ),
               for (final size in _SizeFilter.values)
-                ChoiceChip(
+                _cleanChoiceChip(
                   key: ValueKey('search-size-${size.name}'),
-                  label: Text(_sizeFilterLabel(size, l10n)),
+                  label: _sizeFilterLabel(size, l10n),
                   selected: _sizeFilter == size,
-                  onSelected: (_) => setState(() => _sizeFilter = size),
-                  visualDensity: VisualDensity.compact,
+                  onSelected: () => setState(() => _sizeFilter = size),
                 ),
             ],
           ),
@@ -963,37 +998,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
           Positioned(
             right: -5,
             bottom: -5,
-            child: Container(
+            child: TimelineSelectionCheck(
               key: ValueKey('search-check-${row.id}'),
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                color:
-                    selected ? OrbitColors.accent : OrbitColors.surfaceRaised,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color:
-                      selected ? OrbitColors.accent : OrbitColors.textSecondary,
-                  width: 1.5,
-                ),
-              ),
-              child: selected
-                  ? OrbitIcon(
-                      OrbitGlyph.check,
-                      size: 15,
-                      color: OrbitColors.onAccent,
-                    )
-                  : null,
+              selected: selected,
             ),
           ),
         ],
       );
     }
-    return Padding(
+    return Material(
       key: ValueKey('search-result-${row.id}'),
-      padding: const EdgeInsets.only(bottom: OrbitSpacing.two),
-      child: OrbitCard(
-        color: selected ? OrbitColors.accentSoft : OrbitColors.surfaceRaised,
+      type: MaterialType.transparency,
+      child: Ink(
+        color: selected ? OrbitColors.accentSoft : Colors.transparent,
         child: InkWell(
           onTap: () {
             if (selecting) {
@@ -1010,16 +1027,20 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
           },
           onLongPress: () => _toggleSelected(row.id),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 60),
+            constraints: const BoxConstraints(
+              minHeight: CleanMetrics.rowMinHeight + 2,
+            ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: OrbitSpacing.three,
-                vertical: OrbitSpacing.two,
+              padding: const EdgeInsets.fromLTRB(
+                CleanMetrics.rowHorizontalPadding - 2,
+                10,
+                OrbitSpacing.two,
+                10,
               ),
               child: Row(
                 children: [
                   tile,
-                  const SizedBox(width: OrbitSpacing.three),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -1029,8 +1050,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                           row.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            fontWeight: FontWeight.w600,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                            color: OrbitColors.textPrimary,
                             height: 1.3,
                           ),
                         ),
@@ -1042,7 +1065,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                                 location,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: OrbitColors.textSecondary,
+                                ),
                               ),
                             ),
                             const SizedBox(width: OrbitSpacing.two),
@@ -1053,7 +1078,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                                 overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.end,
                                 style: orbitTabularStyle(
-                                  theme.textTheme.bodySmall,
+                                  theme.textTheme.bodySmall?.copyWith(
+                                    color: OrbitColors.textSecondary,
+                                  ),
                                 ),
                               ),
                             ),
@@ -1065,15 +1092,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                   if (!selecting && folder)
                     OrbitIcon(
                       OrbitGlyph.chevronRight,
-                      size: 22,
-                      color: OrbitColors.textSecondary,
+                      size: 18,
+                      color: OrbitColors.textSecondary.withOpacity(0.75),
                     ),
                   if (!selecting)
                     IconButton(
                       key: ValueKey('search-menu-${row.id}'),
                       tooltip: l10n.libraryMoreActionsTooltip(row.name),
                       onPressed: () => _openMenu(row),
-                      icon: const OrbitIcon(OrbitGlyph.more, size: 20),
+                      icon: OrbitIcon(
+                        OrbitGlyph.more,
+                        size: 19,
+                        color: OrbitColors.textSecondary,
+                      ),
                     ),
                 ],
               ),
