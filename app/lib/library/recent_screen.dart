@@ -1088,6 +1088,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     final imageIndex = galleryIndex[row.id];
     Navigator.of(context).push(
       OrbitPageRoute<void>(
+        fadeThrough: true,
         builder: (context) => ViewerScreen(
           nodeId: row.id,
           name: row.name,
@@ -1614,9 +1615,12 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     List<GalleryEntry> gallery,
     Map<String, int> galleryIndex,
     bool selecting,
+    int groupIndex,
   ) {
     final cached = _masonryFor(group, columns, layoutWidth, aspects);
     return OrbitSliverReveal(
+      key: ValueKey('recent-grid-${group.title}'),
+      delay: _stagger(groupIndex),
       sliver: SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         sliver: OrbitMasonrySliver(
@@ -1668,11 +1672,15 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     final aspects = ref.watch(thumbnailAspectProvider);
     final layoutWidth = (width - 8).clamp(0.0, double.infinity).toDouble();
     return [
-      for (final group in groups) ...[
-        _header(context, group),
+      for (var gi = 0; gi < groups.length; gi++) ...[
+        OrbitSliverReveal(
+          key: ValueKey('recent-header-${groups[gi].title}'),
+          delay: _stagger(gi),
+          sliver: _header(context, groups[gi]),
+        ),
         _gridSliver(
           context,
-          group,
+          groups[gi],
           columns,
           layoutWidth,
           sizes,
@@ -1681,10 +1689,15 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
           gallery,
           galleryIndex,
           selecting,
+          gi,
         ),
       ],
     ];
   }
+
+  // Date groups cascade in on first mount instead of popping on together.
+  Duration _stagger(int index) =>
+      Duration(milliseconds: (index * 40).clamp(0, 200));
 
   List<Widget> _listSlivers(
     BuildContext context,
@@ -1696,9 +1709,15 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     bool selecting,
   ) {
     return [
-      for (final group in groups) ...[
-        _header(context, group),
+      for (var gi = 0; gi < groups.length; gi++) ...[
         OrbitSliverReveal(
+          key: ValueKey('recent-header-${groups[gi].title}'),
+          delay: _stagger(gi),
+          sliver: _header(context, groups[gi]),
+        ),
+        OrbitSliverReveal(
+          key: ValueKey('recent-list-${groups[gi].title}'),
+          delay: _stagger(gi),
           sliver: SliverPadding(
             padding: const EdgeInsets.fromLTRB(
               OrbitSpacing.four,
@@ -1713,7 +1732,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                     if (index.isOdd) {
                       return const OrbitRowDivider(indent: 68);
                     }
-                    final row = group.rows[index ~/ 2];
+                    final row = groups[gi].rows[index ~/ 2];
                     return _row(
                       context,
                       row,
@@ -1724,7 +1743,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                       selecting,
                     );
                   },
-                  childCount: group.rows.length * 2 - 1,
+                  childCount: groups[gi].rows.length * 2 - 1,
                 ),
               ),
             ),

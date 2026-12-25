@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/ui/components.dart';
 import 'package:orbit/ui/format.dart';
@@ -120,7 +121,7 @@ void main() {
     }
   });
 
-  testWidgets('page route fades in and drops to zero duration when reduced',
+  testWidgets('page route slides in and drops to zero duration when reduced',
       (tester) async {
     addTearDown(() => setOrbitDarkMode(false));
     OrbitPageRoute<void>? route;
@@ -147,12 +148,62 @@ void main() {
     );
     await tester.tap(find.text('Go'));
     await tester.pump();
-    expect(route!.transitionDuration, const Duration(milliseconds: 260));
-    expect(route!.reverseTransitionDuration, const Duration(milliseconds: 200));
-    expect(find.byType(FadeTransition), findsWidgets);
+    expect(route!.transitionDuration, const Duration(milliseconds: 300));
+    expect(route!.reverseTransitionDuration, const Duration(milliseconds: 260));
+    expect(find.byType(FadeTransition), findsNothing);
     expect(find.byType(SlideTransition), findsWidgets);
     await tester.pumpAndSettle();
     expect(find.text('Second'), findsOneWidget);
+
+    // A predictive back edge swipe drags the page with the finger, can be
+    // cancelled back to rest, and pops when committed.
+    Future<void> sendBackGesture(String method, Map<String, dynamic> args) {
+      final message = const StandardMethodCodec().encodeMethodCall(
+        MethodCall(method, args),
+      );
+      return tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'flutter/backgesture',
+        message,
+        (ByteData? _) {},
+      );
+    }
+
+    Future<void> startSwipe() => sendBackGesture('startBackGesture', {
+          'touchOffset': <double>[5.0, 300.0],
+          'progress': 0.0,
+          'swipeEdge': 0,
+        });
+    Future<void> dragSwipe(double progress) =>
+        sendBackGesture('updateBackGestureProgress', {
+          'x': 5.0 + progress * 400,
+          'y': 300.0,
+          'progress': progress,
+          'swipeEdge': 0,
+        });
+
+    final restingDx = tester.getTopLeft(find.text('Second')).dx;
+    await startSwipe();
+    await dragSwipe(0.5);
+    await tester.pump();
+    expect(find.text('Second'), findsOneWidget);
+    // Halfway through the swipe the page has followed the finger halfway
+    // out, instead of sitting at rest waiting for the pop.
+    expect(
+      tester.getTopLeft(find.text('Second')).dx,
+      greaterThan(restingDx + 100),
+    );
+
+    await sendBackGesture('cancelBackGesture', {});
+    await tester.pumpAndSettle();
+    expect(find.text('Second'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Second')).dx, closeTo(restingDx, 1));
+
+    await startSwipe();
+    await dragSwipe(0.8);
+    await sendBackGesture('commitBackGesture', {});
+    await tester.pumpAndSettle();
+    expect(find.text('Second'), findsNothing);
+    expect(find.text('Go'), findsOneWidget);
 
     route = null;
     await tester.pumpWidget(const SizedBox.shrink());
@@ -182,8 +233,11 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pump();
-    expect(route!.transitionDuration, Duration.zero);
-    expect(route!.reverseTransitionDuration, Duration.zero);
+    // Reduced motion keeps a short fade instead of a jump cut.
+    expect(route!.transitionDuration, const Duration(milliseconds: 120));
+    expect(route!.reverseTransitionDuration, const Duration(milliseconds: 120));
+    expect(find.byType(FadeTransition), findsWidgets);
+    expect(find.byType(SlideTransition), findsNothing);
     await tester.pumpAndSettle();
     expect(find.text('Instant'), findsOneWidget);
   });
@@ -523,18 +577,22 @@ void main() {
     final gesture = await tester.startGesture(
       tester.getCenter(find.byKey(const ValueKey('pressable-target'))),
     );
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 120));
-    expect(
-      tester
-          .widget<AnimatedScale>(
-            find.descendant(
-              of: find.byKey(const ValueKey('pressable-target')),
-              matching: find.byType(AnimatedScale),
-            ),
-          )
-          .scale,
-      0.9,
-    );
+    await tester.pump(const Duration(milliseconds: 120));
+    // The spring press is most of the way to the 0.9 target by now, but it
+    // is still settling rather than snapping to it.
+    final pressedScale = tester
+        .widget<Transform>(
+          find.descendant(
+            of: find.byKey(const ValueKey('pressable-target')),
+            matching: find.byType(Transform),
+          ),
+        )
+        .transform
+        .storage[0];
+    expect(pressedScale, lessThan(0.98));
+    expect(pressedScale, greaterThan(0.85));
     await tester.pump(const Duration(milliseconds: 600));
     await gesture.up();
     await tester.pumpAndSettle();
@@ -547,14 +605,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 120));
     expect(
       tester
-          .widget<AnimatedScale>(
+          .widget<Transform>(
             find.descendant(
               of: find.byKey(const ValueKey('pressable-target')),
-              matching: find.byType(AnimatedScale),
+              matching: find.byType(Transform),
             ),
           )
-          .scale,
-      1.0,
+          .transform
+          .storage[0],
+      closeTo(1.0, 0.001),
     );
     await reducedGesture.up();
     await tester.pumpAndSettle();
@@ -596,7 +655,8 @@ void main() {
     await pumpSwitcher(loaded: false, reduceMotion: true);
     await tester.pump();
     await pumpSwitcher(loaded: true, reduceMotion: true);
-    await tester.pump();
+    // Reduced motion crossfades briefly instead of swapping instantly.
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('loading')), findsNothing);
     expect(find.byKey(const ValueKey('loaded')), findsOneWidget);
 

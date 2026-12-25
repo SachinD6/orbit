@@ -866,18 +866,27 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     final layoutWidth = (width - 8).clamp(0.0, double.infinity).toDouble();
 
     return [
-      for (final group in groups) ...[
-        _sectionHeader(context, group),
+      for (var gi = 0; gi < groups.length; gi++) ...[
+        OrbitSliverReveal(
+          key: ValueKey('cat-header-${widget.filter.name}-${groups[gi].label}'),
+          delay: _stagger(gi),
+          sliver: _sectionHeader(context, groups[gi]),
+        ),
         _gridSliver(
-          group,
+          groups[gi],
           columns,
           layoutWidth,
           aspects,
           loadThumbnail,
+          gi,
         ),
       ],
     ];
   }
+
+  // Date groups cascade in on first mount instead of popping on together.
+  Duration _stagger(int index) =>
+      Duration(milliseconds: (index * 40).clamp(0, 200));
 
   Widget _gridSliver(
     CategoryDateGroup group,
@@ -885,9 +894,12 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     double layoutWidth,
     Map<String, double> aspects,
     ThumbnailLoader loadThumbnail,
+    int groupIndex,
   ) {
     final cached = _masonryFor(group, columns, layoutWidth, aspects);
     return OrbitSliverReveal(
+      key: ValueKey('cat-grid-${widget.filter.name}-${group.label}'),
+      delay: _stagger(groupIndex),
       sliver: SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         sliver: OrbitMasonrySliver(
@@ -952,9 +964,15 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     ThumbnailLoader loadThumbnail,
   ) {
     return [
-      for (final group in groups) ...[
-        _sectionHeader(context, group),
+      for (var gi = 0; gi < groups.length; gi++) ...[
         OrbitSliverReveal(
+          key: ValueKey('cat-header-${widget.filter.name}-${groups[gi].label}'),
+          delay: _stagger(gi),
+          sliver: _sectionHeader(context, groups[gi]),
+        ),
+        OrbitSliverReveal(
+          key: ValueKey('cat-list-${widget.filter.name}-${groups[gi].label}'),
+          delay: _stagger(gi),
           sliver: SliverPadding(
             padding: const EdgeInsets.fromLTRB(
               OrbitSpacing.four,
@@ -971,11 +989,11 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                     }
                     return _listRow(
                       context,
-                      group.entries[index ~/ 2],
+                      groups[gi].entries[index ~/ 2],
                       loadThumbnail,
                     );
                   },
-                  childCount: group.entries.length * 2 - 1,
+                  childCount: groups[gi].entries.length * 2 - 1,
                 ),
               ),
             ),
@@ -1124,6 +1142,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     }
     Navigator.of(context).push<bool>(
       OrbitPageRoute(
+        fadeThrough: true,
         builder: (context) => ViewerScreen(
           nodeId: row.id,
           name: row.name,

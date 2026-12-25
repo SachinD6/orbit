@@ -425,7 +425,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
         borderRadius: BorderRadius.circular(OrbitRadii.large),
         includeSemantics: false,
         haptic: false,
-        scale: 0.985,
+        scale: 1,
         onTap: null,
         onLongPress: () => _toggleSelected(node.id),
         child: Padding(

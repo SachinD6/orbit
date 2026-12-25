@@ -301,6 +301,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                                     }
                                     Navigator.of(sheetContext).push(
                                       OrbitPageRoute<void>(
+                                        fadeThrough: true,
                                         builder: (context) => ViewerScreen(
                                           nodeId: row.id,
                                           name: row.name,
@@ -308,6 +309,9 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                                               imageIndex >= 0 ? images : null,
                                           initialIndex:
                                               imageIndex >= 0 ? imageIndex : 0,
+                                          heroTag: imageIndex >= 0
+                                              ? 'tag-${row.id}'
+                                              : null,
                                         ),
                                       ),
                                     );
@@ -334,6 +338,9 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                                               name: row.name,
                                               size: 44,
                                               loadThumbnail: loadThumbnail,
+                                              heroTag: imageIndex >= 0
+                                                  ? 'tag-${row.id}'
+                                                  : null,
                                             ),
                                           const SizedBox(
                                               width: OrbitSpacing.three),
@@ -554,7 +561,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
         key: ValueKey('tag-row-${tag.tag}'),
         borderRadius: BorderRadius.circular(OrbitRadii.large),
         includeSemantics: false,
-        scale: 0.985,
+        scale: 1,
         onTap: () => _openTag(tag),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 60),

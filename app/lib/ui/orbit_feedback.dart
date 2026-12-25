@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
@@ -302,27 +304,49 @@ class OrbitContentSwitcher extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
     return AnimatedSwitcher(
-      duration: OrbitMotion.duration(context, duration),
+      // Reduced motion keeps a short crossfade. No scale, no slide.
+      duration: reduceMotion
+          ? const Duration(milliseconds: 120)
+          : OrbitMotion.duration(context, duration),
       switchInCurve: OrbitMotion.emphasizedDecelerate,
       switchOutCurve: OrbitMotion.emphasizedAccelerate,
-      transitionBuilder: (child, animation) =>
-          FadeTransition(opacity: animation, child: child),
+      transitionBuilder: (child, animation) => ScaleTransition(
+        scale: Tween<double>(begin: reduceMotion ? 1 : 0.98, end: 1)
+            .animate(animation),
+        child: FadeTransition(opacity: animation, child: child),
+      ),
+      // The outgoing view is leaving. It must not stay tappable or visible
+      // to semantics while it fades under the incoming one.
+      layoutBuilder: (currentChild, previousChildren) => Stack(
+        children: [
+          for (final previousChild in previousChildren)
+            IgnorePointer(
+              child: ExcludeSemantics(child: previousChild),
+            ),
+          if (currentChild != null) currentChild,
+        ],
+      ),
       child: child,
     );
   }
 }
 
 /// Fades a sliver group in once when a CustomScrollView leaves its loading state.
+/// [delay] staggers sibling groups on first mount so a list of date groups
+/// cascades in instead of popping on together.
 class OrbitSliverReveal extends StatefulWidget {
   const OrbitSliverReveal({
     super.key,
     required this.sliver,
     this.duration = OrbitMotion.medium,
+    this.delay = Duration.zero,
   });
 
   final Widget sliver;
   final Duration duration;
+  final Duration delay;
 
   @override
   State<OrbitSliverReveal> createState() => _OrbitSliverRevealState();
@@ -339,23 +363,38 @@ class _OrbitSliverRevealState extends State<OrbitSliverReveal>
     curve: OrbitMotion.emphasizedDecelerate,
   );
   var _started = false;
+  Timer? _delayTimer;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // Reduced motion wins even mid-reveal, not only before the first frame.
+    if (MediaQuery.of(context).disableAnimations) {
+      _started = true;
+      _delayTimer?.cancel();
+      _controller.value = 1;
+      return;
+    }
     if (_started) return;
     _started = true;
     final resolved = OrbitMotion.duration(context, widget.duration);
     if (resolved == Duration.zero) {
       _controller.value = 1;
-    } else {
-      _controller.duration = resolved;
+      return;
+    }
+    _controller.duration = resolved;
+    if (widget.delay == Duration.zero) {
       _controller.forward(from: 0);
+    } else {
+      _delayTimer = Timer(widget.delay, () {
+        if (mounted) _controller.forward(from: 0);
+      });
     }
   }
 
   @override
   void dispose() {
+    _delayTimer?.cancel();
     _opacity.dispose();
     _controller.dispose();
     super.dispose();

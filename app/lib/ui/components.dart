@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart' show SpringSimulation;
 import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
@@ -158,6 +159,7 @@ class FileTile extends StatelessWidget {
     this.width,
     this.height,
     this.loadThumbnail,
+    this.heroTag,
   });
 
   final String nodeId;
@@ -167,6 +169,7 @@ class FileTile extends StatelessWidget {
   final double? width;
   final double? height;
   final ThumbnailLoader? loadThumbnail;
+  final String? heroTag;
 
   @override
   Widget build(BuildContext context) {
@@ -186,6 +189,7 @@ class FileTile extends StatelessWidget {
       width: tileWidth,
       height: tileHeight,
       loadThumbnail: loadThumbnail,
+      heroTag: heroTag,
     );
   }
 }
@@ -672,12 +676,36 @@ class OrbitPressable extends StatefulWidget {
   State<OrbitPressable> createState() => _OrbitPressableState();
 }
 
-class _OrbitPressableState extends State<OrbitPressable> {
+class _OrbitPressableState extends State<OrbitPressable>
+    with SingleTickerProviderStateMixin {
+  // Press amount, 0 resting to 1 pressed. Unbounded so the spring can
+  // overshoot slightly on press and release, which is what makes the
+  // settle feel alive instead of mechanical.
+  late final AnimationController _controller =
+      AnimationController.unbounded(vsync: this);
   var _pressed = false;
 
   void _setPressed(bool value) {
     if (_pressed == value) return;
-    setState(() => _pressed = value);
+    _pressed = value;
+    if (MediaQuery.of(context).disableAnimations) {
+      _controller.value = value ? 1 : 0;
+      return;
+    }
+    _controller.animateWith(
+      SpringSimulation(
+        OrbitMotion.springSnappy,
+        _controller.value,
+        value ? 1 : 0,
+        0,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
   @override
@@ -688,10 +716,14 @@ class _OrbitPressableState extends State<OrbitPressable> {
     final reduceMotion = MediaQuery.of(context).disableAnimations;
     final borderRadius =
         widget.customBorder == null ? widget.borderRadius : null;
-    final content = AnimatedScale(
-      scale: _pressed && enabled && !reduceMotion ? widget.scale : 1.0,
-      duration: OrbitMotion.duration(context, OrbitMotion.fast),
-      curve: OrbitMotion.emphasizedDecelerate,
+    final content = AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final amount = _controller.value.clamp(-0.08, 1.08);
+        final scale =
+            !enabled || reduceMotion ? 1.0 : 1 - (1 - widget.scale) * amount;
+        return Transform.scale(scale: scale, child: child);
+      },
       child: Material(
         type: MaterialType.transparency,
         borderRadius: borderRadius,
@@ -711,7 +743,7 @@ class _OrbitPressableState extends State<OrbitPressable> {
           onLongPress: onLongPress == null
               ? null
               : () {
-                  if (widget.haptic) HapticFeedback.selectionClick();
+                  if (widget.haptic) HapticFeedback.mediumImpact();
                   onLongPress();
                 },
           onHighlightChanged: _setPressed,

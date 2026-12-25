@@ -28,15 +28,21 @@ void main() {
     await stopUi(tester);
   });
 
-  testWidgets('tab switches crossfade and settle offstage', (tester) async {
+  testWidgets('tab switches slide like a pager and settle offstage',
+      (tester) async {
     await startUi(tester);
     expect(find.byType(LibraryScreen), findsOneWidget);
+    final libraryElement = tester.element(find.byType(LibraryScreen));
 
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.tap(find.byKey(const ValueKey('tab-recent')));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 60));
     expect(find.byType(LibraryScreen), findsOneWidget);
-    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.byType(RecentScreen), findsOneWidget);
+    // Mid-flight the incoming tab is still travelling in from the right,
+    // not crossfaded in place.
+    expect(tester.getTopLeft(find.byType(RecentScreen)).dx, greaterThan(100));
+    expect(tester.getTopLeft(find.byType(LibraryScreen)).dx, lessThan(-100));
 
     final outgoingIgnore = tester.widget<IgnorePointer>(
       find
@@ -49,17 +55,43 @@ void main() {
     expect(outgoingIgnore.ignoring, isTrue);
 
     await tester.pumpAndSettle();
-    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.byType(RecentScreen), findsOneWidget);
     expect(find.byType(LibraryScreen), findsNothing);
     expect(find.byType(LibraryScreen, skipOffstage: false), findsOneWidget);
+    // The visited tab keeps its element and State across the switch. If the
+    // slot wrapper changed type mid-flight, the subtree would be rebuilt.
+    expect(
+      identical(
+        libraryElement,
+        tester.element(find.byType(LibraryScreen, skipOffstage: false)),
+      ),
+      isTrue,
+    );
 
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    await tester.tap(find.byKey(const ValueKey('tab-recent')));
+    await tester.tap(find.byKey(const ValueKey('tab-settings')));
     await tester.pump();
-    expect(find.byType(RecentScreen), findsOneWidget);
-    expect(find.byType(SettingsScreen), findsNothing);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    // Reduced motion fade-throughs briefly instead of snapping.
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.byType(RecentScreen), findsNothing);
+    await stopUi(tester);
+  });
+
+  testWidgets('far tab jump fade-throughs without passing the middle tab',
+      (tester) async {
+    await startUi(tester);
+    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.byType(LibraryScreen), findsOneWidget);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.byType(RecentScreen), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen), findsOneWidget);
     await stopUi(tester);
   });
 }

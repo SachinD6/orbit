@@ -425,7 +425,9 @@ class _NavSearchButton extends ConsumerWidget {
           await revealFolder(ref, folder.id);
           ref.read(selectedTabProvider.notifier).state = 0;
         },
-        child: Container(
+        // Ink, not Container: the pressable's InkWell splash must paint
+        // over this fill instead of hiding underneath it.
+        child: Ink(
           width: 62,
           height: 62,
           decoration: BoxDecoration(
@@ -605,38 +607,84 @@ class _TabViewport extends StatefulWidget {
 
 class _TabViewportState extends State<_TabViewport>
     with SingleTickerProviderStateMixin {
-  static const _transitionDuration = Duration(milliseconds: 220);
+  static const _slideDuration = Duration(milliseconds: 300);
+  // M3 fade-through split: outgoing fades over the first 90 ms, incoming
+  // fades in over the remaining 210 ms while scaling up from 0.95.
+  static const _fadeDuration = Duration(milliseconds: 300);
+  static const _fadeThroughReducedDuration = Duration(milliseconds: 120);
 
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: _transitionDuration,
+    duration: _slideDuration,
     value: 1,
   )..addStatusListener((status) {
-      if (status == AnimationStatus.completed && _previousIndex != null) {
-        setState(() => _previousIndex = null);
+      if (status == AnimationStatus.completed && _outgoingIndex != null) {
+        setState(() => _outgoingIndex = null);
       }
     });
 
-  int? _previousIndex;
-  double _direction = 1.0;
+  int? _outgoingIndex;
+  // Where the outgoing tab starts, in pages. Captured from its visual
+  // position when a switch retargets mid-flight, so the new slide begins
+  // where the pages actually are instead of snapping.
+  double _outgoingStart = 0;
+  double _direction = 1;
+  bool _fadeThrough = false;
+
+  double get _eased =>
+      OrbitMotion.emphasizedDecelerate.transform(_controller.value);
+
+  void _snap() {
+    _outgoingIndex = null;
+    _fadeThrough = false;
+    _controller.value = 1;
+  }
+
+  // Visual offset of [slot] in pages under the current transition state.
+  // [currentTarget] is the tab the running transition is heading to.
+  double _visualOffset(int slot, int currentTarget) {
+    final e = _eased;
+    if (slot == currentTarget) {
+      return _fadeThrough ? 0.0 : _direction * (1 - e);
+    }
+    if (slot == _outgoingIndex) {
+      return _fadeThrough
+          ? 0.0
+          : _outgoingStart + (-_direction - _outgoingStart) * e;
+    }
+    return _direction * 2;
+  }
 
   @override
   void didUpdateWidget(covariant _TabViewport oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.active && _previousIndex != null) {
-      _previousIndex = null;
-      _controller.value = 1;
-    }
-    if (oldWidget.index == widget.index) return;
-    _direction = widget.index > oldWidget.index ? 1.0 : -1.0;
-    final duration = OrbitMotion.duration(context, _transitionDuration);
-    if (!widget.active || duration == Duration.zero) {
-      _previousIndex = null;
-      _controller.value = 1;
+    if (oldWidget.index == widget.index) {
+      if (!widget.active && _controller.value < 1) _snap();
       return;
     }
-    _previousIndex = oldWidget.index;
-    _controller.duration = duration;
+    if (!widget.active) {
+      _snap();
+      return;
+    }
+    final reduce =
+        OrbitMotion.duration(context, _slideDuration) == Duration.zero;
+    final settled = _controller.value >= 1;
+    final start = _visualOffset(oldWidget.index, oldWidget.index);
+    final distance = (widget.index - oldWidget.index).abs();
+    _direction = widget.index > oldWidget.index ? 1.0 : -1.0;
+    _outgoingIndex = oldWidget.index;
+    _outgoingStart = start;
+    if (reduce) {
+      // Reduced motion keeps a short fade-through. No slide, no scale.
+      _fadeThrough = true;
+      _controller.duration = _fadeThroughReducedDuration;
+    } else {
+      // Adjacent switches slide like a pager. Jumping over a tab from rest
+      // fade-throughs instead of flashing the tab in between. A switch that
+      // retargets a running slide stays a slide, whatever the distance.
+      _fadeThrough = distance > 1 && settled;
+      _controller.duration = _fadeThrough ? _fadeDuration : _slideDuration;
+    }
     _controller.forward(from: 0);
   }
 
@@ -648,30 +696,27 @@ class _TabViewportState extends State<_TabViewport>
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        final transitioning =
-            !reduceMotion && _previousIndex != null && _controller.value < 1;
-        final enter = OrbitMotion.emphasizedDecelerate.transform(
-          _controller.value,
-        );
-        final exit = OrbitMotion.emphasizedAccelerate.transform(
-          _controller.value,
-        );
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            for (var i = 0; i < widget.children.length; i++)
-              _buildSlot(
-                slot: i,
-                child: widget.children[i],
-                transitioning: transitioning,
-                enter: enter,
-                exit: exit,
-              ),
-          ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        return AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final transitioning =
+                _controller.value < 1 && _outgoingIndex != null;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                for (var i = 0; i < widget.children.length; i++)
+                  _buildSlot(
+                    slot: i,
+                    child: widget.children[i],
+                    transitioning: transitioning,
+                    width: width,
+                  ),
+              ],
+            );
+          },
         );
       },
     );
@@ -681,45 +726,55 @@ class _TabViewportState extends State<_TabViewport>
     required int slot,
     required Widget child,
     required bool transitioning,
-    required double enter,
-    required double exit,
+    required double width,
   }) {
     final isCurrent = slot == widget.index;
-    final isPrevious = transitioning && slot == _previousIndex;
-    final visible = isCurrent || isPrevious;
-    final content = TickerMode(
-      enabled: widget.active && visible,
-      child: Offstage(
-        offstage: !visible,
-        child: IgnorePointer(
-          ignoring: !isCurrent,
-          child: ExcludeSemantics(
-            excluding: !isCurrent,
-            child: child,
+    final visible = isCurrent || (transitioning && slot == _outgoingIndex);
+    final t = _controller.value;
+    final fadeIn = const Interval(
+      0.3,
+      1,
+      curve: OrbitMotion.emphasizedDecelerate,
+    ).transform(t);
+    final fadeOut = const Interval(
+      0,
+      0.3,
+      curve: OrbitMotion.emphasizedAccelerate,
+    ).transform(t);
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final opacity = !transitioning || !_fadeThrough
+        ? 1.0
+        : isCurrent
+            ? fadeIn
+            : 1 - fadeOut;
+    final scale = transitioning && _fadeThrough && isCurrent && !reduceMotion
+        ? 0.95 + 0.05 * fadeIn
+        : 1.0;
+    // Same wrapper hierarchy in every state. Changing the root widget type
+    // between idle and transitioning would destroy the tab's State, losing
+    // scroll position, selection, and in-page view mode on every switch.
+    return Transform.scale(
+      scale: scale,
+      child: Transform.translate(
+        offset: Offset(_visualOffset(slot, widget.index) * width, 0),
+        child: Opacity(
+          opacity: opacity.clamp(0.0, 1.0),
+          child: TickerMode(
+            enabled: widget.active && visible,
+            child: Offstage(
+              offstage: !visible,
+              child: IgnorePointer(
+                ignoring: !isCurrent,
+                child: ExcludeSemantics(
+                  excluding: !isCurrent,
+                  child: child,
+                ),
+              ),
+            ),
           ),
         ),
       ),
     );
-    if (!transitioning) return content;
-    if (isCurrent) {
-      return Opacity(
-        opacity: enter.clamp(0.0, 1.0),
-        child: Transform.translate(
-          offset: Offset(_direction * 10.0 * (1.0 - enter), 0),
-          child: content,
-        ),
-      );
-    }
-    if (isPrevious) {
-      return Opacity(
-        opacity: (1.0 - exit).clamp(0.0, 1.0),
-        child: Transform.translate(
-          offset: Offset(-_direction * 10.0 * exit, 0),
-          child: content,
-        ),
-      );
-    }
-    return content;
   }
 }
 

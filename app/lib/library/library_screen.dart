@@ -3728,6 +3728,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final gallery = index < 0 ? null : images;
     Navigator.of(context).push<bool>(
       OrbitPageRoute(
+        fadeThrough: true,
         builder: (context) => ViewerScreen(
           nodeId: row.id,
           name: row.name,

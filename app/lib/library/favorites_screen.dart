@@ -9,6 +9,7 @@ import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
+import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
@@ -71,9 +72,15 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
       Navigator.of(context).pop(row.id);
       return;
     }
+    final isImage = matchesFileFilter(row.name, FileFilter.images);
     Navigator.of(context).push(
       OrbitPageRoute<void>(
-        builder: (context) => ViewerScreen(nodeId: row.id, name: row.name),
+        fadeThrough: true,
+        builder: (context) => ViewerScreen(
+          nodeId: row.id,
+          name: row.name,
+          heroTag: isImage ? 'favorite-${row.id}' : null,
+        ),
       ),
     );
   }
@@ -140,7 +147,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
                               borderRadius:
                                   BorderRadius.circular(OrbitRadii.large),
                               includeSemantics: false,
-                              scale: 0.985,
+                              scale: 1,
                               onTap: () => _openRow(row),
                               child: ConstrainedBox(
                                 constraints:
@@ -164,6 +171,10 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
                                           name: row.name,
                                           size: 44,
                                           loadThumbnail: loadThumbnail,
+                                          heroTag: matchesFileFilter(
+                                                  row.name, FileFilter.images)
+                                              ? 'favorite-${row.id}'
+                                              : null,
                                         ),
                                       const SizedBox(width: OrbitSpacing.three),
                                       Expanded(

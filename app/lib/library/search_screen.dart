@@ -961,6 +961,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
             name: row.name,
             size: 44,
             loadThumbnail: loadThumbnail,
+            heroTag: matchesFileFilter(row.name, FileFilter.images)
+                ? 'search-${row.id}'
+                : null,
           );
     if (selecting) {
       tile = Stack(
@@ -1102,11 +1105,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     final isImage = index >= 0;
     Navigator.of(context).push(
       OrbitPageRoute<void>(
+        fadeThrough: true,
         builder: (context) => ViewerScreen(
           nodeId: row.id,
           name: row.name,
           gallery: isImage ? images : null,
           initialIndex: isImage ? index : 0,
+          heroTag: isImage ? 'search-${row.id}' : null,
         ),
       ),
     );
