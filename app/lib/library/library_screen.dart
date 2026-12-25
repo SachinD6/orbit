@@ -2120,106 +2120,90 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         decoration: cardDecoration,
         child: ExcludeSemantics(
-          child: Row(
+          // Icon + count pill on the top row; the label and size get the
+          // full card width underneath at their real font size (no
+          // scale-down), wrapping to two lines when a locale needs it.
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: active
-                      ? iconColor
-                      : iconColor.withOpacity(isDark ? 0.16 : 0.10),
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: active
-                      ? [
-                          BoxShadow(
-                            color: iconColor.withOpacity(
-                              isDark ? 0.26 : 0.22,
-                            ),
-                            blurRadius: 10,
-                            offset: const Offset(0, 3),
-                          ),
-                        ]
-                      : null,
-                ),
-                alignment: Alignment.center,
-                child: OrbitIcon(
-                  glyph,
-                  size: 20,
-                  color: active ? OrbitColors.onAccent : iconColor,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
+              Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: active
+                          ? iconColor
+                          : iconColor.withOpacity(isDark ? 0.16 : 0.10),
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: active
+                          ? [
+                              BoxShadow(
+                                color: iconColor.withOpacity(
+                                  isDark ? 0.26 : 0.22,
+                                ),
+                                blurRadius: 10,
+                                offset: const Offset(0, 3),
+                              ),
+                            ]
+                          : null,
+                    ),
+                    alignment: Alignment.center,
+                    child: OrbitIcon(
+                      glyph,
+                      size: 20,
+                      color: active ? OrbitColors.onAccent : iconColor,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (active)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6.5,
+                        vertical: 1.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: iconColor.withOpacity(
+                          isDark ? 0.24 : 0.14,
+                        ),
+                        borderRadius: BorderRadius.circular(OrbitRadii.full),
+                      ),
                       child: Text(
-                        label,
+                        '$count',
                         maxLines: 1,
-                        softWrap: false,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontSize: 15,
-                          height: 1.2,
-                          fontWeight: FontWeight.w700,
-                          color: OrbitColors.textPrimary,
+                        style: orbitTabularStyle(
+                          theme.textTheme.labelSmall?.copyWith(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: iconColor,
+                            height: 1.2,
+                          ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 3),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            formatBytes(bytes),
-                            maxLines: 1,
-                            softWrap: false,
-                            style: orbitTabularStyle(
-                              theme.textTheme.bodySmall?.copyWith(
-                                fontSize: 12.5,
-                                color: OrbitColors.textSecondary,
-                              ),
-                            ),
-                          ),
-                        if (active) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6.5,
-                              vertical: 1.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: iconColor.withOpacity(
-                                isDark ? 0.24 : 0.14,
-                              ),
-                              borderRadius:
-                                  BorderRadius.circular(OrbitRadii.full),
-                            ),
-                            child: Text(
-                              '$count',
-                              maxLines: 1,
-                              style: orbitTabularStyle(
-                                theme.textTheme.labelSmall?.copyWith(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: iconColor,
-                                  height: 1.2,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                        ],
-                      ),
-                    ),
-                  ],
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                label,
+                maxLines: 2,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  fontSize: 15,
+                  height: 1.2,
+                  fontWeight: FontWeight.w700,
+                  color: OrbitColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                formatBytes(bytes),
+                maxLines: 1,
+                style: orbitTabularStyle(
+                  theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 12.5,
+                    color: OrbitColors.textSecondary,
+                  ),
                 ),
               ),
             ],
@@ -2288,19 +2272,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      softWrap: false,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontSize: 15,
-                        height: 1.2,
-                        fontWeight: FontWeight.w700,
-                        color: OrbitColors.textPrimary,
-                      ),
+                  // Full remaining width at real size; long locale labels
+                  // (Carpeta segura) wrap to a second line instead of
+                  // shrinking below the readability floor.
+                  child: Text(
+                    label,
+                    maxLines: 2,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontSize: 15,
+                      height: 1.2,
+                      fontWeight: FontWeight.w700,
+                      color: OrbitColors.textPrimary,
                     ),
                   ),
                 ),

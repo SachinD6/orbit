@@ -1397,38 +1397,51 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
 
   Widget _actionCapsule({required bool showViewToggle}) {
     final l10n = context.l10n;
-    return Material(
-      color: OrbitColors.surfaceRaised,
-      clipBehavior: Clip.antiAlias,
-      shape: StadiumBorder(
-        side: BorderSide(color: OrbitColors.hairline),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (showViewToggle) ...[
-            IconButton(
-              key: const ValueKey('recent-view-toggle'),
-              tooltip: _grid
-                  ? l10n.libraryShowListTooltip
-                  : l10n.libraryShowGridTooltip,
-              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-              padding: EdgeInsets.zero,
-              onPressed: () => setState(() => _grid = !_grid),
-              icon: OrbitIcon(
-                _grid ? OrbitGlyph.list : OrbitGlyph.library,
-                size: 21,
-              ),
-            ),
-            Container(
-              width: 1,
-              height: 20,
-              color: OrbitColors.hairline,
-            ),
-          ],
-          const _RecentTransfersButton(),
-        ],
-      ),
+    // The transfers badge is layered outside the clipping capsule
+    // Material (top-right of the button bounds) so 99+ is not cut off.
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Material(
+          color: OrbitColors.surfaceRaised,
+          clipBehavior: Clip.antiAlias,
+          shape: StadiumBorder(
+            side: BorderSide(color: OrbitColors.hairline),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showViewToggle) ...[
+                IconButton(
+                  key: const ValueKey('recent-view-toggle'),
+                  tooltip: _grid
+                      ? l10n.libraryShowListTooltip
+                      : l10n.libraryShowGridTooltip,
+                  constraints:
+                      const BoxConstraints.tightFor(width: 48, height: 48),
+                  padding: EdgeInsets.zero,
+                  onPressed: () => setState(() => _grid = !_grid),
+                  icon: OrbitIcon(
+                    _grid ? OrbitGlyph.list : OrbitGlyph.library,
+                    size: 21,
+                  ),
+                ),
+                Container(
+                  width: 1,
+                  height: 20,
+                  color: OrbitColors.hairline,
+                ),
+              ],
+              const _RecentTransfersButton(),
+            ],
+          ),
+        ),
+        const Positioned(
+          top: 0,
+          right: 0,
+          child: _RecentTransfersBadge(),
+        ),
+      ],
     );
   }
 
@@ -1863,16 +1876,6 @@ class _RecentTransfersButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final jobs = ref.watch(transferJobsProvider).valueOrNull;
-    final active = jobs == null
-        ? 0
-        : jobs
-            .where((row) =>
-                row.state == JobState.active.index ||
-                row.state == JobState.queued.index ||
-                row.state == JobState.paused.index ||
-                row.state == JobState.failed.index)
-            .length;
     return Semantics(
       label: l10n.transfersTitle,
       button: true,
@@ -1885,13 +1888,38 @@ class _RecentTransfersButton extends ConsumerWidget {
           HapticFeedback.selectionClick();
           ref.read(transfersOpenProvider.notifier).state = true;
         },
-        icon: Badge(
-          isLabelVisible: active > 0,
-          backgroundColor: OrbitColors.accent,
-          textColor: OrbitColors.onAccent,
-          label: Text(active > 99 ? '99+' : '$active'),
-          child: const OrbitIcon(OrbitGlyph.swapVert, size: 21),
-        ),
+        icon: const OrbitIcon(OrbitGlyph.swapVert, size: 21),
+      ),
+    );
+  }
+}
+
+/// Count badge for [_RecentTransfersButton], layered outside the capsule
+/// Material by [_RecentScreenState._actionCapsule] so it cannot clip.
+class _RecentTransfersBadge extends ConsumerWidget {
+  const _RecentTransfersBadge();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final jobs = ref.watch(transferJobsProvider).valueOrNull;
+    final active = jobs == null
+        ? 0
+        : jobs
+            .where((row) =>
+                row.state == JobState.active.index ||
+                row.state == JobState.queued.index ||
+                row.state == JobState.paused.index ||
+                row.state == JobState.failed.index)
+            .length;
+    return IgnorePointer(
+      child: Badge(
+        isLabelVisible: active > 0,
+        backgroundColor: OrbitColors.accent,
+        textColor: OrbitColors.onAccent,
+        alignment: Alignment.center,
+        offset: Offset.zero,
+        label: Text(active > 99 ? '99+' : '$active'),
+        child: const SizedBox(width: 30, height: 18),
       ),
     );
   }
