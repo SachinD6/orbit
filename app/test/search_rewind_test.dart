@@ -261,7 +261,7 @@ void main() {
         await app.service.importFile(null, 'notes.txt', utf8.encode('hello'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(ValueKey('row-$noteId')));
+    await tester.tap(find.byKey(ValueKey('home-recent-$noteId')));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Delete'));
     await tester.pumpAndSettle();

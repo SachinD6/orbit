@@ -11,7 +11,6 @@ import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
 import '../sharing/share_service.dart';
-import '../ui/clean_surfaces.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/masonry_grid.dart';
@@ -758,42 +757,51 @@ Future<void> _showHistory(
                   child: FutureBuilder<List<OrbitOp>>(
                     future: future,
                     builder: (context, snapshot) {
+                      final Widget body;
                       if (snapshot.hasError) {
-                        return Padding(
+                        body = Padding(
+                          key: const ValueKey('history-error'),
                           padding: const EdgeInsets.all(OrbitSpacing.four),
                           child: Text(l10n.rewindLoadFailed),
                         );
-                      }
-                      if (!snapshot.hasData) {
-                        return const Center(child: OrbitLoadingBlock());
-                      }
-                      final ops = snapshot.data!;
-                      if (ops.isEmpty) {
-                        return Padding(
-                          padding: const EdgeInsets.all(OrbitSpacing.four),
-                          child: Text(l10n.rewindEmptyTitle),
+                      } else if (!snapshot.hasData) {
+                        body = const Center(
+                          key: ValueKey('history-loading'),
+                          child: OrbitLoadingBlock(),
                         );
-                      }
-                      return ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: ops.length,
-                        itemBuilder: (context, index) {
-                          final op = ops[index];
-                          return ListTile(
-                            key: ValueKey('history-op-$index'),
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: OrbitIcon(
-                              _historyIcon(op.kind),
-                              color: OrbitColors.accent,
-                            ),
-                            title: Text(_historyLabel(op, l10n)),
-                            subtitle: Text(
-                              formatFullDate(op.clock.physicalMillis),
-                            ),
+                      } else {
+                        final ops = snapshot.data!;
+                        if (ops.isEmpty) {
+                          body = Padding(
+                            key: const ValueKey('history-empty'),
+                            padding: const EdgeInsets.all(OrbitSpacing.four),
+                            child: Text(l10n.rewindEmptyTitle),
                           );
-                        },
-                      );
+                        } else {
+                          body = ListView.builder(
+                            key: const ValueKey('history-content'),
+                            shrinkWrap: true,
+                            itemCount: ops.length,
+                            itemBuilder: (context, index) {
+                              final op = ops[index];
+                              return ListTile(
+                                key: ValueKey('history-op-$index'),
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                leading: OrbitIcon(
+                                  _historyIcon(op.kind),
+                                  color: OrbitColors.accent,
+                                ),
+                                title: Text(_historyLabel(op, l10n)),
+                                subtitle: Text(
+                                  formatFullDate(op.clock.physicalMillis),
+                                ),
+                              );
+                            },
+                          );
+                        }
+                      }
+                      return OrbitContentSwitcher(child: body);
                     },
                   ),
                 ),
@@ -1048,7 +1056,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     if (filter == FileFilter.all) return;
     HapticFeedback.selectionClick();
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      OrbitPageRoute<void>(
         builder: (_) => CategoryScreen(filter: filter),
       ),
     );
@@ -1080,6 +1088,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     final imageIndex = galleryIndex[row.id];
     Navigator.of(context).push(
       OrbitPageRoute<void>(
+        fadeThrough: true,
         builder: (context) => ViewerScreen(
           nodeId: row.id,
           name: row.name,
@@ -1265,9 +1274,12 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     final groups = groupRecentFiles(rows, l10n: l10n);
     final tabsScale =
         MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 3.0).toDouble();
-    final toolbarHeight = 62 + (tabsScale - 1) * 24;
     final tabsHeight =
-        (CleanFilterTabs.baseHeight * tabsScale).clamp(46.0, 92.0).toDouble();
+        (OrbitFilterTabs.baseHeight * tabsScale).clamp(48.0, 96.0).toDouble();
+    final headerMetrics = OrbitExpandableHeader.metricsFor(
+      context,
+      forceCollapsed: selecting,
+    );
     final sections = [
       for (final group in groups)
         TimelineSection(
@@ -1282,127 +1294,82 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
           _clearSelection();
         }
       },
-      child: ColoredBox(
-        color: OrbitColors.settingsBackground,
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          bottomNavigationBar: selecting
-              ? OrbitScrollVisibility(
-                  visible: !_isDragging,
-                  child: _selectionBar(context),
-                )
-              : null,
-          body: SafeArea(
-            top: false,
-            child: OrbitTimelineScroll(
-              controller: _scrollController,
-              sections: sections,
-              topOffset: toolbarHeight + tabsHeight,
-              labelFor: (date) =>
-                  '${monthShort(l10n, date.month)} ${date.year}',
-              child: OrbitScrollActivityTracker(
-                onDraggingChanged: (dragging) {
-                  if (_isDragging == dragging || !mounted) return;
-                  if (_selected.isNotEmpty) {
-                    setState(() => _isDragging = dragging);
-                  } else {
-                    _isDragging = dragging;
-                  }
-                },
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        bottomNavigationBar: selecting
+            ? OrbitScrollVisibility(
+                visible: !_isDragging,
+                child: _selectionBar(context),
+              )
+            : null,
+        body: SafeArea(
+          top: false,
+          child: OrbitTimelineScroll(
+            controller: _scrollController,
+            sections: sections,
+            topOffset: headerMetrics.collapsedHeight + tabsHeight,
+            labelFor: (date) => '${monthShort(l10n, date.month)} ${date.year}',
+            child: OrbitScrollActivityTracker(
+              onDraggingChanged: (dragging) {
+                if (_isDragging == dragging || !mounted) return;
+                if (_selected.isNotEmpty) {
+                  setState(() => _isDragging = dragging);
+                } else {
+                  _isDragging = dragging;
+                }
+              },
+              child: OrbitExpandableHeaderSnap(
+                controller: _scrollController,
+                collapseExtent: headerMetrics.collapseExtent,
                 child: LayoutBuilder(
                   builder: (context, constraints) => CustomScrollView(
                     controller: _scrollController,
                     slivers: [
-                      SliverAppBar(
-                        pinned: true,
+                      OrbitExpandableHeader(
+                        title: selecting
+                            ? l10n.selectionCount(_selected.length)
+                            : l10n.tabRecent,
+                        titleKey: selecting
+                            ? const ValueKey('recent-selection-count')
+                            : null,
+                        forceCollapsed: selecting,
                         automaticallyImplyLeading: false,
-                        toolbarHeight: toolbarHeight,
-                        titleSpacing: 0,
-                        backgroundColor: OrbitColors.settingsBackground,
-                        surfaceTintColor: Colors.transparent,
-                        scrolledUnderElevation: 0,
-                        bottom: CleanFilterTabs(
+                        leading: selecting
+                            ? IconButton(
+                                key: const ValueKey('selection-close'),
+                                tooltip: l10n.actionCloseSelection,
+                                onPressed: _clearSelection,
+                                icon: const OrbitIcon(OrbitGlyph.close),
+                              )
+                            : null,
+                        bottom: OrbitFilterTabs(
                           active: FileFilter.all,
                           onSelect: _onTabSelect,
                           height: tabsHeight,
                         ),
-                        title: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: OrbitSpacing.page,
-                          ),
-                          child: SizedBox(
-                            height: toolbarHeight,
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                if (selecting)
-                                  Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: CleanCircleButton(
-                                      key: const ValueKey('selection-close'),
-                                      glyph: OrbitGlyph.close,
-                                      tooltip: l10n.actionCloseSelection,
-                                      onPressed: _clearSelection,
-                                    ),
-                                  ),
-                                Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: selecting
-                                        ? 96
-                                        : (rows.isNotEmpty ? 104 : 56),
-                                  ),
-                                  child: Semantics(
-                                    header: true,
-                                    child: Text(
-                                      selecting
-                                          ? l10n.selectionCount(
-                                              _selected.length,
-                                            )
-                                          : l10n.tabRecent,
-                                      key: selecting
-                                          ? const ValueKey(
-                                              'recent-selection-count',
-                                            )
-                                          : null,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.center,
-                                      style: selecting
-                                          ? orbitTabularStyle(
-                                              cleanTitleStyle(context),
-                                            )
-                                          : cleanTitleStyle(context),
+                        actions: selecting
+                            ? [
+                                TextButton(
+                                  key: const ValueKey('selection-select-all'),
+                                  onPressed: rows.isEmpty
+                                      ? null
+                                      : () => _toggleSelectAll(rows),
+                                  child: Text(
+                                    _allSelected(rows)
+                                        ? l10n.actionClearAll
+                                        : l10n.actionSelectAll,
+                                    style: TextStyle(
+                                      color: OrbitColors.accent,
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
                                 ),
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: selecting
-                                      ? TextButton(
-                                          key: const ValueKey(
-                                            'selection-select-all',
-                                          ),
-                                          onPressed: rows.isEmpty
-                                              ? null
-                                              : () => _toggleSelectAll(rows),
-                                          child: Text(
-                                            _allSelected(rows)
-                                                ? l10n.actionClearAll
-                                                : l10n.actionSelectAll,
-                                            style: TextStyle(
-                                              color: OrbitColors.accent,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        )
-                                      : _trailingActions(
-                                          showViewToggle: rows.isNotEmpty,
-                                        ),
-                                ),
+                                const SizedBox(width: OrbitSpacing.two),
+                              ]
+                            : [
+                                _actionCapsule(showViewToggle: rows.isNotEmpty),
+                                const SizedBox(width: OrbitSpacing.four),
                               ],
-                            ),
-                          ),
-                        ),
                       ),
                       ..._body(
                         context,
@@ -1415,7 +1382,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                         constraints.maxWidth,
                       ),
                       const SliverToBoxAdapter(
-                        child: SizedBox(height: 112),
+                        child: SizedBox(height: 36),
                       ),
                     ],
                   ),
@@ -1428,24 +1395,40 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     );
   }
 
-  Widget _trailingActions({required bool showViewToggle}) {
+  Widget _actionCapsule({required bool showViewToggle}) {
     final l10n = context.l10n;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (showViewToggle) ...[
-          CleanCircleButton(
-            key: const ValueKey('recent-view-toggle'),
-            glyph: _grid ? OrbitGlyph.list : OrbitGlyph.library,
-            tooltip: _grid
-                ? l10n.libraryShowListTooltip
-                : l10n.libraryShowGridTooltip,
-            onPressed: () => setState(() => _grid = !_grid),
-          ),
-          const SizedBox(width: 8),
+    return Material(
+      color: OrbitColors.surfaceRaised,
+      clipBehavior: Clip.antiAlias,
+      shape: StadiumBorder(
+        side: BorderSide(color: OrbitColors.hairline),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showViewToggle) ...[
+            IconButton(
+              key: const ValueKey('recent-view-toggle'),
+              tooltip: _grid
+                  ? l10n.libraryShowListTooltip
+                  : l10n.libraryShowGridTooltip,
+              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+              padding: EdgeInsets.zero,
+              onPressed: () => setState(() => _grid = !_grid),
+              icon: OrbitIcon(
+                _grid ? OrbitGlyph.list : OrbitGlyph.library,
+                size: 21,
+              ),
+            ),
+            Container(
+              width: 1,
+              height: 20,
+              color: OrbitColors.hairline,
+            ),
+          ],
+          const _RecentTransfersButton(),
         ],
-        const _RecentTransfersButton(),
-      ],
+      ),
     );
   }
 
@@ -1500,13 +1483,16 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     final l10n = context.l10n;
     if (files.hasError) {
       return [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.all(OrbitSpacing.six),
-            child: Text(
-              l10n.recentLoadFailed,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium,
+        OrbitSliverReveal(
+          key: const ValueKey('recent-error'),
+          sliver: SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(OrbitSpacing.six),
+              child: Text(
+                l10n.recentLoadFailed,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
             ),
           ),
         ),
@@ -1522,16 +1508,19 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     }
     if (rows.isEmpty) {
       return [
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: CleanEmptyCard(
-            glyph: OrbitGlyph.recent,
-            title: l10n.recentEmptyTitle,
-            body: l10n.recentEmptyBody,
-            primaryLabel: widget.onBrowseLibrary == null
-                ? null
-                : l10n.recentBrowseLibrary,
-            onPrimary: widget.onBrowseLibrary,
+        OrbitSliverReveal(
+          key: const ValueKey('recent-empty'),
+          sliver: SliverFillRemaining(
+            hasScrollBody: false,
+            child: OrbitEmptyState(
+              glyph: OrbitGlyph.recent,
+              title: l10n.recentEmptyTitle,
+              body: l10n.recentEmptyBody,
+              primaryLabel: widget.onBrowseLibrary == null
+                  ? null
+                  : l10n.recentBrowseLibrary,
+              onPrimary: widget.onBrowseLibrary,
+            ),
           ),
         ),
       ];
@@ -1626,34 +1615,39 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     List<GalleryEntry> gallery,
     Map<String, int> galleryIndex,
     bool selecting,
+    int groupIndex,
   ) {
     final cached = _masonryFor(group, columns, layoutWidth, aspects);
-    return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      sliver: OrbitMasonrySliver(
-        layout: cached.layout,
-        itemBuilder: (context, index) {
-          final row = group.rows[index];
-          final cell = cached.cells[index];
-          return CleanPhotoTile(
-            key: ValueKey('recent-file-${row.id}'),
-            nodeId: row.id,
-            name: row.name,
-            bytes: sizes[row.id],
-            isVideo: matchesFileFilter(row.name, FileFilter.videos),
-            loadThumbnail: loadThumbnail,
-            aspectRatio: aspects[row.id] ?? 1.0,
-            cellWidth: cell?.width,
-            cellHeight: cell?.height,
-            onAspectRatio: (ratio) =>
-                rememberThumbnailAspect(ref, row.id, ratio),
-            heroTag: 'recent-${row.id}',
-            selecting: selecting,
-            selected: _selected.contains(row.id),
-            onTap: () => _onRowTap(row, gallery, galleryIndex, selecting),
-            onLongPress: () => _toggleSelected(row.id),
-          );
-        },
+    return OrbitSliverReveal(
+      key: ValueKey('recent-grid-${group.title}'),
+      delay: _stagger(groupIndex),
+      sliver: SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        sliver: OrbitMasonrySliver(
+          layout: cached.layout,
+          itemBuilder: (context, index) {
+            final row = group.rows[index];
+            final cell = cached.cells[index];
+            return OrbitPhotoTile(
+              key: ValueKey('recent-file-${row.id}'),
+              nodeId: row.id,
+              name: row.name,
+              bytes: sizes[row.id],
+              isVideo: matchesFileFilter(row.name, FileFilter.videos),
+              loadThumbnail: loadThumbnail,
+              aspectRatio: aspects[row.id] ?? 1.0,
+              cellWidth: cell?.width,
+              cellHeight: cell?.height,
+              onAspectRatio: (ratio) =>
+                  rememberThumbnailAspect(ref, row.id, ratio),
+              heroTag: 'recent-${row.id}',
+              selecting: selecting,
+              selected: _selected.contains(row.id),
+              onTap: () => _onRowTap(row, gallery, galleryIndex, selecting),
+              onLongPress: () => _toggleSelected(row.id),
+            );
+          },
+        ),
       ),
     );
   }
@@ -1678,11 +1672,15 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     final aspects = ref.watch(thumbnailAspectProvider);
     final layoutWidth = (width - 8).clamp(0.0, double.infinity).toDouble();
     return [
-      for (final group in groups) ...[
-        _header(context, group),
+      for (var gi = 0; gi < groups.length; gi++) ...[
+        OrbitSliverReveal(
+          key: ValueKey('recent-header-${groups[gi].title}'),
+          delay: _stagger(gi),
+          sliver: _header(context, groups[gi]),
+        ),
         _gridSliver(
           context,
-          group,
+          groups[gi],
           columns,
           layoutWidth,
           sizes,
@@ -1691,10 +1689,15 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
           gallery,
           galleryIndex,
           selecting,
+          gi,
         ),
       ],
     ];
   }
+
+  // Date groups cascade in on first mount instead of popping on together.
+  Duration _stagger(int index) =>
+      Duration(milliseconds: (index * 40).clamp(0, 200));
 
   List<Widget> _listSlivers(
     BuildContext context,
@@ -1706,34 +1709,42 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     bool selecting,
   ) {
     return [
-      for (final group in groups) ...[
-        _header(context, group),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(
-            OrbitSpacing.page,
-            0,
-            OrbitSpacing.page,
-            OrbitSpacing.three,
-          ),
-          sliver: CleanSliverCard(
-            sliver: SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  if (index.isOdd) {
-                    return const CleanDivider(indent: 74);
-                  }
-                  final row = group.rows[index ~/ 2];
-                  return _row(
-                    context,
-                    row,
-                    sizes[row.id],
-                    loadThumbnail,
-                    gallery,
-                    galleryIndex,
-                    selecting,
-                  );
-                },
-                childCount: group.rows.length * 2 - 1,
+      for (var gi = 0; gi < groups.length; gi++) ...[
+        OrbitSliverReveal(
+          key: ValueKey('recent-header-${groups[gi].title}'),
+          delay: _stagger(gi),
+          sliver: _header(context, groups[gi]),
+        ),
+        OrbitSliverReveal(
+          key: ValueKey('recent-list-${groups[gi].title}'),
+          delay: _stagger(gi),
+          sliver: SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              OrbitSpacing.four,
+              0,
+              OrbitSpacing.four,
+              OrbitSpacing.two,
+            ),
+            sliver: OrbitCard.sliver(
+              sliver: SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
+                    if (index.isOdd) {
+                      return const OrbitRowDivider(indent: 68);
+                    }
+                    final row = groups[gi].rows[index ~/ 2];
+                    return _row(
+                      context,
+                      row,
+                      sizes[row.id],
+                      loadThumbnail,
+                      gallery,
+                      galleryIndex,
+                      selecting,
+                    );
+                  },
+                  childCount: groups[gi].rows.length * 2 - 1,
+                ),
               ),
             ),
           ),
@@ -1787,25 +1798,24 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
       type: MaterialType.transparency,
       child: Ink(
         color: selected ? OrbitColors.accentSoft : Colors.transparent,
-        child: InkWell(
+        child: OrbitPressable(
           key: ValueKey('recent-file-${row.id}'),
+          includeSemantics: false,
+          haptic: false,
+          scale: 0.985,
           onTap: () => _onRowTap(row, gallery, galleryIndex, selecting),
           onLongPress: () => _toggleSelected(row.id),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minHeight: CleanMetrics.rowMinHeight + 2,
-            ),
+            constraints: const BoxConstraints(minHeight: 60),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                CleanMetrics.rowHorizontalPadding - 2,
-                10,
-                OrbitSpacing.two,
-                10,
+              padding: const EdgeInsets.symmetric(
+                horizontal: OrbitSpacing.three,
+                vertical: OrbitSpacing.two,
               ),
               child: Row(
                 children: [
                   tile,
-                  const SizedBox(width: 14),
+                  const SizedBox(width: OrbitSpacing.three),
                   Expanded(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -1815,10 +1825,8 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                           row.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w500,
-                            color: OrbitColors.textPrimary,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
                             height: 1.3,
                           ),
                         ),
@@ -1827,11 +1835,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                           meta,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: orbitTabularStyle(
-                            theme.textTheme.bodySmall?.copyWith(
-                              color: OrbitColors.textSecondary,
-                            ),
-                          ),
+                          style: theme.textTheme.bodySmall,
                         ),
                       ],
                     ),
@@ -1841,11 +1845,7 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                       key: ValueKey('recent-menu-${row.id}'),
                       tooltip: l10n.libraryMoreActionsTooltip(row.name),
                       onPressed: () => _openMenu(row),
-                      icon: OrbitIcon(
-                        OrbitGlyph.more,
-                        size: 19,
-                        color: OrbitColors.textSecondary,
-                      ),
+                      icon: const OrbitIcon(OrbitGlyph.more, size: 20),
                     ),
                 ],
               ),
@@ -1876,32 +1876,21 @@ class _RecentTransfersButton extends ConsumerWidget {
     return Semantics(
       label: l10n.transfersTitle,
       button: true,
-      child: Material(
-        color: OrbitColors.settingsSubtleButton,
-        shape: CircleBorder(
-          side: BorderSide(color: OrbitColors.settingsCardBorder),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: IconButton(
-          key: const ValueKey('open-transfers'),
-          tooltip: l10n.transfersTitle,
-          constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-          padding: EdgeInsets.zero,
-          onPressed: () {
-            HapticFeedback.selectionClick();
-            ref.read(transfersOpenProvider.notifier).state = true;
-          },
-          icon: Badge(
-            isLabelVisible: active > 0,
-            backgroundColor: OrbitColors.accent,
-            textColor: OrbitColors.onAccent,
-            label: Text('$active'),
-            child: OrbitIcon(
-              OrbitGlyph.swapVert,
-              size: 20,
-              color: OrbitColors.textPrimary,
-            ),
-          ),
+      child: IconButton(
+        key: const ValueKey('open-transfers'),
+        tooltip: l10n.transfersTitle,
+        constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+        padding: EdgeInsets.zero,
+        onPressed: () {
+          HapticFeedback.selectionClick();
+          ref.read(transfersOpenProvider.notifier).state = true;
+        },
+        icon: Badge(
+          isLabelVisible: active > 0,
+          backgroundColor: OrbitColors.accent,
+          textColor: OrbitColors.onAccent,
+          label: Text('$active'),
+          child: const OrbitIcon(OrbitGlyph.swapVert, size: 21),
         ),
       ),
     );

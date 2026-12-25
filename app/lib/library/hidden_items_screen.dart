@@ -7,12 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
-import '../ui/clean_surfaces.dart';
 import '../ui/components.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
-import 'category_screen.dart';
 import 'favorites_store.dart';
 
 /// Lists nodes hidden from the library with a one-tap Unhide action.
@@ -68,130 +66,128 @@ class _HiddenItemsScreenState extends ConsumerState<HiddenItemsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    Theme.of(context);
     final l10n = context.l10n;
     final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
     final items = [..._nodes]..sort((a, b) {
         final byKind = a.kind.compareTo(b.kind);
         return byKind != 0 ? byKind : a.name.compareTo(b.name);
       });
-    return CleanPageScaffold(
+    return Scaffold(
       key: const ValueKey('hidden-items-screen'),
-      title: l10n.hiddenItemsTitle,
-      body: !_loaded
-          ? const Center(child: OrbitLoadingBlock())
-          : items.isEmpty
-              ? CleanEmptyCard(
-                  glyph: OrbitGlyph.visibilityOff,
-                  title: l10n.hiddenEmptyTitle,
-                  body: l10n.hiddenEmptyBody,
+      backgroundColor: OrbitColors.background,
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: l10n.actionBack,
+          icon: const OrbitIcon(OrbitGlyph.back),
+          onPressed: () {
+            HapticFeedback.selectionClick();
+            Navigator.of(context).maybePop();
+          },
+        ),
+        title: Text(l10n.hiddenItemsTitle),
+      ),
+      body: SafeArea(
+        top: false,
+        child: OrbitContentSwitcher(
+          child: !_loaded
+              ? const Center(
+                  key: ValueKey('hidden-loading'),
+                  child: OrbitLoadingBlock(),
                 )
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    final inset = cleanContentInset(constraints.maxWidth);
-                    return CustomScrollView(
-                      slivers: [
-                        SliverPadding(
-                          padding: EdgeInsets.fromLTRB(
-                            OrbitSpacing.page + inset,
-                            4,
-                            OrbitSpacing.page + inset,
-                            36,
-                          ),
-                          sliver: CleanSliverCard(
-                            sliver: SliverList(
-                              delegate: SliverChildBuilderDelegate(
-                                (context, index) {
-                                  if (index.isOdd) {
-                                    return const CleanDivider(indent: 74);
-                                  }
-                                  return _row(
-                                    context,
-                                    items[index ~/ 2],
-                                    loadThumbnail,
-                                  );
-                                },
-                                childCount: items.length * 2 - 1,
-                              ),
+              : items.isEmpty
+                  ? OrbitEmptyState(
+                      key: const ValueKey('hidden-empty'),
+                      glyph: OrbitGlyph.visibilityOff,
+                      title: l10n.hiddenEmptyTitle,
+                      body: l10n.hiddenEmptyBody,
+                    )
+                  : ListView.builder(
+                      key: const ValueKey('hidden-content'),
+                      padding: const EdgeInsets.fromLTRB(
+                        OrbitSpacing.two,
+                        OrbitSpacing.two,
+                        OrbitSpacing.two,
+                        OrbitSpacing.six,
+                      ),
+                      itemCount: items.length,
+                      itemBuilder: (context, index) {
+                        final row = items[index];
+                        final folder = row.kind == 0;
+                        final unhiding = _unhiding.contains(row.id);
+                        return ConstrainedBox(
+                          key: ValueKey('hidden-item-${row.id}'),
+                          constraints: const BoxConstraints(minHeight: 60),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: OrbitSpacing.two,
+                              vertical: OrbitSpacing.two,
+                            ),
+                            child: Row(
+                              children: [
+                                if (folder)
+                                  TypeTile(
+                                    name: row.name,
+                                    folder: true,
+                                    size: 44,
+                                  )
+                                else
+                                  FileTile(
+                                    nodeId: row.id,
+                                    name: row.name,
+                                    size: 44,
+                                    loadThumbnail: loadThumbnail,
+                                  ),
+                                const SizedBox(width: OrbitSpacing.three),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        row.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyLarge
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        folder
+                                            ? l10n.commonFolder
+                                            : l10n.hiddenItemSubtitle,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: OrbitSpacing.two),
+                                TextButton(
+                                  key: ValueKey('unhide-${row.id}'),
+                                  onPressed:
+                                      unhiding ? null : () => _unhide(row),
+                                  child: unhiding
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : Text(l10n.hiddenUnhideButton),
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-    );
-  }
-
-  Widget _row(
-    BuildContext context,
-    NodeRow row,
-    ThumbnailLoader loadThumbnail,
-  ) {
-    final l10n = context.l10n;
-    final folder = row.kind == 0;
-    final unhiding = _unhiding.contains(row.id);
-    return ConstrainedBox(
-      key: ValueKey('hidden-item-${row.id}'),
-      constraints:
-          const BoxConstraints(minHeight: CleanMetrics.rowMinHeight + 2),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          CleanMetrics.rowHorizontalPadding - 2,
-          10,
-          OrbitSpacing.two,
-          10,
-        ),
-        child: Row(
-          children: [
-            if (folder)
-              TypeTile(name: row.name, folder: true, size: 44)
-            else
-              FileTile(
-                nodeId: row.id,
-                name: row.name,
-                size: 44,
-                loadThumbnail: loadThumbnail,
-              ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    row.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w500,
-                          color: OrbitColors.textPrimary,
-                        ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    folder ? l10n.commonFolder : l10n.hiddenItemSubtitle,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: OrbitColors.textSecondary,
-                        ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: OrbitSpacing.two),
-            TextButton(
-              key: ValueKey('unhide-${row.id}'),
-              onPressed: unhiding ? null : () => _unhide(row),
-              child: unhiding
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Text(l10n.hiddenUnhideButton),
-            ),
-          ],
+                        );
+                      },
+                    ),
         ),
       ),
     );
