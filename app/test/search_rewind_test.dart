@@ -234,6 +234,8 @@ void main() {
     await app.service.createFolder(null, 'Archive');
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const ValueKey('collection-folders')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('More actions for Archive'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
@@ -375,6 +377,8 @@ void main() {
     await app.service.rename(alpha, 'Beta');
     await app.service.delete(gone);
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('collection-folders')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Docs'));
     await tester.pumpAndSettle();
     final before = (await app.service.operations()).length;
@@ -422,17 +426,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('search-clear')));
     await tester.pumpAndSettle();
-    expect(find.text('Recent searches'), findsOneWidget);
-    expect(find.widgetWithText(ActionChip, 'notes'), findsOneWidget);
+    expect(find.text('You might be looking for'), findsOneWidget);
+    expect(find.text('notes'), findsOneWidget);
 
     await tester.pageBack();
     await tester.pumpAndSettle();
     await _openSearch(tester);
-    expect(find.widgetWithText(ActionChip, 'notes'), findsOneWidget);
+    expect(find.text('notes'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('search-recent-clear')));
     await tester.pumpAndSettle();
-    expect(find.text('Recent searches'), findsNothing);
+    expect(find.text('notes'), findsNothing);
     expect(await app.db.recentSearches(), isEmpty);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -466,7 +470,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('search-scope-vault')), findsOneWidget);
+    expect(find.byKey(const ValueKey('search-scope-vault')), findsNothing);
     expect(find.byKey(const ValueKey('search-scope-folder')), findsOneWidget);
 
     await _search(tester, 'report');
@@ -481,7 +485,7 @@ void main() {
     expect(find.byKey(ValueKey('search-result-$rootReport')), findsNothing);
     expect(find.text('1 result'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('search-scope-vault')));
+    await tester.tap(find.byKey(const ValueKey('search-scope-folder')));
     await tester.pumpAndSettle();
     await _search(tester, 'photo');
     expect(find.byKey(ValueKey('search-result-$photo')), findsOneWidget);

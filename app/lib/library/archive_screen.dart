@@ -346,7 +346,9 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
           child: OutlinedButton(
             key: const ValueKey('archive-open-library'),
             style: OutlinedButton.styleFrom(
+              backgroundColor: OrbitColors.settingsSubtleButton,
               foregroundColor: OrbitColors.textPrimary,
+              disabledForegroundColor: OrbitColors.textSecondary,
               side: BorderSide(color: OrbitColors.settingsCardBorder),
               shape: const StadiumBorder(),
             ),
@@ -360,17 +362,15 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
 
   Widget _errorView(Object error) {
     final l10n = context.l10n;
-    return SingleChildScrollView(
-      child: CleanEmptyCard(
-        key: const ValueKey('archive-error'),
-        glyph: OrbitGlyph.alert,
-        iconColor: OrbitColors.danger,
-        title: l10n.archiveOpenFailedTitle,
-        body: _describeError(error, l10n),
-        primaryKey: const ValueKey('archive-retry'),
-        primaryLabel: l10n.actionRetry,
-        onPrimary: _retry,
-      ),
+    return CleanEmptyCard(
+      key: const ValueKey('archive-error'),
+      glyph: OrbitGlyph.alert,
+      iconColor: OrbitColors.danger,
+      title: l10n.archiveOpenFailedTitle,
+      body: _describeError(error, l10n),
+      primaryKey: const ValueKey('archive-retry'),
+      primaryLabel: l10n.actionRetry,
+      onPrimary: _retry,
     );
   }
 
@@ -408,6 +408,8 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
               style: FilledButton.styleFrom(
                 backgroundColor: OrbitColors.settingsCta,
                 foregroundColor: OrbitColors.settingsCtaForeground,
+                disabledBackgroundColor: OrbitColors.settingsSubtleButton,
+                disabledForegroundColor: OrbitColors.textSecondary,
                 shape: const StadiumBorder(),
                 minimumSize: const Size.fromHeight(48),
                 padding: const EdgeInsets.symmetric(
@@ -424,7 +426,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                       height: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: OrbitColors.settingsCtaForeground,
+                        color: OrbitColors.textSecondary,
                       ),
                     )
                   else

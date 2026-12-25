@@ -451,7 +451,7 @@ void main() {
     final phrase = encodePhrase(key);
     key.fillRange(0, key.length, 0);
 
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await openSettingsTab(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-security-nav')));
     await tester.pumpAndSettle();

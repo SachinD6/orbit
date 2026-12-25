@@ -1030,10 +1030,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchEmptyBody => 'Type a name to search. Matching stays on this phone.';
 
   @override
-  String get utilitiesTitle => 'Utilities';
+  String get searchRecent => 'Recent searches';
 
   @override
-  String get searchRecent => 'Recent searches';
+  String get searchSuggestionsTitle => 'You might be looking for';
+
+  @override
+  String get searchFiltersTitle => 'Filters';
+
+  @override
+  String get searchByNameOnly => 'Search by name only';
+
+  @override
+  String get utilitiesTitle => 'Utilities';
 
   @override
   String get searchFailedTitle => 'Could not search.';
@@ -2537,5 +2546,40 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String trashDeletedOn(String date) {
     return 'Deleted $date';
+  }
+
+  @override
+  String get homeFoldersTitle => 'Folders';
+
+  @override
+  String get welcomeSlide2Title => 'Your cloud. Zero middlemen.';
+
+  @override
+  String get welcomeSlide2Body => 'Files live in your own private Telegram channel, encrypted before they ever leave your phone.';
+
+  @override
+  String get welcomeSlide3Title => 'Only you hold the key';
+
+  @override
+  String get welcomeSlide3Body => 'Save your 24 words once to open your vault on any phone. Nobody else can reset them.';
+
+  @override
+  String transfersSummaryLive(int active, int total) {
+    return '$active/$total live';
+  }
+
+  @override
+  String transfersSummaryQueued(int count) {
+    return '$count queued';
+  }
+
+  @override
+  String transfersSummaryIssue(int count) {
+    return '$count issue';
+  }
+
+  @override
+  String transfersSummaryDone(int count) {
+    return '$count done';
   }
 }

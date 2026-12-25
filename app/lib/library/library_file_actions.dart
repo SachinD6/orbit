@@ -150,14 +150,14 @@ Future<void> openNodeActionSheet({
     case FileAction.history:
       if (!context.mounted) return;
       await Navigator.of(context).push<void>(
-        OrbitPageRoute(
+        MaterialPageRoute(
           builder: (_) => NodeHistoryScreen(nodeId: row.id, name: row.name),
         ),
       );
     case FileAction.archive:
       if (!context.mounted) return;
       await Navigator.of(context).push<void>(
-        OrbitPageRoute(
+        MaterialPageRoute(
           builder: (_) => ArchiveScreen(
             nodeId: row.id,
             name: row.name,

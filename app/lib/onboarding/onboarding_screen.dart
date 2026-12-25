@@ -222,7 +222,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.of(context).disableAnimations;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: orbitOverlayStyle(dark: OrbitColors.isDark),
+      value: orbitOverlayStyle(dark: OrbitColors.isDark).copyWith(
+        systemNavigationBarColor: OrbitColors.settingsBackground,
+      ),
       child: Theme(
         data: orbitOnboardingTheme(),
         child: PopScope<Object?>(
@@ -231,7 +233,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             if (!didPop) _back();
           },
           child: Scaffold(
-            backgroundColor: OrbitColors.background,
+            backgroundColor: OrbitColors.settingsBackground,
             body: SafeArea(
               child: LayoutBuilder(
                 builder: (context, constraints) => SingleChildScrollView(
@@ -241,42 +243,46 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     horizontal: OrbitSpacing.five,
                     vertical: OrbitSpacing.five,
                   ),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight - OrbitSpacing.five * 2,
-                      maxWidth: 520,
-                    ),
-                    child: IntrinsicHeight(
-                      child: AnimatedSwitcher(
-                        duration: OrbitMotion.duration(
-                          context,
-                          OrbitMotion.medium,
-                        ),
-                        switchInCurve: OrbitMotion.emphasizedDecelerate,
-                        switchOutCurve: OrbitMotion.emphasizedAccelerate,
-                        layoutBuilder: (current, previous) => Stack(
-                          alignment: Alignment.topCenter,
-                          children: [
-                            ...previous,
-                            if (current != null) current,
-                          ],
-                        ),
-                        transitionBuilder: (child, animation) {
-                          if (reduceMotion) return child;
-                          return FadeTransition(
-                            opacity: animation,
-                            child: SlideTransition(
-                              position: Tween<Offset>(
-                                begin: const Offset(0, 0.025),
-                                end: Offset.zero,
-                              ).animate(animation),
-                              child: child,
-                            ),
-                          );
-                        },
-                        child: KeyedSubtree(
-                          key: ValueKey(_step),
-                          child: _buildStep(),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight:
+                            constraints.maxHeight - OrbitSpacing.five * 2,
+                        maxWidth: 520,
+                      ),
+                      child: IntrinsicHeight(
+                        child: AnimatedSwitcher(
+                          duration: OrbitMotion.duration(
+                            context,
+                            OrbitMotion.medium,
+                          ),
+                          switchInCurve: OrbitMotion.emphasizedDecelerate,
+                          switchOutCurve: OrbitMotion.emphasizedAccelerate,
+                          layoutBuilder: (current, previous) => Stack(
+                            alignment: Alignment.topCenter,
+                            children: [
+                              ...previous,
+                              if (current != null) current,
+                            ],
+                          ),
+                          transitionBuilder: (child, animation) {
+                            if (reduceMotion) return child;
+                            return FadeTransition(
+                              opacity: animation,
+                              child: SlideTransition(
+                                position: Tween<Offset>(
+                                  begin: const Offset(0, 0.025),
+                                  end: Offset.zero,
+                                ).animate(animation),
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: KeyedSubtree(
+                            key: ValueKey(_step),
+                            child: _buildStep(),
+                          ),
                         ),
                       ),
                     ),

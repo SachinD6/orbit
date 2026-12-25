@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/library/storage_screen.dart';
+import 'package:orbit/library/trash_screen.dart';
 import 'package:orbit/ui/format.dart';
 import 'package:orbit/vault/media_thumbnail_bridge.dart';
 
@@ -177,6 +178,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('storage-duplicates')), findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    await stopUi(tester);
+  });
+
+  testWidgets('tapping In Trash opens the Trash screen', (tester) async {
+    final app = await startUi(tester);
+    final gone = await app.service.importFile(
+      null,
+      'old.bin',
+      List<int>.filled(70, 11),
+    );
+    await app.service.delete(gone);
+    await tester.pumpAndSettle();
+    await _openStorage(tester);
+
+    await tester.tap(find.byKey(const ValueKey('storage-trash')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TrashScreen), findsOneWidget);
 
     await stopUi(tester);
   });

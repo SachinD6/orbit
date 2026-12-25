@@ -1999,17 +1999,35 @@ abstract class AppLocalizations {
   /// **'Type a name to search. Matching stays on this phone.'**
   String get searchEmptyBody;
 
-  /// No description provided for @utilitiesTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Utilities'**
-  String get utilitiesTitle;
-
   /// No description provided for @searchRecent.
   ///
   /// In en, this message translates to:
   /// **'Recent searches'**
   String get searchRecent;
+
+  /// No description provided for @searchSuggestionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'You might be looking for'**
+  String get searchSuggestionsTitle;
+
+  /// No description provided for @searchFiltersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Filters'**
+  String get searchFiltersTitle;
+
+  /// No description provided for @searchByNameOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by name only'**
+  String get searchByNameOnly;
+
+  /// No description provided for @utilitiesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Utilities'**
+  String get utilitiesTitle;
 
   /// No description provided for @searchFailedTitle.
   ///
@@ -4686,6 +4704,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Deleted {date}'**
   String trashDeletedOn(String date);
+
+  /// No description provided for @homeFoldersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Folders'**
+  String get homeFoldersTitle;
+
+  /// No description provided for @welcomeSlide2Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Your cloud. Zero middlemen.'**
+  String get welcomeSlide2Title;
+
+  /// No description provided for @welcomeSlide2Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Files live in your own private Telegram channel, encrypted before they ever leave your phone.'**
+  String get welcomeSlide2Body;
+
+  /// No description provided for @welcomeSlide3Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Only you hold the key'**
+  String get welcomeSlide3Title;
+
+  /// No description provided for @welcomeSlide3Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Save your 24 words once to open your vault on any phone. Nobody else can reset them.'**
+  String get welcomeSlide3Body;
+
+  /// No description provided for @transfersSummaryLive.
+  ///
+  /// In en, this message translates to:
+  /// **'{active}/{total} live'**
+  String transfersSummaryLive(int active, int total);
+
+  /// No description provided for @transfersSummaryQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} queued'**
+  String transfersSummaryQueued(int count);
+
+  /// No description provided for @transfersSummaryIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} issue'**
+  String transfersSummaryIssue(int count);
+
+  /// No description provided for @transfersSummaryDone.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} done'**
+  String transfersSummaryDone(int count);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

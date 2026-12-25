@@ -91,82 +91,93 @@ class ViewerOverflowMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     void select(ViewerAction action) => Navigator.of(context).pop(action);
-    return Material(
-      key: const ValueKey('viewer-actions-sheet'),
-      color: OrbitColors.settingsCard,
-      shape: RoundedRectangleBorder(
+    return DecoratedBox(
+      decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(CleanMetrics.cardRadius),
-        side: BorderSide(color: OrbitColors.settingsCardBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.28),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
-      clipBehavior: Clip.antiAlias,
-      elevation: 8,
-      shadowColor: Colors.black.withOpacity(0.4),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          minWidth: 256,
-          maxWidth: 288,
-          maxHeight: MediaQuery.sizeOf(context).height * 0.68,
+      child: Material(
+        key: const ValueKey('viewer-actions-sheet'),
+        color: OrbitColors.settingsCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(CleanMetrics.cardRadius),
+          side: BorderSide(color: OrbitColors.settingsCardBorder),
         ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: IntrinsicWidth(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CleanRow(
-                  key: const ValueKey('viewer-action-details'),
-                  glyph: OrbitGlyph.details,
-                  title: l10n.actionDetails,
-                  showChevron: false,
-                  onTap: () => select(ViewerAction.details),
-                ),
-                CleanRow(
-                  key: const ValueKey('viewer-action-rename'),
-                  glyph: OrbitGlyph.edit,
-                  title: l10n.actionRename,
-                  showChevron: false,
-                  onTap: () => select(ViewerAction.rename),
-                ),
-                const CleanDivider(),
-                CleanRow(
-                  key: const ValueKey('viewer-action-save'),
-                  glyph: OrbitGlyph.download,
-                  title: l10n.librarySaveCopy,
-                  showChevron: false,
-                  onTap: () => select(ViewerAction.saveCopy),
-                ),
-                CleanRow(
-                  key: const ValueKey('viewer-action-share'),
-                  glyph: OrbitGlyph.share,
-                  title: l10n.actionShare,
-                  showChevron: false,
-                  onTap: () => select(ViewerAction.share),
-                ),
-                CleanRow(
-                  key: const ValueKey('viewer-action-open'),
-                  glyph: OrbitGlyph.openInNew,
-                  title: l10n.actionOpenWith,
-                  showChevron: false,
-                  onTap: () => select(ViewerAction.openWith),
-                ),
-                CleanRow(
-                  key: const ValueKey('viewer-action-history'),
-                  glyph: OrbitGlyph.history,
-                  title: l10n.actionHistory,
-                  showChevron: false,
-                  onTap: () => select(ViewerAction.history),
-                ),
-                const CleanDivider(),
-                CleanRow(
-                  key: const ValueKey('viewer-action-delete'),
-                  glyph: OrbitGlyph.trash,
-                  title: l10n.actionDelete,
-                  showChevron: false,
-                  destructive: true,
-                  onTap: () => select(ViewerAction.delete),
-                ),
-              ],
+        clipBehavior: Clip.antiAlias,
+        elevation: 0,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: 256,
+            maxWidth: 288,
+            maxHeight: MediaQuery.sizeOf(context).height * 0.68,
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: IntrinsicWidth(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CleanRow(
+                    key: const ValueKey('viewer-action-details'),
+                    glyph: OrbitGlyph.details,
+                    title: l10n.actionDetails,
+                    showChevron: false,
+                    onTap: () => select(ViewerAction.details),
+                  ),
+                  CleanRow(
+                    key: const ValueKey('viewer-action-rename'),
+                    glyph: OrbitGlyph.edit,
+                    title: l10n.actionRename,
+                    showChevron: false,
+                    onTap: () => select(ViewerAction.rename),
+                  ),
+                  const CleanDivider(),
+                  CleanRow(
+                    key: const ValueKey('viewer-action-save'),
+                    glyph: OrbitGlyph.download,
+                    title: l10n.librarySaveCopy,
+                    showChevron: false,
+                    onTap: () => select(ViewerAction.saveCopy),
+                  ),
+                  CleanRow(
+                    key: const ValueKey('viewer-action-share'),
+                    glyph: OrbitGlyph.share,
+                    title: l10n.actionShare,
+                    showChevron: false,
+                    onTap: () => select(ViewerAction.share),
+                  ),
+                  CleanRow(
+                    key: const ValueKey('viewer-action-open'),
+                    glyph: OrbitGlyph.openInNew,
+                    title: l10n.actionOpenWith,
+                    showChevron: false,
+                    onTap: () => select(ViewerAction.openWith),
+                  ),
+                  CleanRow(
+                    key: const ValueKey('viewer-action-history'),
+                    glyph: OrbitGlyph.history,
+                    title: l10n.actionHistory,
+                    showChevron: false,
+                    onTap: () => select(ViewerAction.history),
+                  ),
+                  const CleanDivider(),
+                  CleanRow(
+                    key: const ValueKey('viewer-action-delete'),
+                    glyph: OrbitGlyph.trash,
+                    title: l10n.actionDelete,
+                    showChevron: false,
+                    destructive: true,
+                    onTap: () => select(ViewerAction.delete),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -299,33 +310,31 @@ class ViewerDetailsSheet extends StatelessWidget {
                                 Positioned(
                                   top: 0,
                                   right: 0,
-                                  child: IconButton(
-                                    key:
-                                        const ValueKey('viewer-details-rename'),
-                                    tooltip: l10n.actionRename,
-                                    onPressed: () =>
-                                        Navigator.of(context).pop(true),
-                                    constraints: const BoxConstraints.tightFor(
-                                      width: 48,
-                                      height: 48,
-                                    ),
-                                    padding: EdgeInsets.zero,
-                                    style: IconButton.styleFrom(
-                                      tapTargetSize:
-                                          MaterialTapTargetSize.shrinkWrap,
-                                    ),
-                                    icon: Container(
-                                      width: 36,
-                                      height: 36,
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: OrbitColors.settingsSubtleButton,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: OrbitColors.settingsCardBorder,
-                                        ),
+                                  child: Material(
+                                    color: OrbitColors.settingsSubtleButton,
+                                    shape: CircleBorder(
+                                      side: BorderSide(
+                                        color: OrbitColors.settingsCardBorder,
                                       ),
-                                      child: OrbitIcon(
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: IconButton(
+                                      key: const ValueKey(
+                                          'viewer-details-rename'),
+                                      tooltip: l10n.actionRename,
+                                      onPressed: () =>
+                                          Navigator.of(context).pop(true),
+                                      constraints:
+                                          const BoxConstraints.tightFor(
+                                        width: 36,
+                                        height: 36,
+                                      ),
+                                      padding: EdgeInsets.zero,
+                                      style: IconButton.styleFrom(
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      icon: OrbitIcon(
                                         OrbitGlyph.edit,
                                         size: 16,
                                         color: OrbitColors.textPrimary,

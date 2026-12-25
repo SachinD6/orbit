@@ -125,6 +125,7 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final l10n = context.l10n;
     final report = _report;
     final total = report?.parts.length ?? 0;
@@ -185,6 +186,18 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                 key: const ValueKey('health-scan'),
                 outlined: true,
                 busy: _scanning,
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: OrbitColors.settingsSubtleButton,
+                  foregroundColor: OrbitColors.textPrimary,
+                  disabledForegroundColor: OrbitColors.textSecondary,
+                  side: BorderSide(color: OrbitColors.settingsCardBorder),
+                  shape: const StadiumBorder(),
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 22,
+                    vertical: 11,
+                  ),
+                ),
                 onPressed: _scanning ? null : _scan,
                 child: Text(
                   _scanning ? l10n.healthScanningButton : l10n.healthScanAgain,
@@ -249,13 +262,44 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
                     ),
               ),
               const SizedBox(height: 14),
-              OrbitBusyButton(
+              FilledButton(
                 key: const ValueKey('health-repair'),
-                busy: _repairing,
+                style: FilledButton.styleFrom(
+                  backgroundColor: OrbitColors.settingsCta,
+                  foregroundColor: OrbitColors.settingsCtaForeground,
+                  disabledBackgroundColor: OrbitColors.settingsSubtleButton,
+                  disabledForegroundColor: OrbitColors.textSecondary,
+                  shape: const StadiumBorder(),
+                  minimumSize: const Size.fromHeight(48),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: OrbitSpacing.four,
+                    vertical: OrbitSpacing.three,
+                  ),
+                ),
                 onPressed: _scanning || _repairing ? null : _repair,
-                child: Text(
-                  _repairing ? l10n.healthRepairing : l10n.healthRepairButton,
-                  textAlign: TextAlign.center,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (_repairing) ...[
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: OrbitColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(
+                      child: Text(
+                        _repairing
+                            ? l10n.healthRepairing
+                            : l10n.healthRepairButton,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -325,21 +369,27 @@ class _HealthRing extends StatelessWidget {
                 track: OrbitColors.settingsDivider,
               ),
               child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      value == null ? '—' : '$value%',
-                      style: orbitTabularStyle(
-                        Theme.of(context).textTheme.displaySmall,
-                      ),
+                child: Padding(
+                  padding: const EdgeInsets.all(22),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          value == null ? '—' : '$value%',
+                          style: orbitTabularStyle(
+                            Theme.of(context).textTheme.displaySmall,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          l10n.healthVerified,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      l10n.healthVerified,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -458,6 +508,7 @@ class _IssueRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final l10n = context.l10n;
     final missing = issue.status == PartHealthStatus.missing;
     final color = missing ? OrbitColors.danger : OrbitColors.warning;

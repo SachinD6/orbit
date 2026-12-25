@@ -1485,35 +1485,26 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
         darkChrome ? OrbitViewerColors.divider : OrbitColors.settingsCardBorder;
     final iconColor =
         darkChrome ? OrbitViewerColors.text : OrbitColors.textPrimary;
-    // 48dp hit target with the smaller drawn circle centered inside,
-    // matching the filmstrip arrow pattern.
-    return IconButton(
-      key: key,
-      tooltip: tooltip,
-      onPressed: onPressed,
-      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-      padding: EdgeInsets.zero,
-      style: IconButton.styleFrom(
-        shape: const CircleBorder(),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-      icon: Container(
-        width: size,
-        height: size,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: fill,
-          shape: BoxShape.circle,
-          border: Border.all(color: border),
+    return Material(
+      color: fill,
+      shape: CircleBorder(side: BorderSide(color: border)),
+      clipBehavior: Clip.antiAlias,
+      child: IconButton(
+        key: key,
+        tooltip: tooltip,
+        onPressed: onPressed,
+        constraints: BoxConstraints.tightFor(width: size, height: size),
+        padding: EdgeInsets.zero,
+        style: IconButton.styleFrom(
+          shape: const CircleBorder(),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
-        child: busy
+        icon: busy
             ? SizedBox(
                 width: 20,
                 height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: iconColor,
-                ),
+                child:
+                    CircularProgressIndicator(strokeWidth: 2, color: iconColor),
               )
             : OrbitIcon(
                 glyph,

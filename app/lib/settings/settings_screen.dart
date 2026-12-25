@@ -15,7 +15,6 @@ import '../library/trash_screen.dart';
 import '../main.dart';
 import '../onboarding/telegram_signin_screen.dart';
 import '../security/app_lock_store.dart';
-import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/gallery.dart';
 import '../ui/locale_store.dart';
@@ -141,18 +140,41 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.only(top: 6, bottom: 20),
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        l10n.tabSettings,
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontSize: 21,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.3,
-                              color: OrbitColors.textPrimary,
+                    child: Row(
+                      children: [
+                        IconButton(
+                          key: const ValueKey('settings-back-home'),
+                          tooltip: l10n.actionBack,
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            ref.read(selectedTabProvider.notifier).state = 0;
+                          },
+                          icon: OrbitIcon(
+                            OrbitGlyph.chevronLeft,
+                            size: 24,
+                            color: OrbitColors.textPrimary,
+                          ),
+                        ),
+                        Expanded(
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              l10n.tabSettings,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleLarge
+                                  ?.copyWith(
+                                    fontSize: 21,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.3,
+                                    color: OrbitColors.textPrimary,
+                                  ),
                             ),
-                      ),
+                          ),
+                        ),
+                        const SizedBox(width: 48),
+                      ],
                     ),
                   ),
                   _SettingsGroupCard(
@@ -447,10 +469,13 @@ class _AccentPreviewCard extends StatelessWidget {
       color: OrbitColors.settingsCard,
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
-      child: OrbitPressable(
-        borderRadius: BorderRadius.circular(20),
-        includeSemantics: false,
-        onTap: onTap,
+      child: InkWell(
+        onTap: onTap == null
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                onTap!();
+              },
         child: AnimatedContainer(
           duration: OrbitMotion.duration(context, OrbitMotion.fast),
           padding: const EdgeInsets.all(12),
@@ -1726,10 +1751,11 @@ class _SettingsRow extends StatelessWidget {
       ),
     );
     if (onTap == null || busy) return content;
-    return OrbitPressable(
-      includeSemantics: false,
-      scale: 0.985,
-      onTap: onTap,
+    return InkWell(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap!();
+      },
       child: content,
     );
   }
@@ -1760,9 +1786,7 @@ class _SettingsSwitchRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final interactive = enabled && !busy;
-    return OrbitPressable(
-      includeSemantics: false,
-      scale: 0.985,
+    return InkWell(
       onTap: interactive ? () => onChanged(!value) : null,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: _settingsRowMinHeight),
@@ -1836,9 +1860,7 @@ class _SettingsPrivacyToggleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return OrbitPressable(
-      includeSemantics: false,
-      scale: 0.985,
+    return InkWell(
       onTap: busy ? null : () => onChanged(!value),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
@@ -1978,12 +2000,15 @@ class _ReferenceSegmentedControl<T> extends StatelessWidget {
       selected: selected,
       enabled: enabled,
       inMutuallyExclusiveGroup: true,
-      child: OrbitPressable(
+      child: InkWell(
         key: option.key,
         borderRadius: BorderRadius.circular(10),
-        includeSemantics: false,
-        scale: 0.97,
-        onTap: enabled ? () => onSelected(option.value) : null,
+        onTap: enabled
+            ? () {
+                HapticFeedback.selectionClick();
+                onSelected(option.value);
+              }
+            : null,
         child: AnimatedContainer(
           duration: OrbitMotion.duration(context, OrbitMotion.fast),
           curve: OrbitMotion.emphasized,

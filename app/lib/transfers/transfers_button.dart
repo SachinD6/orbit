@@ -30,25 +30,24 @@ class TransfersButton extends ConsumerWidget {
     return Semantics(
       label: l10n.transfersTitle,
       button: true,
-      child: Material(
-        color: OrbitColors.surface,
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: IconButton(
-          key: const ValueKey('open-transfers'),
-          tooltip: l10n.transfersTitle,
-          constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-          padding: EdgeInsets.zero,
-          onPressed: () {
-            HapticFeedback.selectionClick();
-            ref.read(transfersOpenProvider.notifier).state = true;
-          },
-          icon: Badge(
-            isLabelVisible: active > 0,
-            backgroundColor: OrbitColors.accent,
-            textColor: OrbitColors.onAccent,
-            label: Text('$active'),
-            child: const OrbitIcon(OrbitGlyph.swapVert, size: 21),
+      child: IconButton(
+        key: const ValueKey('open-transfers'),
+        tooltip: l10n.transfersTitle,
+        constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+        padding: EdgeInsets.zero,
+        onPressed: () {
+          HapticFeedback.selectionClick();
+          ref.read(transfersOpenProvider.notifier).state = true;
+        },
+        icon: Badge(
+          isLabelVisible: active > 0,
+          backgroundColor: OrbitColors.accent,
+          textColor: OrbitColors.onAccent,
+          label: Text('$active'),
+          child: OrbitIcon(
+            OrbitGlyph.swapVert,
+            size: 24,
+            color: OrbitColors.textPrimary,
           ),
         ),
       ),

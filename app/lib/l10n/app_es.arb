@@ -317,8 +317,11 @@
   "searchClearTooltip": "Borrar búsqueda",
   "searchEmptyTitle": "Busca en tu bóveda",
   "searchEmptyBody": "Escribe un nombre para buscar. La búsqueda se queda en este teléfono.",
-  "utilitiesTitle": "Utilidades",
   "searchRecent": "Búsquedas recientes",
+  "searchSuggestionsTitle": "Quizás estés buscando",
+  "searchFiltersTitle": "Filtros",
+  "searchByNameOnly": "Buscar solo por nombre",
+  "utilitiesTitle": "Utilidades",
   "searchFailedTitle": "No se pudo buscar.",
   "searchFailedBody": "Inténtalo de nuevo en un momento.",
   "searchNoMatchesTitle": "Sin coincidencias.",
@@ -764,5 +767,14 @@
   "shareLimitExceeded": "Puedes compartir hasta 50 archivos a la vez.",
   "shareOrbitFilesTitle": "Compartir archivos de Orbit",
   "sharePrepareFailed": "No se pudo preparar ese archivo para compartir.",
-  "trashDeletedOn": "Eliminado el {date}"
+  "trashDeletedOn": "Eliminado el {date}",
+  "homeFoldersTitle": "Carpetas",
+  "welcomeSlide2Title": "Tu nube. Sin intermediarios.",
+  "welcomeSlide2Body": "Tus archivos viven en tu propio canal privado de Telegram, cifrados antes de salir de tu teléfono.",
+  "welcomeSlide3Title": "Solo tú tienes la llave",
+  "welcomeSlide3Body": "Guarda tus 24 palabras una vez para abrir tu bóveda en cualquier teléfono. Nadie más puede restablecerlas.",
+  "transfersSummaryLive": "{active}/{total} activos",
+  "transfersSummaryQueued": "{count} en cola",
+  "transfersSummaryIssue": "{count} con error",
+  "transfersSummaryDone": "{count} listos"
 }

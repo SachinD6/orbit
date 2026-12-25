@@ -1030,10 +1030,19 @@ class AppLocalizationsHi extends AppLocalizations {
   String get searchEmptyBody => 'खोजने के लिए नाम लिखें। मिलान इसी फ़ोन पर रहता है।';
 
   @override
-  String get utilitiesTitle => 'उपयोगिताएँ';
+  String get searchRecent => 'हालिया खोजें';
 
   @override
-  String get searchRecent => 'हालिया खोजें';
+  String get searchSuggestionsTitle => 'आप शायद यह ढूंढ रहे हों';
+
+  @override
+  String get searchFiltersTitle => 'फ़िल्टर';
+
+  @override
+  String get searchByNameOnly => 'केवल नाम से खोजें';
+
+  @override
+  String get utilitiesTitle => 'उपयोगिताएँ';
 
   @override
   String get searchFailedTitle => 'खोज नहीं हो सकी।';
@@ -2537,5 +2546,40 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String trashDeletedOn(String date) {
     return 'हटाया गया $date';
+  }
+
+  @override
+  String get homeFoldersTitle => 'फ़ोल्डर';
+
+  @override
+  String get welcomeSlide2Title => 'आपका क्लाउड। बिना किसी बिचौलिए के।';
+
+  @override
+  String get welcomeSlide2Body => 'फ़ाइलें आपके अपने निजी Telegram चैनल में रहती हैं और फ़ोन से निकलने से पहले ही एन्क्रिप्ट हो जाती हैं।';
+
+  @override
+  String get welcomeSlide3Title => 'चाबी केवल आपके पास है';
+
+  @override
+  String get welcomeSlide3Body => 'किसी भी फ़ोन पर अपना वॉल्ट खोलने के लिए 24 शब्द एक बार सहेज लें। कोई और उन्हें रीसेट नहीं कर सकता।';
+
+  @override
+  String transfersSummaryLive(int active, int total) {
+    return '$active/$total चालू';
+  }
+
+  @override
+  String transfersSummaryQueued(int count) {
+    return '$count कतार में';
+  }
+
+  @override
+  String transfersSummaryIssue(int count) {
+    return '$count समस्या';
+  }
+
+  @override
+  String transfersSummaryDone(int count) {
+    return '$count पूरे';
   }
 }

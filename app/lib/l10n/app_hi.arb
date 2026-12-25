@@ -317,8 +317,11 @@
   "searchClearTooltip": "खोज साफ़ करें",
   "searchEmptyTitle": "अपनी वॉल्ट में खोजें",
   "searchEmptyBody": "खोजने के लिए नाम लिखें। मिलान इसी फ़ोन पर रहता है।",
-  "utilitiesTitle": "उपयोगिताएँ",
   "searchRecent": "हालिया खोजें",
+  "searchSuggestionsTitle": "आप शायद यह ढूंढ रहे हों",
+  "searchFiltersTitle": "फ़िल्टर",
+  "searchByNameOnly": "केवल नाम से खोजें",
+  "utilitiesTitle": "उपयोगिताएँ",
   "searchFailedTitle": "खोज नहीं हो सकी।",
   "searchFailedBody": "थोड़ी देर में फिर से कोशिश करें।",
   "searchNoMatchesTitle": "कोई मिलान नहीं।",
@@ -764,5 +767,14 @@
   "shareLimitExceeded": "एक बार में अधिकतम 50 फ़ाइलें शेयर कर सकते हैं।",
   "shareOrbitFilesTitle": "Orbit फ़ाइलें शेयर करें",
   "sharePrepareFailed": "उस फ़ाइल को शेयर करने के लिए तैयार नहीं किया जा सका।",
-  "trashDeletedOn": "हटाया गया {date}"
+  "trashDeletedOn": "हटाया गया {date}",
+  "homeFoldersTitle": "फ़ोल्डर",
+  "welcomeSlide2Title": "आपका क्लाउड। बिना किसी बिचौलिए के।",
+  "welcomeSlide2Body": "फ़ाइलें आपके अपने निजी Telegram चैनल में रहती हैं और फ़ोन से निकलने से पहले ही एन्क्रिप्ट हो जाती हैं।",
+  "welcomeSlide3Title": "चाबी केवल आपके पास है",
+  "welcomeSlide3Body": "किसी भी फ़ोन पर अपना वॉल्ट खोलने के लिए 24 शब्द एक बार सहेज लें। कोई और उन्हें रीसेट नहीं कर सकता।",
+  "transfersSummaryLive": "{active}/{total} चालू",
+  "transfersSummaryQueued": "{count} कतार में",
+  "transfersSummaryIssue": "{count} समस्या",
+  "transfersSummaryDone": "{count} पूरे"
 }

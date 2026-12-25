@@ -4,9 +4,9 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart' show SemanticsFlag;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/ui/tokens.dart';
 import 'package:orbit/viewer/gallery_entry.dart';
 import 'package:orbit/viewer/viewer_screen.dart';
 
@@ -73,6 +73,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const ValueKey('collection-folders')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(ValueKey('row-$docs')));
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('row-$note')), findsOneWidget);
@@ -86,13 +88,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('row-$note')), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('tab-recent')));
+    await openRecentTab(tester);
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('recent-file-$note')), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('tab-library')));
+    await openLibraryTab(tester);
     await tester.pumpAndSettle();
-    expect(find.byKey(ValueKey('row-$note')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('collection-folders')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('row-$docs')), findsOneWidget);
+    expect(find.byKey(ValueKey('row-$note')), findsNothing);
 
     await stopUi(tester);
   });
@@ -256,8 +261,13 @@ void main() {
 
     final folders = await app.service.childrenOf(null);
     expect(folders, hasLength(1));
-    expect(find.byKey(ValueKey('row-${folders.single.id}')), findsOneWidget);
+    // Home stays clean: no folders or files appear after Utilities.
+    expect(find.byKey(ValueKey('row-${folders.single.id}')), findsNothing);
     expect(find.text('Nothing here yet'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('collection-folders')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('row-${folders.single.id}')), findsOneWidget);
 
     await stopUi(tester);
   });
@@ -283,18 +293,17 @@ void main() {
     final docs = await app.service.createFolder(null, 'Docs');
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const ValueKey('collection-folders')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(ValueKey('row-$docs')));
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
     expect(find.byKey(ValueKey('row-$docs')), findsOneWidget);
-    final semantics = tester.ensureSemantics();
-    final node = tester.getSemantics(
-      find.byKey(const ValueKey('tab-library')),
-    );
-    expect(node.hasFlag(SemanticsFlag.isSelected), isTrue);
-    semantics.dispose();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
 
     await stopUi(tester);
   });
@@ -364,7 +373,7 @@ void main() {
     final controller = viewer.transformationController!;
     expect(controller.value.getMaxScaleOnAxis(), 1);
 
-    final image = find.byType(InteractiveViewer);
+    final image = find.byType(Image);
     await tester.tap(image);
     await tester.pump(const Duration(milliseconds: 40));
     await tester.tap(image);
@@ -494,6 +503,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('home-search-bar')), findsNothing);
+    expect(find.byKey(const ValueKey('nav-search')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('nav-search')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('search-field')), findsOneWidget);
@@ -531,18 +541,158 @@ void main() {
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const ValueKey('collection-folders')));
+    await tester.pumpAndSettle();
     final tripsRow = find.byKey(ValueKey('row-$trips'));
-    await tester.scrollUntilVisible(
-      tripsRow,
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
     await tester.ensureVisible(tripsRow);
     await tester.pumpAndSettle();
     await tester.tap(tripsRow);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('import-fab')), findsOneWidget);
     expect(find.byKey(const ValueKey('new-folder-fab')), findsOneWidget);
+    await stopUi(tester);
+  });
+
+  testWidgets('home headers align, match style, and omit root view pill',
+      (tester) async {
+    final app = await startUi(tester, width: 390, height: 1400);
+    await app.service.createFolder(null, 'Taxes');
+    await app.service.importFile(null, 'a.txt', utf8.encode('a'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('library-sort-button')), findsNothing);
+    expect(find.byKey(const ValueKey('library-filter-button')), findsNothing);
+    expect(find.byKey(const ValueKey('library-view-toggle')), findsNothing);
+    expect(find.text('Taxes'), findsNothing);
+    expect(find.byKey(const ValueKey('collection-folders')), findsOneWidget);
+
+    final headers = [
+      find.text('Recent').first,
+      find.text('Categories'),
+      find.text('Collections'),
+      find.text('Utilities'),
+    ];
+    final firstLeft = tester.getTopLeft(headers.first).dx;
+    final firstStyle = tester.widget<Text>(headers.first).style!;
+    expect(firstStyle.color, OrbitColors.textSecondary);
+    expect(firstStyle.fontSize, lessThan(17));
+    for (final header in headers.skip(1)) {
+      expect(tester.getTopLeft(header).dx, closeTo(firstLeft, 0.5));
+      final style = tester.widget<Text>(header).style!;
+      expect(style.fontSize, firstStyle.fontSize);
+      expect(style.fontWeight, firstStyle.fontWeight);
+      expect(style.color, firstStyle.color);
+    }
+
+    await stopUi(tester);
+  });
+
+  testWidgets('recent carousel grows cards and narrows edge cards on scroll',
+      (tester) async {
+    final app = await startUi(tester, width: 390, height: 844);
+    final ids = <String>[];
+    for (var i = 0; i < 4; i++) {
+      ids.add(await app.service.importFile(
+        null,
+        'file-$i.txt',
+        utf8.encode('content-$i'),
+      ));
+    }
+    await tester.pumpAndSettle();
+
+    final carousel = find.byKey(const ValueKey('home-recent-carousel'));
+    expect(carousel, findsOneWidget);
+
+    final newestCard = find.byKey(ValueKey('home-recent-${ids.last}'));
+    final firstSize = tester.getSize(newestCard);
+    expect(firstSize.width, greaterThan(145));
+    expect(firstSize.height, greaterThan(170));
+
+    // At rest the third (peeking) card is clipped narrower than the full card.
+    final thirdClip = find
+        .ancestor(
+          of: find.byKey(ValueKey('home-recent-${ids[1]}')),
+          matching: find.byType(ClipRRect),
+        )
+        .first;
+    expect(tester.getSize(thirdClip).width, lessThan(firstSize.width));
+
+    await tester.drag(carousel, const Offset(-200, 0));
+    await tester.pumpAndSettle();
+
+    // After scrolling forward, the third card expands to full width.
+    expect(tester.getSize(thirdClip).width, closeTo(firstSize.width, 2.0));
+
+    await stopUi(tester);
+  });
+
+  testWidgets('edge swipe opens minimal drawer and swipe left closes it',
+      (tester) async {
+    await startUi(tester, width: 390, height: 844);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('library-drawer')), findsNothing);
+    await tester.drag(
+      find.byKey(const ValueKey('library-drawer-edge-swipe')),
+      const Offset(80, 0),
+    );
+    await tester.pumpAndSettle();
+
+    final drawer = find.byKey(const ValueKey('library-drawer'));
+    expect(drawer, findsOneWidget);
+    expect(
+      find.descendant(of: drawer, matching: find.text('Library')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('library-menu-import')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('library-menu-new-folder')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('library-menu-settings')),
+      findsOneWidget,
+    );
+
+    await tester.drag(drawer, const Offset(-160, 0));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('library-drawer')), findsNothing);
+
+    await stopUi(tester);
+  });
+
+  testWidgets(
+      'swipe right from lower home opens drawer without hijacking carousel',
+      (tester) async {
+    final app = await startUi(tester, width: 390, height: 844);
+    for (var i = 0; i < 4; i++) {
+      await app.service.importFile(
+        null,
+        'clip-$i.txt',
+        utf8.encode('data-$i'),
+      );
+    }
+    await tester.pumpAndSettle();
+
+    // Dragging the Recent carousel horizontally scrolls it, not the drawer.
+    await tester.drag(
+      find.byKey(const ValueKey('home-recent-carousel')),
+      const Offset(-160, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('library-drawer')), findsNothing);
+
+    // Swiping right near the lower body (e.g. Collections) opens the drawer.
+    await tester.drag(
+      find.byKey(const ValueKey('collection-folders')),
+      const Offset(120, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('library-drawer')), findsOneWidget);
+
     await stopUi(tester);
   });
 }

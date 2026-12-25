@@ -511,8 +511,11 @@
   "searchClearTooltip": "Clear search",
   "searchEmptyTitle": "Search your vault",
   "searchEmptyBody": "Type a name to search. Matching stays on this phone.",
-  "utilitiesTitle": "Utilities",
   "searchRecent": "Recent searches",
+  "searchSuggestionsTitle": "You might be looking for",
+  "searchFiltersTitle": "Filters",
+  "searchByNameOnly": "Search by name only",
+  "utilitiesTitle": "Utilities",
   "searchFailedTitle": "Could not search.",
   "searchFailedBody": "Try again in a moment.",
   "searchNoMatchesTitle": "No matches.",
@@ -1498,6 +1501,46 @@
     "placeholders": {
       "date": {
         "type": "String"
+      }
+    }
+  },
+  "homeFoldersTitle": "Folders",
+  "welcomeSlide2Title": "Your cloud. Zero middlemen.",
+  "welcomeSlide2Body": "Files live in your own private Telegram channel, encrypted before they ever leave your phone.",
+  "welcomeSlide3Title": "Only you hold the key",
+  "welcomeSlide3Body": "Save your 24 words once to open your vault on any phone. Nobody else can reset them.",
+  "transfersSummaryLive": "{active}/{total} live",
+  "@transfersSummaryLive": {
+    "placeholders": {
+      "active": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "transfersSummaryQueued": "{count} queued",
+  "@transfersSummaryQueued": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "transfersSummaryIssue": "{count} issue",
+  "@transfersSummaryIssue": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "transfersSummaryDone": "{count} done",
+  "@transfersSummaryDone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   }

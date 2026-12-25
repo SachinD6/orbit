@@ -32,6 +32,18 @@ Future<void> _createFolder(WidgetTester tester, String name) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _openSettingsTab(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('library-more')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('library-menu-settings')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openLibraryTab(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('settings-back-home')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('onboarding signs in to Telegram and creates a vault',
       (tester) async {
@@ -143,7 +155,7 @@ void main() {
       (tester) async {
     await _pumpLibrary(tester);
 
-    expect(find.text('Library'), findsWidgets);
+    expect(find.text('Library'), findsNothing);
     expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
     expect(find.byKey(const ValueKey('import-fab')), findsOneWidget);
     expect(find.text('New folder'), findsNothing);
@@ -196,6 +208,9 @@ void main() {
 
     final rows = await readVaultService(tester).childrenOf(null);
     expect(rows, hasLength(1));
+    expect(find.byKey(ValueKey('row-${rows.single.id}')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('collection-folders')));
+    await tester.pumpAndSettle();
     expect(
       find.descendant(
         of: find.byKey(ValueKey('row-${rows.single.id}')),
@@ -211,6 +226,8 @@ void main() {
       (tester) async {
     await _pumpLibrary(tester);
     await _createFolder(tester, 'Archive');
+    await tester.tap(find.byKey(const ValueKey('collection-folders')));
+    await tester.pumpAndSettle();
     expect(find.text('Archive'), findsOneWidget);
 
     await tester.tap(find.byTooltip('More actions for Archive'));
@@ -222,7 +239,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Archive'), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await _openSettingsTab(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-trash')));
     await tester.pumpAndSettle();
@@ -235,7 +252,7 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('tab-library')));
+    await _openLibraryTab(tester);
     await tester.pumpAndSettle();
     expect(find.text('Archive'), findsOneWidget);
 
@@ -265,7 +282,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('notes.txt'), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await _openSettingsTab(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-trash')));
     await tester.pumpAndSettle();

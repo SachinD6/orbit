@@ -44,7 +44,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
     expect(find.byKey(const ValueKey('category-title')), findsOneWidget);
-    expect(find.byKey(const ValueKey('category-count')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-count')), findsNothing);
     final heading = categoryDateHeading(DateTime.now().millisecondsSinceEpoch);
     expect(find.text(heading), findsOneWidget);
     expect(

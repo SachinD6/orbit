@@ -107,24 +107,28 @@ class CleanPageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final sidePad = 56.0 * (actions.length > 1 ? actions.length : 1);
     return Padding(
       padding: padding ??
           const EdgeInsets.fromLTRB(
               OrbitSpacing.page, 10, OrbitSpacing.page, 14),
       child: SizedBox(
         height: CleanMetrics.headerHeight,
-        child: Row(
+        child: Stack(
+          alignment: Alignment.center,
           children: [
             if (showBack)
-              CleanCircleButton(
-                key: backKey,
-                glyph: OrbitGlyph.chevronLeft,
-                tooltip: l10n.actionBack,
-                onPressed: onBack ?? () => Navigator.of(context).maybePop(),
-              )
-            else
-              const SizedBox(width: OrbitSpacing.two),
-            Expanded(
+              Align(
+                alignment: Alignment.centerLeft,
+                child: CleanCircleButton(
+                  key: backKey,
+                  glyph: OrbitGlyph.chevronLeft,
+                  tooltip: l10n.actionBack,
+                  onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+                ),
+              ),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: sidePad),
               child: Semantics(
                 header: true,
                 child: Text(
@@ -138,7 +142,8 @@ class CleanPageHeader extends StatelessWidget {
               ),
             ),
             if (actions.isNotEmpty)
-              IntrinsicWidth(
+              Align(
+                alignment: Alignment.centerRight,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -148,9 +153,7 @@ class CleanPageHeader extends StatelessWidget {
                     ],
                   ],
                 ),
-              )
-            else
-              const SizedBox(width: OrbitSpacing.two),
+              ),
           ],
         ),
       ),
@@ -251,20 +254,26 @@ class CleanGroupCard extends StatelessWidget {
     required this.children,
     this.padding,
     this.dividers = true,
+    this.color,
+    this.borderColor,
+    this.dividerColor,
   });
 
   final List<Widget> children;
   final EdgeInsetsGeometry? padding;
   final bool dividers;
+  final Color? color;
+  final Color? borderColor;
+  final Color? dividerColor;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: OrbitColors.settingsCard,
+      color: color ?? OrbitColors.settingsCard,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(CleanMetrics.cardRadius),
-        side: BorderSide(color: OrbitColors.settingsCardBorder),
+        side: BorderSide(color: borderColor ?? OrbitColors.settingsCardBorder),
       ),
       child: Padding(
         padding: padding ?? EdgeInsets.zero,
@@ -273,7 +282,7 @@ class CleanGroupCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (var i = 0; i < children.length; i++) ...[
-              if (i > 0 && dividers) const CleanDivider(),
+              if (i > 0 && dividers) CleanDivider(color: dividerColor),
               children[i],
             ],
           ],
@@ -285,10 +294,14 @@ class CleanGroupCard extends StatelessWidget {
 
 /// Inset hairline divider used between rows inside a [CleanGroupCard].
 class CleanDivider extends StatelessWidget {
-  const CleanDivider(
-      {super.key, this.indent = CleanMetrics.rowHorizontalPadding});
+  const CleanDivider({
+    super.key,
+    this.indent = CleanMetrics.rowHorizontalPadding,
+    this.color,
+  });
 
   final double indent;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => Divider(
@@ -296,7 +309,7 @@ class CleanDivider extends StatelessWidget {
         thickness: 1,
         indent: indent,
         endIndent: CleanMetrics.rowHorizontalPadding,
-        color: OrbitColors.settingsDivider,
+        color: color ?? OrbitColors.settingsDivider,
       );
 }
 
