@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
+import 'motion.dart';
 import 'orbit_icons.dart';
 import 'theme.dart';
 import 'tokens.dart';
@@ -341,7 +342,7 @@ class CleanSectionLabel extends StatelessWidget {
 
 /// Settings-style row: monochrome glyph, title, optional subtitle, value,
 /// trailing widget, and chevron when tappable.
-class CleanRow extends StatelessWidget {
+class CleanRow extends StatefulWidget {
   const CleanRow({
     super.key,
     required this.title,
@@ -370,23 +371,38 @@ class CleanRow extends StatelessWidget {
   final VoidCallback? onLongPress;
 
   @override
+  State<CleanRow> createState() => _CleanRowState();
+}
+
+class _CleanRowState extends State<CleanRow> {
+  var _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final fg = destructive ? OrbitColors.danger : OrbitColors.textPrimary;
+    final fg =
+        widget.destructive ? OrbitColors.danger : OrbitColors.textPrimary;
     final content = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: CleanMetrics.rowMinHeight),
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: CleanMetrics.rowHorizontalPadding,
-          vertical: subtitle == null ? CleanMetrics.rowVerticalPadding - 3 : 12,
+          vertical: widget.subtitle == null
+              ? CleanMetrics.rowVerticalPadding - 3
+              : 12,
         ),
         child: Row(
           children: [
-            if (leading != null) ...[
-              leading!,
+            if (widget.leading != null) ...[
+              widget.leading!,
               const SizedBox(width: 14),
-            ] else if (glyph != null) ...[
-              OrbitIcon(glyph!, size: CleanMetrics.glyphSize, color: fg),
+            ] else if (widget.glyph != null) ...[
+              OrbitIcon(widget.glyph!, size: CleanMetrics.glyphSize, color: fg),
               const SizedBox(width: 14),
             ],
             Expanded(
@@ -395,7 +411,7 @@ class CleanRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    title,
+                    widget.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium?.copyWith(
@@ -404,10 +420,10 @@ class CleanRow extends StatelessWidget {
                       color: fg,
                     ),
                   ),
-                  if (subtitle != null) ...[
+                  if (widget.subtitle != null) ...[
                     const SizedBox(height: 3),
                     Text(
-                      subtitle!,
+                      widget.subtitle!,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -419,7 +435,7 @@ class CleanRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (busy)
+            if (widget.busy)
               const Padding(
                 padding: EdgeInsets.only(left: OrbitSpacing.two),
                 child: SizedBox(
@@ -429,10 +445,10 @@ class CleanRow extends StatelessWidget {
                 ),
               )
             else ...[
-              if (value != null) ...[
+              if (widget.value != null) ...[
                 const SizedBox(width: OrbitSpacing.two),
                 Text(
-                  value!,
+                  widget.value!,
                   style: orbitTabularStyle(
                     theme.textTheme.bodyMedium?.copyWith(
                       fontSize: 14.5,
@@ -441,11 +457,11 @@ class CleanRow extends StatelessWidget {
                   ),
                 ),
               ],
-              if (trailing != null) ...[
+              if (widget.trailing != null) ...[
                 const SizedBox(width: OrbitSpacing.two),
-                trailing!,
+                widget.trailing!,
               ],
-              if (onTap != null && showChevron) ...[
+              if (widget.onTap != null && widget.showChevron) ...[
                 const SizedBox(width: 6),
                 OrbitIcon(
                   OrbitGlyph.chevronRight,
@@ -458,16 +474,25 @@ class CleanRow extends StatelessWidget {
         ),
       ),
     );
-    if ((onTap == null && onLongPress == null) || busy) return content;
+    if ((widget.onTap == null && widget.onLongPress == null) || widget.busy) {
+      return content;
+    }
+    final disableAnimations = MediaQuery.of(context).disableAnimations;
     return InkWell(
-      onTap: onTap == null
+      onHighlightChanged: _setPressed,
+      onTap: widget.onTap == null
           ? null
           : () {
               HapticFeedback.selectionClick();
-              onTap!();
+              widget.onTap!();
             },
-      onLongPress: onLongPress,
-      child: content,
+      onLongPress: widget.onLongPress,
+      child: AnimatedScale(
+        scale: _pressed && !disableAnimations ? 0.985 : 1.0,
+        duration: OrbitMotion.duration(context, OrbitMotion.fast),
+        curve: OrbitMotion.emphasizedDecelerate,
+        child: content,
+      ),
     );
   }
 }

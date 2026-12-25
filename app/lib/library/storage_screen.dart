@@ -245,7 +245,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
           title: l10n.storageInTrash,
           subtitle: l10n.storageInTrashSubtitle,
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const TrashScreen()),
+            OrbitPageRoute<void>(builder: (_) => const TrashScreen()),
           ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,

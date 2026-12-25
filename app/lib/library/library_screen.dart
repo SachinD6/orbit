@@ -98,9 +98,12 @@ class LibraryScreen extends ConsumerStatefulWidget {
   ConsumerState<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-class _LibraryScreenState extends ConsumerState<LibraryScreen> {
+class _LibraryScreenState extends ConsumerState<LibraryScreen>
+    with SingleTickerProviderStateMixin {
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   final _scrollController = ScrollController();
+  late final AnimationController _folderTransition;
+  var _navForward = true;
   StreamSubscription<List<ChildPageEntry>>? _firstPageSub;
   StreamSubscription<Set<String>>? _favoriteIdsSub;
   StreamSubscription<Set<String>>? _hiddenIdsSub;
@@ -184,6 +187,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   void initState() {
     super.initState();
     _loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
+    _folderTransition = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+      value: 1.0,
+    );
     _scrollController.addListener(_onScroll);
     final db = ref.read(databaseProvider);
     _favoriteIdsSub = db.watchFavoriteIds().listen((ids) {
@@ -207,6 +215,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     _favoriteIdsSub?.cancel();
     _hiddenIdsSub?.cancel();
     _recentNodesSub?.cancel();
+    _folderTransition.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -353,6 +362,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         return;
       }
       _startFolder(nextParent, notify: true);
+      _playFolderTransition(
+        forward: next.length > (prev?.length ?? 0),
+      );
     });
     final visibleRows = _displayRows();
     final recent = _recentFolders();
@@ -384,6 +396,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         }
         if (_browsingRootFolders && path.isEmpty) {
           setState(() => _browsingRootFolders = false);
+          _playFolderTransition(forward: false);
         }
       },
       child: ScaffoldMessenger(
@@ -433,9 +446,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         onOpenTags: _openTags,
                       ),
                       Expanded(
-                        child: CustomScrollView(
-                          controller: _scrollController,
-                          slivers: slivers,
+                        child: _wrapFolderTransition(
+                          CustomScrollView(
+                            controller: _scrollController,
+                            slivers: slivers,
+                          ),
                         ),
                       ),
                     ],
@@ -476,9 +491,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                 }
                               }
                             : null,
-                        child: CustomScrollView(
-                          controller: _scrollController,
-                          slivers: slivers,
+                        child: _wrapFolderTransition(
+                          CustomScrollView(
+                            controller: _scrollController,
+                            slivers: slivers,
+                          ),
                         ),
                       ),
                       Positioned(
@@ -1040,6 +1057,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         visible.every((row) => _selected.contains(row.id));
     return SliverAppBar(
       pinned: true,
+      centerTitle: true,
       toolbarHeight: 56,
       backgroundColor: OrbitColors.settingsBackground,
       surfaceTintColor: Colors.transparent,
@@ -1067,13 +1085,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   glyph: OrbitGlyph.chevronLeft,
                   tooltip: l10n.actionBack,
                   onPressed: path.isEmpty
-                      ? () => setState(() => _browsingRootFolders = false)
+                      ? () {
+                          setState(() => _browsingRootFolders = false);
+                          _playFolderTransition(forward: false);
+                        }
                       : () => _jumpTo(path, path.length - 1),
                 ),
               ),
             ),
       leadingWidth: 64,
-      titleSpacing: 0,
+      titleSpacing: OrbitSpacing.two,
       title: Semantics(
         identifier: 'library-title',
         header: true,
@@ -1082,6 +1103,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           key: const ValueKey('library-title'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
           style: cleanTitleStyle(context),
         ),
       ),
@@ -1452,7 +1474,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         _openFavorites();
       case _LibraryAction.trash:
         Navigator.of(context).push(
-          MaterialPageRoute<void>(
+          OrbitPageRoute<void>(
             builder: (context) => const TrashScreen(),
           ),
         );
@@ -1462,7 +1484,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         _openTags();
       case _LibraryAction.health:
         Navigator.of(context).push(
-          MaterialPageRoute<void>(
+          OrbitPageRoute<void>(
             builder: (context) => const HealthScreen(),
           ),
         );
@@ -2008,7 +2030,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   glyph: OrbitGlyph.trash,
                   title: l10n.settingsTrashTitle,
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
+                    OrbitPageRoute<void>(
                       builder: (_) => const TrashScreen(),
                     ),
                   ),
@@ -2035,12 +2057,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     required String title,
     required VoidCallback onTap,
   }) {
-    return InkWell(
+    return OrbitPressable(
       key: key,
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap();
-      },
+      scale: 0.985,
+      onTap: onTap,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 56),
         child: Padding(
@@ -3124,7 +3144,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final rows = _selectedRows();
     if (rows.isEmpty) return;
     final outcome = await Navigator.of(context).push<MoveCopyOutcome>(
-      MaterialPageRoute(
+      OrbitPageRoute(
         builder: (_) => MoveCopyPicker(
           nodeIds: [for (final row in rows) row.id],
           moving: moving,
@@ -3322,22 +3342,56 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     ];
   }
 
+  void _playFolderTransition({required bool forward}) {
+    if (!mounted) return;
+    _navForward = forward;
+    if (MediaQuery.of(context).disableAnimations) {
+      _folderTransition.value = 1.0;
+      return;
+    }
+    _folderTransition.forward(from: 0.0);
+  }
+
+  Widget _wrapFolderTransition(Widget child) {
+    return AnimatedBuilder(
+      animation: _folderTransition,
+      builder: (context, inner) {
+        final t = orbitSamsungCurve.transform(_folderTransition.value);
+        final dx = (_navForward ? 0.14 : -0.12) * (1.0 - t);
+        final opacity = (0.15 + 0.85 * t).clamp(0.0, 1.0);
+        return Opacity(
+          opacity: opacity,
+          child: FractionalTranslation(
+            translation: Offset(dx, 0),
+            child: inner,
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+
   void _openRootFolders() {
     if (_selecting) _endSelection();
     setState(() => _browsingRootFolders = true);
     if (_scrollController.hasClients) _scrollController.jumpTo(0);
+    _playFolderTransition(forward: true);
   }
 
   void _goRoot() {
     if (_selecting) _endSelection();
+    final wasBrowsing = _browsingRootFolders;
     if (_browsingRootFolders) setState(() => _browsingRootFolders = false);
+    if (wasBrowsing && ref.read(libraryPathProvider).isEmpty) {
+      _playFolderTransition(forward: false);
+    }
     ref.read(libraryPathProvider.notifier).state = const [];
   }
 
   Future<void> _openFavorites() async {
     if (_selecting) _endSelection();
     final folderId = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (context) => const FavoritesScreen()),
+      OrbitPageRoute(builder: (context) => const FavoritesScreen()),
     );
     if (!mounted || folderId == null) return;
     await _openFolderById(folderId);
@@ -3345,26 +3399,26 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   void _openHiddenItems() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (context) => const HiddenItemsScreen()),
+      OrbitPageRoute(builder: (context) => const HiddenItemsScreen()),
     );
   }
 
   void _openStorage() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (context) => const StorageScreen()),
+      OrbitPageRoute(builder: (context) => const StorageScreen()),
     );
   }
 
   void _openTags() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (context) => const TagsScreen()),
+      OrbitPageRoute(builder: (context) => const TagsScreen()),
     );
   }
 
   void _openCategory(FileFilter filter) {
     if (_selecting) _endSelection();
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      OrbitPageRoute<void>(
         builder: (context) => CategoryScreen(filter: filter),
       ),
     );
@@ -3380,7 +3434,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final index = images.indexWhere((entry) => entry.nodeId == row.id);
     final gallery = index < 0 ? null : images;
     Navigator.of(context).push<bool>(
-      MaterialPageRoute(
+      OrbitPageRoute(
         builder: (context) => ViewerScreen(
           nodeId: row.id,
           name: row.name,
@@ -3395,7 +3449,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   void _openRewind() {
     final path = ref.read(libraryPathProvider);
     Navigator.of(context).push(
-      MaterialPageRoute(
+      OrbitPageRoute(
         builder: (context) => RewindScreen(
           folderId: path.isEmpty ? null : path.last.id,
           folderName: path.isEmpty ? context.l10n.tabLibrary : path.last.name,

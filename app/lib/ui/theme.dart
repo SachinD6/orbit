@@ -302,9 +302,13 @@ ThemeData _buildOrbitTheme({required bool dark, Color? seed}) {
     iconTheme: IconThemeData(color: OrbitColors.textPrimary),
     // InkRipple, not InkSparkle: no fragment shader compile on low-end phones.
     splashFactory: InkRipple.splashFactory,
-    splashColor: OrbitColors.accent.withOpacity(0.08),
-    highlightColor: OrbitColors.accent.withOpacity(0.06),
-    hoverColor: OrbitColors.accent.withOpacity(0.04),
+    splashColor:
+        dark ? Colors.white.withOpacity(0.11) : Colors.black.withOpacity(0.075),
+    highlightColor: dark
+        ? Colors.white.withOpacity(0.065)
+        : Colors.black.withOpacity(0.045),
+    hoverColor:
+        dark ? Colors.white.withOpacity(0.045) : Colors.black.withOpacity(0.03),
     appBarTheme: AppBarTheme(
       backgroundColor: OrbitColors.background,
       foregroundColor: OrbitColors.textPrimary,

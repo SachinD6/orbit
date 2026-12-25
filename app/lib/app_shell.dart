@@ -333,7 +333,7 @@ class _NavSearchButtonState extends ConsumerState<_NavSearchButton> {
               onTap: () async {
                 HapticFeedback.selectionClick();
                 final folder = await Navigator.of(context).push<NodeRow>(
-                  MaterialPageRoute<NodeRow>(
+                  OrbitPageRoute<NodeRow>(
                     builder: (_) => const SearchScreen(),
                   ),
                 );

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
 import '../ui/clean_surfaces.dart';
+import '../ui/motion.dart';
 import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
 import '../ui/tokens.dart';
@@ -98,7 +99,7 @@ class LibraryNavHeader extends StatelessWidget {
 }
 
 /// Primary or tonal quick-action tile used in the sidebar/drawer top row.
-class LibraryNavActionTile extends StatelessWidget {
+class LibraryNavActionTile extends StatefulWidget {
   const LibraryNavActionTile({
     super.key,
     required this.glyph,
@@ -113,12 +114,22 @@ class LibraryNavActionTile extends StatelessWidget {
   final bool primary;
 
   @override
+  State<LibraryNavActionTile> createState() => _LibraryNavActionTileState();
+}
+
+class _LibraryNavActionTileState extends State<LibraryNavActionTile> {
+  var _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    final bg = primary ? OrbitColors.settingsCta : OrbitColors.settingsCard;
-    final fg =
-        primary ? OrbitColors.settingsCtaForeground : OrbitColors.textPrimary;
+    final bg =
+        widget.primary ? OrbitColors.settingsCta : OrbitColors.settingsCard;
+    final fg = widget.primary
+        ? OrbitColors.settingsCtaForeground
+        : OrbitColors.textPrimary;
     final border =
-        primary ? Colors.transparent : OrbitColors.settingsCardBorder;
+        widget.primary ? Colors.transparent : OrbitColors.settingsCardBorder;
+    final disableAnimations = MediaQuery.of(context).disableAnimations;
     return Material(
       color: bg,
       clipBehavior: Clip.antiAlias,
@@ -127,32 +138,40 @@ class LibraryNavActionTile extends StatelessWidget {
         side: BorderSide(color: border),
       ),
       child: InkWell(
+        onHighlightChanged: (v) {
+          if (_pressed != v) setState(() => _pressed = v);
+        },
         onTap: () {
           HapticFeedback.selectionClick();
-          onTap();
+          widget.onTap();
         },
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 46),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                OrbitIcon(glyph, size: 18, color: fg),
-                const SizedBox(width: 7),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: fg,
-                        ),
+        child: AnimatedScale(
+          scale: _pressed && !disableAnimations ? 0.96 : 1.0,
+          duration: OrbitMotion.duration(context, OrbitMotion.fast),
+          curve: OrbitMotion.emphasizedDecelerate,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 46),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  OrbitIcon(widget.glyph, size: 18, color: fg),
+                  const SizedBox(width: 7),
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: fg,
+                          ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -186,7 +205,7 @@ class LibraryNavSectionLabel extends StatelessWidget {
 }
 
 /// Grouped navigation row with a tonal rounded icon badge and subtle chevron.
-class LibraryNavRow extends StatelessWidget {
+class LibraryNavRow extends StatefulWidget {
   const LibraryNavRow({
     super.key,
     required this.glyph,
@@ -205,77 +224,94 @@ class LibraryNavRow extends StatelessWidget {
   final bool showChevron;
 
   @override
+  State<LibraryNavRow> createState() => _LibraryNavRowState();
+}
+
+class _LibraryNavRowState extends State<LibraryNavRow> {
+  var _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    final fg = selected ? OrbitColors.accent : OrbitColors.textPrimary;
-    final badgeBg = selected
+    final fg = widget.selected ? OrbitColors.accent : OrbitColors.textPrimary;
+    final badgeBg = widget.selected
         ? OrbitColors.accent.withOpacity(OrbitColors.isDark ? 0.16 : 0.11)
         : OrbitColors.settingsSubtleButton;
-    final badgeBorder = selected
+    final badgeBorder = widget.selected
         ? OrbitColors.accent.withOpacity(0.28)
         : OrbitColors.settingsCardBorder;
+    final disableAnimations = MediaQuery.of(context).disableAnimations;
     return Material(
-      color: selected
+      color: widget.selected
           ? OrbitColors.accent.withOpacity(OrbitColors.isDark ? 0.08 : 0.06)
           : Colors.transparent,
       child: InkWell(
+        onHighlightChanged: (v) {
+          if (_pressed != v) setState(() => _pressed = v);
+        },
         onTap: () {
           HapticFeedback.selectionClick();
-          onTap();
+          widget.onTap();
         },
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 50),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-            child: Row(
-              children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: badgeBg,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: badgeBorder),
+        child: AnimatedScale(
+          scale: _pressed && !disableAnimations ? 0.98 : 1.0,
+          duration: OrbitMotion.duration(context, OrbitMotion.fast),
+          curve: OrbitMotion.emphasizedDecelerate,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 50),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              child: Row(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: badgeBg,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: badgeBorder),
+                    ),
+                    alignment: Alignment.center,
+                    child: OrbitIcon(widget.glyph, size: 17, color: fg),
                   ),
-                  alignment: Alignment.center,
-                  child: OrbitIcon(glyph, size: 17, color: fg),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontSize: 14.5,
-                          fontWeight:
-                              selected ? FontWeight.w600 : FontWeight.w500,
-                          color: fg,
-                        ),
-                  ),
-                ),
-                if (trailingText != null) ...[
-                  const SizedBox(width: 8),
-                  Text(
-                    trailingText!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: orbitTabularStyle(
-                      Theme.of(context).textTheme.bodySmall?.copyWith(
-                            fontSize: 12,
-                            color: OrbitColors.textSecondary,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontSize: 14.5,
+                            fontWeight: widget.selected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: fg,
                           ),
                     ),
                   ),
+                  if (widget.trailingText != null) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      widget.trailingText!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: orbitTabularStyle(
+                        Theme.of(context).textTheme.bodySmall?.copyWith(
+                              fontSize: 12,
+                              color: OrbitColors.textSecondary,
+                            ),
+                      ),
+                    ),
+                  ],
+                  if (widget.showChevron) ...[
+                    const SizedBox(width: 4),
+                    OrbitIcon(
+                      OrbitGlyph.chevronRight,
+                      size: 16,
+                      color: OrbitColors.textSecondary.withOpacity(0.65),
+                    ),
+                  ],
                 ],
-                if (showChevron) ...[
-                  const SizedBox(width: 4),
-                  OrbitIcon(
-                    OrbitGlyph.chevronRight,
-                    size: 16,
-                    color: OrbitColors.textSecondary.withOpacity(0.65),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),

@@ -137,7 +137,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
           },
           itemBuilder: (context, i) {
             final filter = _photoFilters[i];
-            return _CategoryFilterPage(
+            final child = _CategoryFilterPage(
               key: ValueKey('category-filter-${filter.name}'),
               filter: filter,
               onSelectionChanged: (selecting) {
@@ -146,6 +146,30 @@ class _CategoryScreenState extends State<CategoryScreen> {
                   setState(() => _selecting = selecting);
                 }
               },
+            );
+            return AnimatedBuilder(
+              animation: _controller,
+              builder: (context, pageChild) {
+                if (MediaQuery.of(context).disableAnimations) {
+                  return pageChild!;
+                }
+                final pos = _controller.hasClients &&
+                        _controller.position.hasContentDimensions
+                    ? (_controller.page ?? _page.toDouble())
+                    : _page.toDouble();
+                final delta = (i - pos).abs().clamp(0.0, 1.0);
+                final scale = 1.0 - delta * 0.035;
+                final opacity = 1.0 - delta * 0.16;
+                return Opacity(
+                  opacity: opacity,
+                  child: Transform.scale(
+                    scale: scale,
+                    alignment: Alignment.center,
+                    child: pageChild,
+                  ),
+                );
+              },
+              child: child,
             );
           },
         ),
@@ -215,24 +239,82 @@ class _PhotoFilterPill extends StatelessWidget {
               height: 72,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Row(
-                  children: [
-                    for (var i = 0; i < _pillFilters.length; i++)
-                      Flexible(
-                        flex: _pillFilters[i] == FileFilter.documents ? 3 : 2,
-                        child: _segment(
-                          context,
-                          l10n,
-                          filter: _pillFilters[i],
-                          target: _pillTargets[i],
-                          pos: pos,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    const weights = [2, 2, 3, 2, 2];
+                    const totalWeight = 11.0;
+                    const targets = [0, 1, 2, 4, 3];
+                    final fullW = constraints.maxWidth;
+
+                    final segLeft = <double>[];
+                    final segWidth = <double>[];
+                    var cursor = 0.0;
+                    for (final w in weights) {
+                      final width = fullW * (w / totalWeight);
+                      segLeft.add(cursor);
+                      segWidth.add(width);
+                      cursor += width;
+                    }
+
+                    var wSum = 0.0;
+                    var left = 0.0;
+                    var width = 0.0;
+                    for (var i = 0; i < targets.length; i++) {
+                      final weight =
+                          (1 - (pos - targets[i]).abs()).clamp(0.0, 1.0);
+                      if (weight <= 0) continue;
+                      left += segLeft[i] * weight;
+                      width += segWidth[i] * weight;
+                      wSum += weight;
+                    }
+                    final hasPill = wSum > 0;
+                    if (hasPill) {
+                      left /= wSum;
+                      width /= wSum;
+                    }
+
+                    return Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [
+                        if (hasPill)
+                          Positioned(
+                            left: left,
+                            width: width,
+                            top: 8,
+                            bottom: 8,
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: OrbitColors.accentSoft
+                                      .withOpacity(wSum.clamp(0.0, 1.0)),
+                                  borderRadius:
+                                      BorderRadius.circular(OrbitRadii.full),
+                                ),
+                              ),
+                            ),
+                          ),
+                        Row(
+                          children: [
+                            for (var i = 0; i < _pillFilters.length; i++)
+                              Flexible(
+                                flex: weights[i],
+                                child: _segment(
+                                  context,
+                                  l10n,
+                                  filter: _pillFilters[i],
+                                  target: _pillTargets[i],
+                                  pos: pos,
+                                ),
+                              ),
+                            Flexible(
+                              flex: weights[4],
+                              child: _menuSegment(context, l10n, pos),
+                            ),
+                          ],
                         ),
-                      ),
-                    Flexible(
-                      flex: 2,
-                      child: _menuSegment(context, l10n, pos),
-                    ),
-                  ],
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
@@ -293,21 +375,19 @@ class _PhotoFilterPill extends StatelessWidget {
         customBorder: const StadiumBorder(),
         onTap: onTap,
         child: Center(
-          child: Container(
-            width: double.infinity,
+          child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
-            decoration: BoxDecoration(
-              color: OrbitColors.accentSoft.withOpacity(t),
-              borderRadius: BorderRadius.circular(OrbitRadii.full),
-            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                OrbitIcon(
-                  glyph,
-                  size: 24,
-                  filled: t > 0.5,
-                  color: color,
+                Transform.scale(
+                  scale: 1.0 + 0.08 * t,
+                  child: OrbitIcon(
+                    glyph,
+                    size: 24,
+                    filled: t > 0.5,
+                    color: color,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -444,6 +524,8 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   final _scrollController = ScrollController();
   final _headerKeys = <String, GlobalKey>{};
+  static const _heroExtent = 230.0;
+  var _snapping = false;
   var _grid = true;
   StreamSubscription<Set<String>>? _hiddenSub;
   StreamSubscription<Set<String>>? _favoriteSub;
@@ -600,123 +682,147 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
                     }
                   },
                   child: LayoutBuilder(
-                    builder: (context, constraints) => CustomScrollView(
-                      controller: _scrollController,
-                      slivers: [
-                        SliverToBoxAdapter(
-                          child: SizedBox(
-                            height: 230,
-                            child: Center(
-                              child: Semantics(
-                                header: true,
-                                child: Text(
-                                  _selecting
-                                      ? l10n.selectionCount(
-                                          _selected.length,
-                                        )
-                                      : localizedFilterLabel(
-                                          widget.filter,
-                                          l10n,
-                                        ),
-                                  key: const ValueKey('category-title'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: cleanTitleStyle(context)
-                                      ?.copyWith(fontSize: 42),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (_selecting) ...[
-                          SliverAppBar(
-                            pinned: true,
-                            automaticallyImplyLeading: false,
-                            toolbarHeight: 60,
-                            titleSpacing: 0,
-                            backgroundColor: OrbitColors.settingsBackground,
-                            surfaceTintColor: Colors.transparent,
-                            scrolledUnderElevation: 0,
-                            leading: IconButton(
-                              key: const ValueKey('selection-close'),
-                              tooltip: l10n.actionCloseSelection,
-                              icon: OrbitIcon(
-                                OrbitGlyph.close,
-                                size: 24,
-                                color: OrbitColors.textPrimary,
-                              ),
-                              onPressed: _endSelection,
-                            ),
-                            actions: [
-                              TextButton(
-                                key: const ValueKey('selection-select-all'),
-                                onPressed: _toggleSelectAll,
-                                child: Text(
-                                  allSelected
-                                      ? l10n.actionClearAll
-                                      : l10n.actionSelectAll,
-                                  style: TextStyle(
-                                    color: OrbitColors.accent,
-                                    fontWeight: FontWeight.w600,
+                    builder: (context, constraints) =>
+                        NotificationListener<ScrollEndNotification>(
+                      onNotification: (notification) {
+                        if (_snapping ||
+                            !_scrollController.hasClients ||
+                            MediaQuery.of(context).disableAnimations) {
+                          return false;
+                        }
+                        if (notification.depth != 0) return false;
+                        final offset = _scrollController.offset;
+                        if (offset <= 0 || offset >= _heroExtent) return false;
+                        final target = offset >= 48 ? _heroExtent : 0.0;
+                        _snapping = true;
+                        _scrollController
+                            .animateTo(
+                              target,
+                              duration: const Duration(milliseconds: 240),
+                              curve: orbitSamsungCurve,
+                            )
+                            .whenComplete(() => _snapping = false);
+                        return false;
+                      },
+                      child: CustomScrollView(
+                        controller: _scrollController,
+                        slivers: [
+                          SliverToBoxAdapter(
+                            child: SizedBox(
+                              height: _heroExtent,
+                              child: Center(
+                                child: Semantics(
+                                  header: true,
+                                  child: Text(
+                                    _selecting
+                                        ? l10n.selectionCount(
+                                            _selected.length,
+                                          )
+                                        : localizedFilterLabel(
+                                            widget.filter,
+                                            l10n,
+                                          ),
+                                    key: const ValueKey('category-title'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: cleanTitleStyle(context)
+                                        ?.copyWith(fontSize: 42),
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
-                        ] else ...[
-                          SliverAppBar(
-                            pinned: true,
-                            automaticallyImplyLeading: false,
-                            toolbarHeight: 60,
-                            titleSpacing: 0,
-                            backgroundColor: OrbitColors.settingsBackground,
-                            surfaceTintColor: Colors.transparent,
-                            scrolledUnderElevation: 0,
-                            leading: IconButton(
-                              tooltip: l10n.actionBack,
-                              icon: OrbitIcon(
-                                OrbitGlyph.chevronLeft,
-                                size: 26,
-                                color: OrbitColors.textPrimary,
-                              ),
-                              onPressed: () => Navigator.of(context).maybePop(),
                             ),
-                            actions: [
-                              IconButton(
-                                key: const ValueKey('category-search'),
-                                tooltip: l10n.searchHint,
+                          ),
+                          if (_selecting) ...[
+                            SliverAppBar(
+                              pinned: true,
+                              automaticallyImplyLeading: false,
+                              toolbarHeight: 60,
+                              titleSpacing: 0,
+                              backgroundColor: OrbitColors.settingsBackground,
+                              surfaceTintColor: Colors.transparent,
+                              scrolledUnderElevation: 0,
+                              leading: IconButton(
+                                key: const ValueKey('selection-close'),
+                                tooltip: l10n.actionCloseSelection,
                                 icon: OrbitIcon(
-                                  OrbitGlyph.search,
+                                  OrbitGlyph.close,
                                   size: 24,
                                   color: OrbitColors.textPrimary,
                                 ),
-                                onPressed: () {
-                                  HapticFeedback.selectionClick();
-                                  Navigator.of(context).push<NodeRow>(
-                                    MaterialPageRoute<NodeRow>(
-                                      builder: (_) => const SearchScreen(),
-                                    ),
-                                  );
-                                },
+                                onPressed: _endSelection,
                               ),
-                              if (entries != null && entries.isNotEmpty)
-                                _viewToggle(),
-                            ],
+                              actions: [
+                                TextButton(
+                                  key: const ValueKey('selection-select-all'),
+                                  onPressed: _toggleSelectAll,
+                                  child: Text(
+                                    allSelected
+                                        ? l10n.actionClearAll
+                                        : l10n.actionSelectAll,
+                                    style: TextStyle(
+                                      color: OrbitColors.accent,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ] else ...[
+                            SliverAppBar(
+                              pinned: true,
+                              automaticallyImplyLeading: false,
+                              toolbarHeight: 60,
+                              titleSpacing: 0,
+                              backgroundColor: OrbitColors.settingsBackground,
+                              surfaceTintColor: Colors.transparent,
+                              scrolledUnderElevation: 0,
+                              leading: IconButton(
+                                tooltip: l10n.actionBack,
+                                icon: OrbitIcon(
+                                  OrbitGlyph.chevronLeft,
+                                  size: 26,
+                                  color: OrbitColors.textPrimary,
+                                ),
+                                onPressed: () =>
+                                    Navigator.of(context).maybePop(),
+                              ),
+                              actions: [
+                                IconButton(
+                                  key: const ValueKey('category-search'),
+                                  tooltip: l10n.searchHint,
+                                  icon: OrbitIcon(
+                                    OrbitGlyph.search,
+                                    size: 24,
+                                    color: OrbitColors.textPrimary,
+                                  ),
+                                  onPressed: () {
+                                    HapticFeedback.selectionClick();
+                                    Navigator.of(context).push<NodeRow>(
+                                      OrbitPageRoute<NodeRow>(
+                                        builder: (_) => const SearchScreen(),
+                                      ),
+                                    );
+                                  },
+                                ),
+                                if (entries != null && entries.isNotEmpty)
+                                  _viewToggle(),
+                              ],
+                            ),
+                          ],
+                          ..._body(
+                            context,
+                            files,
+                            entries,
+                            groups,
+                            loadThumbnail,
+                            constraints.maxWidth,
+                          ),
+                          const SliverToBoxAdapter(
+                            child: SizedBox(height: 124),
                           ),
                         ],
-                        ..._body(
-                          context,
-                          files,
-                          entries,
-                          groups,
-                          loadThumbnail,
-                          constraints.maxWidth,
-                        ),
-                        const SliverToBoxAdapter(
-                          child: SizedBox(height: 124),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -846,7 +952,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
     _selectionActionInFlight = true;
     try {
       final outcome = await Navigator.of(context).push<MoveCopyOutcome>(
-        MaterialPageRoute(
+        OrbitPageRoute(
           builder: (_) => MoveCopyPicker(
             nodeIds: [for (final entry in entries) entry.row.id],
             moving: moving,
@@ -1385,7 +1491,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
       initialIndex = tapped;
     }
     Navigator.of(context).push<bool>(
-      MaterialPageRoute(
+      OrbitPageRoute(
         builder: (context) => ViewerScreen(
           nodeId: row.id,
           name: row.name,
