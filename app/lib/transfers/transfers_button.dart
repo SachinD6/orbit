@@ -30,27 +30,44 @@ class TransfersButton extends ConsumerWidget {
     return Semantics(
       label: l10n.transfersTitle,
       button: true,
-      child: Material(
-        color: OrbitColors.surface,
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: IconButton(
-          key: const ValueKey('open-transfers'),
-          tooltip: l10n.transfersTitle,
-          constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-          padding: EdgeInsets.zero,
-          onPressed: () {
-            HapticFeedback.selectionClick();
-            ref.read(transfersOpenProvider.notifier).state = true;
-          },
-          icon: Badge(
-            isLabelVisible: active > 0,
-            backgroundColor: OrbitColors.accent,
-            textColor: OrbitColors.onAccent,
-            label: Text(active > 99 ? '99+' : '$active'),
-            child: const OrbitIcon(OrbitGlyph.swapVert, size: 21),
+      // The badge sits outside the clipping circular Material, in the
+      // top-right corner of the 48dp button bounds, so a 99+ label is
+      // never cut off by the circle.
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Material(
+            color: OrbitColors.surface,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: IconButton(
+              key: const ValueKey('open-transfers'),
+              tooltip: l10n.transfersTitle,
+              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+              padding: EdgeInsets.zero,
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                ref.read(transfersOpenProvider.notifier).state = true;
+              },
+              icon: const OrbitIcon(OrbitGlyph.swapVert, size: 21),
+            ),
           ),
-        ),
+          Positioned(
+            top: 0,
+            right: 0,
+            child: IgnorePointer(
+              child: Badge(
+                isLabelVisible: active > 0,
+                backgroundColor: OrbitColors.accent,
+                textColor: OrbitColors.onAccent,
+                alignment: Alignment.center,
+                offset: Offset.zero,
+                label: Text(active > 99 ? '99+' : '$active'),
+                child: const SizedBox(width: 30, height: 18),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
