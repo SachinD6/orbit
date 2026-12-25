@@ -260,14 +260,9 @@ void main() {
 
   _tour('home-file-menu', (tester) async {
     final s = await _seed(tester);
-    final menu = find.byKey(ValueKey('menu-${s.doc}'));
-    await tester.scrollUntilVisible(
-      menu,
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(menu);
+    await _tapKey(tester, 'category-documents');
+    await _tapKey(tester, 'category-view-toggle');
+    await _tapKey(tester, 'menu-${s.doc}');
     await _settle(tester);
     await _shot(tester, '14-file-action-sheet');
   });

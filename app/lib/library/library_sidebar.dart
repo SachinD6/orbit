@@ -18,6 +18,8 @@ class LibrarySidebar extends StatelessWidget {
     required this.onOpenCategories,
     required this.onOpenHidden,
     required this.onOpenStorage,
+    required this.onImport,
+    required this.onOpenSettings,
     required this.onOpenTags,
   });
 
@@ -28,6 +30,8 @@ class LibrarySidebar extends StatelessWidget {
   final VoidCallback onOpenCategories;
   final VoidCallback onOpenHidden;
   final VoidCallback onOpenStorage;
+  final VoidCallback onImport;
+  final VoidCallback onOpenSettings;
   final VoidCallback onOpenTags;
 
   @override
@@ -50,9 +54,22 @@ class LibrarySidebar extends StatelessWidget {
           OrbitSpacing.eight,
         ),
         children: [
-          CleanSectionLabel(l10n.tabLibrary),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 2, 8, 18),
+            child: Text(
+              l10n.tabLibrary,
+              style: cleanTitleStyle(context),
+            ),
+          ),
           CleanGroupCard(
             children: [
+              _sidebarRow(
+                context,
+                key: const ValueKey('sidebar-import'),
+                glyph: OrbitGlyph.add,
+                label: l10n.libraryImport,
+                onTap: onImport,
+              ),
               _sidebarRow(
                 context,
                 key: const ValueKey('sidebar-favorites'),
@@ -87,6 +104,13 @@ class LibrarySidebar extends StatelessWidget {
                 glyph: OrbitGlyph.tag,
                 label: l10n.ocrTagsLabel,
                 onTap: onOpenTags,
+              ),
+              _sidebarRow(
+                context,
+                key: const ValueKey('sidebar-settings'),
+                glyph: OrbitGlyph.settings,
+                label: l10n.tabSettings,
+                onTap: onOpenSettings,
               ),
             ],
           ),

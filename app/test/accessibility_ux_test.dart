@@ -37,8 +37,10 @@ void main() {
       expect(find.byKey(ValueKey('category-$name')), findsOneWidget);
     }
 
-    await tester.ensureVisible(find.byKey(const ValueKey('category-images')));
-    await tester.tap(find.byKey(const ValueKey('category-images')));
+    final imagesCard = find.byKey(const ValueKey('category-images'));
+    await tester.ensureVisible(imagesCard);
+    await tester.pumpAndSettle();
+    await tester.tapAt(tester.getTopLeft(imagesCard) + const Offset(24, 24));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
     expect(find.byKey(const ValueKey('category-title')), findsOneWidget);

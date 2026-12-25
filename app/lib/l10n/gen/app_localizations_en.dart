@@ -1030,6 +1030,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchEmptyBody => 'Type a name to search. Matching stays on this phone.';
 
   @override
+  String get utilitiesTitle => 'Utilities';
+
+  @override
   String get searchRecent => 'Recent searches';
 
   @override

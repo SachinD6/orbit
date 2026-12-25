@@ -138,18 +138,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-page')), findsNothing);
     expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
-    expect(find.byKey(ValueKey('row-$photo')), findsOneWidget);
-    expect(find.byKey(ValueKey('row-$doc')), findsOneWidget);
-    expect(find.byKey(ValueKey('row-$other')), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('library-view-toggle')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(ValueKey('grid-$photo')), findsOneWidget);
     expect(find.byKey(ValueKey('row-$photo')), findsNothing);
+    expect(find.byKey(ValueKey('row-$doc')), findsNothing);
+    expect(find.byKey(ValueKey('row-$other')), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('library-view-toggle')));
+    await tester.tap(find.byKey(const ValueKey('category-images')));
     await tester.pumpAndSettle();
-    expect(find.byKey(ValueKey('row-$photo')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('category-view-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('category-item-$photo')), findsOneWidget);
+    expect(find.text('pixel.png'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('category-view-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('pixel.png'), findsNothing);
 
     await stopUi(tester);
   });
@@ -179,14 +181,14 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('category-images')),
-        matching: find.text('1'),
+        matching: find.text('Images'),
       ),
       findsOneWidget,
     );
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('category-documents')),
-        matching: find.text('1'),
+        matching: find.text('Documents'),
       ),
       findsOneWidget,
     );
@@ -223,14 +225,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(ValueKey('row-$second')));
+    await tester.tap(find.byKey(const ValueKey('category-images')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('category-item-$second')));
     await tester.pumpAndSettle();
     final viewer = tester.widget<ViewerScreen>(find.byType(ViewerScreen));
     expect(viewer.gallery, [
-      GalleryEntry(nodeId: first, name: 'a.png'),
       GalleryEntry(nodeId: second, name: 'b.png'),
+      GalleryEntry(nodeId: first, name: 'a.png'),
     ]);
-    expect(viewer.initialIndex, 1);
+    expect(viewer.initialIndex, 0);
 
     await stopUi(tester);
   });
@@ -319,7 +323,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(ValueKey('row-$note')));
+    await tester.tap(find.byKey(ValueKey('home-recent-$note')));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Delete'), findsOneWidget);
 
@@ -334,11 +338,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Moved to Trash.'), findsOneWidget);
-    expect(find.byKey(ValueKey('row-$note')), findsNothing);
+    expect(find.byKey(ValueKey('home-recent-$note')), findsNothing);
 
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
-    expect(find.byKey(ValueKey('row-$note')), findsOneWidget);
+    expect(find.byKey(ValueKey('home-recent-$note')), findsOneWidget);
 
     await stopUi(tester);
   });
@@ -352,7 +356,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(ValueKey('row-$photo')));
+    await tester.tap(find.byKey(ValueKey('home-recent-$photo')));
     await tester.pumpAndSettle();
     final viewer = tester.widget<InteractiveViewer>(
       find.byType(InteractiveViewer),
@@ -360,7 +364,7 @@ void main() {
     final controller = viewer.transformationController!;
     expect(controller.value.getMaxScaleOnAxis(), 1);
 
-    final image = find.byType(Image);
+    final image = find.byType(InteractiveViewer);
     await tester.tap(image);
     await tester.pump(const Duration(milliseconds: 40));
     await tester.tap(image);
@@ -380,6 +384,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const ValueKey('category-documents')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('category-view-toggle')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(ValueKey('menu-$note')));
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('menu-rename-$note')), findsOneWidget);
@@ -414,7 +422,7 @@ void main() {
     expect(find.byKey(const ValueKey('delete-confirm-dialog')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('delete-cancel')));
     await tester.pumpAndSettle();
-    expect(find.byKey(ValueKey('row-$note')), findsOneWidget);
+    expect(find.byKey(ValueKey('category-item-$note')), findsOneWidget);
 
     await tester.tap(find.byKey(ValueKey('menu-$note')));
     await tester.pumpAndSettle();
@@ -422,7 +430,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('delete-confirm')));
     await tester.pumpAndSettle();
-    expect(find.byKey(ValueKey('row-$note')), findsNothing);
+    expect(find.byKey(ValueKey('category-item-$note')), findsNothing);
     await stopUi(tester);
   });
 
@@ -485,9 +493,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('home-search-bar')), findsOneWidget);
-    expect(find.byKey(const ValueKey('home-search-icon')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('home-search-bar')));
+    expect(find.byKey(const ValueKey('home-search-bar')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('nav-search')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('search-field')), findsOneWidget);
     await tester.pageBack();
@@ -508,21 +515,17 @@ void main() {
   });
 
   testWidgets(
-      'vault storage pulse card opens storage and subfolder keeps import and new folder',
+      'storage opens from drawer and subfolder keeps import and new folder',
       (tester) async {
     final app = await startUi(tester, width: 390, height: 844);
     final trips = await app.service.createFolder(null, 'Trips');
     await app.service.importFile(null, 'notes.txt', utf8.encode('orbit'));
     await tester.pumpAndSettle();
 
-    final pulse = find.byKey(const ValueKey('home-vault-pulse'));
-    expect(pulse, findsOneWidget);
-    await tester.tap(
-      find.descendant(
-        of: pulse,
-        matching: find.text('Storage'),
-      ),
-    );
+    expect(find.byKey(const ValueKey('home-vault-pulse')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('library-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('library-menu-storage')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('storage-screen')), findsOneWidget);
     await tester.tap(find.byTooltip('Back'));

@@ -511,6 +511,7 @@
   "searchClearTooltip": "Clear search",
   "searchEmptyTitle": "Search your vault",
   "searchEmptyBody": "Type a name to search. Matching stays on this phone.",
+  "utilitiesTitle": "Utilities",
   "searchRecent": "Recent searches",
   "searchFailedTitle": "Could not search.",
   "searchFailedBody": "Try again in a moment.",

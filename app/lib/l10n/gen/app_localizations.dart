@@ -1999,6 +1999,12 @@ abstract class AppLocalizations {
   /// **'Type a name to search. Matching stays on this phone.'**
   String get searchEmptyBody;
 
+  /// No description provided for @utilitiesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Utilities'**
+  String get utilitiesTitle;
+
   /// No description provided for @searchRecent.
   ///
   /// In en, this message translates to:

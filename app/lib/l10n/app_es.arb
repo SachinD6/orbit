@@ -317,6 +317,7 @@
   "searchClearTooltip": "Borrar búsqueda",
   "searchEmptyTitle": "Busca en tu bóveda",
   "searchEmptyBody": "Escribe un nombre para buscar. La búsqueda se queda en este teléfono.",
+  "utilitiesTitle": "Utilidades",
   "searchRecent": "Búsquedas recientes",
   "searchFailedTitle": "No se pudo buscar.",
   "searchFailedBody": "Inténtalo de nuevo en un momento.",

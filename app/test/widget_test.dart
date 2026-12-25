@@ -145,7 +145,7 @@ void main() {
 
     expect(find.text('Library'), findsWidgets);
     expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
-    expect(find.text('Import'), findsWidgets);
+    expect(find.byKey(const ValueKey('import-fab')), findsOneWidget);
     expect(find.text('New folder'), findsNothing);
 
     await stopApp(tester);
@@ -249,7 +249,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('notes.txt'), findsWidgets);
 
-    await tester.tap(find.byKey(ValueKey('row-$noteId')));
+    await tester.tap(find.byKey(ValueKey('home-recent-$noteId')));
     await tester.pumpAndSettle();
     expect(find.byType(SelectableText), findsOneWidget);
     expect(
@@ -286,7 +286,7 @@ void main() {
         await readVaultService(tester).importFile(null, 'pixel.png', png);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(ValueKey('row-$pixelId')));
+    await tester.tap(find.byKey(ValueKey('home-recent-$pixelId')));
     await tester.pumpAndSettle();
     final image = tester.widget<Image>(find.byType(Image));
     expect(image.semanticLabel, 'pixel.png');

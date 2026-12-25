@@ -1030,6 +1030,9 @@ class AppLocalizationsHi extends AppLocalizations {
   String get searchEmptyBody => 'खोजने के लिए नाम लिखें। मिलान इसी फ़ोन पर रहता है।';
 
   @override
+  String get utilitiesTitle => 'उपयोगिताएँ';
+
+  @override
   String get searchRecent => 'हालिया खोजें';
 
   @override

@@ -589,14 +589,16 @@ void main() {
       expect(warmed[1], 0xD8);
       await tester.pumpAndSettle();
 
-      final row = find.byKey(ValueKey('row-$photo'));
+      await tester.tap(find.byKey(const ValueKey('category-images')));
+      await tester.pumpAndSettle();
+      final row = find.byKey(ValueKey('category-item-$photo'));
       expect(row, findsOneWidget);
       expect(
         find.descendant(of: row, matching: find.byType(Image)),
         findsOneWidget,
       );
 
-      await tester.tap(find.byKey(const ValueKey('tab-recent')));
+      await openRecentTab(tester);
       await tester.pumpAndSettle();
 
       final recent = find.byKey(ValueKey('recent-file-$photo'));
