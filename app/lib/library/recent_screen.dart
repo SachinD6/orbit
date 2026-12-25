@@ -1889,7 +1889,7 @@ class _RecentTransfersButton extends ConsumerWidget {
           isLabelVisible: active > 0,
           backgroundColor: OrbitColors.accent,
           textColor: OrbitColors.onAccent,
-          label: Text('$active'),
+          label: Text(active > 99 ? '99+' : '$active'),
           child: const OrbitIcon(OrbitGlyph.swapVert, size: 21),
         ),
       ),
