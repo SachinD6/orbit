@@ -102,47 +102,59 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
         child: FutureBuilder<_StorageData>(
           future: _future,
           builder: (context, snapshot) {
-            if (snapshot.hasError) return _errorBody(context);
-            final data = snapshot.data;
-            if (data == null) {
-              return const Center(
-                child: OrbitLoadingBlock(
-                  key: ValueKey('storage-loading'),
-                ),
+            final Widget content;
+            if (snapshot.hasError) {
+              content = KeyedSubtree(
+                key: const ValueKey('storage-error-view'),
+                child: _errorBody(context),
               );
+            } else {
+              final data = snapshot.data;
+              if (data == null) {
+                content = const Center(
+                  key: ValueKey('storage-loading-view'),
+                  child: OrbitLoadingBlock(
+                    key: ValueKey('storage-loading'),
+                  ),
+                );
+              } else {
+                final summary = data.summary;
+                if (data.counts.files == 0 &&
+                    data.counts.folders == 0 &&
+                    summary.trashBytes == 0) {
+                  content = OrbitEmptyState(
+                    key: const ValueKey('storage-empty'),
+                    glyph: OrbitGlyph.pieChart,
+                    title: l10n.storageEmptyTitle,
+                    body: l10n.storageEmptyBody,
+                  );
+                } else {
+                  content = ListView(
+                    key: const ValueKey('storage-content'),
+                    padding: const EdgeInsets.fromLTRB(
+                      OrbitSpacing.four,
+                      OrbitSpacing.three,
+                      OrbitSpacing.four,
+                      OrbitSpacing.six,
+                    ),
+                    children: [
+                      _overviewCard(context, data),
+                      const SizedBox(height: OrbitSpacing.three),
+                      _trashCard(context, summary),
+                      const SizedBox(height: OrbitSpacing.three),
+                      _categoryCard(context, summary),
+                      const SizedBox(height: OrbitSpacing.three),
+                      _folderCard(context, data),
+                      const SizedBox(height: OrbitSpacing.three),
+                      _largestCard(context, data),
+                      const SizedBox(height: OrbitSpacing.three),
+                      _duplicatesCard(context, data),
+                    ],
+                  );
+                }
+              }
             }
-            final summary = data.summary;
-            if (data.counts.files == 0 &&
-                data.counts.folders == 0 &&
-                summary.trashBytes == 0) {
-              return OrbitEmptyState(
-                key: const ValueKey('storage-empty'),
-                glyph: OrbitGlyph.pieChart,
-                title: l10n.storageEmptyTitle,
-                body: l10n.storageEmptyBody,
-              );
-            }
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(
-                OrbitSpacing.four,
-                OrbitSpacing.three,
-                OrbitSpacing.four,
-                OrbitSpacing.six,
-              ),
-              children: [
-                _overviewCard(context, data),
-                const SizedBox(height: OrbitSpacing.three),
-                _trashCard(context, summary),
-                const SizedBox(height: OrbitSpacing.three),
-                _categoryCard(context, summary),
-                const SizedBox(height: OrbitSpacing.three),
-                _folderCard(context, data),
-                const SizedBox(height: OrbitSpacing.three),
-                _largestCard(context, data),
-                const SizedBox(height: OrbitSpacing.three),
-                _duplicatesCard(context, data),
-              ],
-            );
+            return OrbitContentSwitcher(child: content);
           },
         ),
       ),

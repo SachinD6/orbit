@@ -9,6 +9,7 @@ import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/components.dart';
+import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
@@ -67,14 +68,19 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
   }
 
   void _openRow(NodeRow row) {
-    HapticFeedback.selectionClick();
     if (row.kind == NodeKind.folder.index) {
       Navigator.of(context).pop(row.id);
       return;
     }
+    final isImage = matchesFileFilter(row.name, FileFilter.images);
     Navigator.of(context).push(
       OrbitPageRoute<void>(
-        builder: (context) => ViewerScreen(nodeId: row.id, name: row.name),
+        fadeThrough: true,
+        builder: (context) => ViewerScreen(
+          nodeId: row.id,
+          name: row.name,
+          heroTag: isImage ? 'favorite-${row.id}' : null,
+        ),
       ),
     );
   }
@@ -105,126 +111,143 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
       ),
       body: SafeArea(
         top: false,
-        child: !_loaded
-            ? const Center(child: OrbitLoadingBlock())
-            : items.isEmpty
-                ? OrbitEmptyState(
-                    glyph: OrbitGlyph.star,
-                    title: l10n.favoritesEmptyTitle,
-                    body: l10n.favoritesEmptyBody,
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(
-                      OrbitSpacing.page,
-                      OrbitSpacing.two,
-                      OrbitSpacing.page,
-                      OrbitSpacing.six,
-                    ),
-                    itemCount: items.length,
-                    itemBuilder: (context, index) {
-                      final row = items[index];
-                      final folder = row.kind == NodeKind.folder.index;
-                      final removing = _removing.contains(row.id);
-                      return Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: OrbitSpacing.two,
-                        ),
-                        child: OrbitCard(
-                          child: InkWell(
-                            key: ValueKey('favorite-item-${row.id}'),
-                            onTap: () => _openRow(row),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 60),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: OrbitSpacing.three,
-                                  vertical: OrbitSpacing.two,
-                                ),
-                                child: Row(
-                                  children: [
-                                    if (folder)
-                                      TypeTile(
-                                        name: row.name,
-                                        folder: true,
-                                        size: 44,
-                                      )
-                                    else
-                                      FileTile(
-                                        nodeId: row.id,
-                                        name: row.name,
-                                        size: 44,
-                                        loadThumbnail: loadThumbnail,
-                                      ),
-                                    const SizedBox(width: OrbitSpacing.three),
-                                    Expanded(
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            row.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodyLarge
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            folder
-                                                ? l10n.commonFolder
-                                                : l10n.commonFile,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    MergeSemantics(
-                                      child: Semantics(
-                                        identifier: 'favorite-remove-${row.id}',
-                                        label: l10n.favoriteRemove,
-                                        button: true,
-                                        child: IconButton(
-                                          key: ValueKey(
-                                            'favorite-remove-${row.id}',
-                                          ),
-                                          tooltip: l10n.favoriteRemove,
-                                          onPressed: removing
-                                              ? null
-                                              : () => _removeFavorite(row),
-                                          icon: removing
-                                              ? const SizedBox(
-                                                  width: 18,
-                                                  height: 18,
-                                                  child:
-                                                      CircularProgressIndicator(
-                                                    strokeWidth: 2,
+        child: OrbitContentSwitcher(
+          child: !_loaded
+              ? const Center(
+                  key: ValueKey('favorites-loading'),
+                  child: OrbitLoadingBlock(),
+                )
+              : items.isEmpty
+                  ? OrbitEmptyState(
+                      key: const ValueKey('favorites-empty'),
+                      glyph: OrbitGlyph.star,
+                      title: l10n.favoritesEmptyTitle,
+                      body: l10n.favoritesEmptyBody,
+                    )
+                  : ListView.builder(
+                      key: const ValueKey('favorites-content'),
+                      padding: const EdgeInsets.fromLTRB(
+                        OrbitSpacing.page,
+                        OrbitSpacing.two,
+                        OrbitSpacing.page,
+                        OrbitSpacing.six,
+                      ),
+                      itemCount: items.length,
+                      itemBuilder: (context, index) {
+                        final row = items[index];
+                        final folder = row.kind == NodeKind.folder.index;
+                        final removing = _removing.contains(row.id);
+                        return Padding(
+                          padding: const EdgeInsets.only(
+                            bottom: OrbitSpacing.two,
+                          ),
+                          child: OrbitCard(
+                            child: OrbitPressable(
+                              key: ValueKey('favorite-item-${row.id}'),
+                              borderRadius:
+                                  BorderRadius.circular(OrbitRadii.large),
+                              includeSemantics: false,
+                              scale: 1,
+                              onTap: () => _openRow(row),
+                              child: ConstrainedBox(
+                                constraints:
+                                    const BoxConstraints(minHeight: 60),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: OrbitSpacing.three,
+                                    vertical: OrbitSpacing.two,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      if (folder)
+                                        TypeTile(
+                                          name: row.name,
+                                          folder: true,
+                                          size: 44,
+                                        )
+                                      else
+                                        FileTile(
+                                          nodeId: row.id,
+                                          name: row.name,
+                                          size: 44,
+                                          loadThumbnail: loadThumbnail,
+                                          heroTag: matchesFileFilter(
+                                                  row.name, FileFilter.images)
+                                              ? 'favorite-${row.id}'
+                                              : null,
+                                        ),
+                                      const SizedBox(width: OrbitSpacing.three),
+                                      Expanded(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              row.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodyLarge
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w600,
                                                   ),
-                                                )
-                                              : const OrbitIcon(
-                                                  OrbitGlyph.star,
-                                                  size: 22,
-                                                  filled: true,
-                                                ),
-                                          color: OrbitColors.accent,
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              folder
+                                                  ? l10n.commonFolder
+                                                  : l10n.commonFile,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall,
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                    ),
-                                  ],
+                                      MergeSemantics(
+                                        child: Semantics(
+                                          identifier:
+                                              'favorite-remove-${row.id}',
+                                          label: l10n.favoriteRemove,
+                                          button: true,
+                                          child: IconButton(
+                                            key: ValueKey(
+                                              'favorite-remove-${row.id}',
+                                            ),
+                                            tooltip: l10n.favoriteRemove,
+                                            onPressed: removing
+                                                ? null
+                                                : () => _removeFavorite(row),
+                                            icon: removing
+                                                ? const SizedBox(
+                                                    width: 18,
+                                                    height: 18,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                    ),
+                                                  )
+                                                : const OrbitIcon(
+                                                    OrbitGlyph.star,
+                                                    size: 22,
+                                                    filled: true,
+                                                  ),
+                                            color: OrbitColors.accent,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      );
-                    },
-                  ),
+                        );
+                      },
+                    ),
+        ),
       ),
     );
   }

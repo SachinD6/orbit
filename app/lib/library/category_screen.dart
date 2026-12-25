@@ -13,6 +13,7 @@ import '../ui/masonry_grid.dart';
 import '../ui/motion.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
+import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../viewer/gallery_entry.dart';
 import '../viewer/viewer_screen.dart';
@@ -129,7 +130,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       Navigator.of(context).pop();
     } else {
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
+        OrbitPageRoute<void>(
           builder: (_) => CategoryScreen(filter: filter),
         ),
       );
@@ -523,7 +524,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     _selectionActionInFlight = true;
     try {
       final outcome = await Navigator.of(context).push<MoveCopyOutcome>(
-        MaterialPageRoute(
+        OrbitPageRoute(
           builder: (_) => MoveCopyPicker(
             nodeIds: [for (final entry in entries) entry.row.id],
             moving: moving,
@@ -741,17 +742,20 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     final l10n = context.l10n;
     if (files.hasError) {
       return [
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: OrbitEmptyState(
-            glyph: OrbitGlyph.alert,
-            title: l10n.categoryLoadFailedTitle,
-            body: l10n.categoryLoadFailedBody,
-            primaryLabel: l10n.actionTryAgain,
-            onPrimary: () =>
-                ref.invalidate(_categoryFilesProvider(widget.filter)),
-            secondaryLabel: l10n.categoryBackToLibrary,
-            onSecondary: () => Navigator.of(context).maybePop(),
+        OrbitSliverReveal(
+          key: const ValueKey('category-error'),
+          sliver: SliverFillRemaining(
+            hasScrollBody: false,
+            child: OrbitEmptyState(
+              glyph: OrbitGlyph.alert,
+              title: l10n.categoryLoadFailedTitle,
+              body: l10n.categoryLoadFailedBody,
+              primaryLabel: l10n.actionTryAgain,
+              onPrimary: () =>
+                  ref.invalidate(_categoryFilesProvider(widget.filter)),
+              secondaryLabel: l10n.categoryBackToLibrary,
+              onSecondary: () => Navigator.of(context).maybePop(),
+            ),
           ),
         ),
       ];
@@ -765,16 +769,19 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     }
     if (entries.isEmpty) {
       return [
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: OrbitEmptyState(
-            key: const ValueKey('category-empty'),
-            icon: filterIcon(widget.filter),
-            iconColor: filterTint(widget.filter),
-            title: _emptyTitle(l10n),
-            body: l10n.categoryEmptyBody,
-            primaryLabel: l10n.categoryBackToLibrary,
-            onPrimary: () => Navigator.of(context).maybePop(),
+        OrbitSliverReveal(
+          key: const ValueKey('category-empty-reveal'),
+          sliver: SliverFillRemaining(
+            hasScrollBody: false,
+            child: OrbitEmptyState(
+              key: const ValueKey('category-empty'),
+              icon: filterIcon(widget.filter),
+              iconColor: filterTint(widget.filter),
+              title: _emptyTitle(l10n),
+              body: l10n.categoryEmptyBody,
+              primaryLabel: l10n.categoryBackToLibrary,
+              onPrimary: () => Navigator.of(context).maybePop(),
+            ),
           ),
         ),
       ];
@@ -859,18 +866,27 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     final layoutWidth = (width - 8).clamp(0.0, double.infinity).toDouble();
 
     return [
-      for (final group in groups) ...[
-        _sectionHeader(context, group),
+      for (var gi = 0; gi < groups.length; gi++) ...[
+        OrbitSliverReveal(
+          key: ValueKey('cat-header-${widget.filter.name}-${groups[gi].label}'),
+          delay: _stagger(gi),
+          sliver: _sectionHeader(context, groups[gi]),
+        ),
         _gridSliver(
-          group,
+          groups[gi],
           columns,
           layoutWidth,
           aspects,
           loadThumbnail,
+          gi,
         ),
       ],
     ];
   }
+
+  // Date groups cascade in on first mount instead of popping on together.
+  Duration _stagger(int index) =>
+      Duration(milliseconds: (index * 40).clamp(0, 200));
 
   Widget _gridSliver(
     CategoryDateGroup group,
@@ -878,34 +894,39 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     double layoutWidth,
     Map<String, double> aspects,
     ThumbnailLoader loadThumbnail,
+    int groupIndex,
   ) {
     final cached = _masonryFor(group, columns, layoutWidth, aspects);
-    return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      sliver: OrbitMasonrySliver(
-        layout: cached.layout,
-        itemBuilder: (context, index) {
-          final entry = group.entries[index];
-          final cell = cached.cells[index];
-          return OrbitPhotoTile(
-            key: ValueKey('category-item-${entry.row.id}'),
-            nodeId: entry.row.id,
-            name: entry.row.name,
-            bytes: entry.size,
-            isVideo: matchesFileFilter(entry.row.name, FileFilter.videos),
-            loadThumbnail: loadThumbnail,
-            aspectRatio: aspects[entry.row.id] ?? 1.0,
-            cellWidth: cell?.width,
-            cellHeight: cell?.height,
-            onAspectRatio: (ratio) =>
-                rememberThumbnailAspect(ref, entry.row.id, ratio),
-            heroTag: 'category-${entry.row.id}',
-            onTap: () => _onEntryTap(entry),
-            onLongPress: () => _enterSelection(entry.row),
-            selecting: _selecting,
-            selected: _selected.contains(entry.row.id),
-          );
-        },
+    return OrbitSliverReveal(
+      key: ValueKey('cat-grid-${widget.filter.name}-${group.label}'),
+      delay: _stagger(groupIndex),
+      sliver: SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        sliver: OrbitMasonrySliver(
+          layout: cached.layout,
+          itemBuilder: (context, index) {
+            final entry = group.entries[index];
+            final cell = cached.cells[index];
+            return OrbitPhotoTile(
+              key: ValueKey('category-item-${entry.row.id}'),
+              nodeId: entry.row.id,
+              name: entry.row.name,
+              bytes: entry.size,
+              isVideo: matchesFileFilter(entry.row.name, FileFilter.videos),
+              loadThumbnail: loadThumbnail,
+              aspectRatio: aspects[entry.row.id] ?? 1.0,
+              cellWidth: cell?.width,
+              cellHeight: cell?.height,
+              onAspectRatio: (ratio) =>
+                  rememberThumbnailAspect(ref, entry.row.id, ratio),
+              heroTag: 'category-${entry.row.id}',
+              onTap: () => _onEntryTap(entry),
+              onLongPress: () => _enterSelection(entry.row),
+              selecting: _selecting,
+              selected: _selected.contains(entry.row.id),
+            );
+          },
+        ),
       ),
     );
   }
@@ -943,29 +964,37 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     ThumbnailLoader loadThumbnail,
   ) {
     return [
-      for (final group in groups) ...[
-        _sectionHeader(context, group),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(
-            OrbitSpacing.four,
-            0,
-            OrbitSpacing.four,
-            OrbitSpacing.two,
-          ),
-          sliver: OrbitCard.sliver(
-            sliver: SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  if (index.isOdd) {
-                    return const OrbitRowDivider(indent: 68);
-                  }
-                  return _listRow(
-                    context,
-                    group.entries[index ~/ 2],
-                    loadThumbnail,
-                  );
-                },
-                childCount: group.entries.length * 2 - 1,
+      for (var gi = 0; gi < groups.length; gi++) ...[
+        OrbitSliverReveal(
+          key: ValueKey('cat-header-${widget.filter.name}-${groups[gi].label}'),
+          delay: _stagger(gi),
+          sliver: _sectionHeader(context, groups[gi]),
+        ),
+        OrbitSliverReveal(
+          key: ValueKey('cat-list-${widget.filter.name}-${groups[gi].label}'),
+          delay: _stagger(gi),
+          sliver: SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              OrbitSpacing.four,
+              0,
+              OrbitSpacing.four,
+              OrbitSpacing.two,
+            ),
+            sliver: OrbitCard.sliver(
+              sliver: SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
+                    if (index.isOdd) {
+                      return const OrbitRowDivider(indent: 68);
+                    }
+                    return _listRow(
+                      context,
+                      groups[gi].entries[index ~/ 2],
+                      loadThumbnail,
+                    );
+                  },
+                  childCount: groups[gi].entries.length * 2 - 1,
+                ),
               ),
             ),
           ),
@@ -1112,7 +1141,8 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       initialIndex = tapped;
     }
     Navigator.of(context).push<bool>(
-      MaterialPageRoute(
+      OrbitPageRoute(
+        fadeThrough: true,
         builder: (context) => ViewerScreen(
           nodeId: row.id,
           name: row.name,
