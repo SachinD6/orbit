@@ -10,7 +10,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_models/models.dart';
 import 'package:orbit/db/database.dart';
-import 'package:orbit/library/transfers_screen.dart';
 import 'package:orbit/main.dart';
 import 'package:orbit/telegram_gateway/gateway.dart';
 import 'package:orbit/telegram_gateway/local_gateway.dart';

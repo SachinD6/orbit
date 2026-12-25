@@ -7,12 +7,13 @@ import '../core_models/models.dart';
 import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
-import '../ui/clean_surfaces.dart';
 import '../ui/components.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
+import '../ui/clean_surfaces.dart';
+import 'category_screen.dart';
 import 'library_file_actions.dart';
 
 class MoveCopyOutcome {
@@ -293,30 +294,42 @@ class _MoveCopyPickerState extends ConsumerState<MoveCopyPicker> {
                               ),
                             );
                           }
-                          return ListView(
-                            padding: const EdgeInsets.fromLTRB(
-                              OrbitSpacing.page,
-                              0,
-                              OrbitSpacing.page,
-                              16,
-                            ),
-                            children: [
-                              CleanGroupCard(
-                                children: [
-                                  for (final folder in folders)
-                                    CleanRow(
-                                      key: ValueKey(
-                                        'picker-folder-${folder.id}',
-                                      ),
-                                      leading: TypeTile(
-                                        name: folder.name,
-                                        folder: true,
-                                        size: 36,
-                                      ),
-                                      title: folder.name,
-                                      onTap: () => _openFolder(folder),
+                          return CustomScrollView(
+                            slivers: [
+                              SliverPadding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  OrbitSpacing.page,
+                                  0,
+                                  OrbitSpacing.page,
+                                  16,
+                                ),
+                                sliver: CleanSliverCard(
+                                  sliver: SliverList(
+                                    delegate: SliverChildBuilderDelegate(
+                                      (context, index) {
+                                        if (index.isOdd) {
+                                          return const CleanDivider(
+                                            indent: 74,
+                                          );
+                                        }
+                                        final folder = folders[index ~/ 2];
+                                        return CleanRow(
+                                          key: ValueKey(
+                                            'picker-folder-${folder.id}',
+                                          ),
+                                          leading: TypeTile(
+                                            name: folder.name,
+                                            folder: true,
+                                            size: 36,
+                                          ),
+                                          title: folder.name,
+                                          onTap: () => _openFolder(folder),
+                                        );
+                                      },
+                                      childCount: folders.length * 2 - 1,
                                     ),
-                                ],
+                                  ),
+                                ),
                               ),
                             ],
                           );

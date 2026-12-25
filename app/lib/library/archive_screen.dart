@@ -360,15 +360,17 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
 
   Widget _errorView(Object error) {
     final l10n = context.l10n;
-    return CleanEmptyCard(
-      key: const ValueKey('archive-error'),
-      glyph: OrbitGlyph.alert,
-      iconColor: OrbitColors.danger,
-      title: l10n.archiveOpenFailedTitle,
-      body: _describeError(error, l10n),
-      primaryKey: const ValueKey('archive-retry'),
-      primaryLabel: l10n.actionRetry,
-      onPrimary: _retry,
+    return SingleChildScrollView(
+      child: CleanEmptyCard(
+        key: const ValueKey('archive-error'),
+        glyph: OrbitGlyph.alert,
+        iconColor: OrbitColors.danger,
+        title: l10n.archiveOpenFailedTitle,
+        body: _describeError(error, l10n),
+        primaryKey: const ValueKey('archive-retry'),
+        primaryLabel: l10n.actionRetry,
+        onPrimary: _retry,
+      ),
     );
   }
 

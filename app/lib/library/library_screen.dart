@@ -119,6 +119,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   final Set<String> _selected = {};
   var _selecting = false;
   var _edgeSwipeStartX = 0.0;
+  var _edgeSwipeStartY = 0.0;
   final Map<String, double> _scrollOffsets = {};
   double? _pendingScrollOffset;
   var _settingsLoaded = false;
@@ -434,22 +435,28 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         controller: _scrollController,
                         slivers: slivers,
                       ),
-                      Positioned(
-                        left: 0,
-                        top: 0,
-                        bottom: 0,
-                        width: 24,
-                        child: Listener(
-                          behavior: HitTestBehavior.translucent,
-                          onPointerDown: (event) =>
-                              _edgeSwipeStartX = event.position.dx,
-                          onPointerUp: (event) {
-                            if (event.position.dx - _edgeSwipeStartX > 40) {
-                              unawaited(_openLibraryDrawer());
-                            }
-                          },
+                      if (path.isEmpty && !_selecting)
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          bottom: 0,
+                          width: 24,
+                          child: Listener(
+                            behavior: HitTestBehavior.translucent,
+                            onPointerDown: (event) {
+                              _edgeSwipeStartX = event.position.dx;
+                              _edgeSwipeStartY = event.position.dy;
+                            },
+                            onPointerUp: (event) {
+                              final dx = event.position.dx - _edgeSwipeStartX;
+                              final dy =
+                                  (event.position.dy - _edgeSwipeStartY).abs();
+                              if (dx > 40 && dx >= dy) {
+                                unawaited(_openLibraryDrawer());
+                              }
+                            },
+                          ),
                         ),
-                      ),
                     ],
                   ),
           ),
@@ -590,8 +597,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     _tailRevalidationGeneration++;
     final pageRows = [for (final entry in page) entry.row];
     final pageIds = {for (final row in pageRows) row.id};
+    final reachesFiles = pageRows.any(
+      (row) => row.kind != NodeKind.folder.index,
+    );
     final previousFirstPageIds = _firstPageIds;
-    final hasMore = page.length >= _pageSize;
+    final hasMore = page.length >= _pageSize &&
+        !(ref.read(libraryPathProvider).isEmpty && reachesFiles);
     final preserved = <NodeRow>[];
     if (hasMore && pageRows.isNotEmpty) {
       final seen = <String>{...pageIds};
@@ -901,7 +912,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           for (final entry in page)
             if (entry.size != null) entry.row.id: entry.size!,
         };
-        _hasMore = page.length >= _pageSize;
+        _hasMore = page.length >= _pageSize &&
+            !(ref.read(libraryPathProvider).isEmpty &&
+                page.any(
+                  (e) => e.row.kind != NodeKind.folder.index,
+                ));
         _moreLoading = false;
         _moreError = false;
       });
@@ -3283,8 +3298,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   void _openFile(NodeRow row, {String? heroTag}) {
+    // At root the displayed list is folders-only, so build the gallery
+    // from the raw folder rows instead of the filtered display rows.
+    final source = ref.read(libraryPathProvider).isEmpty
+        ? [
+            for (final candidate in _rows)
+              if (!_hiddenIds.contains(candidate.id)) candidate,
+          ]
+        : _displayRows();
     final images = [
-      for (final candidate in _displayRows())
+      for (final candidate in source)
         if (candidate.kind == NodeKind.fileNode.index &&
             isThumbnailImageName(candidate.name))
           GalleryEntry(nodeId: candidate.id, name: candidate.name),

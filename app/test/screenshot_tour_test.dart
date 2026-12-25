@@ -218,12 +218,8 @@ void main() {
 
   _tour('drawer', (tester) async {
     await _seed(tester);
-    final scaffold = find.byKey(const ValueKey('library-drawer'));
-    if (scaffold.evaluate().isEmpty) {
-      final state = tester.firstState<ScaffoldState>(find.byType(Scaffold));
-      state.openDrawer();
-    }
-    await _settle(tester);
+    await _tapKey(tester, 'library-more');
+    expect(find.byKey(const ValueKey('library-drawer')), findsOneWidget);
     await _shot(tester, '05-drawer');
   });
 
@@ -302,10 +298,13 @@ void main() {
     'library-menu-rewind': '55-rewind',
   }.entries) {
     _tour(entry.value, (tester) async {
-      await _seed(tester);
+      final seeded = await _seed(tester);
+      if (entry.key == 'library-menu-rewind') {
+        await _tapKey(tester, 'row-${seeded.folder}');
+      }
       await _tapKey(tester, 'library-more');
       final item = find.byKey(ValueKey(entry.key));
-      if (item.evaluate().isEmpty) return;
+      expect(item, findsOneWidget);
       await tester.tap(item);
       await _settle(tester);
       await _shot(tester, entry.value);

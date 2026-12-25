@@ -299,31 +299,33 @@ class ViewerDetailsSheet extends StatelessWidget {
                                 Positioned(
                                   top: 0,
                                   right: 0,
-                                  child: Material(
-                                    color: OrbitColors.settingsSubtleButton,
-                                    shape: CircleBorder(
-                                      side: BorderSide(
-                                        color: OrbitColors.settingsCardBorder,
-                                      ),
+                                  child: IconButton(
+                                    key:
+                                        const ValueKey('viewer-details-rename'),
+                                    tooltip: l10n.actionRename,
+                                    onPressed: () =>
+                                        Navigator.of(context).pop(true),
+                                    constraints: const BoxConstraints.tightFor(
+                                      width: 48,
+                                      height: 48,
                                     ),
-                                    clipBehavior: Clip.antiAlias,
-                                    child: IconButton(
-                                      key: const ValueKey(
-                                          'viewer-details-rename'),
-                                      tooltip: l10n.actionRename,
-                                      onPressed: () =>
-                                          Navigator.of(context).pop(true),
-                                      constraints:
-                                          const BoxConstraints.tightFor(
-                                        width: 36,
-                                        height: 36,
+                                    padding: EdgeInsets.zero,
+                                    style: IconButton.styleFrom(
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    icon: Container(
+                                      width: 36,
+                                      height: 36,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: OrbitColors.settingsSubtleButton,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: OrbitColors.settingsCardBorder,
+                                        ),
                                       ),
-                                      padding: EdgeInsets.zero,
-                                      style: IconButton.styleFrom(
-                                        tapTargetSize:
-                                            MaterialTapTargetSize.shrinkWrap,
-                                      ),
-                                      icon: OrbitIcon(
+                                      child: OrbitIcon(
                                         OrbitGlyph.edit,
                                         size: 16,
                                         color: OrbitColors.textPrimary,

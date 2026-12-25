@@ -120,6 +120,14 @@ Future<void> openLibraryTab(WidgetTester tester) async {
     await tester.pumpAndSettle();
     return;
   }
+  for (final key in const ['tab-library', 'rail-library']) {
+    final tab = find.byKey(ValueKey(key));
+    if (tab.evaluate().isNotEmpty) {
+      await tester.tap(tab);
+      await tester.pumpAndSettle();
+      return;
+    }
+  }
   for (var i = 0; i < 5; i++) {
     final back = find.byTooltip('Back');
     if (back.evaluate().isEmpty) break;

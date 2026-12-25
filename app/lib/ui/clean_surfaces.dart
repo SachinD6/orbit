@@ -107,28 +107,24 @@ class CleanPageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final sidePad = 56.0 * (actions.length > 1 ? actions.length : 1);
     return Padding(
       padding: padding ??
           const EdgeInsets.fromLTRB(
               OrbitSpacing.page, 10, OrbitSpacing.page, 14),
       child: SizedBox(
         height: CleanMetrics.headerHeight,
-        child: Stack(
-          alignment: Alignment.center,
+        child: Row(
           children: [
             if (showBack)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: CleanCircleButton(
-                  key: backKey,
-                  glyph: OrbitGlyph.chevronLeft,
-                  tooltip: l10n.actionBack,
-                  onPressed: onBack ?? () => Navigator.of(context).maybePop(),
-                ),
-              ),
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: sidePad),
+              CleanCircleButton(
+                key: backKey,
+                glyph: OrbitGlyph.chevronLeft,
+                tooltip: l10n.actionBack,
+                onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+              )
+            else
+              const SizedBox(width: OrbitSpacing.two),
+            Expanded(
               child: Semantics(
                 header: true,
                 child: Text(
@@ -142,8 +138,7 @@ class CleanPageHeader extends StatelessWidget {
               ),
             ),
             if (actions.isNotEmpty)
-              Align(
-                alignment: Alignment.centerRight,
+              IntrinsicWidth(
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -153,7 +148,9 @@ class CleanPageHeader extends StatelessWidget {
                     ],
                   ],
                 ),
-              ),
+              )
+            else
+              const SizedBox(width: OrbitSpacing.two),
           ],
         ),
       ),
