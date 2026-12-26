@@ -38,7 +38,7 @@
 </p>
 
 > [!NOTE]
-> **What's new in Orbit 0.31.3:** Cleaner OLED Settings with dedicated Appearance, Security, Backup, Language, and About pages; a simpler Home header with a half-width full-height menu drawer (including Trash); live Storage/Trash totals in Settings; and a fix for restoring tabs after app lock. See the [0.31.3 release notes](docs/RELEASE_NOTES_0.31.3.md).
+> **What's new in Orbit 0.32.0:** Calmer true-black OLED redesign inspired by Samsung One UI with a new M3-style Recent carousel, dedicated **Collections > Folders** view, new 3-slide Welcome onboarding and pure-black adaptive icon, floating pill toasts with 3-way swipe-to-dismiss, restored Android predictive back and smooth tab transitions, lazy list virtualization, and 48 dp / 200% text accessibility polish. See the [0.32.0 release notes](docs/RELEASE_NOTES_0.32.0.md).
 
 ## Why Orbit
 
@@ -51,7 +51,7 @@
 
 | Area | What Orbit does |
 | --- | --- |
-| **Home** | Search, recent photo cards, six category cards with real counts and sizes, Favorites, and root folders. |
+| **Home** | Plain top row with slide-in menu drawer, Recent carousel, monochrome category cards with sizes, Collections (Folders, Favorites, Safe folder), and Utilities (Trash, Storage). |
 | **Gallery** | Natural-shape masonry grid, pinned date sections, select-all per day, grouped list rows with thumbnails and size and time, and a draggable month scrubber. |
 | **Viewer** | Swipe and zoom photos, drag down to dismiss, jump through a thumbnail filmstrip, favorite, rotate, rename, share, or delete from the bottom pill. Overflow actions open in a compact anchored menu. |
 | **Details and settings** | A bottom sheet shows the preview, date, format, size, dimensions, and history actions. Viewer settings live in a bottom sheet for thumbnail strip, video autoplay, and video looping. |
@@ -62,15 +62,15 @@
 
 ## Screens
 
-| Welcome | Home | Storage Dial |
+| Welcome | Home | Folders |
 | --- | --- | --- |
-| <img src="docs/img/welcome.png" width="220" alt="Orbit welcome screen with concentric expressive halo rings"> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/library-dark.png"><img src="docs/img/library.png" width="220" alt="Orbit home screen with 260-degree dial and jewel-tonal categories"></picture> | <img src="docs/img/storage.png" width="220" alt="Orbit storage screen with 108dp radial dial"> |
-| **Dynamic Color** | **Recent Masonry** | **Grouped List** |
-| <img src="docs/img/library-dynamic.png" width="220" alt="Orbit home screen with emerald dynamic wallpaper color"> | <img src="docs/img/recent.png" width="220" alt="Orbit recent masonry grid with expressive filter pills"> | <img src="docs/img/list.png" width="220" alt="Orbit grouped file list and Sort Filter View capsule"> |
-| **Viewer** | **Settings** | **Confirm Dialog** |
-| <img src="docs/img/viewer.png" width="220" alt="Orbit image viewer with single-rim glass chrome"> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/settings-dark.png"><img src="docs/img/settings.png" width="220" alt="Orbit settings screen with Vault status hero and dynamic color toggle"></picture> | <img src="docs/img/confirm-dialog.png" width="220" alt="Orbit bottom-anchored confirmation dialog"> |
+| <img src="docs/img/welcome.png" width="220" alt="Orbit welcome screen with glowing 3D vault emblem and three-slide carousel"> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/library-dark.png"><img src="docs/img/library.png" width="220" alt="Orbit OLED home screen with Recent carousel, monochrome categories, and Collections"></picture> | <img src="docs/img/list.png" width="220" alt="Orbit Folders view with pinned header and Sort Filter View capsule"> |
+| **Storage** | **Recent** | **Viewer** |
+| <img src="docs/img/storage.png" width="220" alt="Orbit storage overview with category and folder breakdown"> | <img src="docs/img/recent.png" width="220" alt="Orbit recent files grid with date headers"> | <img src="docs/img/viewer.png" width="220" alt="Orbit image viewer with floating controls, filmstrip, and bottom action pill"> |
+| **File Details** | **Settings** | **Confirm Dialog** |
+| <img src="docs/img/details.png" width="220" alt="Orbit file details bottom sheet with preview, format, size, and rename"> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/settings-dark.png"><img src="docs/img/settings.png" width="220" alt="Orbit settings screen with grouped OLED cards"></picture> | <img src="docs/img/confirm-dialog.png" width="220" alt="Orbit bottom-anchored confirmation dialog"> |
 
-Screens are captured from the current Android build. The latest tagged release may lag behind main.
+Screens are captured from Orbit 0.32.0 (video player from the unchanged Media3 Android emulator build).
 
 ## Install
 
@@ -79,7 +79,7 @@ Screens are captured from the current Android build. The latest tagged release m
 3. If Android asks, allow installs from your browser or file manager. If Play Protect warns about an unknown app, choose **More details**, then **Install anyway**.
 4. Open Orbit, tap **Sign in with Telegram**, and enter your phone number and code. Then create a new vault or restore an existing one with your 24-word recovery phrase.
 
-**Requirements:** Android 8.0 or newer, a 64-bit phone, and free space for the app and your encrypted cache. Orbit 0.31.3 is ~58 MB. Keep extra copies of anything you cannot afford to lose.
+**Requirements:** Android 8.0 or newer, a 64-bit phone, and free space for the app and your encrypted cache. Orbit 0.32.0 is ~58 MB. Keep extra copies of anything you cannot afford to lose.
 
 ## Before you rely on it
 
