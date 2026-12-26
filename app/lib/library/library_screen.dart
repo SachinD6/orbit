@@ -1612,7 +1612,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
           onTap: () => _openCategory(filter),
           child: Container(
             constraints: const BoxConstraints(minHeight: 64),
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
             decoration: BoxDecoration(
               color: OrbitColors.homeCard,
               borderRadius: BorderRadius.circular(OrbitRadii.medium),
@@ -1646,8 +1646,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                       children: [
                         Text(
                           label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
@@ -1657,8 +1655,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                         const SizedBox(height: 2),
                         Text(
                           formatBytes(bytes),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: orbitTabularStyle(
                             theme.textTheme.bodySmall?.copyWith(
                               fontSize: 13,

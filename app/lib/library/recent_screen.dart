@@ -1137,26 +1137,55 @@ class _RecentTransfersButton extends ConsumerWidget {
     return Semantics(
       label: l10n.transfersTitle,
       button: true,
-      child: IconButton(
-        key: const ValueKey('open-transfers'),
-        tooltip: l10n.transfersTitle,
-        constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-        padding: EdgeInsets.zero,
-        onPressed: () {
-          HapticFeedback.selectionClick();
-          ref.read(transfersOpenProvider.notifier).state = true;
-        },
-        icon: Badge(
-          isLabelVisible: active > 0,
-          backgroundColor: OrbitColors.accent,
-          textColor: OrbitColors.onAccent,
-          label: Text('$active'),
-          child: OrbitIcon(
-            OrbitGlyph.swapVert,
-            size: 22,
-            color: OrbitColors.textPrimary,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          IconButton(
+            key: const ValueKey('open-transfers'),
+            tooltip: l10n.transfersTitle,
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+            padding: EdgeInsets.zero,
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              ref.read(transfersOpenProvider.notifier).state = true;
+            },
+            icon: OrbitIcon(
+              OrbitGlyph.swapVert,
+              size: 22,
+              color: OrbitColors.textPrimary,
+            ),
           ),
-        ),
+          if (active > 0)
+            Positioned(
+              top: 0,
+              right: 0,
+              child: GestureDetector(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  ref.read(transfersOpenProvider.notifier).state = true;
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: OrbitColors.accent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    active > 99 ? '99+' : '$active',
+                    style: TextStyle(
+                      color: OrbitColors.onAccent,
+                      fontSize: 11,
+                      height: 1,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
