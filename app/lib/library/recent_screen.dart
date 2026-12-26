@@ -1397,8 +1397,9 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
 
   Widget _actionCapsule({required bool showViewToggle}) {
     final l10n = context.l10n;
-    // The transfers badge is layered outside the clipping capsule
-    // Material (top-right of the button bounds) so 99+ is not cut off.
+    // The transfers count pill is rendered directly at the top-right
+    // of the button bounds, outside the clipping capsule Material, so
+    // 99+ never paints past the right edge.
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -1894,8 +1895,11 @@ class _RecentTransfersButton extends ConsumerWidget {
   }
 }
 
-/// Count badge for [_RecentTransfersButton], layered outside the capsule
-/// Material by [_RecentScreenState._actionCapsule] so it cannot clip.
+/// Count pill for [_RecentTransfersButton], rendered directly in the
+/// top-right corner outside the capsule Material by
+/// [_RecentScreenState._actionCapsule], so a 99+ label never paints
+/// past the button's right edge and taps on that corner still open
+/// Transfers.
 class _RecentTransfersBadge extends ConsumerWidget {
   const _RecentTransfersBadge();
 
@@ -1911,15 +1915,27 @@ class _RecentTransfersBadge extends ConsumerWidget {
                 row.state == JobState.paused.index ||
                 row.state == JobState.failed.index)
             .length;
-    return IgnorePointer(
-      child: Badge(
-        isLabelVisible: active > 0,
-        backgroundColor: OrbitColors.accent,
-        textColor: OrbitColors.onAccent,
-        alignment: Alignment.center,
-        offset: Offset.zero,
-        label: Text(active > 99 ? '99+' : '$active'),
-        child: const SizedBox(width: 30, height: 18),
+    if (active == 0) return const SizedBox.shrink();
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        ref.read(transfersOpenProvider.notifier).state = true;
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+        decoration: BoxDecoration(
+          color: OrbitColors.accent,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          active > 99 ? '99+' : '$active',
+          style: TextStyle(
+            color: OrbitColors.onAccent,
+            fontSize: 11,
+            height: 1,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ),
     );
   }

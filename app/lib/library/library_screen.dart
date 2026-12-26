@@ -2272,12 +2272,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  // Full remaining width at real size; long locale labels
-                  // (Carpeta segura) wrap to a second line instead of
+                  // Full remaining width at real size, no line cap: long
+                  // locale labels (Carpeta segura) wrap fully, even at
+                  // 2.0x text scale, instead of dropping text or
                   // shrinking below the readability floor.
                   child: Text(
                     label,
-                    maxLines: 2,
                     style: theme.textTheme.bodyLarge?.copyWith(
                       fontSize: 15,
                       height: 1.2,
