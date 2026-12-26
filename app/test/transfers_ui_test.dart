@@ -12,6 +12,7 @@ import 'package:orbit/db/database.dart';
 import 'package:orbit/main.dart';
 import 'package:orbit/telegram_gateway/gateway.dart';
 import 'package:orbit/telegram_gateway/local_gateway.dart';
+import 'package:orbit/transfers/adaptive_scheduler.dart';
 import 'package:orbit/transfers/transfer_queue.dart';
 import 'package:orbit/transfers/transfer_ui.dart';
 import 'package:orbit/ui/format.dart';
@@ -80,7 +81,10 @@ class _Ui {
   final Widget app;
 }
 
-Future<_Ui> _createUi(WidgetTester tester) async {
+Future<_Ui> _createUi(
+  WidgetTester tester, {
+  AdaptiveUploadScheduler? scheduler,
+}) async {
   tester.view.physicalSize = const Size(600, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -127,6 +131,7 @@ Future<_Ui> _createUi(WidgetTester tester) async {
     clockFactory: clock,
     maxConcurrentJobs: 1,
     partConcurrency: 1,
+    scheduler: scheduler,
   );
   await tester.runAsync(() async {
     await queue.start();
@@ -328,6 +333,9 @@ void main() {
     );
     await _settleReal(tester);
     await tester.pumpAndSettle();
+    // Let the Completed row's thumbnail DB query drain before _jobNow enters runAsync.
+    await _settleReal(tester);
+    await tester.pump();
     expect(find.text('movie.bin'), findsOneWidget);
     expect(find.text('Complete'), findsOneWidget);
     expect(find.text('4 of 4 parts'), findsOneWidget);
@@ -750,6 +758,59 @@ void main() {
     expect(find.byKey(ValueKey('transfer-retry-$id')), findsOneWidget);
     expect(find.byKey(ValueKey('transfer-cancel-$id')), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await _stopUi(tester, ui);
+  });
+
+  testWidgets('hard rate-limit pause shows banner and Resume clears it',
+      (tester) async {
+    final scheduler = AdaptiveUploadScheduler(
+      hardPauseFloodSeconds: 3600,
+      enableCountdownTicker: false,
+    );
+    addTearDown(scheduler.dispose);
+    final ui = await _createUi(tester, scheduler: scheduler);
+    final gate = Completer<void>();
+    ui.slow.beforeSend = (attempt) async {
+      if (attempt == 1) await gate.future;
+    };
+    final jobId = await _enqueue(
+      tester,
+      ui,
+      'paused-by-flood.bin',
+      _patternBytes(32 * 1024, 31),
+    );
+    await _pumpUi(tester, ui);
+    await tester.tap(find.byKey(const ValueKey('open-transfers')));
+    await tester.pumpAndSettle();
+    await _pumpUntil(
+      tester,
+      () => find.text('Uploading').evaluate().isNotEmpty,
+    );
+
+    scheduler.notifyFloodWait(7200);
+    gate.complete();
+    await _pumpUntil(
+      tester,
+      () => find
+          .byKey(const ValueKey('transfer-rate-limit-resume'))
+          .evaluate()
+          .isNotEmpty,
+    );
+    expect(
+      find.byKey(const ValueKey('transfer-rate-limit-banner')),
+      findsOneWidget,
+    );
+    expect(scheduler.currentState.hardPaused, isTrue);
+
+    await tester.tap(find.byKey(const ValueKey('transfer-rate-limit-resume')));
+    await tester.pump();
+    await _pumpUntil(
+      tester,
+      () => !scheduler.currentState.hardPaused,
+    );
+    expect(scheduler.currentState.hardPaused, isFalse);
+    final job = await _jobNow(tester, ui.db, jobId);
+    expect(job.state, isNot(JobState.failed.index));
     await _stopUi(tester, ui);
   });
 }

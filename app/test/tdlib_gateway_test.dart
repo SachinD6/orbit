@@ -2,17 +2,20 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 import 'package:orbit/core_models/models.dart';
+import 'package:orbit/telegram_gateway/local_gateway.dart';
 import 'package:orbit/telegram_gateway/metadata_gateway_tdlib.dart';
 import 'package:orbit/telegram_gateway/part_envelope.dart';
 import 'package:orbit/telegram_gateway/tdlib_auth.dart';
 import 'package:orbit/telegram_gateway/tdlib_gateway.dart';
 import 'package:orbit/telegram_gateway/tdlib_transport.dart';
+import 'package:orbit/transfers/adaptive_scheduler.dart';
 
 const _chatId = 777001;
 const _vaultId = '0123456789abcdef0123456789abcdef';
@@ -1851,6 +1854,559 @@ void main() {
       expect(await first, [0, 1, 2, 3]);
       expect(downloadOffsets.where((o) => o == 0), hasLength(2));
       expect(downloadOffsets.where((o) => o == 4), hasLength(1));
+    });
+
+    test('sendPart waits for updateMessageSendSucceeded and returns final id',
+        () async {
+      final transport = _FakeTransport(responder: (request) {
+        switch (request['@type']) {
+          case 'getOption':
+            return [_option(1024)];
+          case 'sendMessage':
+            return [
+              {
+                ..._documentMessage(
+                  id: 9001,
+                  localId: 41,
+                  caption: _requestCaption(request),
+                  remoteId: '',
+                  uniqueId: '',
+                  uploadingDone: false,
+                ),
+                'sending_state': {'@type': 'messageSendingStatePending'},
+              },
+            ];
+          default:
+            return const [];
+        }
+      });
+      final router = UpdateRouter(
+        const Stream<Map<String, dynamic>>.empty(),
+        sender: (request) => transport.send(jsonEncode(request)),
+      );
+      transport.router = router;
+      final tempDir = Directory.systemTemp.createTempSync('orbit-tdlib-pend-');
+      addTearDown(() async {
+        await router.close();
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+      final gateway = TdlibGateway(
+        router: router,
+        vaultId: _vaultId,
+        metadataKey: _key,
+        tempDirectory: tempDir,
+        blockInfoFor: _blockInfo,
+        vaultChatId: '$_chatId',
+        nonceSource: () => _nonce,
+      );
+
+      final sendFuture = gateway.sendPart(_uploadId, 1, 1, [1, 2, 3, 4]);
+      await pumpEventQueue();
+      router.handleDecoded({
+        '@type': 'updateMessageSendSucceeded',
+        'old_message_id': 9001,
+        'message': _documentMessage(
+          id: 555001,
+          localId: 41,
+          caption: _captionFor(1),
+          remoteId: 'remote-final',
+          uniqueId: 'unique-final',
+          uploadingDone: true,
+        ),
+      });
+
+      final ref = await sendFuture;
+      expect(ref.messageId, 555001);
+      expect(ref.remoteFileId, 'remote-final');
+      expect(ref.remoteUniqueId, 'unique-final');
+    });
+
+    test('buffered updateMessageSendSucceeded arriving before await wins race',
+        () async {
+      final router = UpdateRouter(
+        const Stream<Map<String, dynamic>>.empty(),
+        sender: (_) {},
+      );
+      addTearDown(router.close);
+
+      router.handleDecoded({
+        '@type': 'updateMessageSendSucceeded',
+        'old_message_id': 9002,
+        'message': _documentMessage(
+          id: 555002,
+          localId: 42,
+          caption: _captionFor(1),
+          remoteId: 'remote-race',
+          uniqueId: 'unique-race',
+          uploadingDone: true,
+        ),
+      });
+
+      final committed = await router.waitForMessageSendOutcome(
+        oldMessageId: 9002,
+        localFileId: 42,
+        timeout: const Duration(seconds: 2),
+      );
+      expect(committed['id'], 555002);
+      expect(router.consumeSendOutcome(9002), isNull);
+    });
+
+    test('updateMessageSendFailed maps 420 and 429 to FloodWaitException',
+        () async {
+      final router = UpdateRouter(
+        const Stream<Map<String, dynamic>>.empty(),
+        sender: (_) {},
+      );
+      addTearDown(router.close);
+
+      final wait420 = router.waitForMessageSendOutcome(
+        oldMessageId: 9101,
+        localFileId: 51,
+        timeout: const Duration(seconds: 2),
+      );
+      final assert420 = expectLater(
+        wait420,
+        throwsA(
+          isA<FloodWaitException>()
+              .having((e) => e.waitSeconds, 'waitSeconds', 12),
+        ),
+      );
+      router.handleDecoded({
+        '@type': 'updateMessageSendFailed',
+        'old_message_id': 9101,
+        'error': {'@type': 'error', 'code': 420, 'message': 'FLOOD_WAIT_12'},
+      });
+      await assert420;
+
+      final wait429 = router.waitForMessageSendOutcome(
+        oldMessageId: 9102,
+        localFileId: 52,
+        timeout: const Duration(seconds: 2),
+      );
+      final assert429 = expectLater(
+        wait429,
+        throwsA(
+          isA<FloodWaitException>()
+              .having((e) => e.waitSeconds, 'waitSeconds', 5),
+        ),
+      );
+      router.handleDecoded({
+        '@type': 'updateMessageSendFailed',
+        'old_message_id': 9102,
+        'error_code': 429,
+        'error_message': 'Too Many Requests: retry after 5',
+      });
+      await assert429;
+    });
+
+    test('sendPart rethrows FloodWaitException on pending send failure',
+        () async {
+      final harness = _Harness.make((request) {
+        switch (request['@type']) {
+          case 'getOption':
+            return [_option(1024)];
+          case 'sendMessage':
+            return [
+              {
+                ..._documentMessage(
+                  id: 9201,
+                  localId: 61,
+                  caption: _requestCaption(request),
+                  remoteId: '',
+                  uniqueId: '',
+                  uploadingDone: false,
+                ),
+                'sending_state': {'@type': 'messageSendingStatePending'},
+              },
+              {
+                '@type': 'updateMessageSendFailed',
+                'old_message_id': 9201,
+                'error_code': 429,
+                'error_message': 'Too Many Requests: Retry After 5',
+              },
+            ];
+          default:
+            return const [];
+        }
+      });
+      addTearDown(harness.dispose);
+
+      await expectLater(
+        harness.gateway.sendPart(_uploadId, 1, 1, [1, 2, 3]),
+        throwsA(
+          isA<FloodWaitException>()
+              .having((e) => e.waitSeconds, 'waitSeconds', 5),
+        ),
+      );
+      expect(harness.tempDir.listSync(), isEmpty);
+    });
+
+    test('waitForMessageSendOutcome resets inactivity timeout on upload growth',
+        () async {
+      final router = UpdateRouter(
+        const Stream<Map<String, dynamic>>.empty(),
+        sender: (_) {},
+      );
+      addTearDown(router.close);
+
+      final sw = Stopwatch()..start();
+      final wait = router.waitForMessageSendOutcome(
+        oldMessageId: 9301,
+        localFileId: 71,
+        timeout: const Duration(milliseconds: 120),
+      );
+      final timers = <Timer>[
+        for (var step = 1; step <= 3; step++)
+          Timer(Duration(milliseconds: step * 70), () {
+            router.handleDecoded({
+              '@type': 'updateFile',
+              'file': {
+                '@type': 'file',
+                'id': 71,
+                'size': 400,
+                'expected_size': 400,
+                'local': {'@type': 'localFile'},
+                'remote': {
+                  '@type': 'remoteFile',
+                  'id': '',
+                  'unique_id': '',
+                  'uploaded_size': step * 100,
+                  'is_uploading_completed': false,
+                },
+              },
+            });
+          }),
+        Timer(const Duration(milliseconds: 260), () {
+          router.handleDecoded({
+            '@type': 'updateMessageSendSucceeded',
+            'old_message_id': 9301,
+            'message': _documentMessage(
+              id: 555301,
+              localId: 71,
+              caption: _captionFor(1),
+              remoteId: 'remote-prog',
+              uniqueId: 'unique-prog',
+              uploadingDone: true,
+            ),
+          });
+        }),
+      ];
+      addTearDown(() {
+        for (final timer in timers) {
+          timer.cancel();
+        }
+      });
+
+      final committed = await wait;
+      sw.stop();
+      expect(committed['id'], 555301);
+      expect(sw.elapsed, greaterThan(const Duration(milliseconds: 240)));
+    });
+
+    test('send outcome buffer caps at 256 entries with LRU eviction', () {
+      final router = UpdateRouter(
+        const Stream<Map<String, dynamic>>.empty(),
+        sender: (_) {},
+      );
+      addTearDown(router.close);
+
+      for (var i = 1; i <= 260; i++) {
+        router.handleDecoded({
+          '@type': 'updateMessageSendSucceeded',
+          'old_message_id': i,
+          'message': _documentMessage(id: 1000 + i, localId: i, caption: ''),
+        });
+      }
+      expect(router.consumeSendOutcome(1), isNull);
+      expect(router.consumeSendOutcome(4), isNull);
+      expect(router.consumeSendOutcome(5)?['old_message_id'], 5);
+      expect(router.consumeSendOutcome(260)?['old_message_id'], 260);
+    });
+  });
+
+  group('LocalGateway WAL', () {
+    test('compacts at threshold and recovers valid + truncated tail lines',
+        () async {
+      final root = Directory.systemTemp.createTempSync('orbit-wal-test-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final gateway = await LocalGateway.open(root);
+      final indexFile = File(p.join(root.path, 'gateway', 'index.json'));
+      final walFile = File(p.join(root.path, 'gateway', 'index.wal'));
+
+      final expectedRefs = <int, PartRef>{};
+      for (var i = 1; i <= 505; i++) {
+        expectedRefs[i] = await gateway.sendPart(
+          'wal-upload',
+          i,
+          505,
+          [i % 256],
+        );
+      }
+
+      // Compaction fired at 500, leaving 5 entries in the new WAL.
+      expect(indexFile.existsSync(), isTrue);
+      expect(walFile.existsSync(), isTrue);
+      expect(
+        const LineSplitter().convert(walFile.readAsStringSync()),
+        hasLength(5),
+      );
+
+      final reopened = await LocalGateway.open(root);
+      final refs = await reopened.listPartRefs('wal-upload');
+      expect(refs, hasLength(505));
+      for (final ref in refs) {
+        expect(ref.remoteFileId, expectedRefs[ref.partNumber]!.remoteFileId);
+        expect(ref.messageId, expectedRefs[ref.partNumber]!.messageId);
+      }
+
+      // Append one valid WAL record and one truncated crash tail line.
+      final validPartJson = {
+        'versionId': '',
+        'partNumber': 506,
+        'chatId': localChatId,
+        'messageId': 9000,
+        'remoteFileId': '0123456789abcdef0123456789abcdef',
+        'remoteUniqueId': 'local-0123456789abcdef0123456789abcdef',
+        'offset': 0,
+        'size': 1,
+        'blockCount': 0,
+      };
+      walFile.writeAsStringSync(
+        '${jsonEncode({'u': 'wal-upload', 'p': validPartJson})}\n'
+        '{"u":"wal-upload","p":{"versionId":"trun',
+        mode: FileMode.append,
+        flush: true,
+      );
+
+      final recovered = await LocalGateway.open(root);
+      final recoveredRefs = await recovered.listPartRefs('wal-upload');
+      expect(recoveredRefs, hasLength(506));
+      expect(recoveredRefs.last.partNumber, 506);
+      expect(recoveredRefs.last.messageId, 9000);
+      expect(walFile.existsSync(), isFalse);
+
+      // Next send advances past the recovered WAL message id and survives reopen.
+      final next = await recovered.sendPart('wal-upload', 507, 507, [7]);
+      expect(next.messageId, 9001);
+      final finalOpen = await LocalGateway.open(root);
+      expect(await finalOpen.listPartRefs('wal-upload'), hasLength(507));
+    });
+
+    test('fails closed on corrupt non-final WAL line', () async {
+      final root = Directory.systemTemp.createTempSync('orbit-wal-corrupt-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final gateway = await LocalGateway.open(root);
+      await gateway.sendPart('wal-upload', 1, 2, [1]);
+      final walFile = File(p.join(root.path, 'gateway', 'index.wal'));
+      final validLine = walFile.readAsStringSync();
+      walFile.writeAsStringSync('not-json\n$validLine', flush: true);
+
+      await expectLater(
+        LocalGateway.open(root),
+        throwsA(isA<GatewayFailure>()),
+      );
+    });
+  });
+
+  group('Shared rate limiter', () {
+    test(
+        'FloodWait on metadata post pauses gateway writes and enforces cooldown across both',
+        () async {
+      var now = DateTime.utc(2026, 1, 1);
+      final sleeps = <Duration>[];
+      final scheduler = AdaptiveUploadScheduler(
+        now: () => now,
+        sleep: (duration) async {
+          sleeps.add(duration);
+          now = now.add(duration);
+          return true;
+        },
+        random: Random(4),
+        enableCountdownTicker: false,
+      );
+      addTearDown(scheduler.dispose);
+
+      var failMetaPost = true;
+      final sendTimestamps = <String, DateTime>{};
+      final transport = _FakeTransport(responder: (request) {
+        switch (request['@type']) {
+          case 'getOption':
+            return [_option(1024)];
+          case 'sendMessage':
+            final caption = _requestCaption(request);
+            if (caption == orbitMetadataCaption && failMetaPost) {
+              failMetaPost = false;
+              sendTimestamps['meta-flood'] = now;
+              return [_error(420, 'FLOOD_WAIT_5')];
+            }
+            sendTimestamps[caption] = now;
+            return [
+              _documentMessage(
+                id: 9500,
+                localId: 500,
+                caption: caption,
+                uploadingDone: true,
+              ),
+            ];
+          case 'deleteMessages':
+            sendTimestamps['delete-${request['chat_id']}'] = now;
+            return [
+              {'@type': 'ok'},
+            ];
+          case 'searchChats':
+          case 'searchChatsOnServer':
+          case 'getChats':
+            sendTimestamps[request['@type'] as String] = now;
+            return [
+              {'@type': 'chats', 'chat_ids': <int>[]},
+            ];
+          default:
+            return const [];
+        }
+      });
+      final router = UpdateRouter(
+        const Stream<Map<String, dynamic>>.empty(),
+        sender: (request) => transport.send(jsonEncode(request)),
+      );
+      transport.router = router;
+      final tempDir = Directory.systemTemp.createTempSync('orbit-tdlib-rl-');
+      addTearDown(() async {
+        await router.close();
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+
+      final gateway = TdlibGateway(
+        router: router,
+        vaultId: _vaultId,
+        metadataKey: _key,
+        tempDirectory: tempDir,
+        blockInfoFor: _blockInfo,
+        vaultChatId: '$_chatId',
+        nonceSource: () => _nonce,
+        rateLimiter: scheduler,
+      );
+      final metadata = TdlibMetadataGateway(
+        router: router,
+        vaultChatId: '$_chatId',
+        tempDirectory: tempDir,
+        rateLimiter: scheduler,
+      );
+
+      await expectLater(
+        metadata.postMessage([1, 2, 3]),
+        throwsA(isA<FloodWaitException>()),
+      );
+      expect(scheduler.currentState.isPaused, isTrue);
+      final cooldownUntil = scheduler.currentState.cooldownUntil!;
+
+      // Gateway write waits out the metadata-triggered cooldown.
+      await gateway.sendPart(_uploadId, 1, 3, [4, 5, 6, 7]);
+      expect(sleeps, isNotEmpty);
+      expect(now.isBefore(cooldownUntil), isFalse);
+      expect(
+        sendTimestamps[_captionFor(1)]!.isBefore(cooldownUntil),
+        isFalse,
+      );
+
+      // Delete operations on both gateways also run through the shared limiter.
+      scheduler.notifyFloodWait(4);
+      final deleteCooldown = scheduler.currentState.cooldownUntil!;
+      await metadata.deleteMessages(['101']);
+      expect(
+        sendTimestamps['delete-$_chatId']!.isBefore(deleteCooldown),
+        isFalse,
+      );
+
+      scheduler.notifyFloodWait(4);
+      final partDeleteCooldown = scheduler.currentState.cooldownUntil!;
+      await gateway.deletePartRefs([_partRef(chatId: '42', messageId: 7)]);
+      expect(
+          sendTimestamps['delete-42']!.isBefore(partDeleteCooldown), isFalse);
+
+      scheduler.notifyFloodWait(4);
+      final searchCooldown = scheduler.currentState.cooldownUntil!;
+      await gateway.findVaultChannelCandidates();
+      expect(
+        sendTimestamps['searchChats']!.isBefore(searchCooldown),
+        isFalse,
+      );
+      expect(
+        sendTimestamps['searchChatsOnServer']!.isBefore(searchCooldown),
+        isFalse,
+      );
+      expect(sendTimestamps['getChats']!.isBefore(searchCooldown), isFalse);
+    });
+
+    test('hard pause aborts metadata and gateway writes, deletes, and reads',
+        () async {
+      final scheduler = AdaptiveUploadScheduler(
+        now: () => DateTime.utc(2026, 1, 1),
+        sleep: (_) async => true,
+        random: Random(6),
+        enableCountdownTicker: false,
+      );
+      addTearDown(scheduler.dispose);
+
+      final transport = _FakeTransport(responder: (_) => const []);
+      final router = UpdateRouter(
+        const Stream<Map<String, dynamic>>.empty(),
+        sender: (request) => transport.send(jsonEncode(request)),
+      );
+      transport.router = router;
+      final tempDir = Directory.systemTemp.createTempSync('orbit-tdlib-hp-');
+      addTearDown(() async {
+        await router.close();
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+
+      final gateway = TdlibGateway(
+        router: router,
+        vaultId: _vaultId,
+        metadataKey: _key,
+        tempDirectory: tempDir,
+        blockInfoFor: _blockInfo,
+        vaultChatId: '$_chatId',
+        nonceSource: () => _nonce,
+        rateLimiter: scheduler,
+      );
+      final metadata = TdlibMetadataGateway(
+        router: router,
+        vaultChatId: '$_chatId',
+        tempDirectory: tempDir,
+        rateLimiter: scheduler,
+      );
+
+      scheduler.notifyFloodWait(3600);
+      expect(scheduler.currentState.hardPaused, isTrue);
+
+      final isHardPaused = isA<AdaptiveSchedulerAborted>()
+          .having((e) => e.hardPaused, 'hardPaused', true);
+
+      await expectLater(metadata.postMessage([1]), throwsA(isHardPaused));
+      await expectLater(metadata.deleteMessages(['1']), throwsA(isHardPaused));
+      await expectLater(metadata.loadStoredMessages(), throwsA(isHardPaused));
+      await expectLater(gateway.createVaultChannel(), throwsA(isHardPaused));
+      await expectLater(
+        gateway.sendPart(_uploadId, 1, 1, [1]),
+        throwsA(isHardPaused),
+      );
+      await expectLater(
+        gateway.deletePartRefs([_partRef(chatId: '$_chatId', messageId: 1)]),
+        throwsA(isHardPaused),
+      );
+      await expectLater(
+        gateway.findVaultChannelCandidates(),
+        throwsA(isHardPaused),
+      );
+      await expectLater(
+        gateway.listVaultChannelCandidates(),
+        throwsA(isHardPaused),
+      );
+      await expectLater(
+        gateway.downloadRange('remote-1', 0, 4),
+        throwsA(isHardPaused),
+      );
+      expect(transport.sent, isEmpty);
     });
   });
 }
