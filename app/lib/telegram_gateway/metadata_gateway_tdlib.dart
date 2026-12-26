@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
+import '../transfers/adaptive_scheduler.dart';
 import '../vault/metadata_sync.dart';
 import 'gateway.dart';
 import 'part_envelope.dart';
@@ -24,17 +25,19 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
     required UpdateRouter router,
     required String vaultChatId,
     required Directory tempDirectory,
+    AdaptiveUploadScheduler? rateLimiter,
     Duration uploadTimeout = const Duration(seconds: 60),
     Duration downloadTimeout = const Duration(seconds: 60),
     Duration pollInterval = const Duration(milliseconds: 100),
-    int maxDocumentCount = 500,
+    int maxDocumentCount = 2000,
     int maxDocumentBytes = 8 * 1024 * 1024,
-    int maxTotalBytes = 32 * 1024 * 1024,
-    int historyMaxPages = 50,
-    int historyMaxMessages = 2000,
+    int maxTotalBytes = 128 * 1024 * 1024,
+    int historyMaxPages = 100,
+    int historyMaxMessages = 5000,
   })  : _router = router,
         _vaultChatId = vaultChatId,
         _tempDirectory = tempDirectory,
+        _rateLimiter = rateLimiter,
         _uploadTimeout = uploadTimeout,
         _downloadTimeout = downloadTimeout,
         _pollInterval = pollInterval,
@@ -63,6 +66,7 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
   final UpdateRouter _router;
   final String _vaultChatId;
   final Directory _tempDirectory;
+  final AdaptiveUploadScheduler? _rateLimiter;
   final Duration _uploadTimeout;
   final Duration _downloadTimeout;
   final Duration _pollInterval;
@@ -73,20 +77,35 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
   final int _historyMaxMessages;
   final Random _random = Random.secure();
 
+  Future<T> _runWrite<T>(Future<T> Function() action) {
+    final limiter = _rateLimiter;
+    if (limiter == null) return action();
+    return limiter.runGuardedWrite(action);
+  }
+
+  Future<T> _runRead<T>(Future<T> Function() action) {
+    final limiter = _rateLimiter;
+    if (limiter == null) return action();
+    return limiter.runGuardedRead(action);
+  }
+
   @override
   Future<void> postMessage(List<int> bytes) async {
-    final file = await _writeTemp(bytes);
-    try {
-      await sendTdlibDocument(
-        router: _router,
-        chatId: _requireChatId(),
-        path: file.path,
-        caption: orbitMetadataCaption,
-        timeout: _uploadTimeout,
-      );
-    } finally {
-      _deleteQuietly(file);
-    }
+    final chatId = _requireChatId();
+    await _runWrite(() async {
+      final file = await _writeTemp(bytes);
+      try {
+        await sendTdlibDocument(
+          router: _router,
+          chatId: chatId,
+          path: file.path,
+          caption: orbitMetadataCaption,
+          timeout: _uploadTimeout,
+        );
+      } finally {
+        _deleteQuietly(file);
+      }
+    });
   }
 
   @override
@@ -96,40 +115,42 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
 
   @override
   Future<List<StoredMetadataMessage>> loadStoredMessages() async {
-    final messages = await fetchTdlibChatHistory(
-      router: _router,
-      chatId: _requireChatId(),
-      maxPages: _historyMaxPages,
-      maxMessages: _historyMaxMessages,
-    );
-    final selected = <({Map<String, dynamic> message, int size})>[];
-    var plannedBytes = 0;
-    for (final message in messages) {
-      if (selected.length >= _maxDocumentCount) break;
-      if (!_isMetadataDocument(message)) continue;
-      final document = tdlibMessageDocument(message)!;
-      if (tdlibAsInt(document['id']) == 0) continue;
-      final size = _declaredDocumentSize(document);
-      if (size <= 0 || size > _maxDocumentBytes) continue;
-      if (plannedBytes + size > _maxTotalBytes) continue;
-      selected.add((message: message, size: size));
-      plannedBytes += size;
-    }
-    final loaded = <StoredMetadataMessage>[];
-    var loadedBytes = 0;
-    for (final entry in selected.reversed) {
-      final bytes = await _downloadDocument(entry.message, entry.size);
-      if (bytes.length > _maxDocumentBytes) continue;
-      if (loadedBytes + bytes.length > _maxTotalBytes) continue;
-      loaded.add(
-        StoredMetadataMessage(
-          id: '${tdlibAsInt(entry.message['id'])}',
-          bytes: bytes,
-        ),
+    return _runRead(() async {
+      final messages = await fetchTdlibChatHistory(
+        router: _router,
+        chatId: _requireChatId(),
+        maxPages: _historyMaxPages,
+        maxMessages: _historyMaxMessages,
       );
-      loadedBytes += bytes.length;
-    }
-    return loaded;
+      final selected = <({Map<String, dynamic> message, int size})>[];
+      var plannedBytes = 0;
+      for (final message in messages) {
+        if (selected.length >= _maxDocumentCount) break;
+        if (!_isMetadataDocument(message)) continue;
+        final document = tdlibMessageDocument(message)!;
+        if (tdlibAsInt(document['id']) == 0) continue;
+        final size = _declaredDocumentSize(document);
+        if (size <= 0 || size > _maxDocumentBytes) continue;
+        if (plannedBytes + size > _maxTotalBytes) continue;
+        selected.add((message: message, size: size));
+        plannedBytes += size;
+      }
+      final loaded = <StoredMetadataMessage>[];
+      var loadedBytes = 0;
+      for (final entry in selected.reversed) {
+        final bytes = await _downloadDocument(entry.message, entry.size);
+        if (bytes.length > _maxDocumentBytes) continue;
+        if (loadedBytes + bytes.length > _maxTotalBytes) continue;
+        loaded.add(
+          StoredMetadataMessage(
+            id: '${tdlibAsInt(entry.message['id'])}',
+            bytes: bytes,
+          ),
+        );
+        loadedBytes += bytes.length;
+      }
+      return loaded;
+    });
   }
 
   @override
@@ -146,12 +167,14 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
       final end = start + tdlibMaxDeleteBatchSize < messageIds.length
           ? start + tdlibMaxDeleteBatchSize
           : messageIds.length;
-      await _router.sendRequest({
-        '@type': 'deleteMessages',
-        'chat_id': chatId,
-        'message_ids': messageIds.sublist(start, end),
-        'revoke': true,
-      });
+      await _runWrite(
+        () => _router.sendRequest({
+          '@type': 'deleteMessages',
+          'chat_id': chatId,
+          'message_ids': messageIds.sublist(start, end),
+          'revoke': true,
+        }),
+      );
     }
   }
 

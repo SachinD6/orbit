@@ -92,7 +92,12 @@ Future<(String, Uint8List, VersionWithParts)> _importLarge(
   _Harness harness,
 ) async {
   final plain = _largePlainBytes();
-  final nodeId = await harness.service.importFile(null, 'archive.bin', plain);
+  final nodeId = await harness.service.importFile(
+    null,
+    'archive.bin',
+    plain,
+    partBlockCount: 16,
+  );
   final entry = (await harness.db.allVersionsWithParts()).single;
   expect(entry.parts.length, 2);
   return (nodeId, plain, entry);
