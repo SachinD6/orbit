@@ -13,9 +13,11 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:orbit/l10n/gen/app_localizations.dart';
+import 'package:orbit/main.dart';
 import 'package:orbit/ui/orbit_feedback.dart';
 import 'package:orbit/ui/theme.dart';
 import 'package:orbit/ui/tokens.dart';
@@ -86,12 +88,20 @@ Uint8List _photo(int seed, {int w = 480, int h = 360}) {
   return Uint8List.fromList(img.encodePng(image));
 }
 
-Future<UiApp> _boot(WidgetTester tester) async {
+Future<UiApp> _boot(
+  WidgetTester tester, {
+  List<Override> overrides = const [],
+}) async {
   tester.platformDispatcher.platformBrightnessTestValue =
       _light ? Brightness.light : Brightness.dark;
   addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
   _log('boot start');
-  final app = await startUi(tester, width: 1080, height: 2400);
+  final app = await startUi(
+    tester,
+    width: 1080,
+    height: 2400,
+    overrides: overrides,
+  );
   _log('boot ui');
   tester.view.devicePixelRatio = 3;
   await tester.pumpAndSettle();
@@ -106,8 +116,11 @@ class Seeded {
   final String doc;
 }
 
-Future<Seeded> _seed(WidgetTester tester) async {
-  final app = await _boot(tester);
+Future<Seeded> _seed(
+  WidgetTester tester, {
+  List<Override> overrides = const [],
+}) async {
+  final app = await _boot(tester, overrides: overrides);
   final photos = <String>[];
   late String folder;
   late String doc;
@@ -327,9 +340,14 @@ void main() {
   });
 
   _tour('home-dynamic', (tester) async {
-    setOrbitDynamicSeed(const Color(0xFF0D6B4B));
     addTearDown(() => setOrbitDynamicSeed(null));
-    await _seed(tester);
+    await _seed(
+      tester,
+      overrides: [
+        platformDynamicSeedProvider
+            .overrideWith((_) async => const Color(0xFF0D6B4B)),
+      ],
+    );
     await _shot(tester, '06-home-dynamic');
   });
 
