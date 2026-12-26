@@ -285,7 +285,7 @@ Future<NodeAction?> showNodeActionSheet(
                     actionTile(
                       NodeAction.hide,
                       l10n.actionHide,
-                      glyph: OrbitGlyph.visibilityOff,
+                      glyph: OrbitGlyph.archive,
                     ),
                     actionTile(
                       NodeAction.history,
@@ -1550,8 +1550,8 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
         ),
         SelectionAction(
           key: const ValueKey('recent-batch-hide'),
-          icon: Icons.visibility_off_outlined,
-          glyph: OrbitGlyph.visibilityOff,
+          icon: Icons.archive_outlined,
+          glyph: OrbitGlyph.archive,
           label: l10n.actionHide,
           onTap: _batchHide,
         ),

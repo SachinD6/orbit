@@ -864,7 +864,7 @@
   "actionOpenWith": "Open with",
   "actionHistory": "History",
   "actionFavorite": "Favorite",
-  "actionHide": "Hide",
+  "actionHide": "Archive",
   "actionCompress": "Compress",
   "actionSelectAll": "Select all",
   "actionClearAll": "Clear all",
@@ -901,10 +901,10 @@
   "sidebarQuickAccess": "QUICK ACCESS",
   "favoritesTitle": "Favorites",
   "sidebarCategories": "Categories",
-  "hiddenItemsTitle": "Hidden items",
+  "hiddenItemsTitle": "Archive",
   "storageTitle": "Storage",
   "sidebarRecentFolders": "Recent folders",
-  "hiddenItemShown": "{name} is shown in the library again.",
+  "hiddenItemShown": "{name} is back in the library.",
   "@hiddenItemShown": {
     "placeholders": {
       "name": {
@@ -912,14 +912,14 @@
       }
     }
   },
-  "hiddenUnhideFailed": "Could not unhide that item.",
-  "hiddenEmptyTitle": "No hidden items",
-  "hiddenEmptyBody": "Items you hide from the library are listed here.",
+  "hiddenUnhideFailed": "Could not restore that item from Archive.",
+  "hiddenEmptyTitle": "Archive is empty",
+  "hiddenEmptyBody": "Items you move to Archive from the library are listed here.",
   "favoritesEmptyTitle": "No favorites yet",
   "favoritesEmptyBody": "Star files and folders to find them here.",
-  "hiddenUnhideButton": "Unhide",
-  "hiddenItemSubtitle": "Hidden from library",
-  "libraryHideFromLibrary": "Hide from library",
+  "hiddenUnhideButton": "Unarchive",
+  "hiddenItemSubtitle": "Archived",
+  "libraryHideFromLibrary": "Move to Archive",
   "historyOpFolderCreated": "Folder created",
   "historyOpVersionAdded": "Version added",
   "historyOpFileAdded": "File added",
@@ -994,8 +994,8 @@
       }
     }
   },
-  "hiddenFromLibrary": "Hidden from library.",
-  "hiddenCountItems": "Hidden {count} items from library.",
+  "hiddenFromLibrary": "Moved to Archive.",
+  "hiddenCountItems": "Moved {count} items to Archive.",
   "@hiddenCountItems": {
     "placeholders": {
       "count": {
@@ -1003,7 +1003,7 @@
       }
     }
   },
-  "libraryHideFailed": "Could not hide that item.",
+  "libraryHideFailed": "Could not move that item to Archive.",
   "favoriteAdded": "Added to favorites.",
   "favoriteRemoved": "Removed from favorites.",
   "favoriteUpdateFailed": "Could not update favorites.",

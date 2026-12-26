@@ -1337,7 +1337,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                                 ),
                                 LibraryNavRow(
                                   key: const ValueKey('library-menu-hidden'),
-                                  glyph: OrbitGlyph.visibilityOff,
+                                  glyph: OrbitGlyph.archive,
                                   label: l10n.hiddenItemsTitle,
                                   showChevron: true,
                                   onTap: () => runAction(
@@ -2472,10 +2472,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
           ),
           sliver: SliverGrid(
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 176,
+              maxCrossAxisExtent: 204,
               mainAxisSpacing: OrbitSpacing.three,
               crossAxisSpacing: OrbitSpacing.three,
-              childAspectRatio: 0.82,
+              childAspectRatio: 0.92,
             ),
             delegate: SliverChildBuilderDelegate(
               (context, index) {
@@ -2758,40 +2758,55 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
           child: Stack(
             children: [
               Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    LayoutBuilder(
-                      builder: (context, tileConstraints) => Row(
-                        children: [
-                          _leadingTile(row, folder, size: 52),
-                          const Spacer(),
-                          if (busy)
-                            _busyIndicator(row)
-                          else ...[
-                            if (!_selecting && tileConstraints.maxWidth >= 126)
-                              _dragHandle(row, compact: true),
-                            if (!_selecting) _rowMenu(row),
+                padding: const EdgeInsets.all(12),
+                child: LayoutBuilder(
+                  builder: (context, tileConstraints) {
+                    final narrow = tileConstraints.maxWidth < 126;
+                    final tileSize = narrow ? 42.0 : 48.0;
+                    final showDrag =
+                        !_selecting && tileConstraints.maxWidth >= 142;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            _leadingTile(row, folder, size: tileSize),
+                            const Spacer(),
+                            if (busy)
+                              _busyIndicator(row)
+                            else ...[
+                              if (showDrag) _dragHandle(row, compact: true),
+                              if (!_selecting) _rowMenu(row, compact: narrow),
+                            ],
                           ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: OrbitSpacing.two),
-                    Text(
-                      row.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall,
-                    ),
-                    const Spacer(),
-                    Text(
-                      _subtitle(row, folder, counts, sizes),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
+                        ),
+                        const SizedBox(height: OrbitSpacing.two),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  row.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleSmall,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _subtitle(row, folder, counts, sizes),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
               if (_selecting)
@@ -2959,11 +2974,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     );
   }
 
-  Widget _rowMenu(NodeRow row) {
+  Widget _rowMenu(NodeRow row, {bool compact = false}) {
     final l10n = context.l10n;
     return IconButton(
       key: ValueKey('menu-${row.id}'),
       tooltip: l10n.libraryMoreActionsTooltip(row.name),
+      padding: compact ? EdgeInsets.zero : null,
+      constraints:
+          compact ? const BoxConstraints.tightFor(width: 34, height: 34) : null,
       icon: OrbitIcon(
         OrbitGlyph.more,
         size: 20,
@@ -3117,8 +3135,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       ),
       SelectionAction(
         key: const ValueKey('selection-hide'),
-        icon: Icons.visibility_off_outlined,
-        glyph: OrbitGlyph.visibilityOff,
+        icon: Icons.archive_outlined,
+        glyph: OrbitGlyph.archive,
         label: l10n.actionHide,
         onTap: _hideSelection,
       ),
@@ -3397,10 +3415,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     await _openFolderById(folderId);
   }
 
-  void _openHiddenItems() {
-    Navigator.of(context).push(
+  Future<void> _openHiddenItems() async {
+    if (_selecting) _endSelection();
+    final folderId = await Navigator.of(context).push<String>(
       OrbitPageRoute(builder: (context) => const HiddenItemsScreen()),
     );
+    if (!mounted || folderId == null) return;
+    await _openFolderById(folderId);
   }
 
   void _openStorage() {

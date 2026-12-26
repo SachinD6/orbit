@@ -664,7 +664,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
               ),
               actionButton(
                 const ValueKey('search-batch-hide'),
-                OrbitGlyph.visibilityOff,
+                OrbitGlyph.archive,
                 l10n.actionHide,
                 _batchHide,
               ),

@@ -435,7 +435,7 @@ class LibrarySidebar extends StatelessWidget {
                     ),
                     LibraryNavRow(
                       key: const ValueKey('sidebar-hidden'),
-                      glyph: OrbitGlyph.visibilityOff,
+                      glyph: OrbitGlyph.archive,
                       label: l10n.hiddenItemsTitle,
                       onTap: onOpenHidden,
                     ),

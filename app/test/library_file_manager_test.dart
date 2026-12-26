@@ -16,6 +16,7 @@ import 'package:orbit/vault/local_metadata_gateway.dart';
 import 'package:orbit/vault/recovery_phrase.dart';
 import 'package:orbit/vault/secret_store.dart';
 import 'package:orbit/vault/vault_service.dart';
+import 'package:orbit/viewer/viewer_screen.dart';
 import 'package:path/path.dart' as p;
 
 const _png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
@@ -1097,6 +1098,73 @@ void main() {
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
+    await _stop(tester);
+  });
+
+  testWidgets('folder grid tile avoids overflow on narrow phone',
+      (tester) async {
+    final app = await _pumpApp(tester, width: 360, height: 800);
+    final folder = await app.service.createFolder(null, 'bbb');
+    final file = await app.service.importFile(
+      folder,
+      'coral-dawn.jpg',
+      base64Decode(_png),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('collection-folders')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('row-$folder')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('library-view-toggle')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(ValueKey('grid-$file')), findsOneWidget);
+    expect(find.text('coral-dawn.jpg'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _stop(tester);
+  });
+
+  testWidgets('archive page opens files in viewer and folders in library',
+      (tester) async {
+    final app = await _pumpApp(tester, width: 412, height: 915);
+    final folder = await app.service.createFolder(null, 'Archived Box');
+    final file = await app.service.importFile(
+      null,
+      'secret-note.txt',
+      utf8.encode('hello'),
+    );
+    await app.db.setHidden(file, true);
+    await app.db.setHidden(folder, true);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('library-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('library-menu-hidden')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('hidden-items-screen')), findsOneWidget);
+    expect(find.text('Archive'), findsOneWidget);
+    expect(find.byKey(ValueKey('hidden-item-$file')), findsOneWidget);
+    expect(find.byKey(ValueKey('hidden-item-$folder')), findsOneWidget);
+    expect(find.text('Unarchive'), findsNWidgets(2));
+
+    await tester.tap(find.byKey(ValueKey('hidden-item-$file')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ViewerScreen), findsOneWidget);
+    expect(find.byKey(const ValueKey('hidden-items-screen')), findsNothing);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('hidden-items-screen')), findsOneWidget);
+
+    await tester.tap(find.byKey(ValueKey('hidden-item-$folder')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('hidden-items-screen')), findsNothing);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('library-title'))).data,
+      'Archived Box',
+    );
     await _stop(tester);
   });
 }

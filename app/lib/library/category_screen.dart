@@ -912,8 +912,8 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
       ),
       SelectionAction(
         key: const ValueKey('selection-hide'),
-        icon: Icons.visibility_off_outlined,
-        glyph: OrbitGlyph.visibilityOff,
+        icon: Icons.archive_outlined,
+        glyph: OrbitGlyph.archive,
         label: l10n.actionHide,
         onTap: () => _hideSelection(rows),
       ),

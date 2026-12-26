@@ -1545,7 +1545,7 @@ class AppLocalizationsHi extends AppLocalizations {
   String get actionFavorite => 'पसंदीदा';
 
   @override
-  String get actionHide => 'छिपाएँ';
+  String get actionHide => 'आर्काइव करें';
 
   @override
   String get actionCompress => 'कंप्रेस करें';
@@ -1599,7 +1599,7 @@ class AppLocalizationsHi extends AppLocalizations {
   String get sidebarCategories => 'श्रेणियाँ';
 
   @override
-  String get hiddenItemsTitle => 'छिपे आइटम';
+  String get hiddenItemsTitle => 'आर्काइव';
 
   @override
   String get storageTitle => 'स्टोरेज';
@@ -1609,17 +1609,17 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String hiddenItemShown(String name) {
-    return '$name अब लाइब्रेरी में फिर से दिख रहा है।';
+    return '$name अब वापस लाइब्रेरी में है।';
   }
 
   @override
-  String get hiddenUnhideFailed => 'उस आइटम को दिखाया नहीं जा सका।';
+  String get hiddenUnhideFailed => 'उस आइटम को आर्काइव से वापस नहीं लाया जा सका।';
 
   @override
-  String get hiddenEmptyTitle => 'कोई छिपा आइटम नहीं';
+  String get hiddenEmptyTitle => 'आर्काइव खाली है';
 
   @override
-  String get hiddenEmptyBody => 'लाइब्रेरी से छिपाए गए आइटम यहाँ दिखते हैं।';
+  String get hiddenEmptyBody => 'लाइब्रेरी से आर्काइव किए गए आइटम यहाँ दिखते हैं।';
 
   @override
   String get favoritesEmptyTitle => 'अभी कोई पसंदीदा नहीं';
@@ -1628,13 +1628,13 @@ class AppLocalizationsHi extends AppLocalizations {
   String get favoritesEmptyBody => 'फ़ाइलों और फ़ोल्डरों को स्टार करें ताकि वे यहाँ दिखें।';
 
   @override
-  String get hiddenUnhideButton => 'दिखाएँ';
+  String get hiddenUnhideButton => 'वापस लाएँ';
 
   @override
-  String get hiddenItemSubtitle => 'लाइब्रेरी से छिपा हुआ';
+  String get hiddenItemSubtitle => 'आर्काइव किया गया';
 
   @override
-  String get libraryHideFromLibrary => 'लाइब्रेरी से छिपाएँ';
+  String get libraryHideFromLibrary => 'आर्काइव में ले जाएँ';
 
   @override
   String get historyOpFolderCreated => 'फ़ोल्डर बनाया गया';
@@ -1745,15 +1745,15 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
-  String get hiddenFromLibrary => 'लाइब्रेरी से छिपाया गया।';
+  String get hiddenFromLibrary => 'आर्काइव में ले जाया गया।';
 
   @override
   String hiddenCountItems(int count) {
-    return '$count आइटम लाइब्रेरी से छिपाए गए।';
+    return '$count आइटम आर्काइव में ले जाए गए।';
   }
 
   @override
-  String get libraryHideFailed => 'उस आइटम को छिपाया नहीं जा सका।';
+  String get libraryHideFailed => 'उस आइटम को आर्काइव में नहीं ले जाया जा सका।';
 
   @override
   String get favoriteAdded => 'पसंदीदा में जोड़ा गया।';

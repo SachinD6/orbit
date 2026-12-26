@@ -1545,7 +1545,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actionFavorite => 'Favorite';
 
   @override
-  String get actionHide => 'Hide';
+  String get actionHide => 'Archive';
 
   @override
   String get actionCompress => 'Compress';
@@ -1599,7 +1599,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sidebarCategories => 'Categories';
 
   @override
-  String get hiddenItemsTitle => 'Hidden items';
+  String get hiddenItemsTitle => 'Archive';
 
   @override
   String get storageTitle => 'Storage';
@@ -1609,17 +1609,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String hiddenItemShown(String name) {
-    return '$name is shown in the library again.';
+    return '$name is back in the library.';
   }
 
   @override
-  String get hiddenUnhideFailed => 'Could not unhide that item.';
+  String get hiddenUnhideFailed => 'Could not restore that item from Archive.';
 
   @override
-  String get hiddenEmptyTitle => 'No hidden items';
+  String get hiddenEmptyTitle => 'Archive is empty';
 
   @override
-  String get hiddenEmptyBody => 'Items you hide from the library are listed here.';
+  String get hiddenEmptyBody => 'Items you move to Archive from the library are listed here.';
 
   @override
   String get favoritesEmptyTitle => 'No favorites yet';
@@ -1628,13 +1628,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get favoritesEmptyBody => 'Star files and folders to find them here.';
 
   @override
-  String get hiddenUnhideButton => 'Unhide';
+  String get hiddenUnhideButton => 'Unarchive';
 
   @override
-  String get hiddenItemSubtitle => 'Hidden from library';
+  String get hiddenItemSubtitle => 'Archived';
 
   @override
-  String get libraryHideFromLibrary => 'Hide from library';
+  String get libraryHideFromLibrary => 'Move to Archive';
 
   @override
   String get historyOpFolderCreated => 'Folder created';
@@ -1745,15 +1745,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get hiddenFromLibrary => 'Hidden from library.';
+  String get hiddenFromLibrary => 'Moved to Archive.';
 
   @override
   String hiddenCountItems(int count) {
-    return 'Hidden $count items from library.';
+    return 'Moved $count items to Archive.';
   }
 
   @override
-  String get libraryHideFailed => 'Could not hide that item.';
+  String get libraryHideFailed => 'Could not move that item to Archive.';
 
   @override
   String get favoriteAdded => 'Added to favorites.';

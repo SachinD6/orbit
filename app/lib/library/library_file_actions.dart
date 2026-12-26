@@ -346,7 +346,7 @@ class _FileActionSheet extends StatelessWidget {
                   _actionRow(
                     context,
                     key: ValueKey('action-hide-${row.id}'),
-                    glyph: OrbitGlyph.visibilityOff,
+                    glyph: OrbitGlyph.archive,
                     label: l10n.libraryHideFromLibrary,
                     action: FileAction.hide,
                   ),

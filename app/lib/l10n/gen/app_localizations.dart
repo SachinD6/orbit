@@ -2908,7 +2908,7 @@ abstract class AppLocalizations {
   /// No description provided for @actionHide.
   ///
   /// In en, this message translates to:
-  /// **'Hide'**
+  /// **'Archive'**
   String get actionHide;
 
   /// No description provided for @actionCompress.
@@ -3004,7 +3004,7 @@ abstract class AppLocalizations {
   /// No description provided for @hiddenItemsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Hidden items'**
+  /// **'Archive'**
   String get hiddenItemsTitle;
 
   /// No description provided for @storageTitle.
@@ -3022,25 +3022,25 @@ abstract class AppLocalizations {
   /// No description provided for @hiddenItemShown.
   ///
   /// In en, this message translates to:
-  /// **'{name} is shown in the library again.'**
+  /// **'{name} is back in the library.'**
   String hiddenItemShown(String name);
 
   /// No description provided for @hiddenUnhideFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not unhide that item.'**
+  /// **'Could not restore that item from Archive.'**
   String get hiddenUnhideFailed;
 
   /// No description provided for @hiddenEmptyTitle.
   ///
   /// In en, this message translates to:
-  /// **'No hidden items'**
+  /// **'Archive is empty'**
   String get hiddenEmptyTitle;
 
   /// No description provided for @hiddenEmptyBody.
   ///
   /// In en, this message translates to:
-  /// **'Items you hide from the library are listed here.'**
+  /// **'Items you move to Archive from the library are listed here.'**
   String get hiddenEmptyBody;
 
   /// No description provided for @favoritesEmptyTitle.
@@ -3058,19 +3058,19 @@ abstract class AppLocalizations {
   /// No description provided for @hiddenUnhideButton.
   ///
   /// In en, this message translates to:
-  /// **'Unhide'**
+  /// **'Unarchive'**
   String get hiddenUnhideButton;
 
   /// No description provided for @hiddenItemSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Hidden from library'**
+  /// **'Archived'**
   String get hiddenItemSubtitle;
 
   /// No description provided for @libraryHideFromLibrary.
   ///
   /// In en, this message translates to:
-  /// **'Hide from library'**
+  /// **'Move to Archive'**
   String get libraryHideFromLibrary;
 
   /// No description provided for @historyOpFolderCreated.
@@ -3268,19 +3268,19 @@ abstract class AppLocalizations {
   /// No description provided for @hiddenFromLibrary.
   ///
   /// In en, this message translates to:
-  /// **'Hidden from library.'**
+  /// **'Moved to Archive.'**
   String get hiddenFromLibrary;
 
   /// No description provided for @hiddenCountItems.
   ///
   /// In en, this message translates to:
-  /// **'Hidden {count} items from library.'**
+  /// **'Moved {count} items to Archive.'**
   String hiddenCountItems(int count);
 
   /// No description provided for @libraryHideFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not hide that item.'**
+  /// **'Could not move that item to Archive.'**
   String get libraryHideFailed;
 
   /// No description provided for @favoriteAdded.

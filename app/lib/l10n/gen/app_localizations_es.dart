@@ -1545,7 +1545,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get actionFavorite => 'Favorito';
 
   @override
-  String get actionHide => 'Ocultar';
+  String get actionHide => 'Archivar';
 
   @override
   String get actionCompress => 'Comprimir';
@@ -1599,7 +1599,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sidebarCategories => 'Categorías';
 
   @override
-  String get hiddenItemsTitle => 'Elementos ocultos';
+  String get hiddenItemsTitle => 'Archivo';
 
   @override
   String get storageTitle => 'Almacenamiento';
@@ -1609,17 +1609,17 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String hiddenItemShown(String name) {
-    return '$name vuelve a mostrarse en la biblioteca.';
+    return '$name vuelve a estar en la biblioteca.';
   }
 
   @override
-  String get hiddenUnhideFailed => 'No se pudo mostrar ese elemento.';
+  String get hiddenUnhideFailed => 'No se pudo sacar ese elemento del archivo.';
 
   @override
-  String get hiddenEmptyTitle => 'No hay elementos ocultos';
+  String get hiddenEmptyTitle => 'El archivo está vacío';
 
   @override
-  String get hiddenEmptyBody => 'Los elementos que ocultas de la biblioteca aparecen aquí.';
+  String get hiddenEmptyBody => 'Los elementos que mueves al archivo desde la biblioteca aparecen aquí.';
 
   @override
   String get favoritesEmptyTitle => 'No hay favoritos aún';
@@ -1628,13 +1628,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get favoritesEmptyBody => 'Marca archivos y carpetas para encontrarlos aquí.';
 
   @override
-  String get hiddenUnhideButton => 'Mostrar';
+  String get hiddenUnhideButton => 'Desarchivar';
 
   @override
-  String get hiddenItemSubtitle => 'Oculto de la biblioteca';
+  String get hiddenItemSubtitle => 'Archivado';
 
   @override
-  String get libraryHideFromLibrary => 'Ocultar de la biblioteca';
+  String get libraryHideFromLibrary => 'Mover al archivo';
 
   @override
   String get historyOpFolderCreated => 'Carpeta creada';
@@ -1745,15 +1745,15 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get hiddenFromLibrary => 'Oculto de la biblioteca.';
+  String get hiddenFromLibrary => 'Movido al archivo.';
 
   @override
   String hiddenCountItems(int count) {
-    return '$count elementos ocultos de la biblioteca.';
+    return '$count elementos movidos al archivo.';
   }
 
   @override
-  String get libraryHideFailed => 'No se pudo ocultar ese elemento.';
+  String get libraryHideFailed => 'No se pudo mover ese elemento al archivo.';
 
   @override
   String get favoriteAdded => 'Añadido a favoritos.';
