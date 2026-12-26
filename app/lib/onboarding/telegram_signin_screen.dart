@@ -33,6 +33,33 @@ typedef TelegramAuthFactory = TdlibAuth Function({
 /// Builds the transport a sign-in attempt runs over. Tests inject a fake.
 typedef TelegramTransportFactory = TdlibTransport Function();
 
+/// Matches the app version declared in `app/pubspec.yaml`.
+const String orbitAppVersion = '0.32.0';
+
+/// Device model reported to TDLib during `setTdlibParameters`.
+String orbitTdlibDeviceModel() => switch (Platform.operatingSystem) {
+      'android' => 'Orbit Android',
+      'linux' => 'Orbit Linux',
+      'ios' => 'Orbit iOS',
+      'macos' => 'Orbit macOS',
+      'windows' => 'Orbit Windows',
+      _ => 'Orbit',
+    };
+
+/// Operating system version reported to TDLib, trimmed and bounded.
+String orbitTdlibSystemVersion() {
+  final version = Platform.operatingSystemVersion.trim();
+  if (version.isEmpty) return Platform.operatingSystem;
+  return version.length > 128 ? version.substring(0, 128) : version;
+}
+
+/// Two-letter lowercase ASCII language code parsed from [Platform.localeName].
+String orbitTdlibLanguageCode() {
+  final locale = Platform.localeName.trim();
+  final match = RegExp(r'^([a-zA-Z]{2})(?:[_.-]|$)').firstMatch(locale);
+  return match != null ? match.group(1)!.toLowerCase() : 'en';
+}
+
 /// Parameters for the production TDLib client used by sign-in and by the
 /// telegram vault environment.
 ///
@@ -45,8 +72,22 @@ TdlibParameters telegramTdlibParameters({
   required String apiHash,
   required Directory supportDirectory,
   required String databaseEncryptionKeyBase64,
+  String tdlibSubdirectory = 'telegram-tdlib',
 }) {
-  final databaseDir = p.join(supportDirectory.path, 'orbit', 'telegram-tdlib');
+  if (tdlibSubdirectory.isEmpty ||
+      tdlibSubdirectory == '.' ||
+      tdlibSubdirectory == '..' ||
+      tdlibSubdirectory.contains('..') ||
+      tdlibSubdirectory.contains('/') ||
+      tdlibSubdirectory.contains('\\') ||
+      p.isAbsolute(tdlibSubdirectory)) {
+    throw ArgumentError.value(
+      tdlibSubdirectory,
+      'tdlibSubdirectory',
+      'Must be a single non-empty path segment.',
+    );
+  }
+  final databaseDir = p.join(supportDirectory.path, 'orbit', tdlibSubdirectory);
   return TdlibParameters(
     apiId: apiId,
     apiHash: apiHash,
@@ -56,6 +97,10 @@ TdlibParameters telegramTdlibParameters({
     useFileDatabase: true,
     useChatInfoDatabase: true,
     useMessageDatabase: true,
+    systemLanguageCode: orbitTdlibLanguageCode(),
+    deviceModel: orbitTdlibDeviceModel(),
+    systemVersion: orbitTdlibSystemVersion(),
+    applicationVersion: orbitAppVersion,
   );
 }
 
@@ -95,7 +140,7 @@ const String telegramAppsPageUrl = 'https://my.telegram.org/apps';
 ) {
   int? apiId;
   final labeledId = RegExp(
-    r'api[_ -]?id[^0-9]{0,12}(\d{5,12})',
+    r'api[_ -]?id[^0-9]{0,24}(\d{5,12})',
     caseSensitive: false,
   ).firstMatch(text);
   if (labeledId != null) apiId = int.tryParse(labeledId.group(1)!);
@@ -106,9 +151,14 @@ const String telegramAppsPageUrl = 'https://my.telegram.org/apps';
       apiId = int.tryParse(trimmed);
     }
   }
-  final hashMatch = RegExp(
-    r'(?:^|[^0-9a-fA-F])([0-9a-fA-F]{32})(?![0-9a-fA-F])',
+  final labeledHash = RegExp(
+    r'api[_ -]?hash[^0-9a-fA-F]{0,24}([0-9a-fA-F]{32})(?![0-9a-fA-F])',
+    caseSensitive: false,
   ).firstMatch(text);
+  final hashMatch = labeledHash ??
+      RegExp(
+        r'(?:^|[^0-9a-fA-F])([0-9a-fA-F]{32})(?![0-9a-fA-F])',
+      ).firstMatch(text);
   return (apiId: apiId, apiHash: hashMatch?.group(1)?.toLowerCase());
 }
 
@@ -134,6 +184,8 @@ class TelegramSignInScreen extends StatefulWidget {
     this.supportDirectory,
     this.openUrl,
     this.bundledCredentials,
+    this.useBundledCredentials = false,
+    this.tdlibSubdirectory = 'telegram-tdlib',
     this.persistOnReady = true,
   });
 
@@ -146,6 +198,14 @@ class TelegramSignInScreen extends StatefulWidget {
   /// Overrides the build-time Orbit credentials in tests. Production leaves
   /// this null and reads [bundledTelegramCredentials].
   final TelegramAppCredentials? bundledCredentials;
+
+  /// Uses bundled credentials automatically instead of starting on the guided
+  /// personal API key step. Defaults to false so new sign-ins bring their own
+  /// free Telegram API key.
+  final bool useBundledCredentials;
+
+  /// Subdirectory under `<support>/orbit/` used for TDLib's local database.
+  final String tdlibSubdirectory;
 
   /// Settings migration turns this off so credentials switch only after the
   /// Telegram channel and metadata are ready.
@@ -163,6 +223,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
   final TextEditingController _codeController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   String? _autofillNote;
+  String? _clipboardHint;
   String? _info;
 
   StreamSubscription<AuthState>? _authSubscription;
@@ -184,8 +245,11 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
   /// state or error, so the tapped button shows its busy state instead of
   /// looking unresponsive while TDLib works.
   var _busyAction = false;
+  var _obscureApiHash = true;
   var _obscurePassword = true;
   String _dialCode = '+91';
+
+  static final RegExp _apiHashHex = RegExp(r'^[0-9a-fA-F]{32}$');
 
   bool get _hasInjectedSeam =>
       widget.authFactory != null || widget.transportFactory != null;
@@ -193,12 +257,27 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
   TelegramAppCredentials? get _bundled =>
       widget.bundledCredentials ?? bundledTelegramCredentials();
 
+  bool get _isApiIdValid {
+    final trimmed = _apiIdController.text.trim();
+    final parsed = int.tryParse(trimmed);
+    return parsed != null && parsed > 0 && trimmed.length >= 5;
+  }
+
+  bool get _isApiHashValid =>
+      _apiHashHex.hasMatch(_apiHashController.text.trim());
+
+  void _onCredentialInputChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _apiIdController.addListener(_onCredentialInputChanged);
+    _apiHashController.addListener(_onCredentialInputChanged);
     final bundled = _bundled;
-    if (bundled == null) return;
+    if (!widget.useBundledCredentials || bundled == null) return;
     _pendingApiId = bundled.apiId;
     _pendingApiHash = bundled.apiHash;
     _creatingAuth = true;
@@ -239,7 +318,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
   }
 
   Future<void> _fillFromClipboard() async {
-    if (!mounted || _auth != null || _bundled != null) return;
+    if (!mounted || _auth != null) return;
     String? text;
     try {
       text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
@@ -259,8 +338,46 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
       filled = true;
     }
     if (filled) {
-      setState(() => _autofillNote = context.l10n.telegramFilledFromClipboard);
+      setState(() {
+        _clipboardHint = null;
+        _autofillNote = context.l10n.telegramFilledFromClipboard;
+      });
     }
+  }
+
+  Future<void> _pasteFromClipboard() async {
+    if (!mounted || _auth != null || _creatingAuth) return;
+    final l10n = context.l10n;
+    String? text;
+    try {
+      text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    } on Object {
+      text = null;
+    }
+    if (!mounted) return;
+    final parsed = text == null || text.trim().isEmpty
+        ? (apiId: null, apiHash: null)
+        : parseTelegramCredentialsFromClipboard(text);
+    var filled = false;
+    if (parsed.apiId != null) {
+      _apiIdController.text = '${parsed.apiId}';
+      filled = true;
+    }
+    if (parsed.apiHash != null) {
+      _apiHashController.text = parsed.apiHash!;
+      filled = true;
+    }
+    setState(() {
+      _error = null;
+      _info = null;
+      if (filled) {
+        _autofillNote = l10n.telegramFilledFromClipboard;
+        _clipboardHint = null;
+      } else {
+        _autofillNote = null;
+        _clipboardHint = l10n.telegramClipboardNothingFound;
+      }
+    });
   }
 
   Future<void> _openApiPage() async {
@@ -280,6 +397,8 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     WidgetsBinding.instance.removeObserver(this);
     _pollTimer?.cancel();
     unawaited(_disposeAuth());
+    _apiIdController.removeListener(_onCredentialInputChanged);
+    _apiHashController.removeListener(_onCredentialInputChanged);
     _apiIdController.dispose();
     _apiHashController.dispose();
     _phoneController.dispose();
@@ -354,6 +473,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
   }
 
   Future<void> _createAuth(int apiId, String apiHash) async {
+    _authDisposed = false;
     TdlibTransport? transport;
     try {
       final support = await _resolveSupportDirectory();
@@ -426,6 +546,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
       apiHash: apiHash,
       supportDirectory: support,
       databaseEncryptionKeyBase64: databaseEncryptionKeyBase64,
+      tdlibSubdirectory: widget.tdlibSubdirectory,
     );
     Directory(parameters.databaseDirectory).createSync(recursive: true);
     Directory(parameters.filesDirectory).createSync(recursive: true);
@@ -634,7 +755,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
 
   Widget _buildContent() {
     if (_auth == null) {
-      if (_bundled != null) {
+      if (widget.useBundledCredentials && _bundled != null) {
         if (_bundledFailed) {
           return _stepShell(
             title: context.l10n.welcomeTelegramSignIn,
@@ -692,24 +813,172 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
   Widget _credentialsStep() {
     final textTheme = Theme.of(context).textTheme;
     final l10n = context.l10n;
+    final apiHashText = _apiHashController.text.trim();
+    final hashValid = _isApiHashValid;
     return _stepShell(
       title: l10n.welcomeTelegramSignIn,
-      subtitle: l10n.telegramCredentialsSubtitle,
+      subtitle: l10n.telegramCredentialsGuidedSubtitle,
+      stepIndex: 1,
+      stepCount: 4,
       children: [
+        CleanGroupCard(
+          dividers: true,
+          padding: EdgeInsets.zero,
+          children: [
+            _guideStepRow(
+              number: 1,
+              title: l10n.telegramGuideStep1Title,
+              body: l10n.telegramGuideStep1Body,
+              action: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  key: const ValueKey('telegram-open-api-page'),
+                  onPressed: _creatingAuth ? null : _openApiPage,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    backgroundColor: OrbitColors.settingsSubtleButton,
+                    foregroundColor: OrbitColors.textPrimary,
+                    disabledForegroundColor: OrbitColors.textSecondary,
+                    side: BorderSide(color: OrbitColors.settingsCardBorder),
+                    shape: const StadiumBorder(),
+                    elevation: 0,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const OrbitIcon(OrbitGlyph.openInNew, size: 17),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          l10n.telegramOpenApiPage,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            _guideStepRow(
+              number: 2,
+              title: l10n.telegramGuideStep2Title,
+              body: l10n.telegramGuideStep2Body,
+            ),
+            _guideStepRow(
+              number: 3,
+              title: l10n.telegramGuideStep3Title,
+              body: l10n.telegramGuideStep3Body,
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton(
+            key: const ValueKey('telegram-paste-clipboard'),
+            onPressed: _creatingAuth ? null : _pasteFromClipboard,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 48),
+              backgroundColor: OrbitColors.settingsSubtleButton,
+              foregroundColor: OrbitColors.textPrimary,
+              disabledForegroundColor: OrbitColors.textSecondary,
+              side: BorderSide(color: OrbitColors.settingsCardBorder),
+              shape: const StadiumBorder(),
+              elevation: 0,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const OrbitIcon(OrbitGlyph.copy, size: 17),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    l10n.telegramPasteFromClipboard,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
         _field(
           key: const ValueKey('telegram-api-id'),
           controller: _apiIdController,
           label: l10n.telegramApiIdLabel,
           keyboardType: TextInputType.number,
           tabular: true,
+          suffixIcon: _isApiIdValid
+              ? SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Center(
+                    child: OrbitIcon(
+                      OrbitGlyph.checkCircle,
+                      size: 18,
+                      filled: true,
+                      color: OrbitColors.success,
+                    ),
+                  ),
+                )
+              : null,
         ),
         const SizedBox(height: 14),
         _field(
           key: const ValueKey('telegram-api-hash'),
           controller: _apiHashController,
           label: l10n.telegramApiHashLabel,
-          obscure: true,
+          obscure: _obscureApiHash,
+          suffixIcon: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (hashValid)
+                Padding(
+                  padding: const EdgeInsets.only(right: 2),
+                  child: OrbitIcon(
+                    OrbitGlyph.checkCircle,
+                    size: 18,
+                    filled: true,
+                    color: OrbitColors.success,
+                  ),
+                ),
+              IconButton(
+                key: const ValueKey('telegram-api-hash-toggle'),
+                tooltip: _obscureApiHash
+                    ? l10n.pdfShowPassword
+                    : l10n.pdfHidePassword,
+                onPressed: () =>
+                    setState(() => _obscureApiHash = !_obscureApiHash),
+                icon: OrbitIcon(
+                  _obscureApiHash
+                      ? OrbitGlyph.details
+                      : OrbitGlyph.visibilityOff,
+                  size: 19,
+                  color: OrbitColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
         ),
+        if (apiHashText.isNotEmpty && !hashValid) ...[
+          const SizedBox(height: 6),
+          Text(
+            l10n.telegramApiHashInvalidLength,
+            style: textTheme.bodySmall?.copyWith(
+              fontSize: 12.5,
+              color: OrbitColors.warning,
+              height: 1.4,
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         Text(
           _autofillNote ?? l10n.telegramApiFreeNote,
@@ -722,45 +991,24 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
             height: 1.4,
           ),
         ),
-        const SizedBox(height: 22),
-        CleanGroupCard(
-          dividers: false,
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(
-              l10n.telegramApiSteps,
+        if (_clipboardHint != null) ...[
+          const SizedBox(height: 6),
+          Semantics(
+            container: true,
+            liveRegion: true,
+            child: Text(
+              _clipboardHint!,
+              key: const ValueKey('telegram-clipboard-hint'),
               style: textTheme.bodySmall?.copyWith(
-                fontSize: 13,
-                color: OrbitColors.textSecondary,
-                height: 1.46,
+                fontSize: 12.5,
+                color: OrbitColors.warning,
+                height: 1.4,
               ),
             ),
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton(
-                key: const ValueKey('telegram-open-api-page'),
-                onPressed: _creatingAuth ? null : _openApiPage,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 46),
-                  backgroundColor: OrbitColors.settingsSubtleButton,
-                  foregroundColor: OrbitColors.textPrimary,
-                  disabledForegroundColor: OrbitColors.textSecondary,
-                  side: BorderSide(color: OrbitColors.settingsCardBorder),
-                  shape: const StadiumBorder(),
-                  elevation: 0,
-                ),
-                child: Text(
-                  l10n.telegramOpenApiPage,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        _riskNotice(),
       ],
       primaryKey: const ValueKey('telegram-credentials-submit'),
       primaryLabel: l10n.telegramContinue,
@@ -769,13 +1017,117 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     );
   }
 
+  Widget _guideStepRow({
+    required int number,
+    required String title,
+    required String body,
+    Widget? action,
+  }) {
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ExcludeSemantics(
+            child: Container(
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                color: OrbitColors.accentSoft,
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                '$number',
+                style: orbitTabularStyle(
+                  TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: OrbitColors.accent,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: textTheme.titleSmall?.copyWith(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                    color: OrbitColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  body,
+                  style: textTheme.bodySmall?.copyWith(
+                    fontSize: 13,
+                    color: OrbitColors.textSecondary,
+                    height: 1.42,
+                  ),
+                ),
+                if (action != null) ...[
+                  const SizedBox(height: 12),
+                  action,
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _riskNotice() {
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      key: const ValueKey('telegram-risk-notice'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: OrbitColors.settingsCard,
+        borderRadius: BorderRadius.circular(OrbitRadii.medium),
+        border: Border.all(color: OrbitColors.settingsCardBorder),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: OrbitIcon(
+              OrbitGlyph.info,
+              size: 16,
+              color: OrbitColors.textSecondary,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              context.l10n.telegramRiskNotice,
+              style: textTheme.bodySmall?.copyWith(
+                fontSize: 12.5,
+                color: OrbitColors.textSecondary,
+                height: 1.42,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _phoneStep() {
     final l10n = context.l10n;
     return _stepShell(
       title: l10n.telegramPhoneTitle,
       subtitle: l10n.telegramPhoneSubtitle,
-      stepIndex: 1,
-      stepCount: 3,
+      stepIndex: 2,
+      stepCount: 4,
       children: [
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -835,6 +1187,10 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
             ),
           ],
         ),
+        if (widget.useBundledCredentials) ...[
+          const SizedBox(height: 16),
+          _riskNotice(),
+        ],
       ],
       primaryKey: const ValueKey('telegram-phone-submit'),
       primaryLabel: l10n.telegramSendCode,
@@ -866,8 +1222,8 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     return _stepShell(
       title: l10n.telegramCodeTitle,
       subtitle: l10n.telegramCodeSubtitle,
-      stepIndex: 2,
-      stepCount: 3,
+      stepIndex: 3,
+      stepCount: 4,
       children: [
         _field(
           key: const ValueKey('telegram-code'),
@@ -911,8 +1267,8 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
       subtitle: state.passwordHint.isEmpty
           ? l10n.telegramPasswordSubtitle
           : l10n.telegramPasswordHint(state.passwordHint),
-      stepIndex: 3,
-      stepCount: 3,
+      stepIndex: 4,
+      stepCount: 4,
       children: [
         _field(
           key: const ValueKey('telegram-password'),

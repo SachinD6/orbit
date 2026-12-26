@@ -2593,4 +2593,80 @@ class AppLocalizationsHi extends AppLocalizations {
   String transfersSummaryDone(int count) {
     return '$count पूरे';
   }
+
+  @override
+  String transfersRateLimitCooldown(int seconds) {
+    return 'Telegram ने Orbit को रोकने को कहा · $seconds सेकंड में फिर शुरू होगा';
+  }
+
+  @override
+  String get transfersRateLimitHardPaused => 'लंबे या बार-बार आए रेट लिमिट के कारण आपका खाता सुरक्षित रखने के लिए Telegram सिंक अपने आप रुक गया है। कुछ मिनट इंतज़ार करें और फिर से शुरू करें।';
+
+  @override
+  String get transfersRateLimitResume => 'फिर से शुरू करें';
+
+  @override
+  String get telegramCredentialsGuidedSubtitle => 'एक बार का सेटअप (~60 सेकंड)। अपनी मुफ़्त Telegram API कुंजी बनाएँ ताकि आपका वॉल्ट केवल आपके अपने खाते के अंतर्गत चले।';
+
+  @override
+  String get telegramGuideStep1Title => 'Telegram का डेवलपर पेज खोलें';
+
+  @override
+  String get telegramGuideStep1Body => 'अपने फ़ोन नंबर से साइन इन करें, फिर API development tools पर टैप करें।';
+
+  @override
+  String get telegramGuideStep2Title => 'एक मुफ़्त ऐप कुंजी बनाएँ';
+
+  @override
+  String get telegramGuideStep2Body => 'कोई भी App title और Short name (जैसे OrbitVault) लिखें, Android चुनें, URL खाली छोड़ें और Create application पर टैप करें।';
+
+  @override
+  String get telegramGuideStep3Title => 'कॉपी करें और Orbit पर लौटें';
+
+  @override
+  String get telegramGuideStep3Body => 'अपना App api_id और App api_hash कॉपी करें (दोनों लाइनें एक साथ भी चलेगा) और वापस आएँ — Orbit उन्हें अपने आप भर देगा।';
+
+  @override
+  String get telegramPasteFromClipboard => 'क्लिपबोर्ड से पेस्ट करें';
+
+  @override
+  String get telegramClipboardNothingFound => 'क्लिपबोर्ड में कोई API ID या 32 अक्षरों का API hash नहीं मिला। उन्हें my.telegram.org से कॉपी करके फिर से कोशिश करें।';
+
+  @override
+  String get telegramApiHashInvalidLength => 'API hash में 32 अक्षर और अंक होने चाहिए।';
+
+  @override
+  String get telegramRiskNotice => 'अपनी कुंजी का उपयोग करने से आपका खाता साझा ट्रैफ़िक से अलग रहता है। Telegram एक अनौपचारिक बैकएंड है, इसलिए एक द्वितीयक खाता और एक अलग बैकअप रखने की सलाह दी जाती है।';
+
+  @override
+  String get settingsTelegramByoTitle => 'अपनी Telegram API कुंजी उपयोग करें';
+
+  @override
+  String get settingsTelegramByoBody => 'साझा कुंजियाँ सभी Orbit उपयोगकर्ताओं का ट्रैफ़िक एक साथ जोड़ती हैं, जिससे रेट-लिमिट और प्रतिबंध का जोखिम बढ़ता है और सीमा लगने या रद्द होने पर सिंक रुक सकता है। my.telegram.org से ली गई आपकी अपनी मुफ़्त कुंजी आपके खाते को अलग रखती है और सिंक को आपके नियंत्रण में रखती है। आपकी फ़ाइलें और Orbit Vault चैनल कभी हटाए नहीं जाते — आपको केवल एक बार फ़ोन कोड की पुष्टि करनी होती है।';
+
+  @override
+  String get settingsTelegramByoAction => 'अपनी कुंजी पर स्विच करें';
+
+  @override
+  String get settingsTelegramByoConfirmTitle => 'अपनी API कुंजी पर स्विच करें?';
+
+  @override
+  String get settingsTelegramByoConfirmBody => 'व्यक्तिगत कुंजियाँ साझा कुंजियों से अधिक सुरक्षित हैं क्योंकि आपका ट्रैफ़िक कभी अन्य Orbit उपयोगकर्ताओं के साथ नहीं जुड़ता। आपकी फ़ाइलें और Orbit Vault चैनल पूरी तरह सुरक्षित रहते हैं — आपको केवल एक बार फ़ोन कोड की पुष्टि करनी होती है।';
+
+  @override
+  String get settingsTelegramByoConfirmAction => 'जारी रखें';
+
+  @override
+  String get settingsTelegramPersonalKeyTitle => 'व्यक्तिगत Telegram API कुंजी';
+
+  @override
+  String settingsTelegramPersonalKeySubtitle(String lastFour) {
+    return 'अपनी कुंजी का उपयोग · API ID ···$lastFour';
+  }
+
+  @override
+  String get settingsTelegramChangeKeyAction => 'कुंजी बदलें';
+
+  @override
+  String get settingsTelegramSwitchFailed => 'आपकी Telegram API कुंजी बदली नहीं जा सकी। आपका मौजूदा वॉल्ट और फ़ाइलें अपरिवर्तित हैं। फिर से कोशिश करें।';
 }
