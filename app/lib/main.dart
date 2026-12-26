@@ -535,7 +535,7 @@ class _OrbitRootState extends State<OrbitRoot> {
       debugShowCheckedModeBanner: false,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      localeResolutionCallback: resolveAppLocale,
+      localeListResolutionCallback: resolveAppLocale,
       theme: orbitTheme(dark: dark),
       themeMode: ThemeMode.light,
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
@@ -732,7 +732,7 @@ class _OrbitAppState extends ConsumerState<OrbitApp>
       debugShowCheckedModeBanner: false,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      localeResolutionCallback: resolveAppLocale,
+      localeListResolutionCallback: resolveAppLocale,
       locale: locale,
       theme: theme,
       themeMode: ThemeMode.light,
@@ -1342,7 +1342,7 @@ class _BootstrapState extends State<Bootstrap> {
       debugShowCheckedModeBanner: false,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      localeResolutionCallback: resolveAppLocale,
+      localeListResolutionCallback: resolveAppLocale,
       theme: orbitTheme(dark: bootstrapDark),
       themeMode: ThemeMode.light,
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
