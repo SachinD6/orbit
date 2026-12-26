@@ -1916,16 +1916,17 @@ class CleanEmptyCard extends StatelessWidget {
     final theme = Theme.of(context);
     final fg = iconColor ?? OrbitColors.textSecondary;
     return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: OrbitSpacing.page,
-            vertical: OrbitSpacing.six,
-          ),
+      child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.symmetric(
+          horizontal: OrbitSpacing.page,
+          vertical: OrbitSpacing.three,
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
           child: CleanGroupCard(
             dividers: false,
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
             children: [
               Center(
                 child: Container(

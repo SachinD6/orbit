@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core_models/models.dart';
 import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
@@ -26,31 +26,10 @@ class _StorageData {
   const _StorageData({
     required this.summary,
     required this.counts,
-    required this.nodesById,
   });
 
   final StorageSummary summary;
   final LibrarySummary counts;
-  final Map<String, OrbitNode> nodesById;
-}
-
-String _storageLocationFor(
-  String? folderId,
-  Map<String, OrbitNode> nodesById,
-  AppLocalizations l10n,
-) {
-  final parts = <String>[];
-  var current = folderId;
-  final seen = <String>{};
-  while (current != null && seen.add(current)) {
-    final node = nodesById[current];
-    if (node == null) break;
-    parts.insert(0, node.name);
-    current = node.parentId;
-  }
-  return parts.isEmpty
-      ? l10n.settingsVaultSection
-      : l10n.commonVaultPath(parts.join(' / '));
 }
 
 class _StorageScreenState extends ConsumerState<StorageScreen> {
@@ -67,11 +46,9 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     final db = ref.read(databaseProvider);
     final summary = await vault.storageSummary();
     final counts = await db.librarySummary();
-    final nodes = await db.allNodes();
     return _StorageData(
       summary: summary,
       counts: counts,
-      nodesById: {for (final node in nodes) node.id: node},
     );
   }
 
@@ -131,12 +108,6 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
                   const SizedBox(height: 22),
                   CleanSectionLabel(l10n.storageByFolder),
                   _folderCard(context, data),
-                  const SizedBox(height: 22),
-                  CleanSectionLabel(l10n.storageLargestFiles),
-                  _largestCard(context, data),
-                  const SizedBox(height: 22),
-                  CleanSectionLabel(l10n.storageDuplicates),
-                  _duplicatesCard(context, data),
                 ],
               );
             },
@@ -275,34 +246,55 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     );
   }
 
+  void _openCategory(BuildContext context, FileFilter filter) {
+    HapticFeedback.selectionClick();
+    Navigator.of(context).push(
+      OrbitPageRoute<void>(
+        builder: (_) => CategoryScreen(filter: filter),
+      ),
+    );
+  }
+
+  void _openFolder(BuildContext context, FolderCrumb? crumb) {
+    HapticFeedback.selectionClick();
+    ref.read(libraryPathProvider.notifier).state =
+        crumb == null ? const [] : [crumb];
+    ref.read(selectedTabProvider.notifier).state = 0;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
   Widget _categoryCard(BuildContext context, StorageSummary summary) {
     final l10n = context.l10n;
     final categories = [
-      ('images', l10n.filterImages),
-      ('videos', l10n.filterVideos),
-      ('audio', l10n.filterAudio),
-      ('documents', l10n.filterDocuments),
-      ('other', l10n.filterOther),
+      ('images', l10n.filterImages, FileFilter.images),
+      ('videos', l10n.filterVideos, FileFilter.videos),
+      ('audio', l10n.filterAudio, FileFilter.audio),
+      ('documents', l10n.filterDocuments, FileFilter.documents),
+      ('other', l10n.filterOther, FileFilter.other),
     ];
     return CleanGroupCard(
       dividers: false,
       children: [
         for (var i = 0; i < categories.length; i++) ...[
           if (i > 0) const CleanDivider(indent: 34),
-          Padding(
+          InkWell(
             key: ValueKey('storage-category-${categories[i].$1}'),
-            padding: const EdgeInsets.symmetric(
-              horizontal: CleanMetrics.rowHorizontalPadding,
-              vertical: 14,
-            ),
-            child: _breakdownRow(
-              context,
-              label: categories[i].$2,
-              bytes: summary.categoryBytes[categories[i].$1] ?? 0,
-              total: summary.liveBytes,
-              color: _categoryColor(categories[i].$1),
-              showDot: true,
-              showPercent: true,
+            onTap: () => _openCategory(context, categories[i].$3),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: CleanMetrics.rowHorizontalPadding,
+                vertical: 14,
+              ),
+              child: _breakdownRow(
+                context,
+                label: categories[i].$2,
+                bytes: summary.categoryBytes[categories[i].$1] ?? 0,
+                total: summary.liveBytes,
+                color: _categoryColor(categories[i].$1),
+                showDot: true,
+                showPercent: true,
+                showChevron: true,
+              ),
             ),
           ),
         ],
@@ -319,6 +311,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     bool showDot = false,
     bool showFolder = false,
     bool showPercent = false,
+    bool showChevron = false,
   }) {
     final theme = Theme.of(context);
     final fillColor = color ?? OrbitColors.accent;
@@ -380,6 +373,14 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
             ),
           ),
         ),
+        if (showChevron) ...[
+          const SizedBox(width: 4),
+          OrbitIcon(
+            OrbitGlyph.chevronRight,
+            size: 18,
+            color: OrbitColors.textSecondary.withOpacity(0.75),
+          ),
+        ],
       ],
     );
   }
@@ -392,25 +393,44 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     final hasRoot = summary.rootBytes > 0;
     final items = <Widget>[
       for (final folder in folders)
-        KeyedSubtree(
+        InkWell(
           key: ValueKey('storage-folder-${folder.id}'),
-          child: _breakdownRow(
+          onTap: () => _openFolder(
             context,
-            label: folder.row.name,
-            bytes: folder.bytes,
-            total: summary.liveBytes,
-            showFolder: true,
+            FolderCrumb(id: folder.id, name: folder.row.name),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: CleanMetrics.rowHorizontalPadding,
+              vertical: 14,
+            ),
+            child: _breakdownRow(
+              context,
+              label: folder.row.name,
+              bytes: folder.bytes,
+              total: summary.liveBytes,
+              showFolder: true,
+              showChevron: true,
+            ),
           ),
         ),
       if (hasRoot)
-        KeyedSubtree(
+        InkWell(
           key: const ValueKey('storage-folder-root'),
-          child: _breakdownRow(
-            context,
-            label: l10n.storageVaultRoot,
-            bytes: summary.rootBytes,
-            total: summary.liveBytes,
-            showFolder: true,
+          onTap: () => _openFolder(context, null),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: CleanMetrics.rowHorizontalPadding,
+              vertical: 14,
+            ),
+            child: _breakdownRow(
+              context,
+              label: l10n.storageVaultRoot,
+              bytes: summary.rootBytes,
+              total: summary.liveBytes,
+              showFolder: true,
+              showChevron: true,
+            ),
           ),
         ),
     ];
@@ -433,254 +453,8 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
         else
           for (var i = 0; i < items.length; i++) ...[
             if (i > 0) const CleanDivider(indent: 49),
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: CleanMetrics.rowHorizontalPadding,
-                vertical: 14,
-              ),
-              child: items[i],
-            ),
+            items[i],
           ],
-      ],
-    );
-  }
-
-  Widget _largestCard(BuildContext context, _StorageData data) {
-    final theme = Theme.of(context);
-    final l10n = context.l10n;
-    final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
-    final entries = data.summary.largestFiles;
-    if (entries.isEmpty) {
-      return CleanGroupCard(
-        key: const ValueKey('storage-largest'),
-        dividers: false,
-        padding: const EdgeInsets.symmetric(
-          horizontal: CleanMetrics.rowHorizontalPadding,
-          vertical: 16,
-        ),
-        children: [
-          Text(
-            l10n.storageNoFiles,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: OrbitColors.textSecondary,
-            ),
-          ),
-        ],
-      );
-    }
-    return CleanGroupCard(
-      key: const ValueKey('storage-largest'),
-      dividers: false,
-      children: [
-        for (var i = 0; i < entries.length; i++) ...[
-          if (i > 0) const CleanDivider(indent: 72),
-          Padding(
-            key: ValueKey('storage-largest-${entries[i].id}'),
-            padding: const EdgeInsets.symmetric(
-              horizontal: CleanMetrics.rowHorizontalPadding,
-              vertical: 12,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                FileTile(
-                  nodeId: entries[i].id,
-                  name: entries[i].name,
-                  size: 40,
-                  loadThumbnail: loadThumbnail,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        entries[i].name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w500,
-                          color: OrbitColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        _storageLocationFor(
-                          entries[i].row.parentId,
-                          data.nodesById,
-                          l10n,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: OrbitColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: OrbitSpacing.three),
-                Text(
-                  formatBytes(entries[i].size),
-                  style: orbitTabularStyle(
-                    theme.textTheme.bodySmall?.copyWith(
-                      fontSize: 13.5,
-                      color: OrbitColors.textSecondary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _duplicatesCard(BuildContext context, _StorageData data) {
-    final theme = Theme.of(context);
-    final l10n = context.l10n;
-    final groups = data.summary.duplicateGroups;
-    if (groups.isEmpty) {
-      return CleanGroupCard(
-        key: const ValueKey('storage-duplicates'),
-        dividers: false,
-        padding: const EdgeInsets.symmetric(
-          horizontal: CleanMetrics.rowHorizontalPadding,
-          vertical: 16,
-        ),
-        children: [
-          Text(
-            l10n.storageNoDuplicates,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: OrbitColors.textSecondary,
-            ),
-          ),
-        ],
-      );
-    }
-    return CleanGroupCard(
-      key: const ValueKey('storage-duplicates'),
-      children: [
-        for (final group in groups)
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: CleanMetrics.rowHorizontalPadding,
-              vertical: 14,
-            ),
-            child: _duplicateGroup(context, group, data.nodesById),
-          ),
-      ],
-    );
-  }
-
-  Widget _duplicateGroup(
-    BuildContext context,
-    DuplicateGroup group,
-    Map<String, OrbitNode> nodesById,
-  ) {
-    final theme = Theme.of(context);
-    final l10n = context.l10n;
-    final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
-    return Column(
-      key: ValueKey('storage-duplicate-${group.dedupHash}'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          spacing: OrbitSpacing.two,
-          runSpacing: OrbitSpacing.one,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
-              l10n.storageCopiesEach(group.count, formatBytes(group.size)),
-              style: orbitTabularStyle(
-                theme.textTheme.bodyMedium?.copyWith(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w600,
-                  color: OrbitColors.textPrimary,
-                ),
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-              decoration: BoxDecoration(
-                color: OrbitColors.settingsSubtleButton,
-                borderRadius: BorderRadius.circular(OrbitRadii.full),
-                border: Border.all(color: OrbitColors.settingsCardBorder),
-              ),
-              child: Text(
-                l10n.storageReclaim(formatBytes(group.wastedBytes)),
-                style: orbitTabularStyle(
-                  theme.textTheme.bodySmall?.copyWith(
-                    color: OrbitColors.textSecondary,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        for (var i = 0; i < group.files.length; i++)
-          Padding(
-            key: ValueKey('storage-duplicate-file-${group.files[i].id}'),
-            padding: EdgeInsets.only(
-              bottom: i == group.files.length - 1 ? 0 : 10,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                FileTile(
-                  nodeId: group.files[i].id,
-                  name: group.files[i].name,
-                  size: 40,
-                  loadThumbnail: loadThumbnail,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        group.files[i].name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w500,
-                          color: OrbitColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        _storageLocationFor(
-                          group.files[i].row.parentId,
-                          nodesById,
-                          l10n,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: OrbitColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: OrbitSpacing.three),
-                Text(
-                  formatBytes(group.files[i].size),
-                  style: orbitTabularStyle(
-                    theme.textTheme.bodySmall?.copyWith(
-                      fontSize: 13.5,
-                      color: OrbitColors.textSecondary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
       ],
     );
   }

@@ -181,6 +181,7 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
   /// state or error, so the tapped button shows its busy state instead of
   /// looking unresponsive while TDLib works.
   var _busyAction = false;
+  var _obscurePassword = true;
   String _dialCode = '+91';
 
   bool get _hasInjectedSeam =>
@@ -681,55 +682,70 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
       title: l10n.welcomeTelegramSignIn,
       subtitle: l10n.telegramCredentialsSubtitle,
       children: [
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            key: const ValueKey('telegram-open-api-page'),
-            onPressed: _creatingAuth ? null : _openApiPage,
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 50),
-              backgroundColor: OrbitColors.settingsSubtleButton,
-              foregroundColor: OrbitColors.textPrimary,
-              disabledForegroundColor: OrbitColors.textSecondary,
-              side: BorderSide(color: OrbitColors.settingsCardBorder),
-              shape: const StadiumBorder(),
-              elevation: 0,
-            ),
-            icon: const OrbitIcon(OrbitGlyph.openInNew, size: 17),
-            label: Text(l10n.telegramOpenApiPage),
-          ),
-        ),
-        const SizedBox(height: OrbitSpacing.three),
-        Text(
-          l10n.telegramApiSteps,
-          style: textTheme.bodySmall?.copyWith(
-            color: OrbitColors.textSecondary,
-            height: 1.42,
-          ),
-        ),
-        const SizedBox(height: OrbitSpacing.three),
         _field(
           key: const ValueKey('telegram-api-id'),
           controller: _apiIdController,
           label: l10n.telegramApiIdLabel,
           keyboardType: TextInputType.number,
+          tabular: true,
         ),
-        const SizedBox(height: OrbitSpacing.three),
+        const SizedBox(height: 14),
         _field(
           key: const ValueKey('telegram-api-hash'),
           controller: _apiHashController,
           label: l10n.telegramApiHashLabel,
           obscure: true,
         ),
-        const SizedBox(height: OrbitSpacing.two),
+        const SizedBox(height: 12),
         Text(
           _autofillNote ?? l10n.telegramApiFreeNote,
           key: const ValueKey('telegram-autofill-note'),
           style: textTheme.bodySmall?.copyWith(
+            fontSize: 12.5,
             color: _autofillNote == null
                 ? OrbitColors.textSecondary
                 : OrbitColors.success,
+            height: 1.4,
           ),
+        ),
+        const SizedBox(height: 22),
+        CleanGroupCard(
+          dividers: false,
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(
+              l10n.telegramApiSteps,
+              style: textTheme.bodySmall?.copyWith(
+                fontSize: 13,
+                color: OrbitColors.textSecondary,
+                height: 1.46,
+              ),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                key: const ValueKey('telegram-open-api-page'),
+                onPressed: _creatingAuth ? null : _openApiPage,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 46),
+                  backgroundColor: OrbitColors.settingsSubtleButton,
+                  foregroundColor: OrbitColors.textPrimary,
+                  disabledForegroundColor: OrbitColors.textSecondary,
+                  side: BorderSide(color: OrbitColors.settingsCardBorder),
+                  shape: const StadiumBorder(),
+                  elevation: 0,
+                ),
+                child: Text(
+                  l10n.telegramOpenApiPage,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
       primaryKey: const ValueKey('telegram-credentials-submit'),
@@ -744,38 +760,63 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     return _stepShell(
       title: l10n.telegramPhoneTitle,
       subtitle: l10n.telegramPhoneSubtitle,
+      stepIndex: 1,
+      stepCount: 3,
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            SizedBox(
-              height: 54,
-              child: OutlinedButton.icon(
+            Material(
+              color: OrbitColors.settingsCard,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+                side: BorderSide(color: OrbitColors.settingsCardBorder),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
                 key: const ValueKey('telegram-country-code'),
-                onPressed: _busyAction ? null : _pickCountry,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 54),
-                  backgroundColor: OrbitColors.settingsWell,
-                  foregroundColor: OrbitColors.textPrimary,
-                  disabledForegroundColor: OrbitColors.textSecondary,
-                  side: BorderSide(color: OrbitColors.settingsCardBorder),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(OrbitRadii.medium),
+                onTap: _busyAction ? null : _pickCountry,
+                child: ConstrainedBox(
+                  constraints:
+                      const BoxConstraints(minHeight: 56, minWidth: 82),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _dialCode,
+                          style: orbitTabularStyle(
+                            TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: OrbitColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        OrbitIcon(
+                          OrbitGlyph.chevronDown,
+                          size: 16,
+                          color: OrbitColors.textSecondary,
+                        ),
+                      ],
+                    ),
                   ),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  elevation: 0,
                 ),
-                icon: const OrbitIcon(OrbitGlyph.chevronDown, size: 18),
-                label: Text(_dialCode),
               ),
             ),
-            const SizedBox(width: OrbitSpacing.two),
+            const SizedBox(width: 10),
             Expanded(
               child: _field(
                 key: const ValueKey('telegram-phone'),
                 controller: _phoneController,
                 label: l10n.telegramPhoneLabel,
                 keyboardType: TextInputType.phone,
+                tabular: true,
+                fontSize: 16.5,
+                autofocus: true,
+                onSubmitted: (_) => _submitPhoneNumber(),
               ),
             ),
           ],
@@ -793,10 +834,11 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
       context: context,
       isScrollControlled: true,
       backgroundColor: OrbitColors.settingsCard,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(
           top: Radius.circular(CleanMetrics.cardRadius),
         ),
+        side: BorderSide(color: OrbitColors.settingsCardBorder),
       ),
       builder: (_) => const _CountryPickerSheet(),
     );
@@ -810,20 +852,34 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     return _stepShell(
       title: l10n.telegramCodeTitle,
       subtitle: l10n.telegramCodeSubtitle,
+      stepIndex: 2,
+      stepCount: 3,
       children: [
         _field(
           key: const ValueKey('telegram-code'),
           controller: _codeController,
           label: l10n.telegramCodeLabel,
           keyboardType: TextInputType.number,
+          tabular: true,
+          fontSize: 22,
+          letterSpacing: 4,
+          autofocus: true,
+          onSubmitted: (_) => _submitCode(),
         ),
-        const SizedBox(height: OrbitSpacing.one),
+        const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(
             key: const ValueKey('telegram-resend-code'),
             onPressed: _resendCode,
-            child: Text(l10n.telegramResendCode),
+            style: TextButton.styleFrom(
+              foregroundColor: OrbitColors.accent,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            ),
+            child: Text(
+              l10n.telegramResendCode,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
           ),
         ),
       ],
@@ -841,12 +897,27 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
       subtitle: state.passwordHint.isEmpty
           ? l10n.telegramPasswordSubtitle
           : l10n.telegramPasswordHint(state.passwordHint),
+      stepIndex: 3,
+      stepCount: 3,
       children: [
         _field(
           key: const ValueKey('telegram-password'),
           controller: _passwordController,
           label: l10n.telegramPasswordLabel,
-          obscure: true,
+          obscure: _obscurePassword,
+          autofocus: true,
+          onSubmitted: (_) => _submitPassword(),
+          suffixIcon: IconButton(
+            onPressed: () =>
+                setState(() => _obscurePassword = !_obscurePassword),
+            icon: Icon(
+              _obscurePassword
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
+              size: 20,
+              color: OrbitColors.textSecondary,
+            ),
+          ),
         ),
       ],
       primaryKey: const ValueKey('telegram-password-submit'),
@@ -894,100 +965,125 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     required String? primaryLabel,
     required VoidCallback? onPrimary,
     bool busy = false,
+    int? stepIndex,
+    int? stepCount,
   }) {
     final textTheme = Theme.of(context).textTheme;
     final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: OrbitSpacing.two),
+        // Top navigation row matching CleanPageHeader + quiet step counter.
+        Row(
+          children: [
+            CleanCircleButton(
+              key: const ValueKey('telegram-back'),
+              glyph: OrbitGlyph.chevronLeft,
+              tooltip: l10n.actionBack,
+              onPressed: _completing ? null : _goBack,
+            ),
+            const Spacer(),
+            if (stepIndex != null && stepCount != null)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 1; i <= stepCount; i++) ...[
+                    if (i > 1) const SizedBox(width: 5),
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      width: i == stepIndex ? 20 : 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: i <= stepIndex
+                            ? OrbitColors.settingsCta
+                            : OrbitColors.textSecondary.withOpacity(0.28),
+                        borderRadius: BorderRadius.circular(OrbitRadii.full),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+          ],
+        ),
+        const SizedBox(height: 28),
         Semantics(
           header: true,
           child: Text(
             title,
             style: textTheme.headlineSmall?.copyWith(
+              fontSize: 28,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.7,
+              height: 1.12,
               color: OrbitColors.textPrimary,
             ),
           ),
         ),
-        const SizedBox(height: OrbitSpacing.two),
+        const SizedBox(height: 10),
         Text(
           subtitle,
           style: textTheme.bodyLarge?.copyWith(
+            fontSize: 15,
             color: OrbitColors.textSecondary,
-            height: 1.42,
+            height: 1.46,
           ),
         ),
         if (children.isNotEmpty) ...[
-          const SizedBox(height: OrbitSpacing.four),
-          CleanGroupCard(
-            dividers: false,
-            padding: const EdgeInsets.all(OrbitSpacing.four),
-            children: children,
-          ),
+          const SizedBox(height: 28),
+          ...children,
         ],
         if (_info != null) ...[
-          const SizedBox(height: OrbitSpacing.three),
+          const SizedBox(height: 16),
           Semantics(
             container: true,
             liveRegion: true,
-            child: Container(
-              padding: const EdgeInsets.all(OrbitSpacing.three),
-              decoration: BoxDecoration(
-                color: OrbitColors.success.withOpacity(0.08),
-                borderRadius: BorderRadius.circular(OrbitRadii.medium),
-                border: Border.all(
-                  color: OrbitColors.success.withOpacity(0.24),
-                ),
-              ),
-              child: Text(
-                _info!,
-                key: const ValueKey('telegram-info'),
-                style: textTheme.bodyMedium?.copyWith(
-                  color: OrbitColors.success,
-                ),
+            child: Text(
+              _info!,
+              key: const ValueKey('telegram-info'),
+              style: textTheme.bodyMedium?.copyWith(
+                fontSize: 13.5,
+                color: OrbitColors.success,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),
         ],
         if (_error != null) ...[
-          const SizedBox(height: OrbitSpacing.three),
-          Container(
-            padding: const EdgeInsets.all(OrbitSpacing.three),
-            decoration: BoxDecoration(
-              color: OrbitColors.danger.withOpacity(0.08),
-              borderRadius: BorderRadius.circular(OrbitRadii.medium),
-              border: Border.all(color: OrbitColors.danger.withOpacity(0.24)),
-            ),
-            child: Semantics(
-              container: true,
-              liveRegion: true,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ExcludeSemantics(
+          const SizedBox(height: 16),
+          Semantics(
+            container: true,
+            liveRegion: true,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: ExcludeSemantics(
                     child: OrbitIcon(
                       OrbitGlyph.alert,
-                      size: 18,
+                      size: 16,
                       color: OrbitColors.danger,
                     ),
                   ),
-                  const SizedBox(width: OrbitSpacing.two),
-                  Expanded(
-                    child: Text(
-                      _error!,
-                      key: const ValueKey('telegram-error'),
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: OrbitColors.danger,
-                      ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _error!,
+                    key: const ValueKey('telegram-error'),
+                    style: textTheme.bodyMedium?.copyWith(
+                      fontSize: 13.5,
+                      color: OrbitColors.danger,
+                      height: 1.38,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ],
-        const SizedBox(height: OrbitSpacing.four),
+        const Spacer(),
+        const SizedBox(height: 28),
         if (primaryLabel != null)
           SizedBox(
             width: double.infinity,
@@ -1019,29 +1115,28 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
                         Flexible(child: Text(l10n.telegramConnectingButton)),
                       ],
                     )
-                  : Text(primaryLabel, textAlign: TextAlign.center),
+                  : Text(
+                      primaryLabel,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
             ),
           ),
-        const SizedBox(height: OrbitSpacing.one),
-        TextButton(
-          key: const ValueKey('telegram-back'),
-          onPressed: _completing ? null : _goBack,
-          style: TextButton.styleFrom(
-            minimumSize: const Size(0, 48),
-            foregroundColor: OrbitColors.textSecondary,
-          ),
-          child: Text(l10n.actionBack),
-        ),
-        const SizedBox(height: OrbitSpacing.three),
+        const SizedBox(height: 14),
         Text(
           l10n.telegramLegalDisclosure,
           key: const ValueKey('telegram-legal-disclosure'),
           textAlign: TextAlign.center,
           style: textTheme.bodySmall?.copyWith(
-            color: OrbitColors.textSecondary,
+            fontSize: 12,
+            color: OrbitColors.textSecondary.withOpacity(0.72),
             height: 1.4,
           ),
         ),
+        const SizedBox(height: 4),
       ],
     );
   }
@@ -1051,25 +1146,47 @@ class _TelegramSignInScreenState extends State<TelegramSignInScreen>
     required TextEditingController controller,
     required String label,
     bool obscure = false,
+    bool tabular = false,
+    bool autofocus = false,
+    double? fontSize,
+    double? letterSpacing,
     TextInputType? keyboardType,
+    Widget? suffixIcon,
+    ValueChanged<String>? onSubmitted,
   }) {
+    final baseStyle = TextStyle(
+      fontSize: fontSize ?? 15.5,
+      fontWeight: FontWeight.w500,
+      letterSpacing: letterSpacing,
+      color: OrbitColors.textPrimary,
+    );
     return TextField(
       key: key,
       controller: controller,
       obscureText: obscure,
+      autofocus: autofocus,
       enableSuggestions: false,
       autocorrect: false,
       keyboardType: keyboardType,
-      textInputAction: TextInputAction.next,
+      textInputAction:
+          onSubmitted != null ? TextInputAction.done : TextInputAction.next,
+      onSubmitted: onSubmitted,
+      style: tabular ? orbitTabularStyle(baseStyle) : baseStyle,
       decoration: InputDecoration(
         labelText: label,
-        fillColor: OrbitColors.settingsWell,
+        filled: true,
+        fillColor: OrbitColors.settingsCard,
+        suffixIcon: suffixIcon,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 17,
+        ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(OrbitRadii.medium),
+          borderRadius: BorderRadius.circular(18),
           borderSide: BorderSide(color: OrbitColors.settingsCardBorder),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(OrbitRadii.medium),
+          borderRadius: BorderRadius.circular(18),
           borderSide: BorderSide(color: OrbitColors.settingsCta, width: 1.5),
         ),
       ),
@@ -1361,21 +1478,34 @@ class _CountryPickerSheetState extends State<_CountryPickerSheet> {
         height: MediaQuery.sizeOf(context).height * 0.72,
         child: Column(
           children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: OrbitColors.settingsDivider,
+                borderRadius: BorderRadius.circular(OrbitRadii.full),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 OrbitSpacing.four,
+                14,
                 OrbitSpacing.four,
-                OrbitSpacing.four,
-                OrbitSpacing.two,
+                12,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
                     l10n.telegramCountryCode,
-                    style: Theme.of(context).textTheme.titleMedium,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: OrbitColors.textPrimary,
+                        ),
                   ),
-                  const SizedBox(height: OrbitSpacing.three),
+                  const SizedBox(height: 14),
                   TextField(
                     key: const ValueKey('telegram-country-search'),
                     controller: _search,
@@ -1384,15 +1514,24 @@ class _CountryPickerSheetState extends State<_CountryPickerSheet> {
                     autocorrect: false,
                     decoration: InputDecoration(
                       hintText: l10n.telegramCountrySearch,
-                      prefixIcon: const OrbitIcon(OrbitGlyph.search, size: 20),
+                      prefixIcon: OrbitIcon(
+                        OrbitGlyph.search,
+                        size: 19,
+                        color: OrbitColors.textSecondary,
+                      ),
+                      filled: true,
                       fillColor: OrbitColors.settingsWell,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
                       enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(OrbitRadii.medium),
+                        borderRadius: BorderRadius.circular(OrbitRadii.full),
                         borderSide:
                             BorderSide(color: OrbitColors.settingsCardBorder),
                       ),
                       focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(OrbitRadii.medium),
+                        borderRadius: BorderRadius.circular(OrbitRadii.full),
                         borderSide: BorderSide(
                           color: OrbitColors.settingsCta,
                           width: 1.5,
@@ -1408,23 +1547,31 @@ class _CountryPickerSheetState extends State<_CountryPickerSheet> {
             Expanded(
               child: ListView.separated(
                 itemCount: filtered.length,
-                separatorBuilder: (_, __) => const CleanDivider(indent: 56),
+                separatorBuilder: (_, __) =>
+                    const CleanDivider(indent: OrbitSpacing.four),
                 itemBuilder: (context, index) {
                   final country = filtered[index];
                   return ListTile(
                     key: ValueKey(
                       'telegram-country-${country.name}-${country.dial}',
                     ),
-                    leading: OrbitIcon(
-                      OrbitGlyph.phone,
-                      size: 20,
-                      color: OrbitColors.textSecondary,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: OrbitSpacing.four,
+                      vertical: 2,
                     ),
-                    title: Text(country.name),
+                    title: Text(
+                      country.name,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: OrbitColors.textPrimary,
+                      ),
+                    ),
                     trailing: Text(
                       country.dial,
                       style: orbitTabularStyle(
                         TextStyle(
+                          fontSize: 14.5,
                           color: OrbitColors.textSecondary,
                           fontWeight: FontWeight.w600,
                         ),
