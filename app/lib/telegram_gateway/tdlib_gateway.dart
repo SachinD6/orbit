@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import '../core_models/models.dart';
+import '../transfers/adaptive_scheduler.dart';
 import 'gateway.dart';
 import 'part_envelope.dart';
 import 'tdlib_transport.dart';
@@ -68,6 +69,7 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
     String channelTitle = orbitVaultChannelTitle,
     String? vaultChatId,
     PartNonceSource? nonceSource,
+    AdaptiveUploadScheduler? rateLimiter,
     Duration uploadTimeout = const Duration(seconds: 60),
     Duration downloadTimeout = const Duration(seconds: 60),
     Duration pollInterval = const Duration(milliseconds: 40),
@@ -81,6 +83,7 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
         _channelTitle = channelTitle,
         _vaultChatId = vaultChatId,
         _nonceSource = nonceSource,
+        _rateLimiter = rateLimiter,
         _uploadTimeout = uploadTimeout,
         _downloadTimeout = downloadTimeout,
         _pollInterval = pollInterval,
@@ -107,6 +110,7 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
   final PartBlockInfoFor _blockInfoFor;
   final String _channelTitle;
   final PartNonceSource? _nonceSource;
+  final AdaptiveUploadScheduler? _rateLimiter;
   final Duration _uploadTimeout;
   final Duration _downloadTimeout;
   final Duration _pollInterval;
@@ -119,31 +123,45 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
   String? _vaultChatId;
   int? _captionLengthMaxCache;
 
+  Future<T> _runWrite<T>(Future<T> Function() action) {
+    final limiter = _rateLimiter;
+    if (limiter == null) return action();
+    return limiter.runGuardedWrite(action);
+  }
+
+  Future<T> _runRead<T>(Future<T> Function() action) {
+    final limiter = _rateLimiter;
+    if (limiter == null) return action();
+    return limiter.runGuardedRead(action);
+  }
+
   @override
   Future<String> createVaultChannel() async {
-    final response = await _router.sendRequest({
-      '@type': 'createNewSupergroupChat',
-      'title': _channelTitle,
-      'is_forum': false,
-      'is_channel': true,
-      'description': 'Encrypted vault storage',
-      'location': {
-        '@type': 'chatLocation',
+    return _runWrite(() async {
+      final response = await _router.sendRequest({
+        '@type': 'createNewSupergroupChat',
+        'title': _channelTitle,
+        'is_forum': false,
+        'is_channel': true,
+        'description': 'Encrypted vault storage',
         'location': {
-          '@type': 'location',
-          'latitude': 0.0,
-          'longitude': 0.0,
+          '@type': 'chatLocation',
+          'location': {
+            '@type': 'location',
+            'latitude': 0.0,
+            'longitude': 0.0,
+          },
         },
-      },
-      'message_auto_delete_time': 0,
-      'for_import': false,
+        'message_auto_delete_time': 0,
+        'for_import': false,
+      });
+      final chatId = response['id'];
+      if (chatId is! int) {
+        throw const GatewayFailure('created channel has no chat id');
+      }
+      _vaultChatId = chatId.toString();
+      return _vaultChatId!;
     });
-    final chatId = response['id'];
-    if (chatId is! int) {
-      throw const GatewayFailure('created channel has no chat id');
-    }
-    _vaultChatId = chatId.toString();
-    return _vaultChatId!;
   }
 
   /// Points this gateway at an existing vault channel, for example one
@@ -206,13 +224,17 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
     for (final type in const ['searchChats', 'searchChatsOnServer']) {
       final Map<String, dynamic> response;
       try {
-        response = await _router.sendRequest({
-          '@type': type,
-          'query': _channelTitle,
-          'type_filter': {'@type': 'searchChatTypeFilterChannel'},
-          'limit': limit,
-        });
+        response = await _runRead(
+          () => _router.sendRequest({
+            '@type': type,
+            'query': _channelTitle,
+            'type_filter': {'@type': 'searchChatTypeFilterChannel'},
+            'limit': limit,
+          }),
+        );
       } on FloodWaitException {
+        rethrow;
+      } on AdaptiveSchedulerAborted {
         rethrow;
       } on Object {
         continue;
@@ -224,6 +246,8 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
         try {
           chat = await _getChat(chatId);
         } on FloodWaitException {
+          rethrow;
+        } on AdaptiveSchedulerAborted {
           rethrow;
         } on Object {
           continue;
@@ -274,14 +298,18 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
     required int pageLimit,
   }) async {
     try {
-      return await _router.sendRequest({
-        '@type': 'getChats',
-        'chat_list': {'@type': 'chatListMain'},
-        'limit': pageLimit,
-        'offset_order': offsetOrder,
-        'offset_chat_id': offsetChatId,
-      });
+      return await _runRead(
+        () => _router.sendRequest({
+          '@type': 'getChats',
+          'chat_list': {'@type': 'chatListMain'},
+          'limit': pageLimit,
+          'offset_order': offsetOrder,
+          'offset_chat_id': offsetChatId,
+        }),
+      );
     } on FloodWaitException {
+      rethrow;
+    } on AdaptiveSchedulerAborted {
       rethrow;
     } on Object {
       throw const GatewayFailure('could not list chats');
@@ -290,11 +318,15 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
 
   Future<Map<String, dynamic>> _getChat(int chatId) async {
     try {
-      return await _router.sendRequest({
-        '@type': 'getChat',
-        'chat_id': chatId,
-      });
+      return await _runRead(
+        () => _router.sendRequest({
+          '@type': 'getChat',
+          'chat_id': chatId,
+        }),
+      );
     } on FloodWaitException {
+      rethrow;
+    } on AdaptiveSchedulerAborted {
       rethrow;
     } on Object {
       throw const GatewayFailure('could not read chat');
@@ -342,20 +374,22 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
     final chatId = _requireChatId();
     final header = _buildHeader(uploadId, partNumber, partCount, bytes.length);
     final caption = _encodeHeader(header);
-    await _assertCaptionFits(caption);
-    final file = await _writeTempPart(bytes);
-    try {
-      final sent = await sendTdlibDocument(
-        router: _router,
-        chatId: chatId,
-        path: file.path,
-        caption: caption,
-        timeout: _uploadTimeout,
-      );
-      return _partRefFor(header, chatId, sent, bytes.length);
-    } finally {
-      _deleteQuietly(file);
-    }
+    return _runWrite(() async {
+      await _assertCaptionFits(caption);
+      final file = await _writeTempPart(bytes);
+      try {
+        final sent = await sendTdlibDocument(
+          router: _router,
+          chatId: chatId,
+          path: file.path,
+          caption: caption,
+          timeout: _uploadTimeout,
+        );
+        return _partRefFor(header, chatId, sent, bytes.length);
+      } finally {
+        _deleteQuietly(file);
+      }
+    });
   }
 
   PartRef _partRefFor(
@@ -445,16 +479,18 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
       throw const GatewayFailure('negative download range');
     }
     if (limit == 0) return Uint8List(0);
-    final localId = await _resolveLocalId(remoteFileId);
-    return downloadTdlibRange(
-      router: _router,
-      localFileId: localId,
-      offset: offset,
-      limit: limit,
-      timeout: _downloadTimeout,
-      pollInterval: _pollInterval,
-      activeDownloadsByLocalId: _activeDownloadsByLocalId,
-    );
+    return _runRead(() async {
+      final localId = await _resolveLocalId(remoteFileId);
+      return downloadTdlibRange(
+        router: _router,
+        localFileId: localId,
+        offset: offset,
+        limit: limit,
+        timeout: _downloadTimeout,
+        pollInterval: _pollInterval,
+        activeDownloadsByLocalId: _activeDownloadsByLocalId,
+      );
+    });
   }
 
   Future<int> _resolveLocalId(String remoteFileId) async {
@@ -589,12 +625,14 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
         final end = start + tdlibMaxDeleteBatchSize < ids.length
             ? start + tdlibMaxDeleteBatchSize
             : ids.length;
-        await _router.sendRequest({
-          '@type': 'deleteMessages',
-          'chat_id': entry.key,
-          'message_ids': ids.sublist(start, end),
-          'revoke': true,
-        });
+        await _runWrite(
+          () => _router.sendRequest({
+            '@type': 'deleteMessages',
+            'chat_id': entry.key,
+            'message_ids': ids.sublist(start, end),
+            'revoke': true,
+          }),
+        );
       }
     }
   }
@@ -643,7 +681,48 @@ Future<TdlibSentDocument> sendTdlibDocument({
       },
     },
   });
+  final sendingState = tdlibAsMap(response['sending_state']);
+  final sendingStateType = sendingState?['@type'];
+  if (sendingStateType == 'messageSendingStateFailed') {
+    throw tdlibExceptionForError(extractTdlibError(sendingState!));
+  }
+
   final sent = _parseSentDocument(response);
+  if (sendingStateType == 'messageSendingStatePending') {
+    final Map<String, dynamic> committed;
+    try {
+      committed = await router.waitForMessageSendOutcome(
+        oldMessageId: sent.messageId,
+        localFileId: sent.localFileId,
+        timeout: timeout,
+      );
+    } on FloodWaitException {
+      rethrow;
+    } on GatewayFailure {
+      if (sent.localFileId != 0) {
+        _bestEffortCancelUpload(router, sent.localFileId);
+      }
+      rethrow;
+    } on Object {
+      if (sent.localFileId != 0) {
+        _bestEffortCancelUpload(router, sent.localFileId);
+      }
+      throw const GatewayFailure('document upload did not complete');
+    }
+    final committedSent = _parseSentDocument(committed);
+    if (committedSent.remoteId.isNotEmpty &&
+        _sentAlreadyComplete(router, committedSent)) {
+      return committedSent;
+    }
+    return _awaitUploadComplete(router, committedSent, timeout);
+  }
+
+  final bufferedOutcome = router.consumeSendOutcome(sent.messageId);
+  if (bufferedOutcome != null) {
+    final resolved = resolveMessageSendOutcome(bufferedOutcome);
+    final resolvedSent = _parseSentDocument(resolved);
+    return _awaitUploadComplete(router, resolvedSent, timeout);
+  }
   return _awaitUploadComplete(router, sent, timeout);
 }
 
