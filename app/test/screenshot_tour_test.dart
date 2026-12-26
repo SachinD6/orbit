@@ -13,12 +13,17 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:orbit/l10n/gen/app_localizations.dart';
+import 'package:orbit/main.dart';
 import 'package:orbit/ui/orbit_feedback.dart';
 import 'package:orbit/ui/theme.dart';
 import 'package:orbit/ui/tokens.dart';
+import 'package:orbit/vault/secret_store.dart';
 
+import 'bootstrap_harness.dart';
 import 'ui_harness.dart';
 
 final String? _outDir = Platform.environment['ORBIT_SHOTS'];
@@ -83,12 +88,20 @@ Uint8List _photo(int seed, {int w = 480, int h = 360}) {
   return Uint8List.fromList(img.encodePng(image));
 }
 
-Future<UiApp> _boot(WidgetTester tester) async {
+Future<UiApp> _boot(
+  WidgetTester tester, {
+  List<Override> overrides = const [],
+}) async {
   tester.platformDispatcher.platformBrightnessTestValue =
       _light ? Brightness.light : Brightness.dark;
   addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
   _log('boot start');
-  final app = await startUi(tester, width: 1080, height: 2400);
+  final app = await startUi(
+    tester,
+    width: 1080,
+    height: 2400,
+    overrides: overrides,
+  );
   _log('boot ui');
   tester.view.devicePixelRatio = 3;
   await tester.pumpAndSettle();
@@ -103,8 +116,11 @@ class Seeded {
   final String doc;
 }
 
-Future<Seeded> _seed(WidgetTester tester) async {
-  final app = await _boot(tester);
+Future<Seeded> _seed(
+  WidgetTester tester, {
+  List<Override> overrides = const [],
+}) async {
+  final app = await _boot(tester, overrides: overrides);
   final photos = <String>[];
   late String folder;
   late String doc;
@@ -323,6 +339,56 @@ void main() {
     await _shot(tester, '56-transfers');
   });
 
+  _tour('home-dynamic', (tester) async {
+    addTearDown(() => setOrbitDynamicSeed(null));
+    await _seed(
+      tester,
+      overrides: [
+        platformDynamicSeedProvider
+            .overrideWith((_) async => const Color(0xFF0D6B4B)),
+      ],
+    );
+    await _shot(tester, '06-home-dynamic');
+  });
+
+  _tour('folders', (tester) async {
+    await _seed(tester);
+    await _tapKey(tester, 'collection-folders');
+    await _shot(tester, '07-folders');
+  });
+
+  _tour('welcome', (tester) async {
+    tester.platformDispatcher.platformBrightnessTestValue =
+        _light ? Brightness.light : Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await pumpBootstrap(
+      tester,
+      store: InMemorySecretStore(),
+      support: tempSupport(),
+    );
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await _settle(tester);
+    await _shot(tester, '60-welcome');
+  });
+
+  _tour('confirm-dialog', (tester) async {
+    await _seed(tester);
+    final ctx = tester.element(find.byType(Scaffold).first);
+    OrbitConfirmDialog.show(
+      ctx,
+      title: 'Delete 2 items?',
+      body: 'They move to Trash and can be restored anytime.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    );
+    await _settle(tester);
+    await _shot(tester, '61-confirm-dialog');
+    await tester.tap(find.text('Cancel'));
+    await _settle(tester);
+  });
+
   _tour('toasts', (tester) async {
     tester.platformDispatcher.platformBrightnessTestValue =
         _light ? Brightness.light : Brightness.dark;
@@ -336,6 +402,8 @@ void main() {
       MaterialApp(
         scaffoldMessengerKey: messengerKey,
         theme: orbitTheme(dark: !_light),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: Builder(
           builder: (context) {
             Theme.of(context);
