@@ -17,40 +17,41 @@ class TransfersButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     Theme.of(context);
     final l10n = context.l10n;
-    final rows = ref.watch(transferJobsProvider).valueOrNull;
-    final active = rows == null
-        ? 0
-        : rows
-            .where((row) =>
-                row.state == JobState.active.index ||
-                row.state == JobState.queued.index ||
-                row.state == JobState.paused.index ||
-                row.state == JobState.failed.index)
-            .length;
+    final active = ref.watch(
+      transferJobsProvider.select((async) {
+        final rows = async.valueOrNull;
+        if (rows == null) return 0;
+        var count = 0;
+        for (final row in rows) {
+          if (row.state == JobState.active.index ||
+              row.state == JobState.queued.index ||
+              row.state == JobState.paused.index ||
+              row.state == JobState.failed.index) {
+            count++;
+          }
+        }
+        return count;
+      }),
+    );
     return Semantics(
       label: l10n.transfersTitle,
       button: true,
-      // The count pill is rendered directly in the top-right corner of
-      // the 48dp button bounds, outside the clipping circular Material,
-      // so a 99+ label never paints past the button's right edge and
-      // taps on that corner still open Transfers.
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          Material(
-            color: OrbitColors.surface,
-            shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: IconButton(
-              key: const ValueKey('open-transfers'),
-              tooltip: l10n.transfersTitle,
-              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-              padding: EdgeInsets.zero,
-              onPressed: () {
-                HapticFeedback.selectionClick();
-                ref.read(transfersOpenProvider.notifier).state = true;
-              },
-              icon: const OrbitIcon(OrbitGlyph.swapVert, size: 21),
+          IconButton(
+            key: const ValueKey('open-transfers'),
+            tooltip: l10n.transfersTitle,
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+            padding: EdgeInsets.zero,
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              ref.read(transfersOpenProvider.notifier).state = true;
+            },
+            icon: OrbitIcon(
+              OrbitGlyph.swapVert,
+              size: 24,
+              color: OrbitColors.textPrimary,
             ),
           ),
           if (active > 0)
