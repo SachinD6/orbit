@@ -93,7 +93,7 @@ void main() {
           localeProvider.overrideWith((ref) => Stream.value(entry.key)),
         ],
       );
-      // A real document, so the card shows its size and count pill
+      // A real document, so the card shows its size
       // instead of the empty-vault 0 B state.
       await app.service.importFile(
         null,
@@ -110,10 +110,10 @@ void main() {
 
       final (documentsLabel, safeFolderLabel) = entry.value;
       for (final (card, label, maxLines) in [
-        (documentsCard, documentsLabel, 2),
-        // No line cap on the safe-folder card, so the full label wraps
-        // at large text scales instead of silently dropping text.
-        (safeFolderCard, safeFolderLabel, null),
+        (documentsCard, documentsLabel, null),
+        // Safe folder is a full-width CleanRow on current main; its
+        // title caps at 2 lines, which fits the full label here.
+        (safeFolderCard, safeFolderLabel, 2),
       ]) {
         final text = find.descendant(of: card, matching: find.text(label));
         expect(text, findsOneWidget,
@@ -141,8 +141,8 @@ void main() {
             reason: '$label $labelRect paints outside card $cardRect');
       }
 
-      // Size and count pill are really there and inside the card.
-      for (final text in ['120.6 KB', '1']) {
+      // Size text is really there and inside the card.
+      for (final text in ['120.6 KB']) {
         final finder =
             find.descendant(of: documentsCard, matching: find.text(text));
         expect(finder, findsOneWidget);
