@@ -76,21 +76,27 @@ class TypeTile extends StatelessWidget {
     required this.name,
     this.folder = false,
     this.size = 44,
+    this.monochrome = false,
   });
 
   final String name;
   final bool folder;
   final double size;
+  final bool monochrome;
 
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
     final visual = fileVisual(name, folder: folder);
     final radius = BorderRadius.circular(OrbitRadii.tile);
-    final tint = folder ? OrbitColors.accent : visual.tint;
-    final background = folder
-        ? OrbitColors.accentSoft
-        : tint.withOpacity(OrbitColors.isDark ? 0.18 : 0.10);
+    final tint = monochrome
+        ? OrbitColors.textSecondary
+        : (folder ? OrbitColors.accent : visual.tint);
+    final background = monochrome
+        ? OrbitColors.settingsSubtleButton
+        : (folder
+            ? OrbitColors.accentSoft
+            : tint.withOpacity(OrbitColors.isDark ? 0.18 : 0.10));
     return ExcludeSemantics(
       child: Container(
         width: size,
@@ -101,7 +107,7 @@ class TypeTile extends StatelessWidget {
         ),
         child: OrbitIcon(
           visual.glyph,
-          size: size * 0.48,
+          size: size * (monochrome ? 0.39 : 0.48),
           color: tint,
         ),
       ),
@@ -128,6 +134,7 @@ class ThumbnailImage extends StatefulWidget {
     this.loadThumbnail,
     this.onAspectRatio,
     this.heroTag,
+    this.monochromeFallback = false,
   });
 
   final String nodeId;
@@ -139,6 +146,7 @@ class ThumbnailImage extends StatefulWidget {
   final ThumbnailLoader? loadThumbnail;
   final ValueChanged<double>? onAspectRatio;
   final String? heroTag;
+  final bool monochromeFallback;
 
   double get tileWidth => width ?? size;
   double get tileHeight => height ?? size;
@@ -160,6 +168,7 @@ class FileTile extends StatelessWidget {
     this.height,
     this.loadThumbnail,
     this.heroTag,
+    this.monochromeFallback = false,
   });
 
   final String nodeId;
@@ -170,6 +179,7 @@ class FileTile extends StatelessWidget {
   final double? height;
   final ThumbnailLoader? loadThumbnail;
   final String? heroTag;
+  final bool monochromeFallback;
 
   @override
   Widget build(BuildContext context) {
@@ -179,7 +189,14 @@ class FileTile extends StatelessWidget {
       return SizedBox(
         width: tileWidth,
         height: tileHeight,
-        child: Center(child: TypeTile(name: name, folder: true, size: size)),
+        child: Center(
+          child: TypeTile(
+            name: name,
+            folder: true,
+            size: size,
+            monochrome: monochromeFallback,
+          ),
+        ),
       );
     }
     return ThumbnailImage(
@@ -190,6 +207,7 @@ class FileTile extends StatelessWidget {
       height: tileHeight,
       loadThumbnail: loadThumbnail,
       heroTag: heroTag,
+      monochromeFallback: monochromeFallback,
     );
   }
 }
@@ -277,17 +295,29 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
   Widget _placeholder(BuildContext context) {
     final width = widget.tileWidth;
     final height = widget.tileHeight;
-    if (width == height) return TypeTile(name: widget.name, size: width);
+    if (width == height) {
+      return TypeTile(
+        name: widget.name,
+        size: width,
+        monochrome: widget.monochromeFallback,
+      );
+    }
     return Container(
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: OrbitColors.surface,
+        color: widget.monochromeFallback
+            ? OrbitColors.settingsSubtleButton
+            : OrbitColors.surface,
         borderRadius:
             BorderRadius.circular(widget.borderRadius ?? OrbitRadii.tile),
       ),
       alignment: Alignment.center,
-      child: TypeTile(name: widget.name, size: height),
+      child: TypeTile(
+        name: widget.name,
+        size: height,
+        monochrome: widget.monochromeFallback,
+      ),
     );
   }
 
@@ -308,10 +338,12 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
         color: _averageColor(entry.color),
         borderRadius: radius,
       ),
-      foregroundDecoration: BoxDecoration(
-        borderRadius: radius,
-        border: Border.all(color: OrbitColors.hairline.withOpacity(0.5)),
-      ),
+      foregroundDecoration: widget.borderRadius == 0
+          ? null
+          : BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(color: OrbitColors.hairline.withOpacity(0.5)),
+            ),
       child: Image.memory(
         entry.jpegBytes,
         width: tileWidth,

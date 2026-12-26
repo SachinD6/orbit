@@ -16,7 +16,6 @@ import '../l10n/l10n.dart';
 import '../library/favorites_store.dart';
 import '../main.dart';
 import '../sharing/share_service.dart';
-import '../ui/liquid_glass.dart';
 import '../ui/motion.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
@@ -499,13 +498,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      showDragHandle: false,
-      backgroundColor: OrbitViewerColors.menu,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(OrbitRadii.sheet),
-        ),
-      ),
       builder: (_) => ViewerSettingsSheet(
         initial: _prefs,
         onChanged: _saveViewerPreferences,
@@ -533,8 +525,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     final darkChrome = _darkChrome;
     final iconBrightness =
         darkChrome || OrbitColors.isDark ? Brightness.light : Brightness.dark;
-    final darkSurface =
-        darkChrome ? const Color(0xFF000000) : OrbitColors.background;
+    final darkSurface = darkChrome ? Colors.black : OrbitColors.background;
     final bytes = _bytes;
     final ocrEnabled = ref.watch(ocrEnabledProvider).valueOrNull ?? false;
     final canOcr = ocrEnabled && isOcrEligibleName(_currentName);
@@ -704,7 +695,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     Uint8List bytes,
   ) {
     final transform = _transformFor(entry.nodeId);
-    Widget image = _previewImage(context, bytes, entry.name);
+    final thumb = ref.read(vaultServiceProvider).peekThumbnail(entry.nodeId);
+    Widget image = _previewImage(
+      context,
+      bytes,
+      entry.name,
+      placeholderThumb: thumb,
+    );
     if (widget.heroTag != null && entry.nodeId == widget.nodeId) {
       image = Hero(tag: widget.heroTag!, child: image);
     }
@@ -899,10 +896,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                     ignoring: !_controlsVisible,
                     child: Container(
                       decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.62),
+                        color: OrbitViewerColors.menu.withOpacity(0.9),
                         borderRadius: BorderRadius.circular(OrbitRadii.full),
                         border: Border.all(
-                          color: Colors.white.withOpacity(0.16),
+                          color: OrbitViewerColors.divider,
                         ),
                       ),
                       padding: const EdgeInsets.only(left: 16),
@@ -916,7 +913,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                                 .textTheme
                                 .labelMedium
                                 ?.copyWith(
-                                  color: Colors.white,
+                                  color: OrbitViewerColors.text,
                                   fontWeight: FontWeight.w700,
                                 ),
                           ),
@@ -931,7 +928,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                             onPressed: _resetZoom,
                             icon: const OrbitIcon(
                               OrbitGlyph.fit,
-                              color: Colors.white,
+                              color: OrbitViewerColors.text,
                               size: 21,
                             ),
                           ),
@@ -1016,12 +1013,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: OrbitColors.surfaceRaised,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(OrbitRadii.sheet),
-        ),
-      ),
+      backgroundColor: OrbitColors.settingsBackground,
       builder: (context) => OcrSheet(nodeId: entry.nodeId, name: entry.name),
     );
   }
@@ -1053,11 +1045,11 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => Navigator.of(dialogContext).pop(),
-                child: ColoredBox(color: Colors.black.withOpacity(0.20)),
+                child: ColoredBox(color: Colors.black.withOpacity(0.16)),
               ),
             ),
             Positioned(
-              top: topInset + 58,
+              top: topInset + 60,
               right: 12,
               child: ViewerOverflowMenu(dark: darkChrome),
             ),
@@ -1176,12 +1168,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: OrbitColors.surfaceRaised,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(OrbitRadii.sheet),
-        ),
-      ),
       builder: (sheetContext) => ViewerDetailsSheet(
         name: entry.name,
         metadata: metadata,
@@ -1347,12 +1333,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: OrbitColors.surfaceRaised,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(OrbitRadii.sheet),
-        ),
-      ),
       builder: (sheetContext) => ViewerHistorySheet(
         name: entry.name,
         history: history,
@@ -1364,49 +1344,49 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     Theme.of(context);
     final l10n = context.l10n;
     final darkChrome = _darkChrome;
-    final chrome = darkChrome || OrbitColors.isDark
-        ? OrbitViewerColors.text
-        : OrbitColors.textPrimary;
     final scrim = darkChrome ? Colors.black : OrbitColors.background;
     final chromeVisible = _isVideo ? _mediaChromeVisible : _controlsVisible;
     final compact =
         _isVideo && MediaQuery.orientationOf(context) == Orientation.landscape;
-    final surface =
-        darkChrome ? OrbitViewerColors.menu : OrbitColors.surfaceRaised;
-    final border =
-        darkChrome ? OrbitViewerColors.divider : OrbitColors.hairline;
-    final actions = <Widget>[
+    final buttonSize = compact ? 42.0 : 44.0;
+    final rawActions = <Widget>[
       if (!_isImage && !_isVideo && !_isAudio)
-        _capsuleButton(
+        _chromeCircleButton(
           tooltip: l10n.actionDelete,
           glyph: OrbitGlyph.trash,
-          color: chrome,
+          size: buttonSize,
           onPressed: _deleting ? null : _delete,
           busy: _deleting,
         ),
       if (canOcr)
-        _capsuleButton(
+        _chromeCircleButton(
           key: const ValueKey('viewer-ocr'),
           tooltip: l10n.viewerOcrTooltip,
           glyph: OrbitGlyph.scan,
-          color: chrome,
+          size: buttonSize,
           onPressed: _deleting ? null : _openOcr,
         ),
       if (_isImage || _isVideo)
-        _capsuleButton(
+        _chromeCircleButton(
           key: const ValueKey('viewer-settings-button'),
           tooltip: l10n.viewerSettingsTooltip,
           glyph: OrbitGlyph.sliders,
-          color: chrome,
+          size: buttonSize,
           onPressed: _openViewerSettings,
         ),
-      _capsuleButton(
+      _chromeCircleButton(
         key: const ValueKey('viewer-more'),
         tooltip: l10n.viewerMoreTooltip,
         glyph: OrbitGlyph.more,
-        color: chrome,
+        size: buttonSize,
         onPressed: _deleting ? null : _openActions,
       ),
+    ];
+    final actions = <Widget>[
+      for (var i = 0; i < rawActions.length; i++) ...[
+        if (i > 0) const SizedBox(width: 4),
+        rawActions[i],
+      ],
     ];
     return Positioned(
       top: 0,
@@ -1423,7 +1403,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  scrim.withOpacity(darkChrome ? 0.68 : 0.94),
+                  scrim.withOpacity(darkChrome ? 0.55 : 0.92),
                   scrim.withOpacity(0),
                 ],
               ),
@@ -1432,36 +1412,16 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
               bottom: false,
               child: Padding(
                 padding: compact
-                    ? const EdgeInsets.fromLTRB(6, 4, 6, 8)
-                    : const EdgeInsets.fromLTRB(8, 8, 8, 18),
+                    ? const EdgeInsets.fromLTRB(10, 6, 10, 10)
+                    : const EdgeInsets.fromLTRB(12, 8, 12, 20),
                 child: Row(
                   children: [
-                    GlassSurface(
-                      borderRadius:
-                          const BorderRadius.all(Radius.circular(999)),
-                      blur: 0,
-                      tint: surface,
-                      opacity: darkChrome ? 0.78 : 0.94,
-                      border: Border.all(color: border),
-                      child: IconButton(
-                        key: const ValueKey('viewer-back'),
-                        tooltip: l10n.actionBack,
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        constraints: BoxConstraints.tightFor(
-                          width: compact ? 42 : 48,
-                          height: compact ? 42 : 48,
-                        ),
-                        padding: EdgeInsets.zero,
-                        style: IconButton.styleFrom(
-                          shape: const CircleBorder(),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        icon: OrbitIcon(
-                          OrbitGlyph.back,
-                          size: compact ? 20 : 23,
-                          color: chrome,
-                        ),
-                      ),
+                    _chromeCircleButton(
+                      key: const ValueKey('viewer-back'),
+                      tooltip: l10n.actionBack,
+                      glyph: OrbitGlyph.back,
+                      size: buttonSize,
+                      onPressed: () => Navigator.of(context).maybePop(),
                     ),
                     const SizedBox(width: OrbitSpacing.two),
                     Expanded(
@@ -1470,18 +1430,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                           : const SizedBox.shrink(),
                     ),
                     if (compact) const Spacer(),
-                    GlassSurface(
-                      borderRadius:
-                          const BorderRadius.all(Radius.circular(999)),
-                      blur: 0,
-                      tint: surface,
-                      opacity: darkChrome ? 0.78 : 0.94,
-                      border: Border.all(color: border),
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: actions,
-                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: actions,
                     ),
                   ],
                 ),
@@ -1493,35 +1444,72 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     );
   }
 
-  Widget _capsuleButton({
+  /// One calm circular chrome button over media: a subtle translucent
+  /// dark fill (or the quiet settings surface over documents), a hairline
+  /// rim, and a 21dp monochrome glyph. Back and trailing actions share
+  /// this exact treatment so the top bar reads as one balanced row.
+  Widget _chromeCircleButton({
     Key? key,
     required String tooltip,
     required OrbitGlyph glyph,
-    required Color color,
     required VoidCallback? onPressed,
+    double size = 44,
     bool busy = false,
   }) {
-    return IconButton(
-      key: key,
-      tooltip: tooltip,
-      onPressed: onPressed,
-      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-      padding: EdgeInsets.zero,
-      style: IconButton.styleFrom(
-        shape: const CircleBorder(),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    final darkChrome = _darkChrome;
+    final fill = darkChrome
+        ? OrbitViewerColors.menu.withOpacity(0.92)
+        : OrbitColors.settingsSubtleButton;
+    final border =
+        darkChrome ? OrbitViewerColors.divider : OrbitColors.settingsCardBorder;
+    final iconColor =
+        darkChrome ? OrbitViewerColors.text : OrbitColors.textPrimary;
+    const hitSize = 48.0;
+    return SizedBox(
+      width: hitSize,
+      height: hitSize,
+      child: IconButton(
+        key: key,
+        tooltip: tooltip,
+        onPressed: onPressed,
+        constraints: const BoxConstraints.tightFor(
+          width: hitSize,
+          height: hitSize,
+        ),
+        padding: EdgeInsets.zero,
+        style: IconButton.styleFrom(
+          fixedSize: const Size.square(hitSize),
+          minimumSize: const Size.square(hitSize),
+          shape: const CircleBorder(),
+          padding: EdgeInsets.zero,
+        ),
+        icon: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: fill,
+            shape: BoxShape.circle,
+            border: Border.all(color: border),
+          ),
+          alignment: Alignment.center,
+          child: busy
+              ? SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: iconColor,
+                  ),
+                )
+              : OrbitIcon(
+                  glyph,
+                  size: 21,
+                  color: onPressed == null
+                      ? iconColor.withOpacity(0.38)
+                      : iconColor,
+                ),
+        ),
       ),
-      icon: busy
-          ? SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2, color: color),
-            )
-          : OrbitIcon(
-              glyph,
-              size: 22,
-              color: onPressed == null ? color.withOpacity(0.38) : color,
-            ),
     );
   }
 
@@ -1542,7 +1530,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                 begin: Alignment.bottomCenter,
                 end: Alignment.topCenter,
                 colors: [
-                  Colors.black.withOpacity(0.84),
+                  Colors.black.withOpacity(0.75),
                   Colors.black.withOpacity(0),
                 ],
               ),
@@ -1550,7 +1538,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
             child: SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(0, 36, 0, 12),
+                padding: const EdgeInsets.fromLTRB(12, 36, 12, 12),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1558,64 +1546,68 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
                     if (filmstrip != null) filmstrip,
                     if (filmstrip != null) const SizedBox(height: 10),
                     Center(
-                      child: GlassSurface(
-                        borderRadius:
-                            const BorderRadius.all(Radius.circular(999)),
-                        blur: 0,
-                        tint: OrbitViewerColors.menu,
-                        opacity: 0.92,
-                        border: Border.all(color: OrbitViewerColors.divider),
-                        padding: const EdgeInsets.all(4),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _pillButton(
-                              key: const ValueKey('viewer-favorite'),
-                              tooltip: _isFavorite
-                                  ? l10n.favoriteRemoveShort
-                                  : l10n.actionFavorite,
-                              glyph: OrbitGlyph.heart,
-                              filled: _isFavorite,
-                              color: _isFavorite
-                                  ? OrbitViewerColors.accent
-                                  : OrbitViewerColors.text,
-                              onPressed: _favoriteBusy || _deleting
-                                  ? null
-                                  : _toggleFavorite,
-                            ),
-                            _pillButton(
-                              key: const ValueKey('viewer-rotate'),
-                              tooltip: l10n.viewerRotateTooltip,
-                              glyph: OrbitGlyph.rotate,
-                              onPressed: _deleting ? null : _rotateImage,
-                            ),
-                            _pillButton(
-                              key: const ValueKey('viewer-details'),
-                              tooltip: l10n.actionDetails,
-                              glyph: OrbitGlyph.details,
-                              onPressed: _deleting
-                                  ? null
-                                  : () => _showDetails(_currentEntry),
-                            ),
-                            _pillButton(
-                              key: const ValueKey('viewer-share'),
-                              tooltip: l10n.actionShare,
-                              glyph: OrbitGlyph.share,
-                              onPressed: _deleting
-                                  ? null
-                                  : () => _shareOrOpen(
-                                        _currentEntry,
-                                        open: false,
-                                      ),
-                            ),
-                            _pillButton(
-                              key: const ValueKey('viewer-delete'),
-                              tooltip: l10n.actionDelete,
-                              glyph: OrbitGlyph.trash,
-                              onPressed: _deleting ? null : _delete,
-                              busy: _deleting,
-                            ),
-                          ],
+                      child: Material(
+                        color: OrbitViewerColors.menu.withOpacity(0.94),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(OrbitRadii.full),
+                          side: const BorderSide(
+                            color: OrbitViewerColors.divider,
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _pillButton(
+                                key: const ValueKey('viewer-favorite'),
+                                tooltip: _isFavorite
+                                    ? l10n.favoriteRemoveShort
+                                    : l10n.actionFavorite,
+                                glyph: OrbitGlyph.heart,
+                                filled: _isFavorite,
+                                color: _isFavorite
+                                    ? OrbitViewerColors.accent
+                                    : OrbitViewerColors.text,
+                                onPressed: _favoriteBusy || _deleting
+                                    ? null
+                                    : _toggleFavorite,
+                              ),
+                              _pillButton(
+                                key: const ValueKey('viewer-rotate'),
+                                tooltip: l10n.viewerRotateTooltip,
+                                glyph: OrbitGlyph.rotate,
+                                onPressed: _deleting ? null : _rotateImage,
+                              ),
+                              _pillButton(
+                                key: const ValueKey('viewer-details'),
+                                tooltip: l10n.actionDetails,
+                                glyph: OrbitGlyph.details,
+                                onPressed: _deleting
+                                    ? null
+                                    : () => _showDetails(_currentEntry),
+                              ),
+                              _pillButton(
+                                key: const ValueKey('viewer-share'),
+                                tooltip: l10n.actionShare,
+                                glyph: OrbitGlyph.share,
+                                onPressed: _deleting
+                                    ? null
+                                    : () => _shareOrOpen(
+                                          _currentEntry,
+                                          open: false,
+                                        ),
+                              ),
+                              _pillButton(
+                                key: const ValueKey('viewer-delete'),
+                                tooltip: l10n.actionDelete,
+                                glyph: OrbitGlyph.trash,
+                                onPressed: _deleting ? null : _delete,
+                                busy: _deleting,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -1659,7 +1651,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
             )
           : OrbitIcon(
               glyph,
-              size: 23,
+              size: 21,
               filled: filled,
               color: onPressed == null ? color.withOpacity(0.38) : color,
             ),
@@ -1675,15 +1667,15 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       container: true,
       label: l10n.viewerPageSemantics(current, total, _currentEntry.name),
       child: ExcludeSemantics(
-        child: GlassSurface(
-          borderRadius: BorderRadius.circular(OrbitRadii.full),
-          blur: 0,
-          tint: Colors.black,
-          opacity: 0.42,
-          border: Border.all(color: Colors.white.withOpacity(0.16)),
+        child: Container(
+          decoration: BoxDecoration(
+            color: OrbitViewerColors.menu.withOpacity(0.72),
+            borderRadius: BorderRadius.circular(OrbitRadii.full),
+            border: Border.all(color: OrbitViewerColors.divider),
+          ),
           padding: const EdgeInsets.symmetric(
-            horizontal: OrbitSpacing.two,
-            vertical: 2,
+            horizontal: OrbitSpacing.three,
+            vertical: 5,
           ),
           child: AnimatedSwitcher(
             duration: orbitFade(context),
@@ -1711,7 +1703,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
               key: ValueKey('viewer-page-$current-$total'),
               style: orbitTabularStyle(
                 Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Colors.white,
+                      fontSize: 13,
+                      color: OrbitViewerColors.text.withOpacity(0.92),
                       fontWeight: FontWeight.w600,
                       height: 1.1,
                     ),
@@ -1774,37 +1767,48 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     String? heroTag,
   }) {
     final l10n = context.l10n;
+    // Scale the cached thumbnail to the full viewport box so it matches the
+    // final image bounds instead of flashing at its tiny intrinsic pixel size.
     // Intentionally omit semanticLabel so tests and semantics only match the
     // full-resolution image once decrypted.
-    Widget placeholder = Image.memory(
-      entry.jpegBytes,
-      fit: BoxFit.contain,
-      gaplessPlayback: true,
-      excludeFromSemantics: true,
-      errorBuilder: (context, error, stack) =>
-          const CircularProgressIndicator(color: Colors.white),
+    Widget placeholder = SizedBox.expand(
+      child: Image.memory(
+        entry.jpegBytes,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.low,
+        gaplessPlayback: true,
+        excludeFromSemantics: true,
+        errorBuilder: (context, error, stack) => const Center(
+          child: CircularProgressIndicator(color: OrbitViewerColors.text),
+        ),
+      ),
     );
     if (heroTag != null) {
       placeholder = Hero(tag: heroTag, child: placeholder);
     }
-    return Semantics(
-      label: l10n.viewerOpeningFile,
-      child: Center(child: placeholder),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() => _controlsVisible = !_controlsVisible),
+      child: Semantics(
+        label: l10n.viewerOpeningFile,
+        child: placeholder,
+      ),
     );
   }
 
   Widget _previewImage(
     BuildContext context,
     Uint8List bytes,
-    String semanticLabel,
-  ) {
+    String semanticLabel, {
+    ThumbnailEntry? placeholderThumb,
+  }) {
     final size = MediaQuery.sizeOf(context);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     // Cap decoded dimensions to screen device pixels (max 2048) to keep memory
     // bounded and frame decoding fast.
     final maxWidth = (size.width * dpr).round().clamp(1, 2048);
     final maxHeight = (size.height * dpr).round().clamp(1, 2048);
-    return Image(
+    return _SmoothPreviewImage(
       image: ResizeImage(
         MemoryImage(bytes),
         width: maxWidth,
@@ -1812,13 +1816,15 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
         policy: ResizeImagePolicy.fit,
       ),
       semanticLabel: semanticLabel,
-      fit: BoxFit.contain,
-      gaplessPlayback: true,
-      errorBuilder: (context, error, stack) => _previewMessage(
-        context,
-        OrbitGlyph.image,
-        context.l10n.viewerShowImageFailed,
-        dark: true,
+      placeholderThumb: placeholderThumb,
+      errorBuilder: (context, error, stack) => ColoredBox(
+        color: Colors.black,
+        child: _previewMessage(
+          context,
+          OrbitGlyph.image,
+          context.l10n.viewerShowImageFailed,
+          dark: true,
+        ),
       ),
     );
   }
@@ -1850,7 +1856,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   }
 
   Widget _image(BuildContext context, Uint8List bytes) {
-    Widget image = _previewImage(context, bytes, _currentName);
+    final thumb = ref.read(vaultServiceProvider).peekThumbnail(widget.nodeId);
+    Widget image = _previewImage(
+      context,
+      bytes,
+      _currentName,
+      placeholderThumb: thumb,
+    );
     if (widget.heroTag != null) {
       image = Hero(tag: widget.heroTag!, child: image);
     }
@@ -2251,7 +2263,7 @@ Widget _previewMessage(
   String? detail,
   bool dark = false,
 }) {
-  final foreground = dark ? Colors.white : OrbitColors.textSecondary;
+  final foreground = dark ? OrbitViewerColors.text : OrbitColors.textSecondary;
   return Center(
     child: Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -2269,7 +2281,7 @@ Widget _previewMessage(
             title,
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: dark ? Colors.white : null,
+                  color: dark ? OrbitViewerColors.text : null,
                 ),
           ),
           if (detail != null) ...[
@@ -2277,7 +2289,7 @@ Widget _previewMessage(
             Text(
               detail,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: dark ? Colors.white70 : null,
+                    color: dark ? OrbitViewerColors.textMuted : null,
                   ),
             ),
           ],
@@ -2285,4 +2297,123 @@ Widget _previewMessage(
       ),
     ),
   );
+}
+
+/// Crossfades a decrypted full-resolution image over its cached thumbnail
+/// inside a consistent viewport-fitted box so there is no black flash or
+/// layout jump. The thumbnail stays mounted underneath until the full image
+/// has decoded and the 120ms opacity fade finishes (or swaps immediately when
+/// reduced motion is enabled).
+class _SmoothPreviewImage extends StatefulWidget {
+  const _SmoothPreviewImage({
+    required this.image,
+    required this.semanticLabel,
+    this.placeholderThumb,
+    required this.errorBuilder,
+  });
+
+  final ImageProvider image;
+  final String semanticLabel;
+  final ThumbnailEntry? placeholderThumb;
+  final ImageErrorWidgetBuilder errorBuilder;
+
+  @override
+  State<_SmoothPreviewImage> createState() => _SmoothPreviewImageState();
+}
+
+class _SmoothPreviewImageState extends State<_SmoothPreviewImage> {
+  bool _fullReady = false;
+  bool _sawNullFrame = false;
+  bool _thumbDismissed = false;
+  bool _syncLoaded = false;
+
+  @override
+  void didUpdateWidget(covariant _SmoothPreviewImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.image != widget.image) {
+      _fullReady = false;
+      _sawNullFrame = false;
+      _thumbDismissed = false;
+      _syncLoaded = false;
+    }
+  }
+
+  void _markReady({required bool synchronous, required bool immediateDrop}) {
+    if (_fullReady && (_thumbDismissed || !immediateDrop)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _fullReady = true;
+        if (synchronous) _syncLoaded = true;
+        if (immediateDrop) _thumbDismissed = true;
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final disableAnimations = MediaQuery.of(context).disableAnimations;
+    final thumb = widget.placeholderThumb;
+    final showThumb = thumb != null && !_thumbDismissed && !_syncLoaded;
+    return SizedBox.expand(
+      child: Stack(
+        fit: StackFit.expand,
+        alignment: Alignment.center,
+        children: [
+          if (showThumb)
+            Image.memory(
+              thumb.jpegBytes,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.low,
+              gaplessPlayback: true,
+              excludeFromSemantics: true,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          Image(
+            image: widget.image,
+            semanticLabel: widget.semanticLabel,
+            fit: BoxFit.contain,
+            gaplessPlayback: true,
+            frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+              if (wasSynchronouslyLoaded) {
+                if (!_syncLoaded || !_thumbDismissed) {
+                  _markReady(synchronous: true, immediateDrop: true);
+                }
+                return child;
+              }
+              final ready = frame != null;
+              if (!ready) _sawNullFrame = true;
+              if (ready && !_fullReady) {
+                _markReady(
+                  synchronous: false,
+                  immediateDrop: disableAnimations || !_sawNullFrame,
+                );
+              }
+              if (thumb == null) return child;
+              if (disableAnimations || !_sawNullFrame) {
+                return ready ? child : const SizedBox.shrink();
+              }
+              return AnimatedOpacity(
+                opacity: ready ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 120),
+                curve: Curves.easeOut,
+                onEnd: () {
+                  if (ready && mounted && !_thumbDismissed) {
+                    setState(() => _thumbDismissed = true);
+                  }
+                },
+                child: child,
+              );
+            },
+            errorBuilder: (context, error, stack) {
+              if (!_thumbDismissed) {
+                _markReady(synchronous: false, immediateDrop: true);
+              }
+              return widget.errorBuilder(context, error, stack);
+            },
+          ),
+        ],
+      ),
+    );
+  }
 }

@@ -842,7 +842,6 @@ ThumbnailEntry _audioCoverEntry(String name) {
     thickness: 12,
     antialias: true,
   );
-  _drawCornerBadge(image, thumbnailBadgeFor(name));
   return _entryFromImage(image);
 }
 
@@ -865,21 +864,7 @@ ThumbnailEntry _videoCoverEntry(String name) {
     ],
     color: img.ColorRgba8(255, 255, 255, 235),
   );
-  _drawCornerBadge(image, thumbnailBadgeFor(name));
   return _entryFromImage(image);
-}
-
-void _drawCornerBadge(img.Image image, String badge) {
-  final font = _badgeFont(badge, maxWidth: 120);
-  _drawBadgePill(
-    image,
-    badge,
-    x: 18,
-    y: 18,
-    maxWidth: 120,
-    font: font,
-    background: img.ColorRgba8(0, 0, 0, 110),
-  );
 }
 
 void _drawBadgePill(

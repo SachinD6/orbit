@@ -225,6 +225,8 @@ void main() {
     }
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const ValueKey('collection-folders')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('row-wide')));
     await tester.pumpAndSettle();
 
@@ -306,6 +308,8 @@ void main() {
     }
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const ValueKey('collection-folders')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('row-unicode-wide')));
     await tester.pumpAndSettle();
 
@@ -414,6 +418,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const ValueKey('collection-folders')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('row-reval')));
     await tester.pumpAndSettle();
 
@@ -535,6 +541,8 @@ void main() {
     }
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const ValueKey('collection-folders')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('row-reval-fail')));
     await tester.pumpAndSettle();
 

@@ -93,7 +93,7 @@ void main() {
   testWidgets('settings switches the app between Spanish, Hindi, and English',
       (tester) async {
     final app = await startUi(tester);
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await openSettingsTab(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-language-nav')));
     await tester.pumpAndSettle();

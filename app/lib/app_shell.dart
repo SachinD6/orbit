@@ -48,6 +48,8 @@ class _AppShellState extends ConsumerState<AppShell> {
     });
   }
 
+  void _browseLibrary() => _select(0);
+
   void _select(int index) {
     final transfersOpen = ref.read(transfersOpenProvider);
     if (!transfersOpen && ref.read(selectedTabProvider) == index) return;
@@ -62,7 +64,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     Theme.of(context);
     final l10n = context.l10n;
     final index = ref.watch(selectedTabProvider);
-    final path = ref.watch(libraryPathProvider);
+    final pathEmpty = ref.watch(libraryPathProvider.select((p) => p.isEmpty));
     final transfersOpen = ref.watch(transfersOpenProvider);
     final showUpdateBanner = ref.watch(
       updateControllerProvider.select((state) => state.showBanner),
@@ -71,7 +73,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     final tabs = [
       const LibraryScreen(),
       if (_visitedTabs.contains(1))
-        RecentScreen(onBrowseLibrary: () => _select(0))
+        RecentScreen(onBrowseLibrary: _browseLibrary)
       else
         const SizedBox.shrink(),
       if (_visitedTabs.contains(2))
@@ -96,41 +98,24 @@ class _AppShellState extends ConsumerState<AppShell> {
         if (transfersOpen) const Positioned.fill(child: _TransfersOverlay()),
       ],
     );
-    final navSegments = [
-      (
-        key: 'library',
-        glyph: OrbitGlyph.library,
-        label: l10n.tabLibrary,
-      ),
-      (
-        key: 'recent',
-        glyph: OrbitGlyph.recent,
-        label: l10n.tabRecent,
-      ),
-      (
-        key: 'settings',
-        glyph: OrbitGlyph.settings,
-        label: l10n.tabSettings,
+    final rimBorder = Border.all(color: OrbitColors.settingsCardBorder);
+    final dockShadows = [
+      BoxShadow(
+        color: Colors.black.withOpacity(OrbitColors.isDark ? 0.45 : 0.06),
+        blurRadius: 20,
+        offset: const Offset(0, 6),
       ),
     ];
-    final rimOpacity = OrbitColors.isDark ? 0.65 : 0.75;
     final railGlass = Container(
       decoration: BoxDecoration(
-        color: OrbitColors.surfaceRaised,
+        color: OrbitColors.settingsCard,
         borderRadius: const BorderRadius.all(Radius.circular(OrbitRadii.nav)),
-        border: Border.all(
-          color: OrbitColors.hairline.withOpacity(rimOpacity),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(OrbitColors.isDark ? 0.28 : 0.07),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
+        border: rimBorder,
+        boxShadow: dockShadows,
       ),
       clipBehavior: Clip.antiAlias,
       child: NavigationRail(
+        backgroundColor: Colors.transparent,
         selectedIndex: index,
         onDestinationSelected: _select,
         leading: const Padding(
@@ -201,102 +186,6 @@ class _AppShellState extends ConsumerState<AppShell> {
             ],
           )
         : screen;
-    final navRadius = BorderRadius.circular(OrbitRadii.nav);
-    final navGlass = Container(
-      decoration: BoxDecoration(
-        color: OrbitColors.surfaceRaised,
-        borderRadius: navRadius,
-        border: Border.all(
-          color: OrbitColors.hairline.withOpacity(rimOpacity),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(OrbitColors.isDark ? 0.30 : 0.08),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: SizedBox(
-        height: 62,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Row(
-            children: [
-              for (var i = 0; i < navSegments.length; i++)
-                Flexible(
-                  flex: i == index ? 3 : 2,
-                  child: Semantics(
-                    button: true,
-                    selected: i == index,
-                    label: navSegments[i].label,
-                    child: OrbitPressable(
-                      key: ValueKey('tab-${navSegments[i].key}'),
-                      customBorder: const StadiumBorder(),
-                      includeSemantics: false,
-                      haptic: false,
-                      scale: 0.95,
-                      onTap: () => _select(i),
-                      child: Center(
-                        child: AnimatedContainer(
-                          duration: OrbitMotion.duration(
-                            context,
-                            OrbitMotion.medium,
-                          ),
-                          curve: OrbitMotion.emphasizedDecelerate,
-                          height: 46,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                          ),
-                          decoration: BoxDecoration(
-                            color: i == index
-                                ? OrbitColors.accentSoft
-                                : Colors.transparent,
-                            borderRadius:
-                                BorderRadius.circular(OrbitRadii.full),
-                          ),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                OrbitIcon(
-                                  navSegments[i].glyph,
-                                  size: 23,
-                                  filled: i == index,
-                                  color: i == index
-                                      ? OrbitColors.accent
-                                      : OrbitColors.textSecondary,
-                                ),
-                                if (i == index) ...[
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    navSegments[i].label,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelLarge
-                                        ?.copyWith(
-                                          color: OrbitColors.accent,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                          letterSpacing: 0.1,
-                                        ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
     final mainBody = wide
         ? SafeArea(
             top: false,
@@ -329,7 +218,8 @@ class _AppShellState extends ConsumerState<AppShell> {
             ],
           )
         : mainBody;
-    final scaffold = OrbitBackdrop(
+    final scaffold = ColoredBox(
+      color: OrbitColors.settingsBackground,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: wide
@@ -349,8 +239,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                             colors: [
-                              OrbitColors.background.withOpacity(0.0),
-                              OrbitColors.background,
+                              OrbitColors.settingsBackground.withOpacity(0.0),
+                              OrbitColors.settingsBackground,
                             ],
                           ),
                         ),
@@ -362,7 +252,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         bottomNavigationBar: wide
             ? null
             : Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                padding: const EdgeInsets.fromLTRB(56, 4, 56, 12),
                 child: SafeArea(
                   top: false,
                   child: Column(
@@ -371,13 +261,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       if (!transfersOpen) const _TransferPill(),
                       if (!transfersOpen)
                         const SizedBox(height: OrbitSpacing.one),
-                      Row(
-                        children: [
-                          Expanded(child: navGlass),
-                          const SizedBox(width: 12),
-                          const _NavSearchButton(),
-                        ],
-                      ),
+                      const _NavSearchButton(),
                     ],
                   ),
                 ),
@@ -385,14 +269,19 @@ class _AppShellState extends ConsumerState<AppShell> {
       ),
     );
     return PopScope(
-      canPop: !transfersOpen && (index != 0 || path.isEmpty),
+      canPop: !transfersOpen && (index != 0 ? wide : pathEmpty),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (transfersOpen) {
           ref.read(transfersOpenProvider.notifier).state = false;
           return;
         }
-        if (index != 0 || path.isEmpty) return;
+        if (!wide && index != 0) {
+          ref.read(selectedTabProvider.notifier).state = 0;
+          return;
+        }
+        if (index != 0 || pathEmpty) return;
+        final path = ref.read(libraryPathProvider);
         ref.read(libraryPathProvider.notifier).state =
             path.sublist(0, path.length - 1);
       },
@@ -410,49 +299,65 @@ class _NavSearchButton extends ConsumerWidget {
     return Semantics(
       label: context.l10n.librarySearchTooltip,
       button: true,
-      child: OrbitPressable(
-        key: const ValueKey('nav-search'),
-        customBorder: const CircleBorder(),
-        includeSemantics: false,
-        scale: 0.92,
-        onTap: () async {
-          final folder = await Navigator.of(context).push<NodeRow>(
-            OrbitPageRoute<NodeRow>(
-              builder: (_) => const SearchScreen(),
-            ),
-          );
-          if (folder == null || !context.mounted) return;
-          await revealFolder(ref, folder.id);
-          ref.read(selectedTabProvider.notifier).state = 0;
-        },
-        // Ink, not Container: the pressable's InkWell splash must paint
-        // over this fill instead of hiding underneath it.
-        child: Ink(
-          width: 62,
-          height: 62,
-          decoration: BoxDecoration(
-            color: OrbitColors.surfaceRaised,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: OrbitColors.hairline.withOpacity(
-                OrbitColors.isDark ? 0.65 : 0.75,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(OrbitRadii.full),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(
+                OrbitColors.isDark ? 0.45 : 0.06,
               ),
+              blurRadius: 20,
+              offset: const Offset(0, 6),
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(
-                  OrbitColors.isDark ? 0.30 : 0.08,
-                ),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
+          ],
+        ),
+        child: OrbitPressable(
+          key: const ValueKey('nav-search'),
+          customBorder: const StadiumBorder(),
+          includeSemantics: false,
+          scale: 0.97,
+          onTap: () async {
+            final folder = await Navigator.of(context).push<NodeRow>(
+              OrbitPageRoute<NodeRow>(
+                builder: (_) => const SearchScreen(),
               ),
-            ],
-          ),
-          child: Center(
-            child: OrbitIcon(
-              OrbitGlyph.search,
-              size: 25,
-              color: OrbitColors.textPrimary,
+            );
+            if (folder == null || !context.mounted) return;
+            await revealFolder(ref, folder.id);
+            ref.read(selectedTabProvider.notifier).state = 0;
+          },
+          // Ink, not Container: the pressable's InkWell splash must paint
+          // over this fill instead of hiding underneath it.
+          child: Ink(
+            height: 56,
+            decoration: BoxDecoration(
+              color: OrbitColors.homeCard,
+              borderRadius: BorderRadius.circular(OrbitRadii.full),
+              border: Border.all(color: OrbitColors.homeCardBorder),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  OrbitIcon(
+                    OrbitGlyph.search,
+                    size: 22,
+                    color: OrbitColors.textSecondary,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      context.l10n.searchHint,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                            color: OrbitColors.textSecondary,
+                          ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -488,13 +393,9 @@ class _UpdateBanner extends ConsumerWidget {
             constraints: const BoxConstraints(maxWidth: 960),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: OrbitColors.surfaceRaised,
+                color: OrbitColors.settingsCard,
                 borderRadius: radius,
-                border: Border.all(
-                  color: OrbitColors.hairline.withOpacity(
-                    OrbitColors.isDark ? 0.55 : 0.65,
-                  ),
-                ),
+                border: Border.all(color: OrbitColors.settingsCardBorder),
               ),
               child: Material(
                 type: MaterialType.transparency,
@@ -806,18 +707,18 @@ class _OrbitMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
+    final cacheSize = (44 * MediaQuery.devicePixelRatioOf(context)).round();
     return ExcludeSemantics(
-      child: Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: OrbitColors.accent,
-          borderRadius: BorderRadius.circular(OrbitRadii.medium),
-        ),
-        child: OrbitIcon(
-          OrbitGlyph.lock,
-          size: 22,
-          color: OrbitColors.onAccent,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(OrbitRadii.medium),
+        child: Image.asset(
+          'assets/img/logo.png',
+          width: 44,
+          height: 44,
+          cacheWidth: cacheSize,
+          cacheHeight: cacheSize,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.medium,
         ),
       ),
     );
@@ -852,15 +753,11 @@ class _TransferPill extends ConsumerWidget {
         excludeSemantics: true,
         onTap: open,
         child: Material(
-          color: OrbitColors.surfaceRaised,
+          color: OrbitColors.settingsCard,
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
             borderRadius: radius,
-            side: BorderSide(
-              color: OrbitColors.hairline.withOpacity(
-                OrbitColors.isDark ? 0.55 : 0.65,
-              ),
-            ),
+            side: BorderSide(color: OrbitColors.settingsCardBorder),
           ),
           child: InkWell(
             key: const ValueKey('transfer-pill'),
