@@ -123,7 +123,11 @@ void main() {
         // down. OrbitIcon uses a FittedBox internally, so check the
         // label Text itself has no FittedBox ancestor.
         expect(widget.maxLines, maxLines);
-        expect(widget.overflow, isNot(TextOverflow.ellipsis));
+        // CleanRow (used by Safe folder on 0.32.0+) declares ellipsis as a
+        // safety fallback; didExceedMaxLines below proves nothing truncates.
+        if (maxLines == null) {
+          expect(widget.overflow, isNot(TextOverflow.ellipsis));
+        }
         expect(widget.style?.fontSize, greaterThanOrEqualTo(13));
         expect(
           find.ancestor(of: text, matching: find.byType(FittedBox)),
@@ -203,7 +207,7 @@ void main() {
     );
     await app.service.importFile(null, 'note.txt', utf8.encode('hello'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('tab-recent')));
+    await openRecentTab(tester);
     await tester.pumpAndSettle();
     _expectBadgeInsideButton(tester);
     expect(tester.takeException(), isNull);
