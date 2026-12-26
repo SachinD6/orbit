@@ -91,23 +91,33 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
           return LayoutBuilder(
             builder: (context, constraints) {
               final inset = cleanContentInset(constraints.maxWidth);
-              return ListView(
-                padding: EdgeInsets.fromLTRB(
-                  OrbitSpacing.page + inset,
-                  4,
-                  OrbitSpacing.page + inset,
-                  36,
-                ),
-                children: [
-                  _overviewCard(context, data),
-                  const SizedBox(height: 14),
-                  _trashCard(context, summary),
-                  const SizedBox(height: 22),
-                  CleanSectionLabel(l10n.storageByCategory),
-                  _categoryCard(context, summary),
-                  const SizedBox(height: 22),
-                  CleanSectionLabel(l10n.storageByFolder),
-                  _folderCard(context, data),
+              final pagePadding = EdgeInsets.symmetric(
+                horizontal: OrbitSpacing.page + inset,
+              );
+              return CustomScrollView(
+                slivers: [
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      OrbitSpacing.page + inset,
+                      4,
+                      OrbitSpacing.page + inset,
+                      0,
+                    ),
+                    sliver: SliverList.list(
+                      children: [
+                        _overviewCard(context, data),
+                        const SizedBox(height: 14),
+                        _trashCard(context, summary),
+                        const SizedBox(height: 22),
+                        CleanSectionLabel(l10n.storageByCategory),
+                        _categoryCard(context, summary),
+                        const SizedBox(height: 22),
+                        CleanSectionLabel(l10n.storageByFolder),
+                      ],
+                    ),
+                  ),
+                  _folderSliver(context, data, pagePadding),
+                  const SliverToBoxAdapter(child: SizedBox(height: 36)),
                 ],
               );
             },
@@ -215,9 +225,12 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
           glyph: OrbitGlyph.trash,
           title: l10n.storageInTrash,
           subtitle: l10n.storageInTrashSubtitle,
-          onTap: () => Navigator.of(context).push(
-            OrbitPageRoute<void>(builder: (_) => const TrashScreen()),
-          ),
+          onTap: () async {
+            await Navigator.of(context).push(
+              OrbitPageRoute<void>(builder: (_) => const TrashScreen()),
+            );
+            if (mounted) _reload();
+          },
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -246,13 +259,14 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     );
   }
 
-  void _openCategory(BuildContext context, FileFilter filter) {
+  Future<void> _openCategory(BuildContext context, FileFilter filter) async {
     HapticFeedback.selectionClick();
-    Navigator.of(context).push(
+    await Navigator.of(context).push(
       OrbitPageRoute<void>(
         builder: (_) => CategoryScreen(filter: filter),
       ),
     );
+    if (mounted) _reload();
   }
 
   void _openFolder(BuildContext context, FolderCrumb? crumb) {
@@ -280,20 +294,23 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
           InkWell(
             key: ValueKey('storage-category-${categories[i].$1}'),
             onTap: () => _openCategory(context, categories[i].$3),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: CleanMetrics.rowHorizontalPadding,
-                vertical: 14,
-              ),
-              child: _breakdownRow(
-                context,
-                label: categories[i].$2,
-                bytes: summary.categoryBytes[categories[i].$1] ?? 0,
-                total: summary.liveBytes,
-                color: _categoryColor(categories[i].$1),
-                showDot: true,
-                showPercent: true,
-                showChevron: true,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: CleanMetrics.rowHorizontalPadding,
+                  vertical: 14,
+                ),
+                child: _breakdownRow(
+                  context,
+                  label: categories[i].$2,
+                  bytes: summary.categoryBytes[categories[i].$1] ?? 0,
+                  total: summary.liveBytes,
+                  color: _categoryColor(categories[i].$1),
+                  showDot: true,
+                  showPercent: true,
+                  showChevron: true,
+                ),
               ),
             ),
           ),
@@ -385,77 +402,95 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     );
   }
 
-  Widget _folderCard(BuildContext context, _StorageData data) {
+  Widget _folderSliver(
+    BuildContext context,
+    _StorageData data,
+    EdgeInsetsGeometry padding,
+  ) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
     final summary = data.summary;
     final folders = summary.topLevelFolders;
     final hasRoot = summary.rootBytes > 0;
-    final items = <Widget>[
-      for (final folder in folders)
-        InkWell(
-          key: ValueKey('storage-folder-${folder.id}'),
-          onTap: () => _openFolder(
-            context,
-            FolderCrumb(id: folder.id, name: folder.row.name),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: CleanMetrics.rowHorizontalPadding,
-              vertical: 14,
-            ),
-            child: _breakdownRow(
-              context,
-              label: folder.row.name,
-              bytes: folder.bytes,
-              total: summary.liveBytes,
-              showFolder: true,
-              showChevron: true,
-            ),
-          ),
-        ),
-      if (hasRoot)
-        InkWell(
-          key: const ValueKey('storage-folder-root'),
-          onTap: () => _openFolder(context, null),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: CleanMetrics.rowHorizontalPadding,
-              vertical: 14,
-            ),
-            child: _breakdownRow(
-              context,
-              label: l10n.storageVaultRoot,
-              bytes: summary.rootBytes,
-              total: summary.liveBytes,
-              showFolder: true,
-              showChevron: true,
-            ),
+    final totalCount = folders.length + (hasRoot ? 1 : 0);
+    if (totalCount == 0) {
+      return SliverPadding(
+        padding: padding,
+        sliver: SliverToBoxAdapter(
+          child: CleanGroupCard(
+            dividers: false,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: CleanMetrics.rowHorizontalPadding,
+                  vertical: 16,
+                ),
+                child: Text(
+                  l10n.storageNoLiveFolders,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: OrbitColors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-    ];
-    return CleanGroupCard(
-      dividers: false,
-      children: [
-        if (items.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: CleanMetrics.rowHorizontalPadding,
-              vertical: 16,
+      );
+    }
+    return CleanSliverList(
+      padding: padding,
+      dividerIndent: 49,
+      itemCount: totalCount,
+      itemBuilder: (context, index) {
+        if (index < folders.length) {
+          final folder = folders[index];
+          return InkWell(
+            key: ValueKey('storage-folder-${folder.id}'),
+            onTap: () => _openFolder(
+              context,
+              FolderCrumb(id: folder.id, name: folder.row.name),
             ),
-            child: Text(
-              l10n.storageNoLiveFolders,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: OrbitColors.textSecondary,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: CleanMetrics.rowHorizontalPadding,
+                  vertical: 14,
+                ),
+                child: _breakdownRow(
+                  context,
+                  label: folder.row.name,
+                  bytes: folder.bytes,
+                  total: summary.liveBytes,
+                  showFolder: true,
+                  showChevron: true,
+                ),
               ),
             ),
-          )
-        else
-          for (var i = 0; i < items.length; i++) ...[
-            if (i > 0) const CleanDivider(indent: 49),
-            items[i],
-          ],
-      ],
+          );
+        }
+        return InkWell(
+          key: const ValueKey('storage-folder-root'),
+          onTap: () => _openFolder(context, null),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: CleanMetrics.rowHorizontalPadding,
+                vertical: 14,
+              ),
+              child: _breakdownRow(
+                context,
+                label: l10n.storageVaultRoot,
+                bytes: summary.rootBytes,
+                total: summary.liveBytes,
+                showFolder: true,
+                showChevron: true,
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

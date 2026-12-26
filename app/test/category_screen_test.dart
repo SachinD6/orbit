@@ -878,4 +878,28 @@ void main() {
     expect(tester.takeException(), isNull);
     await stopUi(tester);
   });
+
+  testWidgets('category tab switch under reduced motion avoids Duration.zero',
+      (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final app = await startUi(tester, width: 390, height: 900);
+    await app.service.importFile(null, 'photo.png', base64Decode(_png));
+    await app.service.importFile(null, 'clip.mp4', utf8.encode('video'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('category-images')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('category-page')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('timeline-tab-videos')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('category-title'))).data,
+      'Videos',
+    );
+    await stopUi(tester);
+  });
 }

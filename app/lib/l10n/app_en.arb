@@ -1509,6 +1509,17 @@
   "welcomeSlide2Body": "Files live in your own private Telegram channel, encrypted before they ever leave your phone.",
   "welcomeSlide3Title": "Only you hold the key",
   "welcomeSlide3Body": "Save your 24 words once to open your vault on any phone. Nobody else can reset them.",
+  "welcomeSlideIndicator": "Slide {current} of {total}",
+  "@welcomeSlideIndicator": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "transfersSummaryLive": "{active}/{total} live",
   "@transfersSummaryLive": {
     "placeholders": {
@@ -1528,7 +1539,7 @@
       }
     }
   },
-  "transfersSummaryIssue": "{count} issue",
+  "transfersSummaryIssue": "{count, plural, =1{1 issue} other{{count} issues}}",
   "@transfersSummaryIssue": {
     "placeholders": {
       "count": {

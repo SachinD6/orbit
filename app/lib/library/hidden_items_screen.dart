@@ -15,7 +15,6 @@ import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../viewer/viewer_screen.dart';
-import 'category_screen.dart';
 import 'favorites_store.dart';
 
 /// Lists archived nodes with tap-to-open and a one-tap Unarchive action.
@@ -88,17 +87,17 @@ class _HiddenItemsScreenState extends ConsumerState<HiddenItemsScreen> {
     Theme.of(context);
     final l10n = context.l10n;
     final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
-    final items = [..._nodes]..sort((a, b) {
-        final byKind = a.kind.compareTo(b.kind);
-        return byKind != 0 ? byKind : a.name.compareTo(b.name);
-      });
+    final items = _nodes;
     return CleanPageScaffold(
       key: const ValueKey('hidden-items-screen'),
       title: l10n.hiddenItemsTitle,
       body: !_loaded
-          ? const Center(child: OrbitLoadingBlock())
+          ? const Center(
+              child: OrbitLoadingBlock(key: ValueKey('hidden-loading')),
+            )
           : items.isEmpty
               ? CleanEmptyCard(
+                  key: const ValueKey('hidden-empty'),
                   glyph: OrbitGlyph.archive,
                   title: l10n.hiddenEmptyTitle,
                   body: l10n.hiddenEmptyBody,
@@ -107,30 +106,21 @@ class _HiddenItemsScreenState extends ConsumerState<HiddenItemsScreen> {
                   builder: (context, constraints) {
                     final inset = cleanContentInset(constraints.maxWidth);
                     return CustomScrollView(
+                      key: const ValueKey('hidden-content'),
                       slivers: [
-                        SliverPadding(
+                        CleanSliverList(
                           padding: EdgeInsets.fromLTRB(
                             OrbitSpacing.page + inset,
                             4,
                             OrbitSpacing.page + inset,
                             36,
                           ),
-                          sliver: CleanSliverCard(
-                            sliver: SliverList(
-                              delegate: SliverChildBuilderDelegate(
-                                (context, index) {
-                                  if (index.isOdd) {
-                                    return const CleanDivider(indent: 74);
-                                  }
-                                  return _row(
-                                    context,
-                                    items[index ~/ 2],
-                                    loadThumbnail,
-                                  );
-                                },
-                                childCount: items.length * 2 - 1,
-                              ),
-                            ),
+                          dividerIndent: 74,
+                          itemCount: items.length,
+                          itemBuilder: (context, index) => _row(
+                            context,
+                            items[index],
+                            loadThumbnail,
                           ),
                         ),
                       ],
@@ -149,9 +139,9 @@ class _HiddenItemsScreenState extends ConsumerState<HiddenItemsScreen> {
     final folder = row.kind == NodeKind.folder.index;
     final unhiding = _unhiding.contains(row.id);
     return Material(
+      key: ValueKey('hidden-item-${row.id}'),
       type: MaterialType.transparency,
       child: InkWell(
-        key: ValueKey('hidden-item-${row.id}'),
         onTap: () => _openRow(row),
         child: ConstrainedBox(
           constraints:

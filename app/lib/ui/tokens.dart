@@ -348,6 +348,15 @@ abstract final class OrbitColors {
       : surfaceRaised;
   static Color get toastPillBorder =>
       isDark ? Colors.white.withOpacity(0.085) : hairline;
+
+  // Semantic swatch and preview tokens so feature screens never hardcode hex.
+  static const Color accentSwatchOrbitLight = Color(0xFF0B57D0);
+  static const Color accentSwatchOrbitDark = Color(0xFF8BB8FF);
+  static const Color accentSwatchForestLight = Color(0xFF0D6B4B);
+  static const Color accentSwatchForestDark = Color(0xFF52D692);
+  static const Color surfacePreviewLightInk = Color(0xFF17191E);
+  static const Color surfacePreviewDarkCanvas = Color(0xFF060608);
+  static const Color toastShadowLight = Color(0x14101828);
 }
 
 /// One UI radius ramp: 26 focus blocks, 18 inner controls, 12 tiles, 10 grid.

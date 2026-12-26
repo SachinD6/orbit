@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_models/models.dart';
 import 'package:orbit/db/database.dart';
-import 'package:orbit/library/category_screen.dart';
+import 'package:orbit/ui/clean_surfaces.dart';
 import 'package:orbit/library/recent_screen.dart';
 import 'package:orbit/main.dart';
 import 'package:orbit/sharing/share_service.dart';
@@ -168,7 +168,6 @@ void main() {
     await tester.tap(find.text('Browse Library'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
-    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
 
     await stopUi(tester);
   });
@@ -249,6 +248,14 @@ void main() {
 
     await tester.tap(find.byKey(ValueKey('recent-menu-$id')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('node-action-history')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('history-screen')), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(ValueKey('recent-menu-$id')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('node-action-favorite')));
     await _settle(tester);
     expect(find.text('Added to favorites.'), findsOneWidget);
@@ -258,7 +265,7 @@ void main() {
 
     await tester.tap(find.byKey(ValueKey('recent-menu-$id')));
     await tester.pumpAndSettle();
-    expect(find.text('Remove favorite'), findsOneWidget);
+    expect(find.text('Remove from favorites'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('node-action-hide')));
     await _settle(tester);
     expect(find.byKey(ValueKey('recent-file-$id')), findsNothing);
@@ -314,7 +321,7 @@ void main() {
     expect(find.text('Move to Trash?'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('delete-confirm')));
     await _settle(tester);
-    expect(find.text('Moved to Trash.'), findsOneWidget);
+    expect(find.text('Moved 2 items to Trash.'), findsOneWidget);
     expect(find.byKey(ValueKey('recent-file-$a')), findsNothing);
     expect(find.byKey(ValueKey('recent-file-$b')), findsNothing);
     await tester.tap(find.text('Undo'));

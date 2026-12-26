@@ -223,21 +223,21 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('library-filter-all')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('library-view-toggle')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(ValueKey('row-$nested')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(ValueKey('grid-$nested')), findsNothing);
+    expect(find.byKey(ValueKey('grid-$fileA')), findsOneWidget);
+    expect(find.byKey(ValueKey('grid-$fileB')), findsOneWidget);
+    expect(find.byKey(ValueKey('grid-$nested')), findsOneWidget);
     loaded = await LibraryViewStore(app.db).load();
-    expect(loaded.folderId, nested);
-    expect(loaded.grid, isFalse);
+    expect(loaded.folderId, docs);
+    expect(loaded.grid, isTrue);
 
     await _restart(tester, app, width: 1280, height: 800);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('library-title'))).data,
-      'Nested',
+      'Docs',
     );
-    expect(find.byKey(ValueKey('grid-$nested')), findsNothing);
+    expect(find.byKey(ValueKey('grid-$fileA')), findsOneWidget);
+    expect(find.byKey(ValueKey('grid-$fileB')), findsOneWidget);
+    expect(find.byKey(ValueKey('grid-$nested')), findsOneWidget);
     expect(find.byKey(const ValueKey('crumb-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('library-sidebar')), findsOneWidget);
     await _stop(tester);
@@ -299,14 +299,15 @@ void main() {
       'selection mode supports batch rename, delete undo, move and copy',
       (tester) async {
     final app = await _pumpApp(tester, width: 700, height: 1600);
+    final source = await app.service.createFolder(null, 'Source');
     final dest = await app.service.createFolder(null, 'Dest');
-    final a = await app.service.importFile(dest, 'a.txt', utf8.encode('a'));
-    final b = await app.service.importFile(dest, 'b.txt', utf8.encode('b'));
-    final c = await app.service.importFile(dest, 'c.txt', utf8.encode('c'));
+    final a = await app.service.importFile(source, 'a.txt', utf8.encode('a'));
+    final b = await app.service.importFile(source, 'b.txt', utf8.encode('b'));
+    final c = await app.service.importFile(source, 'c.txt', utf8.encode('c'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('collection-folders')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(ValueKey('row-$dest')));
+    await tester.tap(find.byKey(ValueKey('row-$source')));
     await tester.pumpAndSettle();
 
     await tester.longPress(find.byKey(ValueKey('row-$a')));
@@ -332,7 +333,7 @@ void main() {
     expect(find.byKey(const ValueKey('selection-bar')), findsNothing);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('library-title'))).data,
-      'Dest',
+      'Source',
     );
 
     await tester.longPress(find.byKey(ValueKey('row-$a')));
@@ -361,7 +362,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('batch-rename-save')));
     await tester.pumpAndSettle();
     final names =
-        (await app.service.childrenOf(dest)).map((row) => row.name).toSet();
+        (await app.service.childrenOf(source)).map((row) => row.name).toSet();
     expect(names, {'doc-5-v.txt', 'doc-6-v.txt', 'doc-7-v.txt'});
     expect(find.byKey(const ValueKey('selection-bar')), findsNothing);
 
@@ -397,10 +398,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('move-copy-picker')), findsNothing);
     expect(find.textContaining('Moved 2 items to Dest'), findsOneWidget);
-    expect(find.byKey(ValueKey('row-$a')), findsOneWidget);
+    expect(find.byKey(ValueKey('row-$a')), findsNothing);
+    expect(find.byKey(ValueKey('row-$b')), findsNothing);
+    expect(find.byKey(ValueKey('row-$c')), findsOneWidget);
+    expect(
+      (await app.service.childrenOf(source)).map((row) => row.id).toSet(),
+      {c},
+    );
     expect(
       (await app.service.childrenOf(dest)).map((row) => row.id).toSet(),
-      {a, b, c},
+      {a, b},
     );
     expect(find.byKey(const ValueKey('selection-bar')), findsNothing);
 
@@ -417,12 +424,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Copied 1 item to Dest'), findsOneWidget);
     final destChildren = await app.service.childrenOf(dest);
-    expect(destChildren, hasLength(4));
+    expect(destChildren, hasLength(3));
     expect(
       destChildren.where((row) => row.name == 'doc-7-v.txt'),
       hasLength(1),
     );
-    expect(destChildren.where((row) => row.id == c), hasLength(1));
+    expect(
+      (await app.service.childrenOf(source)).map((row) => row.id).toSet(),
+      {c},
+    );
     expect(find.byKey(ValueKey('row-$c')), findsOneWidget);
     expect(find.byKey(const ValueKey('selection-bar')), findsNothing);
 
@@ -746,11 +756,12 @@ void main() {
     await tester.tap(find.byKey(ValueKey('action-share-$note')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('outbound-confirm')));
-    await tester.pumpAndSettle();
+    await tester.pump();
     await _waitFor(
       tester,
       () => calls.any((call) => call.method == 'shareFiles'),
     );
+    await tester.pumpAndSettle();
     expect(calls.map((call) => call.method), contains('cleanupShared'));
     expect(calls.map((call) => call.method), contains('shareFiles'));
     final shareCall = calls.singleWhere((call) => call.method == 'shareFiles');
@@ -770,11 +781,12 @@ void main() {
     await tester.tap(find.byKey(ValueKey('action-open-with-$note')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('outbound-confirm')));
-    await tester.pumpAndSettle();
+    await tester.pump();
     await _waitFor(
       tester,
       () => calls.any((call) => call.method == 'openFile'),
     );
+    await tester.pumpAndSettle();
     expect(calls.map((call) => call.method), contains('openFile'));
     expect(calls.map((call) => call.method), isNot(contains('shareFiles')));
 
@@ -802,7 +814,7 @@ void main() {
     await tester.tap(find.byKey(ValueKey('action-share-$note')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('outbound-confirm')));
-    await tester.pumpAndSettle();
+    await tester.pump();
     await _waitFor(
       tester,
       () => find

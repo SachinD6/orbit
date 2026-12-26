@@ -484,7 +484,7 @@
   "sidebarQuickAccess": "ACCESO RÁPIDO",
   "favoritesTitle": "Favoritos",
   "sidebarCategories": "Categorías",
-  "hiddenItemsTitle": "Archivo",
+  "hiddenItemsTitle": "Archivados",
   "storageTitle": "Almacenamiento",
   "sidebarRecentFolders": "Carpetas recientes",
   "hiddenItemShown": "{name} vuelve a estar en la biblioteca.",
@@ -773,8 +773,9 @@
   "welcomeSlide2Body": "Tus archivos viven en tu propio canal privado de Telegram, cifrados antes de salir de tu teléfono.",
   "welcomeSlide3Title": "Solo tú tienes la llave",
   "welcomeSlide3Body": "Guarda tus 24 palabras una vez para abrir tu bóveda en cualquier teléfono. Nadie más puede restablecerlas.",
+  "welcomeSlideIndicator": "Diapositiva {current} de {total}",
   "transfersSummaryLive": "{active}/{total} activos",
   "transfersSummaryQueued": "{count} en cola",
-  "transfersSummaryIssue": "{count} con error",
+  "transfersSummaryIssue": "{count, plural, =1{1 con error} other{{count} con error}}",
   "transfersSummaryDone": "{count} listos"
 }

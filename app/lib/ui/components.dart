@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart' show SpringSimulation;
 import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
@@ -166,6 +167,7 @@ class FileTile extends StatelessWidget {
     this.width,
     this.height,
     this.loadThumbnail,
+    this.heroTag,
     this.monochromeFallback = false,
   });
 
@@ -176,6 +178,7 @@ class FileTile extends StatelessWidget {
   final double? width;
   final double? height;
   final ThumbnailLoader? loadThumbnail;
+  final String? heroTag;
   final bool monochromeFallback;
 
   @override
@@ -203,6 +206,7 @@ class FileTile extends StatelessWidget {
       width: tileWidth,
       height: tileHeight,
       loadThumbnail: loadThumbnail,
+      heroTag: heroTag,
       monochromeFallback: monochromeFallback,
     );
   }
@@ -351,7 +355,7 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
           if (wasSynchronouslyLoaded || reduceMotion) return child;
           return AnimatedOpacity(
             opacity: frame == null ? 0 : 1,
-            duration: const Duration(milliseconds: 160),
+            duration: OrbitMotion.duration(context, OrbitMotion.fast),
             curve: Curves.easeOut,
             child: child,
           );
@@ -681,16 +685,22 @@ class OrbitPressable extends StatefulWidget {
     super.key,
     required this.child,
     required this.onTap,
+    this.onLongPress,
     this.borderRadius,
+    this.customBorder,
     this.semanticLabel,
+    this.includeSemantics = true,
     this.haptic = true,
     this.scale = 0.975,
   });
 
   final Widget child;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final BorderRadius? borderRadius;
+  final ShapeBorder? customBorder;
   final String? semanticLabel;
+  final bool includeSemantics;
   final bool haptic;
   final double scale;
 
@@ -698,43 +708,88 @@ class OrbitPressable extends StatefulWidget {
   State<OrbitPressable> createState() => _OrbitPressableState();
 }
 
-class _OrbitPressableState extends State<OrbitPressable> {
+class _OrbitPressableState extends State<OrbitPressable>
+    with SingleTickerProviderStateMixin {
+  // Press amount, 0 resting to 1 pressed. Unbounded so the spring can
+  // overshoot slightly on press and release, which is what makes the
+  // settle feel alive instead of mechanical.
+  late final AnimationController _controller =
+      AnimationController.unbounded(vsync: this);
   var _pressed = false;
 
   void _setPressed(bool value) {
     if (_pressed == value) return;
-    setState(() => _pressed = value);
+    _pressed = value;
+    if (MediaQuery.of(context).disableAnimations) {
+      _controller.value = value ? 1 : 0;
+      return;
+    }
+    _controller.animateWith(
+      SpringSimulation(
+        OrbitMotion.springSnappy,
+        _controller.value,
+        value ? 1 : 0,
+        0,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final enabled = widget.onTap != null;
+    final onTap = widget.onTap;
+    final onLongPress = widget.onLongPress;
+    final enabled = onTap != null || onLongPress != null;
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final borderRadius =
+        widget.customBorder == null ? widget.borderRadius : null;
+    final content = AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final amount = _controller.value.clamp(-0.08, 1.08);
+        final scale =
+            !enabled || reduceMotion ? 1.0 : 1 - (1 - widget.scale) * amount;
+        return Transform.scale(scale: scale, child: child);
+      },
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: borderRadius,
+        shape: widget.customBorder,
+        clipBehavior: (borderRadius == null && widget.customBorder == null)
+            ? Clip.none
+            : Clip.antiAlias,
+        child: InkWell(
+          borderRadius: borderRadius,
+          customBorder: widget.customBorder,
+          onTap: onTap == null
+              ? null
+              : () {
+                  if (widget.haptic) HapticFeedback.selectionClick();
+                  onTap();
+                },
+          onLongPress: onLongPress == null
+              ? null
+              : () {
+                  if (widget.haptic) HapticFeedback.mediumImpact();
+                  onLongPress();
+                },
+          onHighlightChanged: _setPressed,
+          child: widget.child,
+        ),
+      ),
+    );
+    // RenderMetaData participates in hit tests where RenderTransform does not.
+    if (!widget.includeSemantics) return MetaData(child: content);
     return Semantics(
       button: true,
       enabled: enabled,
       label: widget.semanticLabel,
-      child: AnimatedScale(
-        scale: _pressed && enabled ? widget.scale : 1.0,
-        duration: OrbitMotion.duration(context, OrbitMotion.fast),
-        curve: OrbitMotion.emphasizedDecelerate,
-        child: Material(
-          type: MaterialType.transparency,
-          borderRadius: widget.borderRadius,
-          clipBehavior:
-              widget.borderRadius == null ? Clip.none : Clip.antiAlias,
-          child: InkWell(
-            borderRadius: widget.borderRadius,
-            onTap: enabled
-                ? () {
-                    if (widget.haptic) HapticFeedback.selectionClick();
-                    widget.onTap!();
-                  }
-                : null,
-            onHighlightChanged: _setPressed,
-            child: widget.child,
-          ),
-        ),
-      ),
+      child: content,
     );
   }
 }

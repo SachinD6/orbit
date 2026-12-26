@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/library/library_screen.dart';
 import 'package:orbit/settings/settings_screen.dart';
 
 import 'ui_harness.dart';
@@ -78,6 +79,7 @@ void main() {
 
     await openLibraryTab(tester);
     await tester.pumpAndSettle();
+    expect(find.byType(LibraryScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await stopUi(tester);

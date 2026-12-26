@@ -453,13 +453,6 @@ class _PdfViewState extends ConsumerState<PdfView> {
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
-      backgroundColor: OrbitColors.settingsCard,
-      shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(OrbitRadii.sheet),
-        ),
-        side: BorderSide(color: OrbitColors.settingsCardBorder),
-      ),
       builder: (sheetContext) => SizedBox(
         key: const ValueKey('pdf-outline-sheet'),
         height: MediaQuery.sizeOf(sheetContext).height * 0.65,

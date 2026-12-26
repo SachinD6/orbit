@@ -73,23 +73,28 @@ Future<ViewerItemMetadata> loadViewerItemMetadata(
 
 /// Floating overflow card anchored under the viewer's top actions.
 ///
-/// Calm OLED card in the Settings language: [OrbitColors.settingsCard]
-/// fill, a hairline [OrbitColors.settingsCardBorder] rim, 24dp corners,
-/// monochrome 21dp glyphs, and solid inset dividers between the
-/// inspect, export, and destructive groups.
+/// Calm OLED card in the Settings language on light/non-media surfaces, or
+/// fixed dark [OrbitViewerColors] chrome when [dark] is true so the menu
+/// over photos and video stays dark even when the app theme is light.
 class ViewerOverflowMenu extends StatelessWidget {
   const ViewerOverflowMenu({
     super.key,
     required this.dark,
   });
 
-  /// Kept for call-site compatibility; the card follows the active
-  /// settings palette in both themes.
+  /// Uses fixed [OrbitViewerColors] dark surfaces over dark media even when
+  /// the app theme is light.
   final bool dark;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final bg = dark ? OrbitViewerColors.menu : OrbitColors.settingsCard;
+    final border =
+        dark ? OrbitViewerColors.divider : OrbitColors.settingsCardBorder;
+    final dividerColor = dark ? OrbitViewerColors.divider : null;
+    final fg = dark ? OrbitViewerColors.text : OrbitColors.textPrimary;
+    final dangerFg = dark ? OrbitViewerColors.danger : OrbitColors.danger;
     void select(ViewerAction action) => Navigator.of(context).pop(action);
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -104,10 +109,10 @@ class ViewerOverflowMenu extends StatelessWidget {
       ),
       child: Material(
         key: const ValueKey('viewer-actions-sheet'),
-        color: OrbitColors.settingsCard,
+        color: bg,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(CleanMetrics.cardRadius),
-          side: BorderSide(color: OrbitColors.settingsCardBorder),
+          side: BorderSide(color: border),
         ),
         clipBehavior: Clip.antiAlias,
         elevation: 0,
@@ -119,66 +124,113 @@ class ViewerOverflowMenu extends StatelessWidget {
           ),
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(vertical: 6),
-            child: IntrinsicWidth(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CleanRow(
-                    key: const ValueKey('viewer-action-details'),
-                    glyph: OrbitGlyph.details,
-                    title: l10n.actionDetails,
-                    showChevron: false,
-                    onTap: () => select(ViewerAction.details),
-                  ),
-                  CleanRow(
-                    key: const ValueKey('viewer-action-rename'),
-                    glyph: OrbitGlyph.edit,
-                    title: l10n.actionRename,
-                    showChevron: false,
-                    onTap: () => select(ViewerAction.rename),
-                  ),
-                  const CleanDivider(),
-                  CleanRow(
-                    key: const ValueKey('viewer-action-save'),
-                    glyph: OrbitGlyph.download,
-                    title: l10n.librarySaveCopy,
-                    showChevron: false,
-                    onTap: () => select(ViewerAction.saveCopy),
-                  ),
-                  CleanRow(
-                    key: const ValueKey('viewer-action-share'),
-                    glyph: OrbitGlyph.share,
-                    title: l10n.actionShare,
-                    showChevron: false,
-                    onTap: () => select(ViewerAction.share),
-                  ),
-                  CleanRow(
-                    key: const ValueKey('viewer-action-open'),
-                    glyph: OrbitGlyph.openInNew,
-                    title: l10n.actionOpenWith,
-                    showChevron: false,
-                    onTap: () => select(ViewerAction.openWith),
-                  ),
-                  CleanRow(
-                    key: const ValueKey('viewer-action-history'),
-                    glyph: OrbitGlyph.history,
-                    title: l10n.actionHistory,
-                    showChevron: false,
-                    onTap: () => select(ViewerAction.history),
-                  ),
-                  const CleanDivider(),
-                  CleanRow(
-                    key: const ValueKey('viewer-action-delete'),
-                    glyph: OrbitGlyph.trash,
-                    title: l10n.actionDelete,
-                    showChevron: false,
-                    destructive: true,
-                    onTap: () => select(ViewerAction.delete),
-                  ),
-                ],
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _OverflowMenuRow(
+                  key: const ValueKey('viewer-action-details'),
+                  glyph: OrbitGlyph.details,
+                  title: l10n.actionDetails,
+                  color: fg,
+                  onTap: () => select(ViewerAction.details),
+                ),
+                _OverflowMenuRow(
+                  key: const ValueKey('viewer-action-rename'),
+                  glyph: OrbitGlyph.edit,
+                  title: l10n.actionRename,
+                  color: fg,
+                  onTap: () => select(ViewerAction.rename),
+                ),
+                CleanDivider(color: dividerColor),
+                _OverflowMenuRow(
+                  key: const ValueKey('viewer-action-save'),
+                  glyph: OrbitGlyph.download,
+                  title: l10n.librarySaveCopy,
+                  color: fg,
+                  onTap: () => select(ViewerAction.saveCopy),
+                ),
+                _OverflowMenuRow(
+                  key: const ValueKey('viewer-action-share'),
+                  glyph: OrbitGlyph.share,
+                  title: l10n.actionShare,
+                  color: fg,
+                  onTap: () => select(ViewerAction.share),
+                ),
+                _OverflowMenuRow(
+                  key: const ValueKey('viewer-action-open'),
+                  glyph: OrbitGlyph.openInNew,
+                  title: l10n.actionOpenWith,
+                  color: fg,
+                  onTap: () => select(ViewerAction.openWith),
+                ),
+                _OverflowMenuRow(
+                  key: const ValueKey('viewer-action-history'),
+                  glyph: OrbitGlyph.history,
+                  title: l10n.actionHistory,
+                  color: fg,
+                  onTap: () => select(ViewerAction.history),
+                ),
+                CleanDivider(color: dividerColor),
+                _OverflowMenuRow(
+                  key: const ValueKey('viewer-action-delete'),
+                  glyph: OrbitGlyph.trash,
+                  title: l10n.actionDelete,
+                  color: dangerFg,
+                  onTap: () => select(ViewerAction.delete),
+                ),
+              ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OverflowMenuRow extends StatelessWidget {
+  const _OverflowMenuRow({
+    super.key,
+    required this.glyph,
+    required this.title,
+    required this.color,
+    required this.onTap,
+  });
+
+  final OrbitGlyph glyph;
+  final String title;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: CleanMetrics.rowMinHeight),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: CleanMetrics.rowHorizontalPadding,
+            vertical: CleanMetrics.rowVerticalPadding - 3,
+          ),
+          child: Row(
+            children: [
+              OrbitIcon(glyph, size: CleanMetrics.glyphSize, color: color),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w500,
+                    color: color,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -215,7 +267,7 @@ class ViewerDetailsSheet extends StatelessWidget {
         key: const ValueKey('viewer-details-sheet'),
         padding: const EdgeInsets.fromLTRB(
           OrbitSpacing.four,
-          10,
+          OrbitSpacing.one,
           OrbitSpacing.four,
           OrbitSpacing.six,
         ),
@@ -234,22 +286,11 @@ class ViewerDetailsSheet extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: OrbitColors.textSecondary.withOpacity(0.4),
-                      borderRadius: BorderRadius.circular(OrbitRadii.full),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: OrbitSpacing.four),
                 CleanGroupCard(
                   dividers: false,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
                       child: Row(
                         children: [
                           if (nodeId != null && loadThumbnail != null) ...[
@@ -267,83 +308,47 @@ class ViewerDetailsSheet extends StatelessWidget {
                             const SizedBox(width: 10),
                           ],
                           Expanded(
-                            child: Stack(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 44),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Semantics(
-                                        header: true,
-                                        child: Text(
-                                          name,
-                                          key: const ValueKey(
-                                              'viewer-details-name'),
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: theme.textTheme.titleMedium
-                                              ?.copyWith(
-                                            fontSize: 15.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: OrbitColors.textPrimary,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        data?.location ?? l10n.tabLibrary,
-                                        key: const ValueKey(
-                                            'viewer-details-location'),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style:
-                                            theme.textTheme.bodySmall?.copyWith(
-                                          color: OrbitColors.textSecondary,
-                                        ),
-                                      ),
-                                    ],
+                                Semantics(
+                                  header: true,
+                                  child: Text(
+                                    name,
+                                    key: const ValueKey('viewer-details-name'),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style:
+                                        theme.textTheme.titleMedium?.copyWith(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: OrbitColors.textPrimary,
+                                    ),
                                   ),
                                 ),
-                                Positioned(
-                                  top: 0,
-                                  right: 0,
-                                  child: Material(
-                                    color: OrbitColors.settingsSubtleButton,
-                                    shape: CircleBorder(
-                                      side: BorderSide(
-                                        color: OrbitColors.settingsCardBorder,
-                                      ),
-                                    ),
-                                    clipBehavior: Clip.antiAlias,
-                                    child: IconButton(
-                                      key: const ValueKey(
-                                          'viewer-details-rename'),
-                                      tooltip: l10n.actionRename,
-                                      onPressed: () =>
-                                          Navigator.of(context).pop(true),
-                                      constraints:
-                                          const BoxConstraints.tightFor(
-                                        width: 36,
-                                        height: 36,
-                                      ),
-                                      padding: EdgeInsets.zero,
-                                      style: IconButton.styleFrom(
-                                        tapTargetSize:
-                                            MaterialTapTargetSize.shrinkWrap,
-                                      ),
-                                      icon: OrbitIcon(
-                                        OrbitGlyph.edit,
-                                        size: 16,
-                                        color: OrbitColors.textPrimary,
-                                      ),
-                                    ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  data?.location ?? l10n.tabLibrary,
+                                  key:
+                                      const ValueKey('viewer-details-location'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: OrbitColors.textSecondary,
                                   ),
                                 ),
                               ],
                             ),
+                          ),
+                          const SizedBox(width: 4),
+                          CleanCircleButton(
+                            key: const ValueKey('viewer-details-rename'),
+                            glyph: OrbitGlyph.edit,
+                            tooltip: l10n.actionRename,
+                            size: 36,
+                            iconSize: 16,
+                            onPressed: () => Navigator.of(context).pop(true),
                           ),
                         ],
                       ),
@@ -516,78 +521,74 @@ class ViewerHistorySheet extends StatelessWidget {
     final theme = Theme.of(context);
     return SafeArea(
       top: false,
-      child: SingleChildScrollView(
-        key: const ValueKey('viewer-history-sheet'),
-        padding: const EdgeInsets.fromLTRB(
-          OrbitSpacing.four,
-          10,
-          OrbitSpacing.four,
-          OrbitSpacing.six,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.72,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: OrbitColors.textSecondary.withOpacity(0.4),
-                  borderRadius: BorderRadius.circular(OrbitRadii.full),
+        child: Padding(
+          key: const ValueKey('viewer-history-sheet'),
+          padding: const EdgeInsets.fromLTRB(
+            OrbitSpacing.four,
+            OrbitSpacing.one,
+            OrbitSpacing.four,
+            OrbitSpacing.six,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.actionHistory,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: OrbitColors.textPrimary,
                 ),
               ),
-            ),
-            const SizedBox(height: OrbitSpacing.four),
-            Text(
-              l10n.actionHistory,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                color: OrbitColors.textPrimary,
+              const SizedBox(height: OrbitSpacing.one),
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: OrbitColors.textSecondary,
+                ),
               ),
-            ),
-            const SizedBox(height: OrbitSpacing.one),
-            Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: OrbitColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: OrbitSpacing.four),
-            FutureBuilder<List<OrbitOp>>(
-              future: history,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return Text(
-                    l10n.rewindLoadFailed,
-                    style: theme.textTheme.bodyMedium,
-                  );
-                }
-                final ops = snapshot.data;
-                if (ops == null) {
-                  return const OrbitLoadingBlock();
-                }
-                if (ops.isEmpty) {
-                  return Text(
-                    l10n.rewindEmptyTitle,
-                    style: theme.textTheme.bodyMedium,
-                  );
-                }
-                return Column(
-                  children: [
-                    for (var index = 0; index < ops.length; index++)
-                      _HistoryRow(
+              const SizedBox(height: OrbitSpacing.four),
+              Flexible(
+                child: FutureBuilder<List<OrbitOp>>(
+                  future: history,
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return Text(
+                        l10n.rewindLoadFailed,
+                        style: theme.textTheme.bodyMedium,
+                      );
+                    }
+                    final ops = snapshot.data;
+                    if (ops == null) {
+                      return const OrbitLoadingBlock();
+                    }
+                    if (ops.isEmpty) {
+                      return Text(
+                        l10n.rewindEmptyTitle,
+                        style: theme.textTheme.bodyMedium,
+                      );
+                    }
+                    return ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: ops.length,
+                      separatorBuilder: (_, __) => const SizedBox.shrink(),
+                      itemBuilder: (context, index) => _HistoryRow(
                         op: ops[index],
                         last: index == ops.length - 1,
                       ),
-                  ],
-                );
-              },
-            ),
-          ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

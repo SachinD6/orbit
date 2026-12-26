@@ -723,4 +723,33 @@ void main() {
     expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
     await _stopUi(tester, ui);
   });
+
+  testWidgets('paired transfer action buttons fit at 200 percent text scale',
+      (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final ui = await _createUi(tester);
+    tester.view.physicalSize = const Size(360, 800);
+    ui.slow.failAtAttempt = 1;
+    final id = await _enqueue(
+      tester,
+      ui,
+      'big.bin',
+      _patternBytes(32 * 1024, 9),
+    );
+    await _pumpUi(tester, ui);
+
+    await tester.tap(find.byKey(const ValueKey('open-transfers')));
+    await tester.pumpAndSettle();
+    await _pumpUntil(
+      tester,
+      () => find.byKey(ValueKey('transfer-retry-$id')).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(ValueKey('transfer-retry-$id')), findsOneWidget);
+    expect(find.byKey(ValueKey('transfer-cancel-$id')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _stopUi(tester, ui);
+  });
 }

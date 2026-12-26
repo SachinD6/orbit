@@ -62,24 +62,34 @@ void _toast(
   );
 }
 
+/// Formats the ancestor folder path of [folderId] relative to the vault root.
+String vaultLocationFor(
+  String? folderId,
+  Map<String, NodeRow> nodesById,
+  AppLocalizations l10n,
+) {
+  final parts = <String>[];
+  var current = folderId;
+  final seen = <String>{};
+  while (current != null && seen.add(current)) {
+    final node = nodesById[current];
+    if (node == null) break;
+    parts.insert(0, node.name);
+    current = node.parentId;
+  }
+  return parts.isEmpty
+      ? l10n.settingsVaultSection
+      : l10n.commonVaultPath(parts.join(' / '));
+}
+
 Future<String> locationForParent(
   WidgetRef ref,
   String? parentId,
   AppLocalizations l10n,
 ) async {
   final db = ref.read(databaseProvider);
-  final names = <String>[];
-  final seen = <String>{};
-  String? id = parentId;
-  while (id != null && seen.add(id)) {
-    final node = await db.orbitNodeById(id);
-    if (node == null) break;
-    names.insert(0, node.name);
-    id = node.parentId;
-  }
-  return names.isEmpty
-      ? l10n.tabLibrary
-      : l10n.libraryLocationPath(names.join(' / '));
+  final nodes = await db.ancestorNodesFor([parentId]);
+  return vaultLocationFor(parentId, nodes, l10n);
 }
 
 Future<void> openNodeActionSheet({
@@ -93,6 +103,14 @@ Future<void> openNodeActionSheet({
   String? archiveParentId,
   ThumbnailLoader? loadThumbnail,
   ValueChanged<bool>? onBusy,
+  VoidCallback? onChanged,
+  bool useNodeActionKeys = false,
+  Key detailsSheetKey = const ValueKey('details-sheet'),
+  Key deleteDialogKey = const ValueKey('delete-confirm-dialog'),
+  Key outboundDialogKey = const ValueKey('outbound-dialog'),
+  Key outboundConfirmKey = const ValueKey('outbound-confirm'),
+  Key outboundCancelKey = const ValueKey('outbound-cancel'),
+  String? outboundBody,
 }) async {
   final l10n = context.l10n;
   final db = ref.read(databaseProvider);
@@ -120,12 +138,20 @@ Future<void> openNodeActionSheet({
       itemCount: itemCount,
       location: resolvedLocation,
       loadThumbnail: loadThumbnail,
+      useNodeActionKeys: useNodeActionKeys,
     ),
   );
   if (action == null || !context.mounted) return;
   switch (action) {
     case FileAction.rename:
-      await renameNodeWithDialog(context, ref, messenger, row);
+      await renameNodeWithDialog(
+        context,
+        ref,
+        messenger,
+        row,
+        onRenamed: onChanged,
+        onBusy: onBusy,
+      );
     case FileAction.details:
       showDetailsSheet(
         context,
@@ -134,19 +160,63 @@ Future<void> openNodeActionSheet({
         itemCount: itemCount,
         location: resolvedLocation,
         loadThumbnail: loadThumbnail,
+        sheetKey: detailsSheetKey,
       );
     case FileAction.saveCopy:
-      await saveCopyNode(context, ref, messenger, row);
+      await saveCopyNode(context, ref, messenger, row, onBusy: onBusy);
     case FileAction.delete:
-      await deleteNodes(context, ref, messenger, [row]);
+      final ok = await deleteNodes(
+        context,
+        ref,
+        messenger,
+        [row],
+        dialogKey: deleteDialogKey,
+        onBusy: onBusy,
+        onRestored: onChanged,
+      );
+      if (ok) onChanged?.call();
     case FileAction.openWith:
-      await openWithNode(context, ref, messenger, row);
+      await openWithNode(
+        context,
+        ref,
+        messenger,
+        row,
+        onBusy: onBusy,
+        dialogKey: outboundDialogKey,
+        confirmKey: outboundConfirmKey,
+        cancelKey: outboundCancelKey,
+        body: outboundBody,
+      );
     case FileAction.share:
-      await shareNodes(context, ref, messenger, [row]);
+      await shareNodes(
+        context,
+        ref,
+        messenger,
+        [row],
+        onBusy: onBusy,
+        dialogKey: outboundDialogKey,
+        confirmKey: outboundConfirmKey,
+        cancelKey: outboundCancelKey,
+        body: outboundBody,
+      );
     case FileAction.favorite:
-      await toggleFavoriteNode(ref, messenger, row.id, l10n);
+      onBusy?.call(true);
+      try {
+        await toggleFavoriteNode(ref, messenger, row.id, l10n);
+        onChanged?.call();
+      } finally {
+        onBusy?.call(false);
+      }
     case FileAction.hide:
-      await hideNodes(ref, messenger, [row], l10n);
+      final ok = await hideNodes(
+        ref,
+        messenger,
+        [row],
+        l10n,
+        onBusy: onBusy,
+        onUndone: onChanged,
+      );
+      if (ok) onChanged?.call();
     case FileAction.history:
       if (!context.mounted) return;
       await Navigator.of(context).push<void>(
@@ -176,6 +246,7 @@ class _FileActionSheet extends StatelessWidget {
     this.size,
     this.itemCount,
     this.loadThumbnail,
+    this.useNodeActionKeys = false,
   });
 
   final NodeRow row;
@@ -184,6 +255,11 @@ class _FileActionSheet extends StatelessWidget {
   final int? itemCount;
   final String location;
   final ThumbnailLoader? loadThumbnail;
+  final bool useNodeActionKeys;
+
+  Key _actionKey(FileAction action, String defaultKey) => useNodeActionKeys
+      ? ValueKey('node-action-${action.name}')
+      : ValueKey(defaultKey);
 
   @override
   Widget build(BuildContext context) {
@@ -202,7 +278,7 @@ class _FileActionSheet extends StatelessWidget {
       if (file)
         _actionRow(
           context,
-          key: ValueKey('action-open-with-${row.id}'),
+          key: _actionKey(FileAction.openWith, 'action-open-with-${row.id}'),
           glyph: OrbitGlyph.openInNew,
           label: l10n.actionOpenWith,
           action: FileAction.openWith,
@@ -210,7 +286,7 @@ class _FileActionSheet extends StatelessWidget {
       if (file)
         _actionRow(
           context,
-          key: ValueKey('action-share-${row.id}'),
+          key: _actionKey(FileAction.share, 'action-share-${row.id}'),
           glyph: OrbitGlyph.share,
           label: l10n.actionShare,
           action: FileAction.share,
@@ -218,7 +294,7 @@ class _FileActionSheet extends StatelessWidget {
       if (file)
         _actionRow(
           context,
-          key: ValueKey('menu-save-copy-${row.id}'),
+          key: _actionKey(FileAction.saveCopy, 'menu-save-copy-${row.id}'),
           glyph: OrbitGlyph.download,
           label: l10n.librarySaveCopy,
           action: FileAction.saveCopy,
@@ -308,7 +384,10 @@ class _FileActionSheet extends StatelessWidget {
                 children: [
                   _actionRow(
                     context,
-                    key: ValueKey('action-favorite-${row.id}'),
+                    key: _actionKey(
+                      FileAction.favorite,
+                      'action-favorite-${row.id}',
+                    ),
                     glyph: OrbitGlyph.star,
                     label: favorite ? l10n.favoriteRemove : l10n.favoriteAdd,
                     action: FileAction.favorite,
@@ -316,21 +395,27 @@ class _FileActionSheet extends StatelessWidget {
                   ),
                   _actionRow(
                     context,
-                    key: ValueKey('menu-rename-${row.id}'),
+                    key: _actionKey(FileAction.rename, 'menu-rename-${row.id}'),
                     glyph: OrbitGlyph.edit,
                     label: l10n.actionRename,
                     action: FileAction.rename,
                   ),
                   _actionRow(
                     context,
-                    key: ValueKey('menu-details-${row.id}'),
+                    key: _actionKey(
+                      FileAction.details,
+                      'menu-details-${row.id}',
+                    ),
                     glyph: OrbitGlyph.info,
                     label: l10n.actionDetails,
                     action: FileAction.details,
                   ),
                   _actionRow(
                     context,
-                    key: ValueKey('action-history-${row.id}'),
+                    key: _actionKey(
+                      FileAction.history,
+                      'action-history-${row.id}',
+                    ),
                     glyph: OrbitGlyph.history,
                     label: l10n.actionHistory,
                     action: FileAction.history,
@@ -338,14 +423,17 @@ class _FileActionSheet extends StatelessWidget {
                   if (file && isZipName(row.name))
                     _actionRow(
                       context,
-                      key: ValueKey('action-archive-${row.id}'),
-                      glyph: OrbitGlyph.archive,
+                      key: _actionKey(
+                        FileAction.archive,
+                        'action-archive-${row.id}',
+                      ),
+                      glyph: OrbitGlyph.openInNew,
                       label: l10n.libraryBrowseArchive,
                       action: FileAction.archive,
                     ),
                   _actionRow(
                     context,
-                    key: ValueKey('action-hide-${row.id}'),
+                    key: _actionKey(FileAction.hide, 'action-hide-${row.id}'),
                     glyph: OrbitGlyph.archive,
                     label: l10n.libraryHideFromLibrary,
                     action: FileAction.hide,
@@ -357,7 +445,7 @@ class _FileActionSheet extends StatelessWidget {
                 children: [
                   _actionRow(
                     context,
-                    key: ValueKey('menu-delete-${row.id}'),
+                    key: _actionKey(FileAction.delete, 'menu-delete-${row.id}'),
                     glyph: OrbitGlyph.trash,
                     label: l10n.actionDelete,
                     action: FileAction.delete,
@@ -606,6 +694,7 @@ void showDetailsSheet(
   int? size,
   int? itemCount,
   ThumbnailLoader? loadThumbnail,
+  Key sheetKey = const ValueKey('details-sheet'),
 }) {
   showModalBottomSheet<void>(
     context: context,
@@ -616,6 +705,7 @@ void showDetailsSheet(
       itemCount: itemCount,
       location: location,
       loadThumbnail: loadThumbnail,
+      sheetKey: sheetKey,
     ),
   );
 }
@@ -633,6 +723,7 @@ class _DetailsSheet extends StatelessWidget {
     required this.itemCount,
     required this.location,
     this.loadThumbnail,
+    this.sheetKey = const ValueKey('details-sheet'),
   });
 
   final NodeRow row;
@@ -640,6 +731,7 @@ class _DetailsSheet extends StatelessWidget {
   final int? itemCount;
   final String location;
   final ThumbnailLoader? loadThumbnail;
+  final Key sheetKey;
 
   @override
   Widget build(BuildContext context) {
@@ -679,7 +771,7 @@ class _DetailsSheet extends StatelessWidget {
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
-        key: const ValueKey('details-sheet'),
+        key: sheetKey,
         padding: const EdgeInsets.fromLTRB(
           OrbitSpacing.four,
           OrbitSpacing.one,
@@ -838,13 +930,14 @@ Future<bool> saveCopyNode(
 /// Shared move-to-trash confirmation used by every library delete path.
 Future<bool> confirmDeleteNodes(
   BuildContext context,
-  List<NodeRow> rows,
-) async {
+  List<NodeRow> rows, {
+  Key dialogKey = const ValueKey('delete-confirm-dialog'),
+}) async {
   if (rows.isEmpty) return false;
   final l10n = context.l10n;
   return OrbitConfirmDialog.show(
     context,
-    key: const ValueKey('delete-confirm-dialog'),
+    key: dialogKey,
     confirmKey: const ValueKey('delete-confirm'),
     cancelKey: const ValueKey('delete-cancel'),
     title: l10n.deleteConfirmTitle,
@@ -863,9 +956,13 @@ Future<bool> deleteNodes(
   List<NodeRow> rows, {
   ValueChanged<bool>? onBusy,
   double bottomOffset = 0,
+  Key dialogKey = const ValueKey('delete-confirm-dialog'),
+  VoidCallback? onRestored,
 }) async {
   if (rows.isEmpty) return false;
-  if (!await confirmDeleteNodes(context, rows)) return false;
+  if (!await confirmDeleteNodes(context, rows, dialogKey: dialogKey)) {
+    return false;
+  }
   if (!context.mounted) return false;
   final l10n = context.l10n;
   final service = ref.read(vaultServiceProvider);
@@ -886,7 +983,13 @@ Future<bool> deleteNodes(
         messenger,
         l10n.movedToTrash,
         actionLabel: l10n.actionUndo,
-        onAction: () => _undoRestore(service, messenger, [row], l10n),
+        onAction: () => _undoRestore(
+          service,
+          messenger,
+          [row],
+          l10n,
+          onRestored: onRestored,
+        ),
         bottomOffset: bottomOffset,
       );
     } else {
@@ -902,6 +1005,7 @@ Future<bool> deleteNodes(
               if (processed.contains(row.id)) row,
           ],
           l10n,
+          onRestored: onRestored,
         ),
         bottomOffset: bottomOffset,
       );
@@ -919,8 +1023,9 @@ Future<void> _undoRestore(
   VaultService service,
   ScaffoldMessengerState messenger,
   List<NodeRow> rows,
-  AppLocalizations l10n,
-) async {
+  AppLocalizations l10n, {
+  VoidCallback? onRestored,
+}) async {
   try {
     final restored = await service.restoreMany([for (final r in rows) r.id]);
     if (!messenger.mounted) return;
@@ -933,6 +1038,7 @@ Future<void> _undoRestore(
     } else {
       _toast(messenger, l10n.restoredCountItems(restored.length));
     }
+    onRestored?.call();
   } on VaultServiceException catch (error) {
     _toast(
       messenger,
@@ -950,6 +1056,7 @@ Future<bool> hideNodes(
   AppLocalizations l10n, {
   ValueChanged<bool>? onBusy,
   double bottomOffset = 0,
+  VoidCallback? onUndone,
 }) async {
   if (rows.isEmpty) return false;
   final store = HiddenStore(ref.read(databaseProvider));
@@ -968,6 +1075,7 @@ Future<bool> hideNodes(
         for (final row in rows) {
           await store.show(row.id);
         }
+        onUndone?.call();
       },
       bottomOffset: bottomOffset,
     );
@@ -1035,18 +1143,23 @@ Future<bool> _confirmOutbound(
   BuildContext context, {
   required bool share,
   required int count,
+  Key dialogKey = const ValueKey('outbound-dialog'),
+  Key confirmKey = const ValueKey('outbound-confirm'),
+  Key cancelKey = const ValueKey('outbound-cancel'),
+  String? body,
 }) async {
   final l10n = context.l10n;
   return OrbitConfirmDialog.show(
     context,
-    key: const ValueKey('outbound-dialog'),
-    confirmKey: const ValueKey('outbound-confirm'),
-    cancelKey: const ValueKey('outbound-cancel'),
+    key: dialogKey,
+    confirmKey: confirmKey,
+    cancelKey: cancelKey,
     title: share
         ? (count == 1 ? l10n.shareOutsideTitle : l10n.shareCountTitle(count))
         : l10n.openOutsideTitle,
-    body: l10n.outboundConfirmBody,
+    body: body ?? l10n.outboundConfirmBody,
     confirmLabel: share ? l10n.actionShare : l10n.actionOpen,
+    destructive: true,
   );
 }
 
@@ -1125,6 +1238,10 @@ Future<bool> shareNodes(
   List<NodeRow> rows, {
   ValueChanged<bool>? onBusy,
   double bottomOffset = 0,
+  Key dialogKey = const ValueKey('outbound-dialog'),
+  Key confirmKey = const ValueKey('outbound-confirm'),
+  Key cancelKey = const ValueKey('outbound-cancel'),
+  String? body,
 }) async {
   final l10n = context.l10n;
   final files = [
@@ -1139,6 +1256,10 @@ Future<bool> shareNodes(
     context,
     share: true,
     count: files.length,
+    dialogKey: dialogKey,
+    confirmKey: confirmKey,
+    cancelKey: cancelKey,
+    body: body,
   )) {
     return false;
   }
@@ -1189,10 +1310,24 @@ Future<bool> openWithNode(
   NodeRow row, {
   ValueChanged<bool>? onBusy,
   double bottomOffset = 0,
+  Key dialogKey = const ValueKey('outbound-dialog'),
+  Key confirmKey = const ValueKey('outbound-confirm'),
+  Key cancelKey = const ValueKey('outbound-cancel'),
+  String? body,
 }) async {
   if (row.kind != NodeKind.fileNode.index) return false;
   final l10n = context.l10n;
-  if (!await _confirmOutbound(context, share: false, count: 1)) return false;
+  if (!await _confirmOutbound(
+    context,
+    share: false,
+    count: 1,
+    dialogKey: dialogKey,
+    confirmKey: confirmKey,
+    cancelKey: cancelKey,
+    body: body,
+  )) {
+    return false;
+  }
   final share = ref.read(shareServiceProvider);
   final vault = ref.read(vaultServiceProvider);
   onBusy?.call(true);

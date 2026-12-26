@@ -12,7 +12,6 @@ import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 import 'archive_service.dart';
-import 'category_screen.dart';
 
 class ArchiveScreen extends ConsumerStatefulWidget {
   const ArchiveScreen({
@@ -43,6 +42,9 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
   var _extracting = false;
   var _done = 0;
   var _total = 0;
+  var _fileCount = 0;
+  var _folderCount = 0;
+  var _totalBytes = 0;
   ArchiveExtractResult? _result;
 
   @override
@@ -56,8 +58,25 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
     _entriesFuture = _loadEntries();
   }
 
-  Future<List<ArchiveEntryInfo>> _loadEntries() =>
-      _archive.listEntries(widget.nodeId, name: widget.name);
+  Future<List<ArchiveEntryInfo>> _loadEntries() async {
+    final entries =
+        await _archive.listEntries(widget.nodeId, name: widget.name);
+    var files = 0;
+    var folders = 0;
+    var totalSize = 0;
+    for (final entry in entries) {
+      if (entry.isDirectory) {
+        folders++;
+      } else {
+        files++;
+        totalSize += entry.size;
+      }
+    }
+    _fileCount = files;
+    _folderCount = folders;
+    _totalBytes = totalSize;
+    return entries;
+  }
 
   void _retry() {
     setState(() {
@@ -114,7 +133,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
             OrbitSpacing.page + inset,
             12,
           ),
-          sliver: SliverToBoxAdapter(child: _summaryCard(context, entries)),
+          sliver: SliverToBoxAdapter(child: _summaryCard(context)),
         ),
         if (_result != null)
           SliverPadding(
@@ -137,46 +156,24 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
             ),
           )
         else
-          SliverPadding(
+          CleanSliverList(
             padding: EdgeInsets.fromLTRB(
               OrbitSpacing.page + inset,
               2,
               OrbitSpacing.page + inset,
               24,
             ),
-            sliver: CleanSliverCard(
-              sliver: SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    if (index.isOdd) {
-                      return const CleanDivider(indent: 74);
-                    }
-                    final entryIndex = index ~/ 2;
-                    return _entryRow(context, entries[entryIndex], entryIndex);
-                  },
-                  childCount: entries.length * 2 - 1,
-                ),
-              ),
-            ),
+            dividerIndent: 74,
+            itemCount: entries.length,
+            itemBuilder: (context, index) => _entryRow(context, entries[index]),
           ),
       ],
     );
   }
 
-  Widget _summaryCard(BuildContext context, List<ArchiveEntryInfo> entries) {
+  Widget _summaryCard(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
-    var files = 0;
-    var folders = 0;
-    var totalSize = 0;
-    for (final entry in entries) {
-      if (entry.isDirectory) {
-        folders++;
-      } else {
-        files++;
-        totalSize += entry.size;
-      }
-    }
     return CleanGroupCard(
       dividers: false,
       padding: const EdgeInsets.all(18),
@@ -196,9 +193,9 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
           spacing: OrbitSpacing.three,
           runSpacing: OrbitSpacing.one,
           children: [
-            _stat(context, OrbitGlyph.file, l10n.filesCount(files)),
-            _stat(context, OrbitGlyph.folder, l10n.foldersCount(folders)),
-            _stat(context, OrbitGlyph.storage, formatBytes(totalSize)),
+            _stat(context, OrbitGlyph.file, l10n.filesCount(_fileCount)),
+            _stat(context, OrbitGlyph.folder, l10n.foldersCount(_folderCount)),
+            _stat(context, OrbitGlyph.storage, formatBytes(_totalBytes)),
           ],
         ),
       ],
@@ -228,7 +225,6 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
   Widget _entryRow(
     BuildContext context,
     ArchiveEntryInfo entry,
-    int index,
   ) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
@@ -236,7 +232,7 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
         entry.path.split('/').where((segment) => segment.isNotEmpty).toList();
     final leaf = segments.isEmpty ? entry.path : segments.last;
     return Padding(
-      key: ValueKey('archive-entry-$index'),
+      key: ValueKey('archive-entry-${entry.path}'),
       padding: const EdgeInsets.symmetric(
         horizontal: CleanMetrics.rowHorizontalPadding - 2,
         vertical: 11,

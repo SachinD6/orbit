@@ -15,6 +15,8 @@ import '../library/trash_screen.dart';
 import '../main.dart';
 import '../onboarding/telegram_signin_screen.dart';
 import '../security/app_lock_store.dart';
+import '../ui/clean_surfaces.dart';
+import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/gallery.dart';
 import '../ui/locale_store.dart';
@@ -33,11 +35,7 @@ import 'recovery_phrase_screen.dart';
 
 const String orbitSourceUrl = 'https://github.com/SachinD6/orbit';
 
-const double _settingsCardRadius = 24.0;
 const double _settingsCardGap = 14.0;
-const double _settingsRowHorizontalPadding = 18.0;
-const double _settingsRowVerticalPadding = 15.0;
-const double _settingsRowMinHeight = 58.0;
 
 final telegramBackendProvider = FutureProvider<String>((ref) async {
   final store = ref.watch(telegramCredentialStoreProvider);
@@ -177,7 +175,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ],
                     ),
                   ),
-                  _SettingsGroupCard(
+                  CleanGroupCard(
                     children: [
                       _SettingsRow(
                         key: const ValueKey('settings-open-storage'),
@@ -200,7 +198,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ],
                   ),
                   const SizedBox(height: _settingsCardGap),
-                  _SettingsGroupCard(
+                  CleanGroupCard(
                     children: [
                       _SettingsRow(
                         key: const ValueKey('settings-transfers'),
@@ -230,7 +228,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ],
                   ),
                   const SizedBox(height: _settingsCardGap),
-                  _SettingsGroupCard(
+                  CleanGroupCard(
                     children: [
                       _SettingsRow(
                         key: const ValueKey('settings-appearance-nav'),
@@ -242,7 +240,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ],
                   ),
                   const SizedBox(height: _settingsCardGap),
-                  _SettingsGroupCard(
+                  CleanGroupCard(
                     children: [
                       _SettingsRow(
                         key: const ValueKey('settings-security-nav'),
@@ -256,7 +254,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ],
                   ),
                   const SizedBox(height: _settingsCardGap),
-                  _SettingsGroupCard(
+                  CleanGroupCard(
                     children: [
                       _SettingsRow(
                         key: const ValueKey('settings-language-nav'),
@@ -283,9 +281,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ],
                   ),
                   const SizedBox(height: 18),
-                  _QuietSectionLabel(l10n.settingsDataPrivacySection),
-                  const SizedBox(height: 8),
-                  _SettingsGroupCard(
+                  CleanSectionLabel(l10n.settingsDataPrivacySection),
+                  CleanGroupCard(
                     children: [
                       _SettingsPrivacyToggleCard(
                         switchKey: const ValueKey('settings-ocr-toggle'),
@@ -364,11 +361,10 @@ class _AppearanceSettingsScreenState
     final mode = ref.watch(themeModeProvider).valueOrNull ?? ThemeMode.system;
     final dynamicColorEnabled =
         ref.watch(dynamicColorEnabledProvider).valueOrNull ?? true;
-    return _SettingsSubPageScaffold(
+    return CleanPageScaffold(
       title: l10n.settingsAppearanceSection,
       children: [
-        _QuietSectionLabel(l10n.settingsColorSchemeLabel),
-        const SizedBox(height: 10),
+        CleanSectionLabel(l10n.settingsColorSchemeLabel),
         _ReferenceSegmentedControl<ThemeMode>(
           value: mode,
           busy: _savingTheme,
@@ -392,8 +388,7 @@ class _AppearanceSettingsScreenState
           ],
         ),
         const SizedBox(height: 24),
-        _QuietSectionLabel(l10n.settingsAccentLabel),
-        const SizedBox(height: 10),
+        CleanSectionLabel(l10n.settingsAccentLabel),
         Row(
           children: [
             Expanded(
@@ -401,8 +396,8 @@ class _AppearanceSettingsScreenState
                 key: const ValueKey('accent-orbit-blue'),
                 label: l10n.settingsAccentOrbitBlue,
                 selected: !dynamicColorEnabled,
-                lightDot: const Color(0xFF0B57D0),
-                darkDot: const Color(0xFF8BB8FF),
+                lightDot: OrbitColors.accentSwatchOrbitLight,
+                darkDot: OrbitColors.accentSwatchOrbitDark,
                 onTap: _savingDynamicColor
                     ? null
                     : () => _setDynamicColorEnabled(false),
@@ -414,9 +409,10 @@ class _AppearanceSettingsScreenState
                 key: const ValueKey('accent-dynamic'),
                 label: l10n.settingsAccentDynamic,
                 selected: dynamicColorEnabled,
-                lightDot: OrbitColors.dynamicSeed ?? const Color(0xFF0D6B4B),
+                lightDot: OrbitColors.dynamicSeed ??
+                    OrbitColors.accentSwatchForestLight,
                 darkDot: OrbitColors.dynamicSeed == null
-                    ? const Color(0xFF52D692)
+                    ? OrbitColors.accentSwatchForestDark
                     : OrbitColors.accent,
                 onTap: _savingDynamicColor
                     ? null
@@ -426,7 +422,7 @@ class _AppearanceSettingsScreenState
           ],
         ),
         const SizedBox(height: _settingsCardGap),
-        _SettingsGroupCard(
+        CleanGroupCard(
           children: [
             _SettingsPrivacyToggleCard(
               switchKey: const ValueKey('settings-dynamic-color-toggle'),
@@ -495,13 +491,13 @@ class _AccentPreviewCard extends StatelessWidget {
                     child: _MiniLogoTile(
                       background: Colors.white,
                       ringColor: lightDot,
-                      dotColor: const Color(0xFF17191E),
+                      dotColor: OrbitColors.surfacePreviewLightInk,
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: _MiniLogoTile(
-                      background: const Color(0xFF060608),
+                      background: OrbitColors.surfacePreviewDarkCanvas,
                       borderColor: Colors.white.withOpacity(0.10),
                       ringColor: darkDot,
                       dotColor: Colors.white,
@@ -637,10 +633,10 @@ class _LanguageSettingsScreenState
       ('es', l10n.languageSpanish, const ValueKey('language-es')),
       ('hi', l10n.languageHindi, const ValueKey('language-hi')),
     ];
-    return _SettingsSubPageScaffold(
+    return CleanPageScaffold(
       title: l10n.settingsLanguageSection,
       children: [
-        _SettingsGroupCard(
+        CleanGroupCard(
           children: [
             for (final option in options)
               _SettingsRow(
@@ -767,10 +763,10 @@ class _SecuritySettingsScreenState
     final appLockEnabled = settings.enabled;
     final screenshotEnabled = appLockEnabled && settings.screenshotProtection;
 
-    return _SettingsSubPageScaffold(
+    return CleanPageScaffold(
       title: l10n.settingsSecuritySection,
       children: [
-        _SettingsGroupCard(
+        CleanGroupCard(
           children: [
             _SettingsRow(
               key: const ValueKey('settings-recovery-phrase'),
@@ -791,7 +787,7 @@ class _SecuritySettingsScreenState
           ],
         ),
         const SizedBox(height: _settingsCardGap),
-        _SettingsGroupCard(
+        CleanGroupCard(
           children: [
             _SettingsSwitchRow(
               switchKey: const ValueKey('settings-app-lock-toggle'),
@@ -817,8 +813,7 @@ class _SecuritySettingsScreenState
         ),
         if (appLockEnabled) ...[
           const SizedBox(height: 20),
-          _QuietSectionLabel(l10n.settingsLockAfter),
-          const SizedBox(height: 10),
+          CleanSectionLabel(l10n.settingsLockAfter),
           _ReferenceSegmentedControl<int>(
             value: settings.timeoutSeconds,
             busy: _busy,
@@ -1149,10 +1144,10 @@ class _BackupSettingsScreenState extends ConsumerState<BackupSettingsScreen> {
     final resilientEnabled =
         ref.watch(resilientModeEnabledProvider).valueOrNull ?? false;
 
-    return _SettingsSubPageScaffold(
+    return CleanPageScaffold(
       title: l10n.settingsBackupSection,
       children: [
-        _SettingsGroupCard(
+        CleanGroupCard(
           children: [
             _SettingsRow(
               key: const ValueKey('settings-telegram-backup'),
@@ -1181,7 +1176,7 @@ class _BackupSettingsScreenState extends ConsumerState<BackupSettingsScreen> {
           ],
         ),
         const SizedBox(height: _settingsCardGap),
-        _SettingsGroupCard(
+        CleanGroupCard(
           children: [
             _SettingsSwitchRow(
               switchKey: const ValueKey('backup-wifi-only'),
@@ -1210,23 +1205,18 @@ class _BackupSettingsScreenState extends ConsumerState<BackupSettingsScreen> {
               subtitle: cameraPath ?? l10n.settingsBackupCameraNotSet,
               trailing: cameraPath == null
                   ? null
-                  : SizedBox(
-                      height: 36,
-                      child: TextButton(
-                        key: const ValueKey('backup-camera-remove'),
-                        onPressed: _busy
-                            ? null
-                            : () => _removeCameraFolder(cameraPath),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 36),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  : TextButton(
+                      key: const ValueKey('backup-camera-remove'),
+                      onPressed:
+                          _busy ? null : () => _removeCameraFolder(cameraPath),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
                         ),
-                        child: Text(l10n.settingsBackupCameraRemove),
                       ),
+                      child: Text(l10n.settingsBackupCameraRemove),
                     ),
               showChevron: cameraPath == null,
               busy: _cameraBusy,
@@ -1235,9 +1225,8 @@ class _BackupSettingsScreenState extends ConsumerState<BackupSettingsScreen> {
           ],
         ),
         const SizedBox(height: 18),
-        _QuietSectionLabel(l10n.settingsResilienceSection),
-        const SizedBox(height: 8),
-        _SettingsGroupCard(
+        CleanSectionLabel(l10n.settingsResilienceSection),
+        CleanGroupCard(
           children: [
             _SettingsPrivacyToggleCard(
               switchKey: const ValueKey('settings-resilient-toggle'),
@@ -1251,7 +1240,7 @@ class _BackupSettingsScreenState extends ConsumerState<BackupSettingsScreen> {
           ],
         ),
         const SizedBox(height: _settingsCardGap),
-        _SettingsGroupCard(
+        CleanGroupCard(
           children: [
             _SettingsRow(
               key: const ValueKey('settings-export'),
@@ -1341,7 +1330,7 @@ class AboutSettingsScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     final l10n = context.l10n;
     final update = ref.watch(updateControllerProvider);
-    return _SettingsSubPageScaffold(
+    return CleanPageScaffold(
       title: l10n.settingsAboutSection,
       children: [
         Padding(
@@ -1399,7 +1388,7 @@ class AboutSettingsScreen extends ConsumerWidget {
             ],
           ),
         ),
-        _SettingsGroupCard(
+        CleanGroupCard(
           children: [
             _SettingsRow(
               key: const ValueKey('settings-updates'),
@@ -1435,9 +1424,8 @@ class AboutSettingsScreen extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 20),
-        _QuietSectionLabel(l10n.settingsOpenSourceSection),
-        const SizedBox(height: 8),
-        _SettingsGroupCard(
+        CleanSectionLabel(l10n.settingsOpenSourceSection),
+        CleanGroupCard(
           children: [
             _SettingsRow(
               glyph: OrbitGlyph.code,
@@ -1476,173 +1464,6 @@ class AboutSettingsScreen extends ConsumerWidget {
   }
 }
 
-class _SettingsSubPageScaffold extends StatelessWidget {
-  const _SettingsSubPageScaffold({
-    required this.title,
-    required this.children,
-  });
-
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return ColoredBox(
-      color: OrbitColors.settingsBackground,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final inset = constraints.maxWidth > 720
-                  ? (constraints.maxWidth - 720) / 2
-                  : 0.0;
-              return Column(
-                children: [
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      OrbitSpacing.page + inset,
-                      10,
-                      OrbitSpacing.page + inset,
-                      14,
-                    ),
-                    child: SizedBox(
-                      height: 48,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Material(
-                              color: OrbitColors.settingsSubtleButton,
-                              shape: CircleBorder(
-                                side: BorderSide(
-                                  color: OrbitColors.settingsCardBorder,
-                                ),
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: IconButton(
-                                tooltip: l10n.actionBack,
-                                constraints: const BoxConstraints.tightFor(
-                                  width: 44,
-                                  height: 44,
-                                ),
-                                padding: EdgeInsets.zero,
-                                onPressed: () {
-                                  HapticFeedback.selectionClick();
-                                  Navigator.of(context).maybePop();
-                                },
-                                icon: OrbitIcon(
-                                  OrbitGlyph.chevronLeft,
-                                  size: 20,
-                                  color: OrbitColors.textPrimary,
-                                ),
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 56),
-                            child: Semantics(
-                              header: true,
-                              child: Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleLarge
-                                    ?.copyWith(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: -0.3,
-                                      color: OrbitColors.textPrimary,
-                                    ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: ListView(
-                      padding: EdgeInsets.fromLTRB(
-                        OrbitSpacing.page + inset,
-                        4,
-                        OrbitSpacing.page + inset,
-                        36,
-                      ),
-                      children: children,
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SettingsGroupCard extends StatelessWidget {
-  const _SettingsGroupCard({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(_settingsCardRadius);
-    return Material(
-      color: OrbitColors.settingsCard,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: radius,
-        side: BorderSide(color: OrbitColors.settingsCardBorder),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0)
-              Divider(
-                height: 1,
-                thickness: 1,
-                indent: _settingsRowHorizontalPadding,
-                endIndent: _settingsRowHorizontalPadding,
-                color: OrbitColors.settingsDivider,
-              ),
-            children[i],
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _QuietSectionLabel extends StatelessWidget {
-  const _QuietSectionLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              color: OrbitColors.textSecondary,
-            ),
-      ),
-    );
-  }
-}
-
 class _SettingsRow extends StatelessWidget {
   const _SettingsRow({
     super.key,
@@ -1669,11 +1490,11 @@ class _SettingsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final content = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: _settingsRowMinHeight),
+      constraints: const BoxConstraints(minHeight: CleanMetrics.rowMinHeight),
       child: Padding(
         padding: EdgeInsets.symmetric(
-          horizontal: _settingsRowHorizontalPadding,
-          vertical: subtitle == null ? _settingsRowVerticalPadding : 14,
+          horizontal: CleanMetrics.rowHorizontalPadding,
+          vertical: subtitle == null ? CleanMetrics.rowVerticalPadding : 14,
         ),
         child: Row(
           children: [
@@ -1751,11 +1572,10 @@ class _SettingsRow extends StatelessWidget {
       ),
     );
     if (onTap == null || busy) return content;
-    return InkWell(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap!();
-      },
+    return OrbitPressable(
+      includeSemantics: false,
+      scale: 0.985,
+      onTap: onTap,
       child: content,
     );
   }
@@ -1786,52 +1606,56 @@ class _SettingsSwitchRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final interactive = enabled && !busy;
-    return InkWell(
-      onTap: interactive ? () => onChanged(!value) : null,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: _settingsRowMinHeight),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: _settingsRowHorizontalPadding,
-            vertical: 10,
-          ),
-          child: Row(
-            children: [
-              OrbitIcon(glyph, size: 21, color: OrbitColors.textPrimary),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  title,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w500,
-                    color: OrbitColors.textPrimary,
-                  ),
+    final content = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: CleanMetrics.rowMinHeight),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: CleanMetrics.rowHorizontalPadding,
+          vertical: 10,
+        ),
+        child: Row(
+          children: [
+            OrbitIcon(glyph, size: 21, color: OrbitColors.textPrimary),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                title,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w500,
+                  color: OrbitColors.textPrimary,
                 ),
               ),
-              const SizedBox(width: OrbitSpacing.two),
-              Semantics(
-                container: true,
-                label: semanticsLabel,
-                toggled: value,
-                child: busy
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Switch(
-                        key: switchKey,
-                        value: value,
-                        onChanged: interactive ? onChanged : null,
-                        activeTrackColor: OrbitColors.settingsCta,
-                        activeColor: OrbitColors.settingsCtaForeground,
-                      ),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(width: OrbitSpacing.two),
+            Semantics(
+              container: true,
+              label: semanticsLabel,
+              toggled: value,
+              child: busy
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Switch(
+                      key: switchKey,
+                      value: value,
+                      onChanged: interactive ? onChanged : null,
+                      activeTrackColor: OrbitColors.settingsCta,
+                      activeColor: OrbitColors.settingsCtaForeground,
+                    ),
+            ),
+          ],
         ),
       ),
+    );
+    if (!interactive) return content;
+    return OrbitPressable(
+      includeSemantics: false,
+      scale: 0.985,
+      onTap: () => onChanged(!value),
+      child: content,
     );
   }
 }
@@ -1860,63 +1684,67 @@ class _SettingsPrivacyToggleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
-      onTap: busy ? null : () => onChanged(!value),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          _settingsRowHorizontalPadding,
-          14,
-          _settingsRowHorizontalPadding,
-          16,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w500,
-                      color: OrbitColors.textPrimary,
-                    ),
+    final content = Padding(
+      padding: const EdgeInsets.fromLTRB(
+        CleanMetrics.rowHorizontalPadding,
+        14,
+        CleanMetrics.rowHorizontalPadding,
+        16,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w500,
+                    color: OrbitColors.textPrimary,
                   ),
                 ),
-                const SizedBox(width: OrbitSpacing.two),
-                Semantics(
-                  container: true,
-                  label: semanticsLabel,
-                  toggled: value,
-                  child: busy
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Switch(
-                          key: switchKey,
-                          value: value,
-                          onChanged: busy ? null : onChanged,
-                          activeTrackColor: OrbitColors.settingsCta,
-                          activeColor: OrbitColors.settingsCtaForeground,
-                        ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              description,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontSize: 13.5,
-                height: 1.42,
-                color: OrbitColors.textSecondary,
               ),
+              const SizedBox(width: OrbitSpacing.two),
+              Semantics(
+                container: true,
+                label: semanticsLabel,
+                toggled: value,
+                child: busy
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Switch(
+                        key: switchKey,
+                        value: value,
+                        onChanged: busy ? null : onChanged,
+                        activeTrackColor: OrbitColors.settingsCta,
+                        activeColor: OrbitColors.settingsCtaForeground,
+                      ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            description,
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontSize: 13.5,
+              height: 1.42,
+              color: OrbitColors.textSecondary,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
+    );
+    if (busy) return content;
+    return OrbitPressable(
+      includeSemantics: false,
+      scale: 0.985,
+      onTap: () => onChanged(!value),
+      child: content,
     );
   }
 }
@@ -1948,6 +1776,7 @@ class _ReferenceSegmentedControl<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
     final well = Container(
       padding: const EdgeInsets.all(6),
@@ -1995,48 +1824,45 @@ class _ReferenceSegmentedControl<T> extends StatelessWidget {
   Widget _segment(BuildContext context, _PillOption<T> option) {
     final selected = option.value == value;
     final enabled = !busy;
+    final segment = AnimatedContainer(
+      duration: OrbitMotion.duration(context, OrbitMotion.fast),
+      curve: OrbitMotion.emphasized,
+      constraints: const BoxConstraints(minHeight: 48),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color:
+            selected ? OrbitColors.settingsSegmentActive : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        border: selected
+            ? Border.all(color: OrbitColors.settingsSegmentBorder)
+            : null,
+      ),
+      child: Text(
+        option.label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              fontSize: 14.5,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: selected
+                  ? OrbitColors.textPrimary
+                  : OrbitColors.textSecondary,
+            ),
+      ),
+    );
     return Semantics(
       button: true,
       selected: selected,
       enabled: enabled,
       inMutuallyExclusiveGroup: true,
-      child: InkWell(
+      child: OrbitPressable(
         key: option.key,
+        includeSemantics: false,
+        scale: 0.985,
         borderRadius: BorderRadius.circular(10),
-        onTap: enabled
-            ? () {
-                HapticFeedback.selectionClick();
-                onSelected(option.value);
-              }
-            : null,
-        child: AnimatedContainer(
-          duration: OrbitMotion.duration(context, OrbitMotion.fast),
-          curve: OrbitMotion.emphasized,
-          constraints: const BoxConstraints(minHeight: 42),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected
-                ? OrbitColors.settingsSegmentActive
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-            border: selected
-                ? Border.all(color: OrbitColors.settingsSegmentBorder)
-                : null,
-          ),
-          child: Text(
-            option.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  fontSize: 14.5,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  color: selected
-                      ? OrbitColors.textPrimary
-                      : OrbitColors.textSecondary,
-                ),
-          ),
-        ),
+        onTap: enabled ? () => onSelected(option.value) : null,
+        child: segment,
       ),
     );
   }

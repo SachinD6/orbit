@@ -170,9 +170,11 @@ class _ArrowButton extends StatelessWidget {
         height: 40,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: Colors.black.withOpacity(onPressed == null ? 0.2 : 0.38),
+          color: OrbitViewerColors.menu.withOpacity(
+            onPressed == null ? 0.5 : 0.85,
+          ),
           shape: BoxShape.circle,
-          border: Border.all(color: Colors.white.withOpacity(0.1)),
+          border: Border.all(color: OrbitViewerColors.divider),
         ),
         child: OrbitIcon(
           glyph,
@@ -230,7 +232,7 @@ class _FilmItem extends StatelessWidget {
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: selected
-                        ? Colors.white.withOpacity(0.9)
+                        ? OrbitViewerColors.text.withOpacity(0.9)
                         : Colors.transparent,
                     width: 1.5,
                   ),

@@ -15,7 +15,7 @@ import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../viewer/gallery_entry.dart';
 import '../viewer/viewer_screen.dart';
-import 'category_screen.dart';
+import 'library_file_actions.dart' show vaultLocationFor;
 
 class TagsScreen extends ConsumerStatefulWidget {
   const TagsScreen({super.key});
@@ -40,7 +40,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
   final _searchController = TextEditingController();
   late Stream<List<TagCount>> _tagsStream;
   var _query = '';
-  final Set<String> _busy = <String>{};
+  final Map<String, String> _busy = <String, String>{};
   final Set<String> _confirming = <String>{};
 
   @override
@@ -66,27 +66,9 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
     setState(() => _query = '');
   }
 
-  String _locationFor(
-    String? folderId,
-    Map<String, NodeRow> nodesById,
-    AppLocalizations l10n,
-  ) {
-    final parts = <String>[];
-    var current = folderId;
-    final seen = <String>{};
-    while (current != null && seen.add(current)) {
-      final node = nodesById[current];
-      if (node == null) break;
-      parts.insert(0, node.name);
-      current = node.parentId;
-    }
-    return parts.isEmpty
-        ? l10n.settingsVaultSection
-        : l10n.commonVaultPath(parts.join(' / '));
-  }
-
   Future<void> _renameTag(TagCount tag) async {
-    if (_busy.contains(tag.tag) || _confirming.contains('rename:${tag.tag}')) {
+    if (_busy.containsKey(tag.tag) ||
+        _confirming.contains('rename:${tag.tag}')) {
       return;
     }
     final l10n = context.l10n;
@@ -126,7 +108,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
       OrbitToast.show(context, l10n.tagsNameEmpty);
       return;
     }
-    setState(() => _busy.add(oldTag));
+    setState(() => _busy[oldTag] = 'rename');
     try {
       final changed =
           await ref.read(databaseProvider).renameTag(oldTag, normalized);
@@ -146,7 +128,8 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
   }
 
   Future<void> _deleteTag(TagCount tag) async {
-    if (_busy.contains(tag.tag) || _confirming.contains('delete:${tag.tag}')) {
+    if (_busy.containsKey(tag.tag) ||
+        _confirming.contains('delete:${tag.tag}')) {
       return;
     }
     final l10n = context.l10n;
@@ -163,7 +146,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
     );
     _confirming.remove('delete:${tag.tag}');
     if (!confirmed || !mounted) return;
-    setState(() => _busy.add(tag.tag));
+    setState(() => _busy[tag.tag] = 'delete');
     try {
       await ref.read(databaseProvider).deleteTag(tag.tag);
       if (!mounted) return;
@@ -194,7 +177,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
       for (final row in rows)
         _TaggedFile(
           row: row,
-          location: _locationFor(row.parentId, byId, l10n),
+          location: vaultLocationFor(row.parentId, byId, l10n),
           size: sizes[row.id],
         ),
     ];
@@ -222,7 +205,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
             ),
             child: Column(
               key: const ValueKey('tag-files-sheet'),
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: MainAxisSize.max,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
@@ -239,22 +222,28 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                   ),
                 ),
                 const SizedBox(height: OrbitSpacing.three),
-                Flexible(
+                Expanded(
                   child: FutureBuilder<List<_TaggedFile>>(
                     future: future,
                     builder: (context, snapshot) {
                       if (snapshot.hasError) {
                         return Padding(
+                          key: const ValueKey('tag-files-error'),
                           padding: const EdgeInsets.all(OrbitSpacing.four),
                           child: Text(l10n.tagsFilesLoadFailed),
                         );
                       }
                       if (!snapshot.hasData) {
-                        return const Center(child: OrbitLoadingBlock());
+                        return const Center(
+                          child: OrbitLoadingBlock(
+                            key: ValueKey('tag-files-loading'),
+                          ),
+                        );
                       }
                       final files = snapshot.data!;
                       if (files.isEmpty) {
                         return Padding(
+                          key: const ValueKey('tag-files-empty'),
                           padding: const EdgeInsets.all(OrbitSpacing.four),
                           child: Text(l10n.tagsFilesEmpty),
                         );
@@ -271,16 +260,18 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                               name: file.row.name,
                             ),
                       ];
+                      final galleryIndex = <String, int>{
+                        for (var i = 0; i < images.length; i++)
+                          images[i].nodeId: i,
+                      };
                       return ListView.builder(
-                        shrinkWrap: true,
+                        key: const ValueKey('tag-files-content'),
                         itemCount: files.length,
                         itemBuilder: (context, index) {
                           final file = files[index];
                           final row = file.row;
                           final folder = row.kind == NodeKind.folder.index;
-                          final imageIndex = images.indexWhere(
-                            (entry) => entry.nodeId == row.id,
-                          );
+                          final imageIndex = galleryIndex[row.id];
                           return Padding(
                             key: ValueKey('tag-file-${row.id}'),
                             padding: const EdgeInsets.only(
@@ -292,6 +283,9 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                               onTap: () {
                                 if (folder) {
                                   Navigator.of(sheetContext).pop();
+                                  if (mounted) {
+                                    Navigator.of(this.context).pop(row);
+                                  }
                                   return;
                                 }
                                 Navigator.of(sheetContext).push(
@@ -299,9 +293,9 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                                     builder: (context) => ViewerScreen(
                                       nodeId: row.id,
                                       name: row.name,
-                                      gallery: imageIndex >= 0 ? images : null,
-                                      initialIndex:
-                                          imageIndex >= 0 ? imageIndex : 0,
+                                      gallery:
+                                          imageIndex != null ? images : null,
+                                      initialIndex: imageIndex ?? 0,
                                     ),
                                   ),
                                 );
@@ -445,7 +439,11 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                     }
                     final tags = snapshot.data;
                     if (tags == null) {
-                      return const Center(child: OrbitLoadingBlock());
+                      return const Center(
+                        child: OrbitLoadingBlock(
+                          key: ValueKey('tags-loading'),
+                        ),
+                      );
                     }
                     if (tags.isEmpty) {
                       return CleanEmptyCard(
@@ -468,27 +466,19 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                       );
                     }
                     return CustomScrollView(
+                      key: const ValueKey('tags-content'),
                       slivers: [
-                        SliverPadding(
+                        CleanSliverList(
                           padding: EdgeInsets.fromLTRB(
                             OrbitSpacing.page + inset,
                             2,
                             OrbitSpacing.page + inset,
                             36,
                           ),
-                          sliver: CleanSliverCard(
-                            sliver: SliverList(
-                              delegate: SliverChildBuilderDelegate(
-                                (context, index) {
-                                  if (index.isOdd) {
-                                    return const CleanDivider(indent: 52);
-                                  }
-                                  return _tagRow(context, filtered[index ~/ 2]);
-                                },
-                                childCount: filtered.length * 2 - 1,
-                              ),
-                            ),
-                          ),
+                          dividerIndent: 52,
+                          itemCount: filtered.length,
+                          itemBuilder: (context, index) =>
+                              _tagRow(context, filtered[index]),
                         ),
                       ],
                     );
@@ -505,12 +495,13 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
   Widget _tagRow(BuildContext context, TagCount tag) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
-    final busy = _busy.contains(tag.tag);
+    final busyAction = _busy[tag.tag];
+    final busy = busyAction != null;
     return Material(
+      key: ValueKey('tag-row-${tag.tag}'),
       type: MaterialType.transparency,
       child: InkWell(
-        key: ValueKey('tag-row-${tag.tag}'),
-        onTap: () => _openTag(tag),
+        onTap: busy ? null : () => _openTag(tag),
         child: ConstrainedBox(
           constraints:
               const BoxConstraints(minHeight: CleanMetrics.rowMinHeight),
@@ -560,7 +551,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                   key: ValueKey('tag-rename-${tag.tag}'),
                   tooltip: l10n.tagsRenameTitle,
                   onPressed: busy ? null : () => _renameTag(tag),
-                  icon: busy
+                  icon: busyAction == 'rename'
                       ? const SizedBox(
                           width: 18,
                           height: 18,
@@ -576,7 +567,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                   key: ValueKey('tag-delete-${tag.tag}'),
                   tooltip: l10n.tagsDeleteTooltip,
                   onPressed: busy ? null : () => _deleteTag(tag),
-                  icon: busy
+                  icon: busyAction == 'delete'
                       ? const SizedBox(
                           width: 18,
                           height: 18,

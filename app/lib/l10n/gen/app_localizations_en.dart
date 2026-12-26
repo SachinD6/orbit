@@ -2564,6 +2564,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get welcomeSlide3Body => 'Save your 24 words once to open your vault on any phone. Nobody else can reset them.';
 
   @override
+  String welcomeSlideIndicator(int current, int total) {
+    return 'Slide $current of $total';
+  }
+
+  @override
   String transfersSummaryLive(int active, int total) {
     return '$active/$total live';
   }
@@ -2575,7 +2580,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String transfersSummaryIssue(int count) {
-    return '$count issue';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count issues',
+      one: '1 issue',
+    );
+    return '$_temp0';
   }
 
   @override

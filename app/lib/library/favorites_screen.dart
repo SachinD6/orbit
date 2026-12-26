@@ -15,7 +15,6 @@ import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../viewer/viewer_screen.dart';
-import 'category_screen.dart';
 import 'favorites_store.dart';
 
 /// Lists live favorites with a one-tap unfavorite action. Folder rows pop
@@ -39,8 +38,14 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
     _favoritesSub =
         ref.read(databaseProvider).watchFavoriteNodes().listen((rows) {
       if (!mounted) return;
+      final sorted = [...rows]..sort((a, b) {
+          final byKind = a.kind.compareTo(b.kind);
+          if (byKind != 0) return byKind;
+          final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          return byName != 0 ? byName : a.id.compareTo(b.id);
+        });
       setState(() {
-        _nodes = rows;
+        _nodes = sorted;
         _loaded = true;
       });
     });
@@ -86,19 +91,17 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
     Theme.of(context);
     final l10n = context.l10n;
     final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
-    final items = [..._nodes]..sort((a, b) {
-        final byKind = a.kind.compareTo(b.kind);
-        if (byKind != 0) return byKind;
-        final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
-        return byName != 0 ? byName : a.id.compareTo(b.id);
-      });
+    final items = _nodes;
     return CleanPageScaffold(
       key: const ValueKey('favorites-screen'),
       title: l10n.favoritesTitle,
       body: !_loaded
-          ? const Center(child: OrbitLoadingBlock())
+          ? const Center(
+              child: OrbitLoadingBlock(key: ValueKey('favorites-loading')),
+            )
           : items.isEmpty
               ? CleanEmptyCard(
+                  key: const ValueKey('favorites-empty'),
                   glyph: OrbitGlyph.star,
                   title: l10n.favoritesEmptyTitle,
                   body: l10n.favoritesEmptyBody,
@@ -107,30 +110,21 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
                   builder: (context, constraints) {
                     final inset = cleanContentInset(constraints.maxWidth);
                     return CustomScrollView(
+                      key: const ValueKey('favorites-content'),
                       slivers: [
-                        SliverPadding(
+                        CleanSliverList(
                           padding: EdgeInsets.fromLTRB(
                             OrbitSpacing.page + inset,
                             4,
                             OrbitSpacing.page + inset,
                             36,
                           ),
-                          sliver: CleanSliverCard(
-                            sliver: SliverList(
-                              delegate: SliverChildBuilderDelegate(
-                                (context, index) {
-                                  if (index.isOdd) {
-                                    return const CleanDivider(indent: 74);
-                                  }
-                                  return _row(
-                                    context,
-                                    items[index ~/ 2],
-                                    loadThumbnail,
-                                  );
-                                },
-                                childCount: items.length * 2 - 1,
-                              ),
-                            ),
+                          dividerIndent: 74,
+                          itemCount: items.length,
+                          itemBuilder: (context, index) => _row(
+                            context,
+                            items[index],
+                            loadThumbnail,
                           ),
                         ),
                       ],
@@ -149,9 +143,9 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
     final folder = row.kind == NodeKind.folder.index;
     final removing = _removing.contains(row.id);
     return Material(
+      key: ValueKey('favorite-item-${row.id}'),
       type: MaterialType.transparency,
       child: InkWell(
-        key: ValueKey('favorite-item-${row.id}'),
         onTap: () => _openRow(row),
         child: ConstrainedBox(
           constraints:

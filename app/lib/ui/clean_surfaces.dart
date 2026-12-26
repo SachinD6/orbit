@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
+import 'components.dart';
 import 'motion.dart';
 import 'orbit_icons.dart';
 import 'theme.dart';
@@ -14,7 +17,7 @@ import 'tokens.dart';
 /// * a true-black (dark) or quiet canvas page with a centered 20sp title and a
 ///   circular 44dp back button ([CleanPageHeader]),
 /// * grouped content inside 24dp focus-block cards with a hairline rim and
-///   inset dividers ([CleanGroupCard]),
+///   inset dividers ([CleanGroupCard], [CleanSliverCard], [CleanSliverList]),
 /// * quiet sentence-case section labels ([CleanSectionLabel]),
 /// * single-line rows with a monochrome 21dp glyph, a 15.5sp title, optional
 ///   subtitle, value, trailing widget, and chevron ([CleanRow]).
@@ -37,6 +40,7 @@ double cleanContentInset(double maxWidth) =>
         : 0.0;
 
 /// Circular subtle button used for back and header actions.
+/// Keeps the visual rim at [size] while guaranteeing at least a 48×48dp hit target.
 class CleanCircleButton extends StatelessWidget {
   const CleanCircleButton({
     super.key,
@@ -57,26 +61,40 @@ class CleanCircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: OrbitColors.settingsSubtleButton,
-      shape:
-          CircleBorder(side: BorderSide(color: OrbitColors.settingsCardBorder)),
-      clipBehavior: Clip.antiAlias,
+    final hitSize = math.max(48.0, size);
+    return SizedBox(
+      width: hitSize,
+      height: hitSize,
       child: IconButton(
         tooltip: tooltip,
-        constraints: BoxConstraints.tightFor(width: size, height: size),
         padding: EdgeInsets.zero,
+        style: IconButton.styleFrom(
+          fixedSize: Size.square(hitSize),
+          minimumSize: Size.square(hitSize),
+          padding: EdgeInsets.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
         onPressed: onPressed == null
             ? null
             : () {
                 HapticFeedback.selectionClick();
                 onPressed!();
               },
-        icon: OrbitIcon(
-          glyph,
-          size: iconSize,
-          filled: filled,
-          color: OrbitColors.textPrimary,
+        icon: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: OrbitColors.settingsSubtleButton,
+            shape: BoxShape.circle,
+            border: Border.all(color: OrbitColors.settingsCardBorder),
+          ),
+          alignment: Alignment.center,
+          child: OrbitIcon(
+            glyph,
+            size: iconSize,
+            filled: filled,
+            color: OrbitColors.textPrimary,
+          ),
         ),
       ),
     );
@@ -113,8 +131,8 @@ class CleanPageHeader extends StatelessWidget {
       padding: padding ??
           const EdgeInsets.fromLTRB(
               OrbitSpacing.page, 10, OrbitSpacing.page, 14),
-      child: SizedBox(
-        height: CleanMetrics.headerHeight,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: CleanMetrics.headerHeight),
         child: Stack(
           alignment: Alignment.center,
           children: [
@@ -293,6 +311,105 @@ class CleanGroupCard extends StatelessWidget {
   }
 }
 
+/// Calm focus-block sliver matching [CleanGroupCard] for lazy list timelines.
+class CleanSliverCard extends StatelessWidget {
+  const CleanSliverCard({
+    super.key,
+    required this.sliver,
+    this.color,
+    this.borderColor,
+  });
+
+  final Widget sliver;
+  final Color? color;
+  final Color? borderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    Theme.of(context);
+    final radius = BorderRadius.circular(CleanMetrics.cardRadius);
+    return DecoratedSliver(
+      decoration: BoxDecoration(
+        color: color ?? OrbitColors.settingsCard,
+        borderRadius: radius,
+      ),
+      sliver: DecoratedSliver(
+        decoration: ShapeDecoration(
+          shape: RoundedRectangleBorder(
+            borderRadius: radius,
+            side: BorderSide(
+              color: borderColor ?? OrbitColors.settingsCardBorder,
+            ),
+          ),
+        ),
+        sliver: sliver,
+      ),
+    );
+  }
+}
+
+/// Padded [CleanSliverCard] backed by a lazy [SliverList.builder] that
+/// interleaves [CleanDivider]s and clips first/last rows to the 24dp card
+/// corners so selection tints and ink ripples never bleed outside the rim.
+class CleanSliverList extends StatelessWidget {
+  const CleanSliverList({
+    super.key,
+    required this.itemCount,
+    required this.itemBuilder,
+    this.padding = EdgeInsets.zero,
+    this.dividerIndent = CleanMetrics.rowHorizontalPadding,
+    this.dividerColor,
+    this.color,
+    this.borderColor,
+  });
+
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+  final EdgeInsetsGeometry padding;
+  final double dividerIndent;
+  final Color? dividerColor;
+  final Color? color;
+  final Color? borderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    if (itemCount <= 0) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    const cardRadius = Radius.circular(CleanMetrics.cardRadius);
+    return SliverPadding(
+      padding: padding,
+      sliver: CleanSliverCard(
+        color: color,
+        borderColor: borderColor,
+        sliver: SliverList.builder(
+          itemCount: itemCount * 2 - 1,
+          itemBuilder: (context, index) {
+            if (index.isOdd) {
+              return CleanDivider(indent: dividerIndent, color: dividerColor);
+            }
+            final itemIndex = index ~/ 2;
+            final isFirst = itemIndex == 0;
+            final isLast = itemIndex == itemCount - 1;
+            final borderRadius = isFirst || isLast
+                ? BorderRadius.vertical(
+                    top: isFirst ? cardRadius : Radius.zero,
+                    bottom: isLast ? cardRadius : Radius.zero,
+                  )
+                : BorderRadius.zero;
+            return Material(
+              type: MaterialType.transparency,
+              borderRadius: isFirst || isLast ? borderRadius : null,
+              clipBehavior: isFirst || isLast ? Clip.antiAlias : Clip.none,
+              child: itemBuilder(context, itemIndex),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
 /// Inset hairline divider used between rows inside a [CleanGroupCard].
 class CleanDivider extends StatelessWidget {
   const CleanDivider({
@@ -342,7 +459,7 @@ class CleanSectionLabel extends StatelessWidget {
 
 /// Settings-style row: monochrome glyph, title, optional subtitle, value,
 /// trailing widget, and chevron when tappable.
-class CleanRow extends StatefulWidget {
+class CleanRow extends StatelessWidget {
   const CleanRow({
     super.key,
     required this.title,
@@ -371,38 +488,23 @@ class CleanRow extends StatefulWidget {
   final VoidCallback? onLongPress;
 
   @override
-  State<CleanRow> createState() => _CleanRowState();
-}
-
-class _CleanRowState extends State<CleanRow> {
-  var _pressed = false;
-
-  void _setPressed(bool value) {
-    if (_pressed == value) return;
-    setState(() => _pressed = value);
-  }
-
-  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final fg =
-        widget.destructive ? OrbitColors.danger : OrbitColors.textPrimary;
+    final fg = destructive ? OrbitColors.danger : OrbitColors.textPrimary;
     final content = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: CleanMetrics.rowMinHeight),
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: CleanMetrics.rowHorizontalPadding,
-          vertical: widget.subtitle == null
-              ? CleanMetrics.rowVerticalPadding - 3
-              : 12,
+          vertical: subtitle == null ? CleanMetrics.rowVerticalPadding - 3 : 12,
         ),
         child: Row(
           children: [
-            if (widget.leading != null) ...[
-              widget.leading!,
+            if (leading != null) ...[
+              leading!,
               const SizedBox(width: 14),
-            ] else if (widget.glyph != null) ...[
-              OrbitIcon(widget.glyph!, size: CleanMetrics.glyphSize, color: fg),
+            ] else if (glyph != null) ...[
+              OrbitIcon(glyph!, size: CleanMetrics.glyphSize, color: fg),
               const SizedBox(width: 14),
             ],
             Expanded(
@@ -411,7 +513,7 @@ class _CleanRowState extends State<CleanRow> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    widget.title,
+                    title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium?.copyWith(
@@ -420,10 +522,10 @@ class _CleanRowState extends State<CleanRow> {
                       color: fg,
                     ),
                   ),
-                  if (widget.subtitle != null) ...[
+                  if (subtitle != null) ...[
                     const SizedBox(height: 3),
                     Text(
-                      widget.subtitle!,
+                      subtitle!,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -435,7 +537,7 @@ class _CleanRowState extends State<CleanRow> {
                 ],
               ),
             ),
-            if (widget.busy)
+            if (busy)
               const Padding(
                 padding: EdgeInsets.only(left: OrbitSpacing.two),
                 child: SizedBox(
@@ -445,10 +547,10 @@ class _CleanRowState extends State<CleanRow> {
                 ),
               )
             else ...[
-              if (widget.value != null) ...[
+              if (value != null) ...[
                 const SizedBox(width: OrbitSpacing.two),
                 Text(
-                  widget.value!,
+                  value!,
                   style: orbitTabularStyle(
                     theme.textTheme.bodyMedium?.copyWith(
                       fontSize: 14.5,
@@ -457,11 +559,11 @@ class _CleanRowState extends State<CleanRow> {
                   ),
                 ),
               ],
-              if (widget.trailing != null) ...[
+              if (trailing != null) ...[
                 const SizedBox(width: OrbitSpacing.two),
-                widget.trailing!,
+                trailing!,
               ],
-              if (widget.onTap != null && widget.showChevron) ...[
+              if (onTap != null && showChevron) ...[
                 const SizedBox(width: 6),
                 OrbitIcon(
                   OrbitGlyph.chevronRight,
@@ -474,24 +576,316 @@ class _CleanRowState extends State<CleanRow> {
         ),
       ),
     );
-    if ((widget.onTap == null && widget.onLongPress == null) || widget.busy) {
+    if ((onTap == null && onLongPress == null) || busy) {
       return content;
     }
-    final disableAnimations = MediaQuery.of(context).disableAnimations;
-    return InkWell(
-      onHighlightChanged: _setPressed,
-      onTap: widget.onTap == null
-          ? null
-          : () {
-              HapticFeedback.selectionClick();
-              widget.onTap!();
-            },
-      onLongPress: widget.onLongPress,
-      child: AnimatedScale(
-        scale: _pressed && !disableAnimations ? 0.985 : 1.0,
-        duration: OrbitMotion.duration(context, OrbitMotion.fast),
-        curve: OrbitMotion.emphasizedDecelerate,
-        child: content,
+    return OrbitPressable(
+      includeSemantics: false,
+      scale: 0.985,
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: content,
+    );
+  }
+}
+
+/// Shared inline error banner with live-region semantics for forms and flows.
+class CleanInlineError extends StatelessWidget {
+  const CleanInlineError({super.key, required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(OrbitSpacing.three),
+        decoration: BoxDecoration(
+          color: OrbitColors.danger.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(OrbitRadii.medium),
+          border: Border.all(color: OrbitColors.danger.withOpacity(0.24)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(
+              child: OrbitIcon(
+                OrbitGlyph.alert,
+                size: 18,
+                color: OrbitColors.danger,
+              ),
+            ),
+            const SizedBox(width: OrbitSpacing.two),
+            Expanded(
+              child: Text(
+                text,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodyMedium
+                    ?.copyWith(color: OrbitColors.danger),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Quiet empty state inside a [CleanGroupCard] with a monochrome 21dp glyph
+/// instead of a large tinted circle blob.
+class CleanEmptyCard extends StatelessWidget {
+  const CleanEmptyCard({
+    super.key,
+    this.glyph,
+    this.icon,
+    required this.title,
+    required this.body,
+    this.primaryLabel,
+    this.onPrimary,
+    this.primaryKey,
+    this.secondaryLabel,
+    this.onSecondary,
+    this.iconColor,
+  }) : assert(glyph != null || icon != null);
+
+  final OrbitGlyph? glyph;
+  final IconData? icon;
+  final String title;
+  final String body;
+  final String? primaryLabel;
+  final VoidCallback? onPrimary;
+  final Key? primaryKey;
+  final String? secondaryLabel;
+  final VoidCallback? onSecondary;
+  final Color? iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fg = iconColor ?? OrbitColors.textSecondary;
+    return Center(
+      child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.symmetric(
+          horizontal: OrbitSpacing.page,
+          vertical: OrbitSpacing.three,
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: CleanGroupCard(
+            dividers: false,
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+            children: [
+              Center(
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: OrbitColors.settingsSubtleButton,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: OrbitColors.settingsCardBorder),
+                  ),
+                  alignment: Alignment.center,
+                  child: glyph != null
+                      ? OrbitIcon(
+                          glyph!,
+                          size: CleanMetrics.glyphSize,
+                          color: fg,
+                        )
+                      : Icon(
+                          icon,
+                          size: CleanMetrics.glyphSize,
+                          color: fg,
+                        ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: OrbitColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                body,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontSize: 14,
+                  color: OrbitColors.textSecondary,
+                  height: 1.45,
+                ),
+              ),
+              if (primaryLabel != null || secondaryLabel != null) ...[
+                const SizedBox(height: 20),
+                Wrap(
+                  spacing: OrbitSpacing.two,
+                  runSpacing: OrbitSpacing.two,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    if (primaryLabel != null)
+                      FilledButton(
+                        key: primaryKey,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: OrbitColors.settingsCta,
+                          foregroundColor: OrbitColors.settingsCtaForeground,
+                          disabledBackgroundColor:
+                              OrbitColors.settingsSubtleButton,
+                          disabledForegroundColor: OrbitColors.textSecondary,
+                          shape: const StadiumBorder(),
+                          minimumSize: const Size(0, 48),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 22,
+                            vertical: 11,
+                          ),
+                        ),
+                        onPressed: onPrimary,
+                        child: Text(primaryLabel!),
+                      ),
+                    if (secondaryLabel != null)
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: OrbitColors.settingsSubtleButton,
+                          foregroundColor: OrbitColors.textPrimary,
+                          disabledForegroundColor: OrbitColors.textSecondary,
+                          side: BorderSide(
+                            color: OrbitColors.settingsCardBorder,
+                          ),
+                          shape: const StadiumBorder(),
+                          minimumSize: const Size(0, 48),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 11,
+                          ),
+                        ),
+                        onPressed: onSecondary,
+                        child: Text(secondaryLabel!),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Consistent calm pill search field matching [CleanGroupCard] surfaces.
+class CleanSearchField extends StatelessWidget {
+  const CleanSearchField({
+    super.key,
+    this.fieldKey,
+    this.clearKey,
+    required this.controller,
+    this.focusNode,
+    this.autofocus = false,
+    required this.hintText,
+    required this.hasQuery,
+    this.focused = false,
+    this.gradient,
+    required this.onChanged,
+    this.onSubmitted,
+    this.onClear,
+    this.clearTooltip,
+  });
+
+  final Key? fieldKey;
+  final Key? clearKey;
+  final TextEditingController controller;
+  final FocusNode? focusNode;
+  final bool autofocus;
+  final String hintText;
+  final bool hasQuery;
+  final bool focused;
+  final Gradient? gradient;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final VoidCallback? onClear;
+  final String? clearTooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AnimatedContainer(
+      duration: OrbitMotion.duration(context, OrbitMotion.fast),
+      constraints: const BoxConstraints(minHeight: 48),
+      padding: EdgeInsets.only(
+        left: 14,
+        right: hasQuery && onClear != null ? 0 : 14,
+      ),
+      decoration: BoxDecoration(
+        color: gradient == null ? OrbitColors.settingsCard : null,
+        gradient: gradient,
+        borderRadius: BorderRadius.circular(OrbitRadii.full),
+        border: Border.all(
+          color: focused
+              ? OrbitColors.settingsSegmentBorder
+              : gradient != null
+                  ? OrbitColors.accent.withOpacity(0.35)
+                  : OrbitColors.settingsCardBorder,
+        ),
+      ),
+      child: Row(
+        children: [
+          OrbitIcon(
+            OrbitGlyph.search,
+            size: 19,
+            color: OrbitColors.textSecondary,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              key: fieldKey,
+              controller: controller,
+              focusNode: focusNode,
+              autofocus: autofocus,
+              textInputAction: TextInputAction.search,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontSize: 15,
+                color: OrbitColors.textPrimary,
+              ),
+              decoration: InputDecoration(
+                hintText: hintText,
+                hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                  fontSize: 15,
+                  color: OrbitColors.textSecondary,
+                ),
+                isDense: true,
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(vertical: 11),
+              ),
+              onChanged: onChanged,
+              onSubmitted: onSubmitted,
+            ),
+          ),
+          if (hasQuery && onClear != null)
+            IconButton(
+              key: clearKey,
+              tooltip: clearTooltip ?? context.l10n.searchClearTooltip,
+              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+              padding: EdgeInsets.zero,
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                onClear!();
+              },
+              icon: OrbitIcon(
+                OrbitGlyph.close,
+                size: 17,
+                color: OrbitColors.textSecondary,
+              ),
+            ),
+        ],
       ),
     );
   }

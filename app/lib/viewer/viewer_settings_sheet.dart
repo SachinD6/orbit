@@ -53,7 +53,7 @@ class _ViewerSettingsSheetState extends State<ViewerSettingsSheet> {
         key: const ValueKey('viewer-settings-sheet'),
         padding: const EdgeInsets.fromLTRB(
           OrbitSpacing.four,
-          10,
+          OrbitSpacing.one,
           OrbitSpacing.four,
           OrbitSpacing.four,
         ),
@@ -61,17 +61,6 @@ class _ViewerSettingsSheetState extends State<ViewerSettingsSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: OrbitColors.textSecondary.withOpacity(0.4),
-                  borderRadius: BorderRadius.circular(OrbitRadii.full),
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
             Padding(
               padding: const EdgeInsets.only(left: 6),
               child: Text(

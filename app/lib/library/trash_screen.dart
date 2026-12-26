@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core_models/models.dart';
-import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/clean_surfaces.dart';
@@ -14,7 +13,7 @@ import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
-import 'category_screen.dart';
+import 'library_file_actions.dart' show vaultLocationFor;
 
 class TrashScreen extends ConsumerStatefulWidget {
   const TrashScreen({super.key});
@@ -37,25 +36,6 @@ class _TrashEntry {
   String get id => node.id;
   String get name => node.name;
   int get deletedMillis => node.deletedClock?.physicalMillis ?? 0;
-}
-
-String _trashLocationFor(
-  String? folderId,
-  Map<String, NodeRow> nodesById,
-  AppLocalizations l10n,
-) {
-  final parts = <String>[];
-  var current = folderId;
-  final seen = <String>{};
-  while (current != null && seen.add(current)) {
-    final node = nodesById[current];
-    if (node == null) break;
-    parts.insert(0, node.name);
-    current = node.parentId;
-  }
-  return parts.isEmpty
-      ? l10n.settingsVaultSection
-      : l10n.commonVaultPath(parts.join(' / '));
 }
 
 class _TrashScreenState extends ConsumerState<TrashScreen> {
@@ -106,7 +86,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
       for (final node in items)
         _TrashEntry(
           node: node,
-          location: _trashLocationFor(node.parentId, byId, l10n),
+          location: vaultLocationFor(node.parentId, byId, l10n),
           size: node.kind == NodeKind.fileNode ? sizes[node.id] : null,
         ),
     ];
@@ -203,8 +183,10 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                         OrbitSpacing.page + inset,
                         14,
                       ),
-                      child: SizedBox(
-                        height: CleanMetrics.headerHeight,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: CleanMetrics.headerHeight,
+                        ),
                         child: Stack(
                           alignment: Alignment.center,
                           children: [
@@ -283,7 +265,11 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                     ),
                     Expanded(
                       child: _loading
-                          ? const Center(child: OrbitLoadingBlock())
+                          ? const Center(
+                              child: OrbitLoadingBlock(
+                                key: ValueKey('trash-loading'),
+                              ),
+                            )
                           : _loadError != null
                               ? _errorBody(context)
                               : entries == null || entries.isEmpty
@@ -294,6 +280,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                                       body: l10n.trashEmptyBody,
                                     )
                                   : CustomScrollView(
+                                      key: const ValueKey('trash-content'),
                                       slivers: [
                                         SliverPadding(
                                           padding: EdgeInsets.fromLTRB(
@@ -332,32 +319,18 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                                             ),
                                           ),
                                         ),
-                                        SliverPadding(
+                                        CleanSliverList(
                                           padding: EdgeInsets.fromLTRB(
                                             OrbitSpacing.page + inset,
                                             0,
                                             OrbitSpacing.page + inset,
                                             36,
                                           ),
-                                          sliver: CleanSliverCard(
-                                            sliver: SliverList(
-                                              delegate:
-                                                  SliverChildBuilderDelegate(
-                                                (context, index) {
-                                                  if (index.isOdd) {
-                                                    return const CleanDivider(
-                                                      indent: 72,
-                                                    );
-                                                  }
-                                                  return _row(
-                                                    context,
-                                                    entries[index ~/ 2],
-                                                  );
-                                                },
-                                                childCount:
-                                                    entries.length * 2 - 1,
-                                              ),
-                                            ),
+                                          dividerIndent: 72,
+                                          itemCount: entries.length,
+                                          itemBuilder: (context, index) => _row(
+                                            context,
+                                            entries[index],
                                           ),
                                         ),
                                       ],
@@ -378,29 +351,33 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
     required bool emptyBusy,
     required bool batchBusy,
   }) {
-    return Material(
-      color: OrbitColors.settingsSubtleButton,
-      shape: CircleBorder(
-        side: BorderSide(color: OrbitColors.settingsCardBorder),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: IconButton(
-        key: const ValueKey('trash-empty'),
-        tooltip: l10n.trashEmptyAction,
-        constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-        padding: EdgeInsets.zero,
-        onPressed: emptyBusy || batchBusy ? null : _emptyTrash,
-        icon: emptyBusy
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : OrbitIcon(
-                OrbitGlyph.trash,
-                size: 20,
-                color: OrbitColors.textPrimary,
-              ),
+    return SizedBox(
+      width: 48,
+      height: 48,
+      child: Material(
+        color: OrbitColors.settingsSubtleButton,
+        shape: CircleBorder(
+          side: BorderSide(color: OrbitColors.settingsCardBorder),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: IconButton(
+          key: const ValueKey('trash-empty'),
+          tooltip: l10n.trashEmptyAction,
+          constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+          padding: EdgeInsets.zero,
+          onPressed: emptyBusy || batchBusy ? null : _emptyTrash,
+          icon: emptyBusy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : OrbitIcon(
+                  OrbitGlyph.trash,
+                  size: 20,
+                  color: OrbitColors.textPrimary,
+                ),
+        ),
       ),
     );
   }
@@ -408,7 +385,7 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
   Widget _errorBody(BuildContext context) {
     final l10n = context.l10n;
     return CleanEmptyCard(
-      key: const ValueKey('trash-error'),
+      key: const ValueKey('trash-error-view'),
       glyph: OrbitGlyph.alert,
       iconColor: OrbitColors.danger,
       title: l10n.trashLoadFailed,
@@ -488,16 +465,18 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
     final selected = _selected.contains(node.id);
     final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
     final busyAction = _busy[node.id];
-    final busy = busyAction != null || _batchBusy != null;
+    final emptyBusy = _busy.containsKey(_emptyBusyKey);
+    final busy = busyAction != null || _batchBusy != null || emptyBusy;
     final sizeLabel = folder
         ? l10n.commonFolder
         : (entry.size == null ? '—' : formatBytes(entry.size!));
     return Material(
+      key: ValueKey('trash-row-${node.id}'),
       type: MaterialType.transparency,
       child: Ink(
         color: selected ? OrbitColors.accentSoft : Colors.transparent,
         child: InkWell(
-          onLongPress: () => _toggleSelected(node.id),
+          onLongPress: busy ? null : () => _toggleSelected(node.id),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
               OrbitSpacing.two,
@@ -511,10 +490,14 @@ class _TrashScreenState extends ConsumerState<TrashScreen> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Checkbox(
-                      key: ValueKey('trash-check-${node.id}'),
-                      value: selected,
-                      onChanged: (_) => _toggleSelected(node.id),
+                    Semantics(
+                      label: node.name,
+                      child: Checkbox(
+                        key: ValueKey('trash-check-${node.id}'),
+                        value: selected,
+                        onChanged:
+                            busy ? null : (_) => _toggleSelected(node.id),
+                      ),
                     ),
                     const SizedBox(width: OrbitSpacing.one),
                     if (folder)

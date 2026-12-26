@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
-import '../ui/motion.dart';
+import '../ui/components.dart';
 import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 
@@ -28,7 +28,7 @@ class SelectionAction {
 
 /// Bottom contextual action dock shared by Library and Category selection mode.
 /// Floating pill with the three primary actions, the rest behind More.
-class FileSelectionBar extends StatelessWidget {
+class FileSelectionBar extends StatefulWidget {
   const FileSelectionBar({
     super.key,
     required this.actions,
@@ -37,6 +37,33 @@ class FileSelectionBar extends StatelessWidget {
 
   final List<SelectionAction> actions;
   final Key? busyKey;
+
+  @override
+  State<FileSelectionBar> createState() => _FileSelectionBarState();
+}
+
+class _FileSelectionBarState extends State<FileSelectionBar> {
+  late final ValueNotifier<Key?> _busyKeyNotifier;
+
+  @override
+  void initState() {
+    super.initState();
+    _busyKeyNotifier = ValueNotifier<Key?>(widget.busyKey);
+  }
+
+  @override
+  void didUpdateWidget(covariant FileSelectionBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.busyKey != widget.busyKey) {
+      _busyKeyNotifier.value = widget.busyKey;
+    }
+  }
+
+  @override
+  void dispose() {
+    _busyKeyNotifier.dispose();
+    super.dispose();
+  }
 
   static bool _isPrimary(SelectionAction action) {
     final key = action.key;
@@ -69,93 +96,96 @@ class FileSelectionBar extends StatelessWidget {
             constraints: BoxConstraints(
               maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.75,
             ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: OrbitColors.settingsDivider,
-                        borderRadius: BorderRadius.circular(2),
+            child: ValueListenableBuilder<Key?>(
+              valueListenable: _busyKeyNotifier,
+              builder: (context, currentBusyKey, _) => SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: OrbitColors.settingsDivider,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  for (final action in overflow)
-                    InkWell(
-                      key: action.key,
-                      borderRadius: BorderRadius.circular(OrbitRadii.medium),
-                      onTap: busyKey != null
-                          ? null
-                          : () {
-                              Navigator.of(sheetContext).pop();
-                              if (action.danger) {
-                                HapticFeedback.mediumImpact();
-                              } else {
-                                HapticFeedback.selectionClick();
-                              }
-                              action.onTap();
-                            },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 14,
-                        ),
-                        child: Row(
-                          children: [
-                            if (action.key == busyKey)
-                              SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                    const SizedBox(height: 12),
+                    for (final action in overflow)
+                      InkWell(
+                        key: action.key,
+                        borderRadius: BorderRadius.circular(OrbitRadii.medium),
+                        onTap: currentBusyKey != null
+                            ? null
+                            : () {
+                                Navigator.of(sheetContext).pop();
+                                if (action.danger) {
+                                  HapticFeedback.mediumImpact();
+                                } else {
+                                  HapticFeedback.selectionClick();
+                                }
+                                action.onTap();
+                              },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 14,
+                          ),
+                          child: Row(
+                            children: [
+                              if (action.key == currentBusyKey)
+                                SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: action.danger
+                                        ? OrbitColors.danger
+                                        : OrbitColors.textPrimary,
+                                  ),
+                                )
+                              else if (action.glyph != null)
+                                OrbitIcon(
+                                  action.glyph!,
+                                  size: 22,
+                                  color: action.danger
+                                      ? OrbitColors.danger
+                                      : OrbitColors.textPrimary,
+                                  filled: action.filledGlyph,
+                                )
+                              else
+                                Icon(
+                                  action.icon,
+                                  size: 22,
                                   color: action.danger
                                       ? OrbitColors.danger
                                       : OrbitColors.textPrimary,
                                 ),
-                              )
-                            else if (action.glyph != null)
-                              OrbitIcon(
-                                action.glyph!,
-                                size: 22,
-                                color: action.danger
-                                    ? OrbitColors.danger
-                                    : OrbitColors.textPrimary,
-                                filled: action.filledGlyph,
-                              )
-                            else
-                              Icon(
-                                action.icon,
-                                size: 22,
-                                color: action.danger
-                                    ? OrbitColors.danger
-                                    : OrbitColors.textPrimary,
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: Text(
+                                  action.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodyLarge
+                                      ?.copyWith(
+                                        color: action.danger
+                                            ? OrbitColors.danger
+                                            : OrbitColors.textPrimary,
+                                      ),
+                                ),
                               ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Text(
-                                action.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(sheetContext)
-                                    .textTheme
-                                    .bodyLarge
-                                    ?.copyWith(
-                                      color: action.danger
-                                          ? OrbitColors.danger
-                                          : OrbitColors.textPrimary,
-                                    ),
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -166,12 +196,16 @@ class FileSelectionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final actions = widget.actions;
+    final busyKey = widget.busyKey;
     final primary = actions.where(_isPrimary).toList()
       ..sort((a, b) => _primaryRank(a).compareTo(_primaryRank(b)));
     final overflow = [
       for (final action in actions)
         if (!_isPrimary(action)) action,
     ];
+    final overflowBusy =
+        busyKey != null && overflow.any((action) => action.key == busyKey);
     final l10n = context.l10n;
     return Material(
       key: const ValueKey('selection-bar'),
@@ -222,7 +256,9 @@ class FileSelectionBar extends StatelessWidget {
                           onTap: () => _openOverflow(context, overflow),
                         ),
                         busy: false,
-                        enabled: true,
+                        // Allow opening More when an overflow action itself is
+                        // busy so its spinner row remains inspectable.
+                        enabled: busyKey == null || overflowBusy,
                       ),
                     ),
                 ],
@@ -235,7 +271,7 @@ class FileSelectionBar extends StatelessWidget {
   }
 }
 
-class _ActionButton extends StatefulWidget {
+class _ActionButton extends StatelessWidget {
   const _ActionButton({
     required this.action,
     required this.busy,
@@ -246,28 +282,20 @@ class _ActionButton extends StatefulWidget {
   final bool busy;
   final bool enabled;
 
-  @override
-  State<_ActionButton> createState() => _ActionButtonState();
-}
-
-class _ActionButtonState extends State<_ActionButton> {
-  var _pressed = false;
-
   void _handleTap() {
-    if (!widget.enabled || widget.busy) return;
-    if (widget.action.danger) {
+    if (!enabled || busy) return;
+    if (action.danger) {
       HapticFeedback.mediumImpact();
     } else {
       HapticFeedback.selectionClick();
     }
-    widget.action.onTap();
+    action.onTap();
   }
 
   @override
   Widget build(BuildContext context) {
-    final action = widget.action;
     final color = action.danger ? OrbitColors.danger : OrbitColors.textPrimary;
-    final enabled = widget.enabled && !widget.busy;
+    final interactive = enabled && !busy;
     final radius = BorderRadius.circular(OrbitRadii.medium);
     final labelStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
           color: color,
@@ -277,69 +305,58 @@ class _ActionButtonState extends State<_ActionButton> {
         );
     return Semantics(
       button: true,
-      enabled: enabled,
+      enabled: interactive,
       label: action.label,
-      onTap: enabled ? _handleTap : null,
+      onTap: interactive ? _handleTap : null,
       excludeSemantics: true,
-      child: AnimatedScale(
-        scale: _pressed && enabled ? 0.96 : 1.0,
-        duration: OrbitMotion.duration(context, OrbitMotion.fast),
-        curve: OrbitMotion.emphasizedDecelerate,
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: radius,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            key: action.key,
-            borderRadius: radius,
-            onTap: enabled ? _handleTap : null,
-            onHighlightChanged: (value) {
-              if (_pressed == value) return;
-              setState(() => _pressed = value);
-            },
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                minWidth: 64,
-                maxWidth: 132,
-                minHeight: 54,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: OrbitSpacing.two,
-                  vertical: OrbitSpacing.one + 2,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (widget.busy)
-                      SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: color,
-                        ),
-                      )
-                    else if (action.glyph != null)
-                      OrbitIcon(
-                        action.glyph!,
-                        size: 20,
-                        color: color,
-                        filled: action.filledGlyph,
-                      )
-                    else
-                      Icon(action.icon, size: 20, color: color),
-                    const SizedBox(height: 4),
-                    Text(
-                      action.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: labelStyle,
+      child: OrbitPressable(
+        key: action.key,
+        includeSemantics: false,
+        haptic: false,
+        scale: 0.96,
+        borderRadius: radius,
+        onTap: interactive ? _handleTap : null,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minWidth: 64,
+            maxWidth: 132,
+            minHeight: 54,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: OrbitSpacing.two,
+              vertical: OrbitSpacing.one + 2,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (busy)
+                  SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: color,
                     ),
-                  ],
+                  )
+                else if (action.glyph != null)
+                  OrbitIcon(
+                    action.glyph!,
+                    size: 20,
+                    color: color,
+                    filled: action.filledGlyph,
+                  )
+                else
+                  Icon(action.icon, size: 20, color: color),
+                const SizedBox(height: 4),
+                Text(
+                  action.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: labelStyle,
                 ),
-              ),
+              ],
             ),
           ),
         ),

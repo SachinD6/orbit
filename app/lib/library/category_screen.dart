@@ -8,6 +8,7 @@ import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/clean_surfaces.dart';
+import '../ui/clean_timeline.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
 import '../ui/motion.dart';
@@ -107,14 +108,19 @@ class _CategoryScreenState extends State<CategoryScreen> {
   void _goTo(int i) {
     if (i == _page || i < 0 || i >= _photoFilters.length) return;
     HapticFeedback.selectionClick();
-    _controller.animateToPage(
-      i,
-      duration: OrbitMotion.duration(
-        context,
-        const Duration(milliseconds: 320),
-      ),
-      curve: OrbitMotion.emphasizedDecelerate,
+    final duration = OrbitMotion.duration(
+      context,
+      const Duration(milliseconds: 320),
     );
+    if (duration == Duration.zero) {
+      _controller.jumpToPage(i);
+    } else {
+      _controller.animateToPage(
+        i,
+        duration: duration,
+        curve: OrbitMotion.emphasizedDecelerate,
+      );
+    }
   }
 
   @override
@@ -127,6 +133,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
         top: false,
         child: PageView.builder(
           controller: _controller,
+          physics: _selecting ? const NeverScrollableScrollPhysics() : null,
           itemCount: _photoFilters.length,
           onPageChanged: (i) {
             HapticFeedback.selectionClick();
@@ -212,56 +219,70 @@ class _PhotoFilterPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, _) {
-        final pos = controller.hasClients
-            ? (controller.page ?? page.toDouble())
-            : page.toDouble();
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
-          child: Container(
-            decoration: BoxDecoration(
-              color: OrbitColors.settingsCard,
-              borderRadius: BorderRadius.circular(OrbitRadii.nav),
-              border: Border.all(color: OrbitColors.settingsCardBorder),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black
-                      .withOpacity(OrbitColors.isDark ? 0.45 : 0.06),
-                  blurRadius: 20,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: SizedBox(
-              height: 72,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    const weights = [2, 2, 3, 2, 2];
-                    const totalWeight = 11.0;
-                    const targets = [0, 1, 2, 4, 3];
-                    final fullW = constraints.maxWidth;
-
-                    final segLeft = <double>[];
-                    final segWidth = <double>[];
-                    var cursor = 0.0;
-                    for (final w in weights) {
-                      final width = fullW * (w / totalWeight);
-                      segLeft.add(cursor);
-                      segWidth.add(width);
-                      cursor += width;
-                    }
-
+    final labels = <String>[
+      for (final filter in _pillFilters) localizedFilterLabel(filter, l10n),
+      l10n.viewerMoreTooltip,
+    ];
+    final glyphs = <OrbitGlyph>[
+      for (final filter in _pillFilters) filterGlyph(filter),
+      OrbitGlyph.menu,
+    ];
+    final keys = <Key>[
+      for (final filter in _pillFilters)
+        ValueKey('timeline-tab-${filter.name}'),
+      const ValueKey('photo-filter-menu'),
+    ];
+    final audioIndex = _photoFilters.indexOf(FileFilter.audio);
+    final targets = <int>[..._pillTargets, audioIndex];
+    const weights = [2, 2, 3, 2, 2];
+    const totalWeight = 11.0;
+    final boxDecoration = BoxDecoration(
+      color: OrbitColors.settingsCard,
+      borderRadius: BorderRadius.circular(OrbitRadii.nav),
+      border: Border.all(color: OrbitColors.settingsCardBorder),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withOpacity(OrbitColors.isDark ? 0.45 : 0.06),
+          blurRadius: 20,
+          offset: const Offset(0, 6),
+        ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+      child: Container(
+        decoration: boxDecoration,
+        clipBehavior: Clip.antiAlias,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 72),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final fullW = constraints.maxWidth;
+                final segLeft = <double>[];
+                final segWidth = <double>[];
+                var cursor = 0.0;
+                for (final w in weights) {
+                  final width = fullW * (w / totalWeight);
+                  segLeft.add(cursor);
+                  segWidth.add(width);
+                  cursor += width;
+                }
+                final highlightTargets = [0, 1, 2, 4, 3];
+                return AnimatedBuilder(
+                  animation: controller,
+                  builder: (context, _) {
+                    final pos = controller.hasClients &&
+                            controller.position.hasContentDimensions
+                        ? (controller.page ?? page.toDouble())
+                        : page.toDouble();
                     var wSum = 0.0;
                     var left = 0.0;
                     var width = 0.0;
-                    for (var i = 0; i < targets.length; i++) {
-                      final weight =
-                          (1 - (pos - targets[i]).abs()).clamp(0.0, 1.0);
+                    for (var i = 0; i < highlightTargets.length; i++) {
+                      final weight = (1 - (pos - highlightTargets[i]).abs())
+                          .clamp(0.0, 1.0);
                       if (weight <= 0) continue;
                       left += segLeft[i] * weight;
                       width += segWidth[i] * weight;
@@ -272,7 +293,6 @@ class _PhotoFilterPill extends StatelessWidget {
                       left /= wSum;
                       width /= wSum;
                     }
-
                     return Stack(
                       alignment: Alignment.centerLeft,
                       children: [
@@ -295,63 +315,32 @@ class _PhotoFilterPill extends StatelessWidget {
                           ),
                         Row(
                           children: [
-                            for (var i = 0; i < _pillFilters.length; i++)
+                            for (var i = 0; i < labels.length; i++)
                               Flexible(
                                 flex: weights[i],
-                                child: _segment(
+                                child: _chip(
                                   context,
-                                  l10n,
-                                  filter: _pillFilters[i],
-                                  target: _pillTargets[i],
+                                  label: labels[i],
+                                  glyph: glyphs[i],
+                                  target: targets[i],
                                   pos: pos,
+                                  semanticsKey: keys[i],
+                                  onTap: i < _pillFilters.length
+                                      ? () => onSelect(_pillTargets[i])
+                                      : () => _openMenu(context),
                                 ),
                               ),
-                            Flexible(
-                              flex: weights[4],
-                              child: _menuSegment(context, l10n, pos),
-                            ),
                           ],
                         ),
                       ],
                     );
                   },
-                ),
-              ),
+                );
+              },
             ),
           ),
-        );
-      },
-    );
-  }
-
-  Widget _segment(
-    BuildContext context,
-    AppLocalizations l10n, {
-    required FileFilter filter,
-    required int target,
-    required double pos,
-  }) {
-    final label = localizedFilterLabel(filter, l10n);
-    return _chip(
-      context,
-      label: label,
-      glyph: filterGlyph(filter),
-      target: target,
-      pos: pos,
-      semanticsKey: ValueKey('timeline-tab-${filter.name}'),
-      onTap: () => onSelect(target),
-    );
-  }
-
-  Widget _menuSegment(BuildContext context, AppLocalizations l10n, double pos) {
-    return _chip(
-      context,
-      label: l10n.viewerMoreTooltip,
-      glyph: OrbitGlyph.menu,
-      target: _photoFilters.indexOf(FileFilter.audio),
-      pos: pos,
-      semanticsKey: const ValueKey('photo-filter-menu'),
-      onTap: () => _openMenu(context),
+        ),
+      ),
     );
   }
 
@@ -375,41 +364,40 @@ class _PhotoFilterPill extends StatelessWidget {
         customBorder: const StadiumBorder(),
         onTap: onTap,
         child: Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Transform.scale(
-                  scale: 1.0 + 0.08 * t,
-                  child: OrbitIcon(
-                    glyph,
-                    size: 24,
-                    filled: t > 0.5,
-                    color: color,
+          heightFactor: 1.0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 72),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Transform.scale(
+                    scale: 1.0 + 0.08 * t,
+                    child: OrbitIcon(
+                      glyph,
+                      size: 24,
+                      filled: t > 0.5,
+                      color: color,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  softWrap: false,
-                  textAlign: TextAlign.center,
-                  textScaler: TextScaler.linear(
-                    MediaQuery.textScalerOf(context)
-                        .scale(1.0)
-                        .clamp(1.0, 1.3)
-                        .toDouble(),
+                  const SizedBox(height: 2),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    softWrap: false,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: color,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.1,
+                        ),
                   ),
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: color,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.1,
-                      ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -524,8 +512,8 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   final _scrollController = ScrollController();
   final _headerKeys = <String, GlobalKey>{};
+  final _collapsed = ValueNotifier<bool>(false);
   static const _heroExtent = 230.0;
-  var _snapping = false;
   var _grid = true;
   StreamSubscription<Set<String>>? _hiddenSub;
   StreamSubscription<Set<String>>? _favoriteSub;
@@ -534,6 +522,8 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
   final Set<String> _selected = {};
   Key? _selectionBusyKey;
   var _selectionActionInFlight = false;
+  var _actionMenuInFlight = false;
+  String? _busyNodeId;
   var _selecting = false;
   var _isDragging = false;
 
@@ -541,6 +531,14 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
 
   GlobalKey _headerKeyFor(String label) =>
       _headerKeys.putIfAbsent(label, GlobalKey.new);
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final collapsed = _scrollController.offset >= _heroExtent - 24;
+    if (_collapsed.value != collapsed) {
+      _collapsed.value = collapsed;
+    }
+  }
 
   void _toggleSection(List<CategoryFileEntry> entries) {
     HapticFeedback.selectionClick();
@@ -559,6 +557,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     final db = ref.read(databaseProvider);
     _hiddenSub = db.watchHiddenIds().listen((ids) {
       if (!mounted) return;
@@ -568,16 +567,22 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
       });
     });
     _favoriteSub = db.watchFavoriteIds().listen((ids) {
-      if (mounted) setState(() => _favoriteIds = ids);
+      if (!mounted) return;
+      if (_selecting) {
+        setState(() => _favoriteIds = ids);
+      } else {
+        _favoriteIds = ids;
+      }
     });
   }
 
   @override
   void dispose() {
+    _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
+    _collapsed.dispose();
     _hiddenSub?.cancel();
     _favoriteSub?.cancel();
-    if (_selecting) widget.onSelectionChanged(false);
     super.dispose();
   }
 
@@ -614,8 +619,28 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
   Widget build(BuildContext context) {
     Theme.of(context);
     final l10n = context.l10n;
+    ref.listen<AsyncValue<List<CategoryFileEntry>>>(
+      _categoryFilesProvider(widget.filter),
+      (_, next) {
+        final rows = next.valueOrNull;
+        if (rows == null || _selected.isEmpty) return;
+        final liveIds = {for (final entry in rows) entry.row.id};
+        if (_selected.any((id) => !liveIds.contains(id))) {
+          setState(() => _selected.removeWhere((id) => !liveIds.contains(id)));
+        }
+      },
+    );
     final files = ref.watch(_categoryFilesProvider(widget.filter));
-    final settings = ref.watch(libraryViewProvider);
+    final sortPrefs = ref.watch(
+      libraryViewProvider.select(
+        (s) => (s.sortField, s.ascending, s.foldersFirst),
+      ),
+    );
+    final settings = LibraryViewSettings(
+      sortField: sortPrefs.$1,
+      ascending: sortPrefs.$2,
+      foldersFirst: sortPrefs.$3,
+    );
     final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
     final rawEntries = files.hasError ? null : files.valueOrNull;
     final entries = rawEntries == null
@@ -643,6 +668,9 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
           ),
         ),
     ];
+    final titleText = _selecting
+        ? l10n.selectionCount(_selected.length)
+        : localizedFilterLabel(widget.filter, l10n);
     return PopScope(
       canPop: !_selecting,
       onPopInvokedWithResult: (didPop, _) {
@@ -683,27 +711,9 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
                   },
                   child: LayoutBuilder(
                     builder: (context, constraints) =>
-                        NotificationListener<ScrollEndNotification>(
-                      onNotification: (notification) {
-                        if (_snapping ||
-                            !_scrollController.hasClients ||
-                            MediaQuery.of(context).disableAnimations) {
-                          return false;
-                        }
-                        if (notification.depth != 0) return false;
-                        final offset = _scrollController.offset;
-                        if (offset <= 0 || offset >= _heroExtent) return false;
-                        final target = offset >= 48 ? _heroExtent : 0.0;
-                        _snapping = true;
-                        _scrollController
-                            .animateTo(
-                              target,
-                              duration: const Duration(milliseconds: 240),
-                              curve: orbitSamsungCurve,
-                            )
-                            .whenComplete(() => _snapping = false);
-                        return false;
-                      },
+                        OrbitExpandableHeaderSnap(
+                      controller: _scrollController,
+                      collapseExtent: _heroExtent,
                       child: CustomScrollView(
                         controller: _scrollController,
                         slivers: [
@@ -711,23 +721,21 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
                             child: SizedBox(
                               height: _heroExtent,
                               child: Center(
-                                child: Semantics(
-                                  header: true,
-                                  child: Text(
-                                    _selecting
-                                        ? l10n.selectionCount(
-                                            _selected.length,
-                                          )
-                                        : localizedFilterLabel(
-                                            widget.filter,
-                                            l10n,
-                                          ),
-                                    key: const ValueKey('category-title'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.center,
-                                    style: cleanTitleStyle(context)
-                                        ?.copyWith(fontSize: 42),
+                                child: ValueListenableBuilder<bool>(
+                                  valueListenable: _collapsed,
+                                  builder: (context, collapsed, _) => Semantics(
+                                    header: true,
+                                    child: Text(
+                                      titleText,
+                                      key: collapsed
+                                          ? null
+                                          : const ValueKey('category-title'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: cleanTitleStyle(context)
+                                          ?.copyWith(fontSize: 42),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -751,6 +759,26 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
                                   color: OrbitColors.textPrimary,
                                 ),
                                 onPressed: _endSelection,
+                              ),
+                              title: ValueListenableBuilder<bool>(
+                                valueListenable: _collapsed,
+                                builder: (context, collapsed, _) {
+                                  if (!collapsed) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Semantics(
+                                    header: true,
+                                    child: Text(
+                                      titleText,
+                                      key: const ValueKey('category-title'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: orbitTabularStyle(
+                                        cleanTitleStyle(context),
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
                               actions: [
                                 TextButton(
@@ -786,6 +814,24 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
                                 ),
                                 onPressed: () =>
                                     Navigator.of(context).maybePop(),
+                              ),
+                              title: ValueListenableBuilder<bool>(
+                                valueListenable: _collapsed,
+                                builder: (context, collapsed, _) {
+                                  if (!collapsed) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Semantics(
+                                    header: true,
+                                    child: Text(
+                                      titleText,
+                                      key: const ValueKey('category-title'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: cleanTitleStyle(context),
+                                    ),
+                                  );
+                                },
                               ),
                               actions: [
                                 IconButton(
@@ -905,7 +951,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
       SelectionAction(
         key: const ValueKey('selection-favorite'),
         icon: allFavorite ? Icons.star_rounded : Icons.star_border_rounded,
-        glyph: OrbitGlyph.heart,
+        glyph: OrbitGlyph.star,
         filledGlyph: allFavorite,
         label: l10n.actionFavorite,
         onTap: () => _favoriteSelection(rows, allFavorite),
@@ -919,8 +965,8 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
       ),
       SelectionAction(
         key: const ValueKey('selection-compress'),
-        icon: Icons.archive_outlined,
-        glyph: OrbitGlyph.archive,
+        icon: Icons.create_new_folder_outlined,
+        glyph: OrbitGlyph.folderPlus,
         label: l10n.actionCompress,
         onTap: () => _compressSelection(rows),
       ),
@@ -1111,16 +1157,26 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
   }
 
   Future<void> _openActions(CategoryFileEntry entry) async {
+    if (_actionMenuInFlight) return;
+    _actionMenuInFlight = true;
     final row = entry.row;
-    await openNodeActionSheet(
-      context: context,
-      ref: ref,
-      messenger: _messenger,
-      row: row,
-      size: entry.size,
-      archiveParentId: row.parentId,
-      loadThumbnail: ref.read(vaultServiceProvider).thumbnailEntryFor,
-    );
+    try {
+      await openNodeActionSheet(
+        context: context,
+        ref: ref,
+        messenger: _messenger,
+        row: row,
+        size: entry.size,
+        archiveParentId: row.parentId,
+        loadThumbnail: ref.read(vaultServiceProvider).thumbnailEntryFor,
+        onBusy: (busy) {
+          if (!mounted) return;
+          setState(() => _busyNodeId = busy ? row.id : null);
+        },
+      );
+    } finally {
+      _actionMenuInFlight = false;
+    }
   }
 
   Widget _viewToggle() {
@@ -1152,7 +1208,9 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
         SliverFillRemaining(
           hasScrollBody: false,
           child: CleanEmptyCard(
+            key: const ValueKey('category-error'),
             glyph: OrbitGlyph.alert,
+            iconColor: OrbitColors.danger,
             title: l10n.categoryLoadFailedTitle,
             body: l10n.categoryLoadFailedBody,
             primaryLabel: l10n.actionTryAgain,
@@ -1226,10 +1284,12 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
             : width >= 340
                 ? 4
                 : 3;
+    const spacing = 1.0;
+    final tileSize = (width - (columns - 1) * spacing) / columns;
     return [
       for (final group in groups) ...[
         _sectionHeader(context, group),
-        _gridSliver(group, columns, loadThumbnail),
+        _gridSliver(group, columns, tileSize, spacing, loadThumbnail),
       ],
     ];
   }
@@ -1237,13 +1297,15 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
   Widget _gridSliver(
     CategoryDateGroup group,
     int columns,
+    double tileSize,
+    double spacing,
     ThumbnailLoader loadThumbnail,
   ) {
     return SliverGrid(
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: columns,
-        mainAxisSpacing: 1,
-        crossAxisSpacing: 1,
+        mainAxisSpacing: spacing,
+        crossAxisSpacing: spacing,
         childAspectRatio: 1,
       ),
       delegate: SliverChildBuilderDelegate(
@@ -1254,6 +1316,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
             nodeId: entry.row.id,
             name: entry.row.name,
             bytes: entry.size,
+            tileSize: tileSize,
             isVideo: matchesFileFilter(entry.row.name, FileFilter.videos),
             loadThumbnail: loadThumbnail,
             heroTag: 'category-${entry.row.id}',
@@ -1287,15 +1350,22 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
   }
 
   Widget _rowMenuButton(CategoryFileEntry entry) {
+    final busy = _busyNodeId == entry.row.id;
     return IconButton(
       key: ValueKey('menu-${entry.row.id}'),
       tooltip: context.l10n.libraryMoreActionsTooltip(entry.row.name),
-      icon: OrbitIcon(
-        OrbitGlyph.more,
-        size: 19,
-        color: OrbitColors.textSecondary,
-      ),
-      onPressed: () => _openActions(entry),
+      icon: busy
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : OrbitIcon(
+              OrbitGlyph.more,
+              size: 19,
+              color: OrbitColors.textSecondary,
+            ),
+      onPressed: busy ? null : () => _openActions(entry),
     );
   }
 
@@ -1307,29 +1377,19 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
     return [
       for (final group in groups) ...[
         _sectionHeader(context, group),
-        SliverPadding(
+        CleanSliverList(
           padding: const EdgeInsets.fromLTRB(
             OrbitSpacing.page,
             0,
             OrbitSpacing.page,
             OrbitSpacing.three,
           ),
-          sliver: CleanSliverCard(
-            sliver: SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  if (index.isOdd) {
-                    return const CleanDivider(indent: 74);
-                  }
-                  return _listRow(
-                    context,
-                    group.entries[index ~/ 2],
-                    loadThumbnail,
-                  );
-                },
-                childCount: group.entries.length * 2 - 1,
-              ),
-            ),
+          dividerIndent: 74,
+          itemCount: group.entries.length,
+          itemBuilder: (context, index) => _listRow(
+            context,
+            group.entries[index],
+            loadThumbnail,
           ),
         ),
       ],
@@ -1376,91 +1436,96 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
         ],
       );
     }
-    return Material(
-      type: MaterialType.transparency,
-      child: Ink(
-        color: selected ? OrbitColors.accentSoft : Colors.transparent,
-        child: InkWell(
-          key: ValueKey('category-item-${row.id}'),
-          onTap: () => _onEntryTap(entry),
-          onLongPress: () => _enterSelection(row),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minHeight: CleanMetrics.rowMinHeight + 2,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                CleanMetrics.rowHorizontalPadding - 2,
-                10,
-                OrbitSpacing.two,
-                10,
+    return Semantics(
+      key: ValueKey('category-item-${row.id}'),
+      selected: selected,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Ink(
+          color: selected ? OrbitColors.accentSoft : Colors.transparent,
+          child: InkWell(
+            onTap: () => _onEntryTap(entry),
+            onLongPress: () => _enterSelection(row),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: CleanMetrics.rowMinHeight + 2,
               ),
-              child: Row(
-                children: [
-                  if (_selecting) ...[
-                    TimelineSelectionCheck(
-                      key: ValueKey('select-check-${row.id}'),
-                      selected: selected,
-                    ),
-                    const SizedBox(width: OrbitSpacing.two),
-                  ],
-                  thumb,
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          row.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.titleMedium?.copyWith(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w500,
-                                    color: OrbitColors.textPrimary,
-                                    height: 1.3,
-                                  ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _meta(entry),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: orbitTabularStyle(
-                            Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  color: OrbitColors.textSecondary,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  CleanMetrics.rowHorizontalPadding - 2,
+                  10,
+                  OrbitSpacing.two,
+                  10,
+                ),
+                child: Row(
+                  children: [
+                    if (_selecting) ...[
+                      TimelineSelectionCheck(
+                        key: ValueKey('select-check-${row.id}'),
+                        selected: selected,
+                      ),
+                      const SizedBox(width: OrbitSpacing.two),
+                    ],
+                    thumb,
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            row.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w500,
+                                  color: OrbitColors.textPrimary,
+                                  height: 1.3,
                                 ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (isAudio) ...[
-                    const SizedBox(width: OrbitSpacing.two),
-                    ExcludeSemantics(
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: OrbitColors.settingsSubtleButton,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: OrbitColors.settingsCardBorder,
+                          const SizedBox(height: 2),
+                          Text(
+                            _meta(entry),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: orbitTabularStyle(
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: OrbitColors.textSecondary,
+                                  ),
+                            ),
                           ),
-                        ),
-                        alignment: Alignment.center,
-                        child: OrbitIcon(
-                          OrbitGlyph.play,
-                          size: 16,
-                          color: OrbitColors.textPrimary,
-                        ),
+                        ],
                       ),
                     ),
+                    if (isAudio) ...[
+                      const SizedBox(width: OrbitSpacing.two),
+                      ExcludeSemantics(
+                        child: Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: OrbitColors.settingsSubtleButton,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: OrbitColors.settingsCardBorder,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: OrbitIcon(
+                            OrbitGlyph.play,
+                            size: 16,
+                            color: OrbitColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (!_selecting) _rowMenuButton(entry),
                   ],
-                  if (!_selecting) _rowMenuButton(entry),
-                ],
+                ),
               ),
             ),
           ),
@@ -1499,642 +1564,6 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
           initialIndex: initialIndex,
           heroTag: tapped >= 0 ? 'category-${row.id}' : null,
         ),
-      ),
-    );
-  }
-}
-
-/// Time label for a row under a dated section heading.
-String timelineTimeLabel(int millis, AppLocalizations l10n) {
-  final time = DateTime.fromMillisecondsSinceEpoch(millis);
-  final now = DateTime.now();
-  final sameDay =
-      time.year == now.year && time.month == now.month && time.day == now.day;
-  return sameDay ? formatClock(time) : relativeDate(millis, l10n: l10n);
-}
-
-/// Height for the compact pinned date header, growing with text scale.
-double timelineDateHeaderExtent(BuildContext context) {
-  final scaled = MediaQuery.textScalerOf(context).scale(20);
-  return (scaled * 1.35 + 20).clamp(60.0, 120.0).toDouble();
-}
-
-/// Pinned, compact date heading shared by the Recent and Category timelines.
-SliverPersistentHeader buildTimelineDateHeader({
-  required GlobalKey headerKey,
-  required String label,
-  required Key textKey,
-  required bool allSelected,
-  required bool selecting,
-  required VoidCallback onToggle,
-  required double extent,
-}) {
-  return SliverPersistentHeader(
-    pinned: true,
-    delegate: _TimelineDateHeaderDelegate(
-      headerKey: headerKey,
-      label: label,
-      textKey: textKey,
-      allSelected: allSelected,
-      selecting: selecting,
-      onToggle: onToggle,
-      extent: extent,
-    ),
-  );
-}
-
-class _TimelineDateHeaderDelegate extends SliverPersistentHeaderDelegate {
-  const _TimelineDateHeaderDelegate({
-    required this.headerKey,
-    required this.label,
-    required this.textKey,
-    required this.allSelected,
-    required this.selecting,
-    required this.onToggle,
-    required this.extent,
-  });
-
-  final GlobalKey headerKey;
-  final String label;
-  final Key textKey;
-  final bool allSelected;
-  final bool selecting;
-  final VoidCallback onToggle;
-  final double extent;
-
-  @override
-  double get minExtent => extent;
-
-  @override
-  double get maxExtent => extent;
-
-  @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
-    final theme = Theme.of(context);
-    final l10n = context.l10n;
-    return SizedBox.expand(
-      key: headerKey,
-      child: Semantics(
-        header: true,
-        child: ColoredBox(
-          color: OrbitColors.settingsBackground,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: overlapsContent
-                  ? Border(
-                      bottom: BorderSide(color: OrbitColors.settingsDivider),
-                    )
-                  : null,
-            ),
-            child: Padding(
-              padding: const EdgeInsetsDirectional.only(
-                start: OrbitSpacing.page,
-                end: OrbitSpacing.one,
-              ),
-              child: Row(
-                children: [
-                  if (selecting)
-                    IconButton(
-                      key: ValueKey('section-select-$label'),
-                      tooltip: l10n.actionSelectAll,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(
-                        width: 48,
-                        height: 48,
-                      ),
-                      onPressed: onToggle,
-                      icon: TimelineSelectionCheck(
-                        selected: allSelected,
-                        overMedia: true,
-                        size: 22,
-                      ),
-                    ),
-                  Expanded(
-                    child: Text(
-                      label,
-                      key: textKey,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontSize: 15.5,
-                        height: 1.25,
-                        fontWeight: FontWeight.w600,
-                        color: OrbitColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  bool shouldRebuild(covariant _TimelineDateHeaderDelegate oldDelegate) =>
-      oldDelegate.headerKey != headerKey ||
-      oldDelegate.label != label ||
-      oldDelegate.textKey != textKey ||
-      oldDelegate.allSelected != allSelected ||
-      oldDelegate.selecting != selecting ||
-      oldDelegate.onToggle != onToggle ||
-      oldDelegate.extent != extent;
-}
-
-/// Circle check indicator used for section, row and tile selection.
-class TimelineSelectionCheck extends StatelessWidget {
-  const TimelineSelectionCheck({
-    super.key,
-    required this.selected,
-    this.size = 22,
-    this.overMedia = false,
-  });
-
-  final bool selected;
-  final double size;
-  final bool overMedia;
-
-  @override
-  Widget build(BuildContext context) {
-    Theme.of(context);
-    final bg = selected
-        ? OrbitColors.accent
-        : overMedia
-            ? Colors.transparent
-            : OrbitColors.settingsCard;
-    final border = selected
-        ? OrbitColors.accent
-        : overMedia
-            ? Colors.white.withOpacity(0.85)
-            : OrbitColors.textSecondary.withOpacity(0.45);
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: bg,
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: border,
-          width: 1.5,
-        ),
-      ),
-      alignment: Alignment.center,
-      child: selected
-          ? OrbitIcon(
-              OrbitGlyph.check,
-              size: size * 0.65,
-              color: OrbitColors.onAccent,
-            )
-          : null,
-    );
-  }
-}
-
-/// Calm focus-block sliver matching [CleanGroupCard] for lazy list timelines.
-class CleanSliverCard extends StatelessWidget {
-  const CleanSliverCard({super.key, required this.sliver});
-
-  final Widget sliver;
-
-  @override
-  Widget build(BuildContext context) {
-    Theme.of(context);
-    final radius = BorderRadius.circular(CleanMetrics.cardRadius);
-    return DecoratedSliver(
-      decoration: BoxDecoration(
-        color: OrbitColors.settingsCard,
-        borderRadius: radius,
-      ),
-      sliver: DecoratedSliver(
-        decoration: ShapeDecoration(
-          shape: RoundedRectangleBorder(
-            borderRadius: radius,
-            side: BorderSide(color: OrbitColors.settingsCardBorder),
-          ),
-        ),
-        sliver: sliver,
-      ),
-    );
-  }
-}
-
-/// Calm horizontal filter chip bar matching the Settings segmented look.
-/// Restrained masonry grid tile with 10dp corners, subtle bottom-right size
-/// scrim, and crisp selection checkmark.
-class CleanPhotoTile extends StatelessWidget {
-  const CleanPhotoTile({
-    super.key,
-    required this.nodeId,
-    required this.name,
-    required this.loadThumbnail,
-    required this.onTap,
-    required this.onLongPress,
-    this.bytes,
-    this.isVideo = false,
-    this.selecting = false,
-    this.selected = false,
-    this.aspectRatio = 1.0,
-    this.cellWidth,
-    this.cellHeight,
-    this.onAspectRatio,
-    this.heroTag,
-  });
-
-  final String nodeId;
-  final String name;
-  final ThumbnailLoader loadThumbnail;
-  final VoidCallback onTap;
-  final VoidCallback onLongPress;
-  final int? bytes;
-  final bool isVideo;
-  final bool selecting;
-  final bool selected;
-  final double aspectRatio;
-  final double? cellWidth;
-  final double? cellHeight;
-  final ValueChanged<double>? onAspectRatio;
-  final String? heroTag;
-
-  @override
-  Widget build(BuildContext context) {
-    Theme.of(context);
-    const radius = BorderRadius.zero;
-    final animDuration = OrbitMotion.duration(context, OrbitMotion.fast);
-    final width = cellWidth;
-    final height = cellHeight;
-    if (width != null && height != null) {
-      return _tile(context, radius, animDuration, width, height);
-    }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final size = constraints.maxWidth;
-        final clamped = aspectRatio.clamp(0.5, 2.0).toDouble();
-        return _tile(context, radius, animDuration, size, size / clamped);
-      },
-    );
-  }
-
-  Widget _tile(
-    BuildContext context,
-    BorderRadius radius,
-    Duration animDuration,
-    double size,
-    double height,
-  ) {
-    Widget child = SizedBox(
-      width: size,
-      height: height,
-      child: ExcludeSemantics(
-        child: ThumbnailImage(
-          nodeId: nodeId,
-          name: name,
-          size: size,
-          height: height,
-          borderRadius: 0,
-          loadThumbnail: loadThumbnail,
-          onAspectRatio: onAspectRatio,
-          heroTag: heroTag,
-        ),
-      ),
-    );
-    if (selecting || selected) {
-      child = AnimatedPadding(
-        duration: animDuration,
-        curve: OrbitMotion.emphasizedDecelerate,
-        padding: EdgeInsets.all(selected ? 4 : 0),
-        child: AnimatedScale(
-          scale: selected ? 0.93 : 1.0,
-          duration: animDuration,
-          curve: OrbitMotion.emphasizedDecelerate,
-          child: child,
-        ),
-      );
-    }
-    return Stack(
-      children: [
-        GestureDetector(
-          onLongPress: onLongPress,
-          child: OrbitPressable(
-            borderRadius: radius,
-            scale: 0.96,
-            haptic: false,
-            semanticLabel: name,
-            onTap: onTap,
-            child: child,
-          ),
-        ),
-        if (selected)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: radius,
-                  border: Border.all(color: OrbitColors.accent, width: 2),
-                ),
-              ),
-            ),
-          ),
-        if (selecting)
-          Positioned(
-            top: 6,
-            left: 6,
-            child: IgnorePointer(
-              child: TimelineSelectionCheck(
-                key: ValueKey('select-check-$nodeId'),
-                selected: selected,
-                size: 21,
-                overMedia: true,
-              ),
-            ),
-          ),
-        if (isVideo)
-          const Positioned(
-            left: 6,
-            bottom: 6,
-            child: IgnorePointer(
-              child: Stack(
-                children: [
-                  Positioned(
-                    left: 1,
-                    top: 1,
-                    child: OrbitIcon(
-                      OrbitGlyph.play,
-                      color: Colors.black54,
-                      size: 15,
-                    ),
-                  ),
-                  OrbitIcon(
-                    OrbitGlyph.play,
-                    color: Colors.white,
-                    size: 15,
-                  ),
-                ],
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// Quiet empty state inside a [CleanGroupCard] with a monochrome 21dp glyph
-/// instead of a large tinted circle blob.
-class CleanEmptyCard extends StatelessWidget {
-  const CleanEmptyCard({
-    super.key,
-    this.glyph,
-    this.icon,
-    required this.title,
-    required this.body,
-    this.primaryLabel,
-    this.onPrimary,
-    this.primaryKey,
-    this.secondaryLabel,
-    this.onSecondary,
-    this.iconColor,
-  }) : assert(glyph != null || icon != null);
-
-  final OrbitGlyph? glyph;
-  final IconData? icon;
-  final String title;
-  final String body;
-  final String? primaryLabel;
-  final VoidCallback? onPrimary;
-  final Key? primaryKey;
-  final String? secondaryLabel;
-  final VoidCallback? onSecondary;
-  final Color? iconColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fg = iconColor ?? OrbitColors.textSecondary;
-    return Center(
-      child: SingleChildScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.symmetric(
-          horizontal: OrbitSpacing.page,
-          vertical: OrbitSpacing.three,
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: CleanGroupCard(
-            dividers: false,
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-            children: [
-              Center(
-                child: Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: OrbitColors.settingsSubtleButton,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: OrbitColors.settingsCardBorder),
-                  ),
-                  alignment: Alignment.center,
-                  child: glyph != null
-                      ? OrbitIcon(
-                          glyph!,
-                          size: CleanMetrics.glyphSize,
-                          color: fg,
-                        )
-                      : Icon(
-                          icon,
-                          size: CleanMetrics.glyphSize,
-                          color: fg,
-                        ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
-                  color: OrbitColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                body,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontSize: 14,
-                  color: OrbitColors.textSecondary,
-                  height: 1.45,
-                ),
-              ),
-              if (primaryLabel != null || secondaryLabel != null) ...[
-                const SizedBox(height: 20),
-                Wrap(
-                  spacing: OrbitSpacing.two,
-                  runSpacing: OrbitSpacing.two,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    if (primaryLabel != null)
-                      FilledButton(
-                        key: primaryKey,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: OrbitColors.settingsCta,
-                          foregroundColor: OrbitColors.settingsCtaForeground,
-                          disabledBackgroundColor:
-                              OrbitColors.settingsSubtleButton,
-                          disabledForegroundColor: OrbitColors.textSecondary,
-                          shape: const StadiumBorder(),
-                          minimumSize: const Size(0, 44),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 22,
-                            vertical: 11,
-                          ),
-                        ),
-                        onPressed: onPrimary,
-                        child: Text(primaryLabel!),
-                      ),
-                    if (secondaryLabel != null)
-                      OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: OrbitColors.settingsSubtleButton,
-                          foregroundColor: OrbitColors.textPrimary,
-                          disabledForegroundColor: OrbitColors.textSecondary,
-                          side: BorderSide(
-                            color: OrbitColors.settingsCardBorder,
-                          ),
-                          shape: const StadiumBorder(),
-                          minimumSize: const Size(0, 44),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 11,
-                          ),
-                        ),
-                        onPressed: onSecondary,
-                        child: Text(secondaryLabel!),
-                      ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Consistent calm pill search field matching [CleanGroupCard] surfaces.
-class CleanSearchField extends StatelessWidget {
-  const CleanSearchField({
-    super.key,
-    this.fieldKey,
-    this.clearKey,
-    required this.controller,
-    this.focusNode,
-    this.autofocus = false,
-    required this.hintText,
-    required this.hasQuery,
-    this.focused = false,
-    this.gradient,
-    required this.onChanged,
-    this.onSubmitted,
-    this.onClear,
-    this.clearTooltip,
-  });
-
-  final Key? fieldKey;
-  final Key? clearKey;
-  final TextEditingController controller;
-  final FocusNode? focusNode;
-  final bool autofocus;
-  final String hintText;
-  final bool hasQuery;
-  final bool focused;
-  final Gradient? gradient;
-  final ValueChanged<String> onChanged;
-  final ValueChanged<String>? onSubmitted;
-  final VoidCallback? onClear;
-  final String? clearTooltip;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return AnimatedContainer(
-      duration: OrbitMotion.duration(context, OrbitMotion.fast),
-      constraints: const BoxConstraints(minHeight: 44),
-      padding: EdgeInsets.only(
-        left: 14,
-        right: hasQuery && onClear != null ? 4 : 14,
-      ),
-      decoration: BoxDecoration(
-        color: gradient == null ? OrbitColors.settingsCard : null,
-        gradient: gradient,
-        borderRadius: BorderRadius.circular(OrbitRadii.full),
-        border: Border.all(
-          color: focused
-              ? OrbitColors.settingsSegmentBorder
-              : gradient != null
-                  ? OrbitColors.accent.withOpacity(0.35)
-                  : OrbitColors.settingsCardBorder,
-        ),
-      ),
-      child: Row(
-        children: [
-          OrbitIcon(
-            OrbitGlyph.search,
-            size: 19,
-            color: OrbitColors.textSecondary,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TextField(
-              key: fieldKey,
-              controller: controller,
-              focusNode: focusNode,
-              autofocus: autofocus,
-              textInputAction: TextInputAction.search,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontSize: 15,
-                color: OrbitColors.textPrimary,
-              ),
-              decoration: InputDecoration(
-                hintText: hintText,
-                hintStyle: theme.textTheme.bodyMedium?.copyWith(
-                  fontSize: 15,
-                  color: OrbitColors.textSecondary,
-                ),
-                isDense: true,
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(vertical: 11),
-              ),
-              onChanged: onChanged,
-              onSubmitted: onSubmitted,
-            ),
-          ),
-          if (hasQuery && onClear != null)
-            IconButton(
-              key: clearKey,
-              tooltip: clearTooltip ?? context.l10n.searchClearTooltip,
-              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-              padding: EdgeInsets.zero,
-              onPressed: () {
-                HapticFeedback.selectionClick();
-                onClear!();
-              },
-              icon: OrbitIcon(
-                OrbitGlyph.close,
-                size: 17,
-                color: OrbitColors.textSecondary,
-              ),
-            ),
-        ],
       ),
     );
   }

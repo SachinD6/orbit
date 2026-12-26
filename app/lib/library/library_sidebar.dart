@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
 import '../ui/clean_surfaces.dart';
-import '../ui/motion.dart';
+import '../ui/components.dart';
 import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
 import '../ui/tokens.dart';
@@ -99,7 +98,7 @@ class LibraryNavHeader extends StatelessWidget {
 }
 
 /// Primary or tonal quick-action tile used in the sidebar/drawer top row.
-class LibraryNavActionTile extends StatefulWidget {
+class LibraryNavActionTile extends StatelessWidget {
   const LibraryNavActionTile({
     super.key,
     required this.glyph,
@@ -114,22 +113,12 @@ class LibraryNavActionTile extends StatefulWidget {
   final bool primary;
 
   @override
-  State<LibraryNavActionTile> createState() => _LibraryNavActionTileState();
-}
-
-class _LibraryNavActionTileState extends State<LibraryNavActionTile> {
-  var _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
-    final bg =
-        widget.primary ? OrbitColors.settingsCta : OrbitColors.settingsCard;
-    final fg = widget.primary
-        ? OrbitColors.settingsCtaForeground
-        : OrbitColors.textPrimary;
+    final bg = primary ? OrbitColors.settingsCta : OrbitColors.settingsCard;
+    final fg =
+        primary ? OrbitColors.settingsCtaForeground : OrbitColors.textPrimary;
     final border =
-        widget.primary ? Colors.transparent : OrbitColors.settingsCardBorder;
-    final disableAnimations = MediaQuery.of(context).disableAnimations;
+        primary ? Colors.transparent : OrbitColors.settingsCardBorder;
     return Material(
       color: bg,
       clipBehavior: Clip.antiAlias,
@@ -137,41 +126,32 @@ class _LibraryNavActionTileState extends State<LibraryNavActionTile> {
         borderRadius: BorderRadius.circular(18),
         side: BorderSide(color: border),
       ),
-      child: InkWell(
-        onHighlightChanged: (v) {
-          if (_pressed != v) setState(() => _pressed = v);
-        },
-        onTap: () {
-          HapticFeedback.selectionClick();
-          widget.onTap();
-        },
-        child: AnimatedScale(
-          scale: _pressed && !disableAnimations ? 0.96 : 1.0,
-          duration: OrbitMotion.duration(context, OrbitMotion.fast),
-          curve: OrbitMotion.emphasizedDecelerate,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 46),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  OrbitIcon(widget.glyph, size: 18, color: fg),
-                  const SizedBox(width: 7),
-                  Flexible(
-                    child: Text(
-                      widget.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: fg,
-                          ),
-                    ),
+      child: OrbitPressable(
+        includeSemantics: false,
+        scale: 0.96,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 46),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                OrbitIcon(glyph, size: 18, color: fg),
+                const SizedBox(width: 7),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: fg,
+                        ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -205,7 +185,7 @@ class LibraryNavSectionLabel extends StatelessWidget {
 }
 
 /// Grouped navigation row with a tonal rounded icon badge and subtle chevron.
-class LibraryNavRow extends StatefulWidget {
+class LibraryNavRow extends StatelessWidget {
   const LibraryNavRow({
     super.key,
     required this.glyph,
@@ -224,98 +204,266 @@ class LibraryNavRow extends StatefulWidget {
   final bool showChevron;
 
   @override
-  State<LibraryNavRow> createState() => _LibraryNavRowState();
-}
-
-class _LibraryNavRowState extends State<LibraryNavRow> {
-  var _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
-    final fg = widget.selected ? OrbitColors.accent : OrbitColors.textPrimary;
-    final badgeBg = widget.selected
+    final fg = selected ? OrbitColors.accent : OrbitColors.textPrimary;
+    final badgeBg = selected
         ? OrbitColors.accent.withOpacity(OrbitColors.isDark ? 0.16 : 0.11)
         : OrbitColors.settingsSubtleButton;
-    final badgeBorder = widget.selected
+    final badgeBorder = selected
         ? OrbitColors.accent.withOpacity(0.28)
         : OrbitColors.settingsCardBorder;
-    final disableAnimations = MediaQuery.of(context).disableAnimations;
     return Material(
-      color: widget.selected
+      color: selected
           ? OrbitColors.accent.withOpacity(OrbitColors.isDark ? 0.08 : 0.06)
           : Colors.transparent,
-      child: InkWell(
-        onHighlightChanged: (v) {
-          if (_pressed != v) setState(() => _pressed = v);
-        },
-        onTap: () {
-          HapticFeedback.selectionClick();
-          widget.onTap();
-        },
-        child: AnimatedScale(
-          scale: _pressed && !disableAnimations ? 0.98 : 1.0,
-          duration: OrbitMotion.duration(context, OrbitMotion.fast),
-          curve: OrbitMotion.emphasizedDecelerate,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 50),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              child: Row(
-                children: [
-                  Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: badgeBg,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: badgeBorder),
-                    ),
-                    alignment: Alignment.center,
-                    child: OrbitIcon(widget.glyph, size: 17, color: fg),
+      child: OrbitPressable(
+        includeSemantics: false,
+        scale: 0.98,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 50),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            child: Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: badgeBorder),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      widget.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontSize: 14.5,
-                            fontWeight: widget.selected
-                                ? FontWeight.w600
-                                : FontWeight.w500,
-                            color: fg,
+                  alignment: Alignment.center,
+                  child: OrbitIcon(glyph, size: 17, color: fg),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontSize: 14.5,
+                          fontWeight:
+                              selected ? FontWeight.w600 : FontWeight.w500,
+                          color: fg,
+                        ),
+                  ),
+                ),
+                if (trailingText != null) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    trailingText!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: orbitTabularStyle(
+                      Theme.of(context).textTheme.bodySmall?.copyWith(
+                            fontSize: 12,
+                            color: OrbitColors.textSecondary,
                           ),
                     ),
                   ),
-                  if (widget.trailingText != null) ...[
-                    const SizedBox(width: 8),
-                    Text(
-                      widget.trailingText!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: orbitTabularStyle(
-                        Theme.of(context).textTheme.bodySmall?.copyWith(
-                              fontSize: 12,
-                              color: OrbitColors.textSecondary,
-                            ),
-                      ),
-                    ),
-                  ],
-                  if (widget.showChevron) ...[
-                    const SizedBox(width: 4),
-                    OrbitIcon(
-                      OrbitGlyph.chevronRight,
-                      size: 16,
-                      color: OrbitColors.textSecondary.withOpacity(0.65),
-                    ),
-                  ],
                 ],
-              ),
+                if (showChevron) ...[
+                  const SizedBox(width: 4),
+                  OrbitIcon(
+                    OrbitGlyph.chevronRight,
+                    size: 16,
+                    color: OrbitColors.textSecondary.withOpacity(0.65),
+                  ),
+                ],
+              ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Shared Collections card used by both the wide sidebar and mobile drawer.
+class LibraryNavCollectionsCard extends StatelessWidget {
+  const LibraryNavCollectionsCard({
+    super.key,
+    this.categoriesKey,
+    this.onOpenCategories,
+    this.categoriesSelected = false,
+    required this.foldersKey,
+    this.onOpenFolders,
+    this.foldersSelected = false,
+    required this.favoritesKey,
+    required this.onOpenFavorites,
+    required this.hiddenKey,
+    required this.onOpenHidden,
+    required this.tagsKey,
+    required this.onOpenTags,
+    required this.trashKey,
+    this.onOpenTrash,
+    this.showChevron = false,
+  });
+
+  final Key? categoriesKey;
+  final VoidCallback? onOpenCategories;
+  final bool categoriesSelected;
+  final Key foldersKey;
+  final VoidCallback? onOpenFolders;
+  final bool foldersSelected;
+  final Key favoritesKey;
+  final VoidCallback onOpenFavorites;
+  final Key hiddenKey;
+  final VoidCallback onOpenHidden;
+  final Key tagsKey;
+  final VoidCallback onOpenTags;
+  final Key trashKey;
+  final VoidCallback? onOpenTrash;
+  final bool showChevron;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return CleanGroupCard(
+      children: [
+        if (categoriesKey != null && onOpenCategories != null)
+          LibraryNavRow(
+            key: categoriesKey,
+            glyph: OrbitGlyph.grid,
+            label: l10n.sidebarCategories,
+            selected: categoriesSelected,
+            showChevron: showChevron,
+            onTap: onOpenCategories!,
+          ),
+        if (onOpenFolders != null)
+          LibraryNavRow(
+            key: foldersKey,
+            glyph: OrbitGlyph.folder,
+            label: l10n.homeFoldersTitle,
+            selected: foldersSelected,
+            showChevron: showChevron,
+            onTap: onOpenFolders!,
+          ),
+        LibraryNavRow(
+          key: favoritesKey,
+          glyph: OrbitGlyph.star,
+          label: l10n.favoritesTitle,
+          showChevron: showChevron,
+          onTap: onOpenFavorites,
+        ),
+        LibraryNavRow(
+          key: hiddenKey,
+          glyph: OrbitGlyph.archive,
+          label: l10n.hiddenItemsTitle,
+          showChevron: showChevron,
+          onTap: onOpenHidden,
+        ),
+        LibraryNavRow(
+          key: tagsKey,
+          glyph: OrbitGlyph.tag,
+          label: l10n.ocrTagsLabel,
+          showChevron: showChevron,
+          onTap: onOpenTags,
+        ),
+        if (onOpenTrash != null)
+          LibraryNavRow(
+            key: trashKey,
+            glyph: OrbitGlyph.trash,
+            label: l10n.settingsTrashTitle,
+            showChevron: showChevron,
+            onTap: onOpenTrash!,
+          ),
+      ],
+    );
+  }
+}
+
+/// Shared Utilities card used by both the wide sidebar and mobile drawer.
+class LibraryNavUtilitiesCard extends StatelessWidget {
+  const LibraryNavUtilitiesCard({
+    super.key,
+    this.rewindKey,
+    this.onOpenRewind,
+    required this.storageKey,
+    required this.onOpenStorage,
+    this.storageSummary,
+    required this.healthKey,
+    this.onOpenHealth,
+    this.showChevron = false,
+  });
+
+  final Key? rewindKey;
+  final VoidCallback? onOpenRewind;
+  final Key storageKey;
+  final VoidCallback onOpenStorage;
+  final String? storageSummary;
+  final Key healthKey;
+  final VoidCallback? onOpenHealth;
+  final bool showChevron;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return CleanGroupCard(
+      children: [
+        if (rewindKey != null && onOpenRewind != null)
+          LibraryNavRow(
+            key: rewindKey,
+            glyph: OrbitGlyph.history,
+            label: l10n.libraryRewindThisFolder,
+            showChevron: showChevron,
+            onTap: onOpenRewind!,
+          ),
+        LibraryNavRow(
+          key: storageKey,
+          glyph: OrbitGlyph.storage,
+          label: l10n.storageTitle,
+          trailingText: storageSummary,
+          showChevron: showChevron,
+          onTap: onOpenStorage,
+        ),
+        if (onOpenHealth != null)
+          LibraryNavRow(
+            key: healthKey,
+            glyph: OrbitGlyph.shieldCheck,
+            label: l10n.settingsHealthTitle,
+            showChevron: showChevron,
+            onTap: onOpenHealth!,
+          ),
+      ],
+    );
+  }
+}
+
+/// Shared Recent folders card used by both the wide sidebar and mobile drawer.
+class LibraryNavRecentFoldersCard extends StatelessWidget {
+  const LibraryNavRecentFoldersCard({
+    super.key,
+    required this.recentFolders,
+    required this.currentFolderId,
+    required this.keyPrefix,
+    required this.onOpenFolder,
+    this.showChevron = false,
+  });
+
+  final List<FolderPathEntry> recentFolders;
+  final String? currentFolderId;
+  final String keyPrefix;
+  final ValueChanged<String> onOpenFolder;
+  final bool showChevron;
+
+  @override
+  Widget build(BuildContext context) {
+    return CleanGroupCard(
+      children: [
+        for (final folder in recentFolders)
+          LibraryNavRow(
+            key: ValueKey('$keyPrefix${folder.id}'),
+            glyph: OrbitGlyph.folder,
+            label: folder.name,
+            selected: folder.id == currentFolderId,
+            showChevron: showChevron,
+            onTap: () => onOpenFolder(folder.id),
+          ),
+      ],
     );
   }
 }
@@ -372,6 +520,11 @@ class LibrarySidebar extends StatelessWidget {
     required this.onImport,
     required this.onOpenSettings,
     required this.onOpenTags,
+    this.onOpenFolders,
+    this.onOpenTrash,
+    this.onOpenHealth,
+    this.onOpenRewind,
+    this.browsingFolders = false,
     this.storageSummary,
   });
 
@@ -385,6 +538,11 @@ class LibrarySidebar extends StatelessWidget {
   final VoidCallback onImport;
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenTags;
+  final VoidCallback? onOpenFolders;
+  final VoidCallback? onOpenTrash;
+  final VoidCallback? onOpenHealth;
+  final VoidCallback? onOpenRewind;
+  final bool browsingFolders;
   final String? storageSummary;
 
   @override
@@ -418,60 +576,42 @@ class LibrarySidebar extends StatelessWidget {
                   onTap: onImport,
                 ),
                 LibraryNavSectionLabel(l10n.homeCollectionsTitle),
-                CleanGroupCard(
-                  children: [
-                    LibraryNavRow(
-                      key: const ValueKey('sidebar-categories'),
-                      glyph: OrbitGlyph.grid,
-                      label: l10n.sidebarCategories,
-                      selected: currentFolderId == null,
-                      onTap: onOpenCategories,
-                    ),
-                    LibraryNavRow(
-                      key: const ValueKey('sidebar-favorites'),
-                      glyph: OrbitGlyph.star,
-                      label: l10n.favoritesTitle,
-                      onTap: onOpenFavorites,
-                    ),
-                    LibraryNavRow(
-                      key: const ValueKey('sidebar-hidden'),
-                      glyph: OrbitGlyph.archive,
-                      label: l10n.hiddenItemsTitle,
-                      onTap: onOpenHidden,
-                    ),
-                    LibraryNavRow(
-                      key: const ValueKey('sidebar-tags'),
-                      glyph: OrbitGlyph.tag,
-                      label: l10n.ocrTagsLabel,
-                      onTap: onOpenTags,
-                    ),
-                  ],
+                LibraryNavCollectionsCard(
+                  categoriesKey: const ValueKey('sidebar-categories'),
+                  onOpenCategories: onOpenCategories,
+                  categoriesSelected:
+                      currentFolderId == null && !browsingFolders,
+                  foldersKey: const ValueKey('sidebar-folders'),
+                  onOpenFolders: onOpenFolders,
+                  foldersSelected: currentFolderId == null && browsingFolders,
+                  favoritesKey: const ValueKey('sidebar-favorites'),
+                  onOpenFavorites: onOpenFavorites,
+                  hiddenKey: const ValueKey('sidebar-hidden'),
+                  onOpenHidden: onOpenHidden,
+                  tagsKey: const ValueKey('sidebar-tags'),
+                  onOpenTags: onOpenTags,
+                  trashKey: const ValueKey('sidebar-trash'),
+                  onOpenTrash: onOpenTrash,
                 ),
                 LibraryNavSectionLabel(l10n.utilitiesTitle),
-                CleanGroupCard(
-                  children: [
-                    LibraryNavRow(
-                      key: const ValueKey('sidebar-storage'),
-                      glyph: OrbitGlyph.storage,
-                      label: l10n.storageTitle,
-                      trailingText: storageSummary,
-                      onTap: onOpenStorage,
-                    ),
-                  ],
+                LibraryNavUtilitiesCard(
+                  rewindKey: currentFolderId != null
+                      ? const ValueKey('sidebar-rewind')
+                      : null,
+                  onOpenRewind: currentFolderId != null ? onOpenRewind : null,
+                  storageKey: const ValueKey('sidebar-storage'),
+                  onOpenStorage: onOpenStorage,
+                  storageSummary: storageSummary,
+                  healthKey: const ValueKey('sidebar-health'),
+                  onOpenHealth: onOpenHealth,
                 ),
                 if (recentFolders.isNotEmpty) ...[
                   LibraryNavSectionLabel(l10n.sidebarRecentFolders),
-                  CleanGroupCard(
-                    children: [
-                      for (final folder in recentFolders)
-                        LibraryNavRow(
-                          key: ValueKey('sidebar-recent-${folder.id}'),
-                          glyph: OrbitGlyph.folder,
-                          label: folder.name,
-                          selected: folder.id == currentFolderId,
-                          onTap: () => onOpenFolder(folder.id),
-                        ),
-                    ],
+                  LibraryNavRecentFoldersCard(
+                    recentFolders: recentFolders,
+                    currentFolderId: currentFolderId,
+                    keyPrefix: 'sidebar-recent-',
+                    onOpenFolder: onOpenFolder,
                   ),
                 ],
               ],

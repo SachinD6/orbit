@@ -131,29 +131,9 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                     ),
                     if (_failed) ...[
                       const SizedBox(height: OrbitSpacing.four),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(OrbitSpacing.three),
-                        decoration: BoxDecoration(
-                          color: OrbitColors.danger.withOpacity(0.08),
-                          borderRadius:
-                              BorderRadius.circular(OrbitRadii.medium),
-                          border: Border.all(
-                            color: OrbitColors.danger.withOpacity(0.24),
-                          ),
-                        ),
-                        child: Semantics(
-                          container: true,
-                          liveRegion: true,
-                          child: Text(
-                            l10n.lockAuthCanceled,
-                            key: const ValueKey('app-lock-error'),
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: OrbitColors.danger,
-                            ),
-                          ),
-                        ),
+                      CleanInlineError(
+                        key: const ValueKey('app-lock-error'),
+                        text: l10n.lockAuthCanceled,
                       ),
                     ],
                     const SizedBox(height: OrbitSpacing.five),

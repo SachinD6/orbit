@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../l10n/l10n.dart';
 import '../ui/clean_surfaces.dart';
 import '../ui/motion.dart';
+import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
 import 'onboarding_theme.dart';
@@ -41,7 +42,11 @@ class _WelcomeStepState extends State<WelcomeStep>
   final _controller = PageController();
   late final AnimationController _entrance;
   int _page = 0;
-  bool _precached = false;
+  bool _entered = false;
+  double? _cachedStageSize;
+  int? _cachedCacheWidth;
+  bool? _cachedIsDark;
+  List<Widget> _cachedSlides = const [];
 
   @override
   void initState() {
@@ -55,17 +60,82 @@ class _WelcomeStepState extends State<WelcomeStep>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_precached) {
-      _precached = true;
+    Theme.of(context);
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final stageSize = textScale >= 1.6 ? 210.0 : 296.0;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cacheWidth = (stageSize * dpr).round().clamp(1, 2048);
+    final isDark = OrbitColors.isDark;
+    if (_cachedStageSize != stageSize ||
+        _cachedCacheWidth != cacheWidth ||
+        _cachedIsDark != isDark) {
+      _cachedStageSize = stageSize;
+      _cachedCacheWidth = cacheWidth;
+      _cachedIsDark = isDark;
+      _cachedSlides = [
+        for (var i = 0; i < _assets.length; i++)
+          _buildCachedSlide(
+            index: i,
+            size: stageSize,
+            cacheWidth: cacheWidth,
+            isDark: isDark,
+          ),
+      ];
       for (final asset in _assets) {
-        precacheImage(AssetImage(asset), context);
+        precacheImage(
+          ResizeImage(AssetImage(asset), width: cacheWidth),
+          context,
+        );
       }
+    }
+    if (!_entered) {
+      _entered = true;
       if (MediaQuery.of(context).disableAnimations) {
         _entrance.value = 1.0;
       } else {
         _entrance.forward(from: 0.0);
       }
     }
+  }
+
+  Widget _buildCachedSlide({
+    required int index,
+    required double size,
+    required int cacheWidth,
+    required bool isDark,
+  }) {
+    final image = Image.asset(
+      _assets[index],
+      width: size,
+      height: size,
+      cacheWidth: cacheWidth,
+      fit: BoxFit.contain,
+      gaplessPlayback: true,
+      filterQuality: FilterQuality.medium,
+    );
+    final framed = isDark
+        ? ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (rect) => const RadialGradient(
+              colors: [Colors.white, Colors.white, Colors.transparent],
+              stops: [0.0, 0.72, 1.0],
+            ).createShader(rect),
+            child: image,
+          )
+        : Container(
+            width: size * 0.92,
+            height: size * 0.92,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: Colors.black,
+              borderRadius: BorderRadius.circular(36),
+            ),
+            child: image,
+          );
+    final cached = RepaintBoundary(child: framed);
+    return index == 0
+        ? KeyedSubtree(key: const ValueKey('welcome-logo'), child: cached)
+        : cached;
   }
 
   @override
@@ -119,7 +189,7 @@ class _WelcomeStepState extends State<WelcomeStep>
               ),
               const SizedBox(width: 8),
               Text(
-                '0${_page + 1} / 03',
+                '0${_page + 1} / 0${_assets.length}',
                 maxLines: 1,
                 style: orbitTabularStyle(
                   textTheme.labelSmall?.copyWith(
@@ -176,6 +246,8 @@ class _WelcomeStepState extends State<WelcomeStep>
                       phase: phase,
                       enter: enter,
                       size: stageSize,
+                      disableAnimations: disableAnimations,
+                      slide: _cachedSlides[i],
                     ),
                   child!,
                 ],
@@ -266,26 +338,29 @@ class _WelcomeStepState extends State<WelcomeStep>
               Semantics(
                 button: true,
                 selected: _page == i,
-                label: 'Slide ${i + 1} of ${_assets.length}',
+                label: l10n.welcomeSlideIndicator(i + 1, _assets.length),
                 child: GestureDetector(
                   onTap: () => _jumpTo(i),
                   behavior: HitTestBehavior.opaque,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 8,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
                     ),
-                    child: AnimatedContainer(
-                      duration:
-                          disableAnimations ? Duration.zero : OrbitMotion.fast,
-                      curve: OrbitMotion.emphasizedDecelerate,
-                      width: _page == i ? 26 : 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: _page == i
-                            ? OrbitColors.settingsCta
-                            : OrbitColors.textSecondary.withOpacity(0.32),
-                        borderRadius: BorderRadius.circular(OrbitRadii.full),
+                    child: Center(
+                      child: AnimatedContainer(
+                        duration: disableAnimations
+                            ? Duration.zero
+                            : OrbitMotion.fast,
+                        curve: OrbitMotion.emphasizedDecelerate,
+                        width: _page == i ? 26 : 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: _page == i
+                              ? OrbitColors.settingsCta
+                              : OrbitColors.textSecondary.withOpacity(0.32),
+                          borderRadius: BorderRadius.circular(OrbitRadii.full),
+                        ),
                       ),
                     ),
                   ),
@@ -333,7 +408,7 @@ class _WelcomeStepState extends State<WelcomeStep>
         ],
         if (widget.error != null) ...[
           const SizedBox(height: OrbitSpacing.three),
-          _InlineError(
+          CleanInlineError(
             key: const ValueKey('create-error'),
             text: widget.error!,
           ),
@@ -348,10 +423,17 @@ class _WelcomeStepState extends State<WelcomeStep>
     required double phase,
     required double enter,
     required double size,
+    required bool disableAnimations,
+    required Widget slide,
   }) {
     final delta = (index - phase).clamp(-1.5, 1.5);
     final absDelta = delta.abs();
     if (absDelta >= 1.15) return const SizedBox.shrink();
+
+    if (disableAnimations) {
+      if (absDelta >= 0.5) return const SizedBox.shrink();
+      return IgnorePointer(child: slide);
+    }
 
     final opacity = (1.0 - absDelta * 1.15).clamp(0.0, 1.0) * enter;
     final scale = (1.0 - absDelta * 0.18) * (0.88 + 0.12 * enter);
@@ -359,35 +441,6 @@ class _WelcomeStepState extends State<WelcomeStep>
     final translateY = (1.0 - enter) * 18.0 + absDelta * 10.0;
     final rotateY = -delta * 0.56 + (1.0 - enter) * 0.18;
     final rotateX = absDelta * -0.10;
-
-    final image = Image.asset(
-      _assets[index],
-      width: size,
-      height: size,
-      fit: BoxFit.contain,
-      gaplessPlayback: true,
-      filterQuality: FilterQuality.medium,
-    );
-
-    final framed = OrbitColors.isDark
-        ? ShaderMask(
-            blendMode: BlendMode.dstIn,
-            shaderCallback: (rect) => const RadialGradient(
-              colors: [Colors.white, Colors.white, Colors.transparent],
-              stops: [0.0, 0.72, 1.0],
-            ).createShader(rect),
-            child: image,
-          )
-        : Container(
-            width: size * 0.92,
-            height: size * 0.92,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: Colors.black,
-              borderRadius: BorderRadius.circular(36),
-            ),
-            child: image,
-          );
 
     return IgnorePointer(
       child: Opacity(
@@ -400,12 +453,7 @@ class _WelcomeStepState extends State<WelcomeStep>
             ..scale(scale)
             ..rotateY(rotateY)
             ..rotateX(rotateX),
-          child: index == 0
-              ? KeyedSubtree(
-                  key: const ValueKey('welcome-logo'),
-                  child: framed,
-                )
-              : framed,
+          child: slide,
         ),
       ),
     );
@@ -437,22 +485,11 @@ class TelegramConfirmStep extends StatelessWidget {
       children: [
         Align(
           alignment: Alignment.centerLeft,
-          child: Material(
-            color: OrbitColors.settingsSubtleButton,
-            shape: CircleBorder(
-              side: BorderSide(color: OrbitColors.settingsCardBorder),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: IconButton(
-              key: const ValueKey('telegram-confirm-back'),
-              onPressed: saving ? null : onBack,
-              tooltip: l10n.restoreBackTooltip,
-              icon: OrbitIcon(
-                OrbitGlyph.back,
-                size: 20,
-                color: OrbitColors.textPrimary,
-              ),
-            ),
+          child: CleanCircleButton(
+            key: const ValueKey('telegram-confirm-back'),
+            glyph: OrbitGlyph.back,
+            tooltip: l10n.restoreBackTooltip,
+            onPressed: saving ? null : onBack,
           ),
         ),
         const Spacer(flex: 1),
@@ -508,7 +545,7 @@ class TelegramConfirmStep extends StatelessWidget {
         ),
         if (error != null) ...[
           const SizedBox(height: OrbitSpacing.three),
-          _InlineError(
+          CleanInlineError(
             key: const ValueKey('create-error'),
             text: error!,
           ),
@@ -558,22 +595,11 @@ class RestoreStep extends StatelessWidget {
       children: [
         Align(
           alignment: Alignment.centerLeft,
-          child: Material(
-            color: OrbitColors.settingsSubtleButton,
-            shape: CircleBorder(
-              side: BorderSide(color: OrbitColors.settingsCardBorder),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: IconButton(
-              key: const ValueKey('restore-back'),
-              onPressed: saving ? null : onBack,
-              tooltip: l10n.restoreBackTooltip,
-              icon: OrbitIcon(
-                OrbitGlyph.back,
-                size: 20,
-                color: OrbitColors.textPrimary,
-              ),
-            ),
+          child: CleanCircleButton(
+            key: const ValueKey('restore-back'),
+            glyph: OrbitGlyph.back,
+            tooltip: l10n.restoreBackTooltip,
+            onPressed: saving ? null : onBack,
           ),
         ),
         const SizedBox(height: OrbitSpacing.four),
@@ -626,7 +652,7 @@ class RestoreStep extends StatelessWidget {
         ),
         if (error != null) ...[
           const SizedBox(height: OrbitSpacing.three),
-          _InlineError(
+          CleanInlineError(
             key: const ValueKey('restore-error'),
             text: error!,
           ),
@@ -684,50 +710,6 @@ class RestoreStep extends StatelessWidget {
   }
 }
 
-class _InlineError extends StatelessWidget {
-  const _InlineError({super.key, required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      child: Container(
-        padding: const EdgeInsets.all(OrbitSpacing.three),
-        decoration: BoxDecoration(
-          color: OrbitColors.danger.withOpacity(0.08),
-          borderRadius: BorderRadius.circular(OrbitRadii.medium),
-          border: Border.all(color: OrbitColors.danger.withOpacity(0.24)),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ExcludeSemantics(
-              child: OrbitIcon(
-                OrbitGlyph.alert,
-                size: 18,
-                color: OrbitColors.danger,
-              ),
-            ),
-            const SizedBox(width: OrbitSpacing.two),
-            Expanded(
-              child: Text(
-                text,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium
-                    ?.copyWith(color: OrbitColors.danger),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _PrimaryButton extends StatelessWidget {
   const _PrimaryButton({
     super.key,
@@ -744,50 +726,31 @@ class _PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = OrbitColors.settingsCta;
-    final fg = OrbitColors.settingsCtaForeground;
+    Theme.of(context);
     return SizedBox(
       width: double.infinity,
-      child: FilledButton(
-        onPressed: busy ? null : onPressed,
+      child: OrbitBusyButton(
+        busy: busy,
+        onPressed: onPressed,
         style: FilledButton.styleFrom(
           minimumSize: const Size(0, 52),
-          backgroundColor: bg,
-          foregroundColor: fg,
+          backgroundColor: OrbitColors.settingsCta,
+          foregroundColor: OrbitColors.settingsCtaForeground,
           disabledBackgroundColor: OrbitColors.settingsSubtleButton,
           disabledForegroundColor: OrbitColors.textSecondary,
           elevation: 0,
           shape: const StadiumBorder(),
         ),
-        child: busy
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: fg,
-                    ),
-                  ),
-                  const SizedBox(width: OrbitSpacing.two),
-                  Flexible(
-                    child: Text(
-                      busyLabel ?? label,
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                ],
-              )
-            : Text(
-                label,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
+        child: Text(
+          busy ? (busyLabel ?? label) : label,
+          textAlign: TextAlign.center,
+          style: busy
+              ? null
+              : const TextStyle(
                   fontSize: 15.5,
                   fontWeight: FontWeight.w600,
                 ),
-              ),
+        ),
       ),
     );
   }

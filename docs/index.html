@@ -930,7 +930,7 @@
           View source
         </a>
       </div>
-      <p class="meta tabular">Version 0.31.3 · ~58 MB · Android 8+ · 64-bit · No account · No tracking</p>
+      <p class="meta tabular">Version 0.31.3 · ~58 MB · Android 8+ · 64-bit · No account · No tracking<span id="downloads" hidden></span></p>
     </div>
     <div class="hero-art" aria-label="Orbit app preview">
       <figure class="phone front">
@@ -1266,6 +1266,55 @@
       });
     });
   }
+
+  (function loadDownloadCount() {
+    var el = document.getElementById('downloads');
+    if (!el) return;
+    var CACHE_KEY = 'orbit_dl_cache_v1';
+    var CACHE_TTL_MS = 60 * 60 * 1000;
+
+    function show(count) {
+      if (typeof count === 'number' && count > 0) {
+        el.textContent = ' · ' + count.toLocaleString() + ' downloads';
+        el.hidden = false;
+      }
+    }
+
+    var cached = null;
+    try {
+      var raw = window.localStorage.getItem(CACHE_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.count === 'number' && typeof parsed.ts === 'number') {
+          cached = parsed;
+        }
+      }
+    } catch (_) {}
+
+    if (cached) {
+      show(cached.count);
+      if (Date.now() - cached.ts < CACHE_TTL_MS) return;
+    }
+
+    fetch('https://api.github.com/repos/SachinD6/orbit/releases?per_page=100')
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+      .then(function (releases) {
+        if (!Array.isArray(releases)) return;
+        var count = releases.reduce(function (sum, release) {
+          if (!release || !Array.isArray(release.assets)) return sum;
+          return sum + release.assets.reduce(function (n, asset) {
+            return n + (asset && asset.name === 'Orbit.apk' && typeof asset.download_count === 'number'
+              ? asset.download_count
+              : 0);
+          }, 0);
+        }, 0);
+        show(count);
+        try {
+          window.localStorage.setItem(CACHE_KEY, JSON.stringify({ count: count, ts: Date.now() }));
+        } catch (_) {}
+      })
+      .catch(function () {});
+  })();
 })();
 </script>
 </body>

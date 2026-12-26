@@ -144,4 +144,33 @@ void main() {
         .opacity;
     expect(opacity, 1.0);
   });
+
+  testWidgets(
+      'action toast stays visible past 4.2s under accessible navigation',
+      (tester) async {
+    final key = GlobalKey<ScaffoldMessengerState>();
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(accessibleNavigation: true),
+        child: MaterialApp(
+          scaffoldMessengerKey: key,
+          theme: orbitTheme(dark: true),
+          home: const Scaffold(body: SizedBox.shrink()),
+        ),
+      ),
+    );
+
+    OrbitToast.showOn(
+      key.currentState,
+      'Moved to Trash.',
+      actionLabel: 'Undo',
+      onAction: () {},
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('orbit-toast')), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('orbit-toast')), findsOneWidget);
+  });
 }

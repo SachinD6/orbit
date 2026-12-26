@@ -1599,7 +1599,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sidebarCategories => 'Categorías';
 
   @override
-  String get hiddenItemsTitle => 'Archivo';
+  String get hiddenItemsTitle => 'Archivados';
 
   @override
   String get storageTitle => 'Almacenamiento';
@@ -2564,6 +2564,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get welcomeSlide3Body => 'Guarda tus 24 palabras una vez para abrir tu bóveda en cualquier teléfono. Nadie más puede restablecerlas.';
 
   @override
+  String welcomeSlideIndicator(int current, int total) {
+    return 'Diapositiva $current de $total';
+  }
+
+  @override
   String transfersSummaryLive(int active, int total) {
     return '$active/$total activos';
   }
@@ -2575,7 +2580,13 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String transfersSummaryIssue(int count) {
-    return '$count con error';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count con error',
+      one: '1 con error',
+    );
+    return '$_temp0';
   }
 
   @override

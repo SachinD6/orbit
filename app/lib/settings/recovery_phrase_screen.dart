@@ -273,7 +273,7 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen>
                       ],
                       if (_error != null) ...[
                         const SizedBox(height: OrbitSpacing.three),
-                        _InlineError(
+                        CleanInlineError(
                           key: const ValueKey('recovery-error'),
                           text: _error!,
                         ),
@@ -410,8 +410,8 @@ class _PhraseCell extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 24,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 30),
             child: Text(
               '${index + 1}',
               textAlign: TextAlign.end,
@@ -435,50 +435,6 @@ class _PhraseCell extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _InlineError extends StatelessWidget {
-  const _InlineError({super.key, required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      child: Container(
-        padding: const EdgeInsets.all(OrbitSpacing.three),
-        decoration: BoxDecoration(
-          color: OrbitColors.danger.withOpacity(0.08),
-          borderRadius: BorderRadius.circular(OrbitRadii.medium),
-          border: Border.all(color: OrbitColors.danger.withOpacity(0.24)),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ExcludeSemantics(
-              child: OrbitIcon(
-                OrbitGlyph.alert,
-                size: 18,
-                color: OrbitColors.danger,
-              ),
-            ),
-            const SizedBox(width: OrbitSpacing.two),
-            Expanded(
-              child: Text(
-                text,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium
-                    ?.copyWith(color: OrbitColors.danger),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
 import '../settings/backup_rules.dart';
+import '../ui/clean_surfaces.dart';
 import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
 import '../ui/tokens.dart';
@@ -251,55 +252,43 @@ class _DocumentPreviewViewState extends ConsumerState<DocumentPreviewView> {
                     ),
                     if (preview.message != null) ...[
                       const SizedBox(height: OrbitSpacing.four),
-                      Container(
+                      CleanGroupCard(
+                        dividers: false,
                         padding: const EdgeInsets.all(OrbitSpacing.four),
-                        decoration: BoxDecoration(
-                          color: OrbitColors.settingsCard,
-                          borderRadius: BorderRadius.circular(OrbitRadii.large),
-                          border: Border.all(
-                            color: OrbitColors.settingsCardBorder,
-                          ),
-                        ),
-                        child: _messageRow(theme, preview),
+                        children: [_messageRow(theme, preview)],
                       ),
                     ],
                     if (preview.notice != null) ...[
                       const SizedBox(height: OrbitSpacing.three),
-                      Container(
+                      CleanGroupCard(
                         key: const ValueKey('document-preview-notice'),
-                        width: double.infinity,
+                        dividers: false,
                         padding: const EdgeInsets.symmetric(
                           horizontal: OrbitSpacing.four,
                           vertical: OrbitSpacing.three,
                         ),
-                        decoration: BoxDecoration(
-                          color: OrbitColors.settingsCard,
-                          borderRadius:
-                              BorderRadius.circular(OrbitRadii.medium),
-                          border: Border.all(
-                            color: OrbitColors.settingsCardBorder,
-                          ),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            OrbitIcon(
-                              OrbitGlyph.info,
-                              size: 16,
-                              color: OrbitColors.textSecondary,
-                            ),
-                            const SizedBox(width: OrbitSpacing.two),
-                            Expanded(
-                              child: Text(
-                                preview.notice!,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: OrbitColors.textSecondary,
-                                  height: 1.4,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              OrbitIcon(
+                                OrbitGlyph.info,
+                                size: 16,
+                                color: OrbitColors.textSecondary,
+                              ),
+                              const SizedBox(width: OrbitSpacing.two),
+                              Expanded(
+                                child: Text(
+                                  preview.notice!,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: OrbitColors.textSecondary,
+                                    height: 1.4,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
+                            ],
+                          ),
+                        ],
                       ),
                     ],
                     if (hasText) ...[
@@ -307,16 +296,10 @@ class _DocumentPreviewViewState extends ConsumerState<DocumentPreviewView> {
                         const SizedBox(height: OrbitSpacing.four)
                       else
                         const SizedBox(height: OrbitSpacing.three),
-                      Container(
+                      CleanGroupCard(
+                        dividers: false,
                         padding: const EdgeInsets.all(OrbitSpacing.five),
-                        decoration: BoxDecoration(
-                          color: OrbitColors.settingsCard,
-                          borderRadius: BorderRadius.circular(OrbitRadii.large),
-                          border: Border.all(
-                            color: OrbitColors.settingsCardBorder,
-                          ),
-                        ),
-                        child: _textBody(text, textStyle),
+                        children: [_textBody(text, textStyle)],
                       ),
                     ],
                   ],
@@ -462,7 +445,7 @@ class _DocumentPreviewViewState extends ConsumerState<DocumentPreviewView> {
       ),
       decoration: BoxDecoration(
         color: OrbitColors.settingsCard,
-        borderRadius: BorderRadius.circular(OrbitRadii.large),
+        borderRadius: BorderRadius.circular(CleanMetrics.cardRadius),
         border: Border.all(color: OrbitColors.settingsCardBorder),
         boxShadow: [
           BoxShadow(

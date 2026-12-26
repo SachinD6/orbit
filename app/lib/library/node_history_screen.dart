@@ -9,7 +9,6 @@ import '../ui/format.dart';
 import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
-import 'category_screen.dart';
 
 String historyOpLabel(OrbitOp op, AppLocalizations l10n) {
   switch (op.kind) {
@@ -77,10 +76,13 @@ class _NodeHistoryScreenState extends ConsumerState<NodeHistoryScreen> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: OrbitLoadingBlock());
+            return const Center(
+              child: OrbitLoadingBlock(key: ValueKey('history-loading')),
+            );
           }
           if (snapshot.hasError) {
             return CleanEmptyCard(
+              key: const ValueKey('history-error'),
               glyph: OrbitGlyph.alert,
               iconColor: OrbitColors.danger,
               title: l10n.historyLoadFailedTitle,
@@ -92,9 +94,10 @@ class _NodeHistoryScreenState extends ConsumerState<NodeHistoryScreen> {
               }),
             );
           }
-          final ops = [...?snapshot.data].reversed.toList();
+          final ops = snapshot.data ?? const <OrbitOp>[];
           if (ops.isEmpty) {
             return CleanEmptyCard(
+              key: const ValueKey('history-empty'),
               glyph: OrbitGlyph.history,
               title: l10n.historyEmptyTitle,
               body: l10n.historyEmptyBody,
@@ -104,38 +107,32 @@ class _NodeHistoryScreenState extends ConsumerState<NodeHistoryScreen> {
             builder: (context, constraints) {
               final inset = cleanContentInset(constraints.maxWidth);
               return CustomScrollView(
+                key: const ValueKey('history-content'),
                 slivers: [
-                  SliverPadding(
+                  CleanSliverList(
                     padding: EdgeInsets.fromLTRB(
                       OrbitSpacing.page + inset,
                       4,
                       OrbitSpacing.page + inset,
                       36,
                     ),
-                    sliver: CleanSliverCard(
-                      sliver: SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) {
-                            if (index.isOdd) {
-                              return const CleanDivider(indent: 52);
-                            }
-                            final opIndex = index ~/ 2;
-                            final op = ops[opIndex];
-                            return CleanRow(
-                              key: ValueKey('history-op-$opIndex'),
-                              glyph: historyOpIcon(op.kind),
-                              title: historyOpLabel(op, l10n),
-                              subtitle: formatFullDate(
-                                op.clock.physicalMillis,
-                                l10n: l10n,
-                              ),
-                              showChevron: false,
-                            );
-                          },
-                          childCount: ops.length * 2 - 1,
+                    dividerIndent: 52,
+                    itemCount: ops.length,
+                    itemBuilder: (context, index) {
+                      final op = ops[ops.length - 1 - index];
+                      return CleanRow(
+                        key: ValueKey(
+                          'history-op-${op.clock.physicalMillis}-${op.clock.counter}-${op.clock.deviceId}',
                         ),
-                      ),
-                    ),
+                        glyph: historyOpIcon(op.kind),
+                        title: historyOpLabel(op, l10n),
+                        subtitle: formatFullDate(
+                          op.clock.physicalMillis,
+                          l10n: l10n,
+                        ),
+                        showChevron: false,
+                      );
+                    },
                   ),
                 ],
               );

@@ -103,7 +103,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   final _scrollController = ScrollController();
   late final AnimationController _folderTransition;
-  var _navForward = true;
+  late final CurvedAnimation _folderCurve;
+  late final Tween<Offset> _folderOffsetTween;
+  late final Animation<double> _folderOpacity;
+  late final Animation<Offset> _folderOffset;
+  List<NodeRow>? _cachedDisplayRows;
+  List<NodeRow>? _cachedSourceRows;
+  Set<String>? _cachedHiddenIds;
+  bool? _cachedAtRoot;
+  FileFilter? _cachedTypeFilter;
+  LibrarySortField? _cachedSortField;
+  bool? _cachedAscending;
+  bool? _cachedFoldersFirst;
+  Map<String, int>? _cachedSizes;
   StreamSubscription<List<ChildPageEntry>>? _firstPageSub;
   StreamSubscription<Set<String>>? _favoriteIdsSub;
   StreamSubscription<Set<String>>? _hiddenIdsSub;
@@ -192,6 +204,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       duration: const Duration(milliseconds: 320),
       value: 1.0,
     );
+    _folderCurve = CurvedAnimation(
+      parent: _folderTransition,
+      curve: orbitSamsungCurve,
+    );
+    _folderOffsetTween = Tween<Offset>(
+      begin: const Offset(0.14, 0),
+      end: Offset.zero,
+    );
+    _folderOpacity = _folderCurve.drive(Tween<double>(begin: 0.15, end: 1.0));
+    _folderOffset = _folderCurve.drive(_folderOffsetTween);
     _scrollController.addListener(_onScroll);
     final db = ref.read(databaseProvider);
     _favoriteIdsSub = db.watchFavoriteIds().listen((ids) {
@@ -215,6 +237,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     _favoriteIdsSub?.cancel();
     _hiddenIdsSub?.cancel();
     _recentNodesSub?.cancel();
+    _folderCurve.dispose();
     _folderTransition.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -305,12 +328,25 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   }
 
   List<NodeRow> _displayRows() {
+    final atRoot = ref.read(libraryPathProvider).isEmpty;
+    final cached = _cachedDisplayRows;
+    if (cached != null &&
+        identical(_cachedSourceRows, _rows) &&
+        identical(_cachedHiddenIds, _hiddenIds) &&
+        _cachedAtRoot == atRoot &&
+        _cachedTypeFilter == _typeFilter &&
+        _cachedSortField == _sortField &&
+        _cachedAscending == _ascending &&
+        _cachedFoldersFirst == _foldersFirst &&
+        identical(_cachedSizes, _sizes)) {
+      return cached;
+    }
     var rows = [
       for (final row in _rows)
         if (!_hiddenIds.contains(row.id)) row,
     ];
     // Home shows folders only; loose files live in Recent and Categories.
-    if (ref.read(libraryPathProvider).isEmpty) {
+    if (atRoot) {
       rows = [
         for (final row in rows)
           if (row.kind == NodeKind.folder.index) row,
@@ -340,6 +376,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         ),
       );
     }
+    _cachedSourceRows = _rows;
+    _cachedHiddenIds = _hiddenIds;
+    _cachedAtRoot = atRoot;
+    _cachedTypeFilter = _typeFilter;
+    _cachedSortField = _sortField;
+    _cachedAscending = _ascending;
+    _cachedFoldersFirst = _foldersFirst;
+    _cachedSizes = _sizes;
+    _cachedDisplayRows = rows;
     return rows;
   }
 
@@ -369,10 +414,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     final visibleRows = _displayRows();
     final recent = _recentFolders();
     final isHome = path.isEmpty && !_selecting && !_browsingRootFolders;
+    final l10n = context.l10n;
     final slivers = <Widget>[
-      _header(context, path, visibleRows),
+      _header(context, path, visibleRows, wide: wide),
       if (path.isNotEmpty)
         SliverToBoxAdapter(child: _breadcrumbs(context, path)),
+      if (isHome && ready.isLoading)
+        SliverToBoxAdapter(child: _homeSummarySkeleton(context)),
+      if (isHome && ready.hasError)
+        SliverToBoxAdapter(
+          child: CleanEmptyCard(
+            key: const ValueKey('library-vault-error'),
+            glyph: OrbitGlyph.alert,
+            title: l10n.libraryVaultOpenFailed,
+            body: l10n.bootstrapFailureVaultRead,
+          ),
+        ),
       if (isHome && ready.hasValue) ..._homeExtras(context, summary: _summary),
       if (!isHome && (visibleRows.isNotEmpty || _typeFilter != FileFilter.all))
         SliverToBoxAdapter(child: _viewBar(context)),
@@ -437,13 +494,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                             ref.read(selectedTabProvider.notifier).state = 2,
                         recentFolders: recent,
                         currentFolderId: _folderParentId,
+                        browsingFolders:
+                            _browsingRootFolders && _folderParentId == null,
                         storageSummary: _storageSummaryLabel(),
                         onOpenFolder: _openFolderById,
+                        onOpenFolders: _openRootFolders,
                         onOpenFavorites: _openFavorites,
                         onOpenCategories: _goRoot,
                         onOpenHidden: _openHiddenItems,
                         onOpenStorage: _openStorage,
                         onOpenTags: _openTags,
+                        onOpenTrash: _openTrash,
+                        onOpenHealth: _openHealth,
+                        onOpenRewind:
+                            _folderParentId != null ? _openRewind : null,
                       ),
                       Expanded(
                         child: _wrapFolderTransition(
@@ -462,7 +526,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                         onHorizontalDragStart: isHome
                             ? (_) {
                                 _bodySwipeOpened = false;
+                                _edgeSwipeOpened = false;
                                 _bodySwipeDx = 0.0;
+                                _edgeSwipeDx = 0.0;
                               }
                             : null,
                         onHorizontalDragUpdate: isHome
@@ -508,7 +574,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                           behavior: HitTestBehavior.translucent,
                           onHorizontalDragStart: (_) {
                             _edgeSwipeOpened = false;
+                            _bodySwipeOpened = false;
                             _edgeSwipeDx = 0.0;
+                            _bodySwipeDx = 0.0;
                           },
                           onHorizontalDragUpdate: (details) {
                             if (_edgeSwipeOpened || _bodySwipeOpened) return;
@@ -844,7 +912,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     }
   }
 
-  void _loadSummary() {
+  void _loadSummary({bool retry = false}) {
+    if (retry && _summaryFailed && _summary == null) {
+      setState(() => _summaryFailed = false);
+    }
     if (_summaryInFlight) {
       _summaryPending = true;
       return;
@@ -1041,12 +1112,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   Widget _header(
     BuildContext context,
     List<FolderCrumb> path,
-    List<NodeRow> visible,
-  ) {
+    List<NodeRow> visible, {
+    required bool wide,
+  }) {
     final l10n = context.l10n;
     final isHome = path.isEmpty && !_selecting && !_browsingRootFolders;
     if (isHome) {
-      return SliverToBoxAdapter(child: _homeHeader(context));
+      return SliverToBoxAdapter(child: _homeHeader(context, wide: wide));
     }
     final title = _selecting
         ? l10n.selectionCount(_selected.length)
@@ -1119,8 +1191,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
           const SizedBox(width: OrbitSpacing.two),
         ] else ...[
           const TransfersButton(),
-          const SizedBox(width: OrbitSpacing.two),
-          _drawerMenuButton(context),
+          if (!wide) ...[
+            const SizedBox(width: OrbitSpacing.two),
+            _drawerMenuButton(context),
+          ],
           const SizedBox(width: OrbitSpacing.page),
         ],
       ],
@@ -1128,7 +1202,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   }
 
   // Plain top row: drawer at left, actions at right. No title block.
-  Widget _homeHeader(BuildContext context) {
+  Widget _homeHeader(BuildContext context, {required bool wide}) {
     final l10n = context.l10n;
     final topInset = MediaQuery.paddingOf(context).top;
     return Padding(
@@ -1140,7 +1214,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       ),
       child: Row(
         children: [
-          _drawerMenuButton(context),
+          if (!wide) _drawerMenuButton(context),
           const Spacer(),
           IconButton(
             key: const ValueKey('new-folder-fab'),
@@ -1210,12 +1284,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   String? _storageSummaryLabel() {
     final summary = _summary;
     if (summary == null) return null;
+    // otherBytes already includes appsBytes (see LibrarySummary in database.dart).
     final total = summary.imagesBytes +
         summary.videosBytes +
         summary.audioBytes +
         summary.documentsBytes +
-        summary.otherBytes +
-        summary.appsBytes;
+        summary.otherBytes;
     return formatBytes(total);
   }
 
@@ -1226,6 +1300,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       await _showLibraryDrawerDialog();
     } finally {
       _drawerOpen = false;
+      _bodySwipeOpened = false;
+      _edgeSwipeOpened = false;
+      _bodySwipeDx = 0.0;
+      _edgeSwipeDx = 0.0;
     }
   }
 
@@ -1322,104 +1400,64 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                                 ],
                               ),
                             LibraryNavSectionLabel(l10n.homeCollectionsTitle),
-                            CleanGroupCard(
-                              children: [
-                                LibraryNavRow(
-                                  key: const ValueKey('library-menu-favorites'),
-                                  glyph: OrbitGlyph.star,
-                                  label: l10n.favoritesTitle,
-                                  showChevron: true,
-                                  onTap: () => runAction(
-                                    () => _onLibraryMenu(
-                                      _LibraryAction.favorites,
-                                    ),
-                                  ),
-                                ),
-                                LibraryNavRow(
-                                  key: const ValueKey('library-menu-hidden'),
-                                  glyph: OrbitGlyph.archive,
-                                  label: l10n.hiddenItemsTitle,
-                                  showChevron: true,
-                                  onTap: () => runAction(
-                                    () => _onLibraryMenu(_LibraryAction.hidden),
-                                  ),
-                                ),
-                                LibraryNavRow(
-                                  key: const ValueKey('library-menu-tags'),
-                                  glyph: OrbitGlyph.tag,
-                                  label: l10n.ocrTagsLabel,
-                                  showChevron: true,
-                                  onTap: () => runAction(
-                                    () => _onLibraryMenu(_LibraryAction.tags),
-                                  ),
-                                ),
-                                LibraryNavRow(
-                                  key: const ValueKey('library-menu-trash'),
-                                  glyph: OrbitGlyph.trash,
-                                  label: l10n.settingsTrashTitle,
-                                  showChevron: true,
-                                  onTap: () => runAction(
-                                    () => _onLibraryMenu(_LibraryAction.trash),
-                                  ),
-                                ),
-                              ],
+                            LibraryNavCollectionsCard(
+                              foldersKey:
+                                  const ValueKey('library-menu-folders'),
+                              onOpenFolders: () => runAction(_openRootFolders),
+                              foldersSelected: _browsingRootFolders &&
+                                  _folderParentId == null,
+                              favoritesKey:
+                                  const ValueKey('library-menu-favorites'),
+                              onOpenFavorites: () => runAction(
+                                () => _onLibraryMenu(_LibraryAction.favorites),
+                              ),
+                              hiddenKey: const ValueKey('library-menu-hidden'),
+                              onOpenHidden: () => runAction(
+                                () => _onLibraryMenu(_LibraryAction.hidden),
+                              ),
+                              tagsKey: const ValueKey('library-menu-tags'),
+                              onOpenTags: () => runAction(
+                                () => _onLibraryMenu(_LibraryAction.tags),
+                              ),
+                              trashKey: const ValueKey('library-menu-trash'),
+                              onOpenTrash: () => runAction(
+                                () => _onLibraryMenu(_LibraryAction.trash),
+                              ),
+                              showChevron: true,
                             ),
                             LibraryNavSectionLabel(l10n.utilitiesTitle),
-                            CleanGroupCard(
-                              children: [
-                                if (_folderParentId != null)
-                                  LibraryNavRow(
-                                    key: const ValueKey('library-menu-rewind'),
-                                    glyph: OrbitGlyph.history,
-                                    label: l10n.libraryRewindThisFolder,
-                                    showChevron: true,
-                                    onTap: () => runAction(
-                                      () => _onLibraryMenu(
-                                        _LibraryAction.rewind,
-                                      ),
-                                    ),
-                                  ),
-                                LibraryNavRow(
-                                  key: const ValueKey('library-menu-storage'),
-                                  glyph: OrbitGlyph.storage,
-                                  label: l10n.storageTitle,
-                                  trailingText: storageLabel,
-                                  showChevron: true,
-                                  onTap: () => runAction(
-                                    () => _onLibraryMenu(
-                                      _LibraryAction.storage,
-                                    ),
-                                  ),
-                                ),
-                                LibraryNavRow(
-                                  key: const ValueKey('library-menu-health'),
-                                  glyph: OrbitGlyph.shieldCheck,
-                                  label: l10n.settingsHealthTitle,
-                                  showChevron: true,
-                                  onTap: () => runAction(
-                                    () => _onLibraryMenu(_LibraryAction.health),
-                                  ),
-                                ),
-                              ],
+                            LibraryNavUtilitiesCard(
+                              rewindKey: _folderParentId != null
+                                  ? const ValueKey('library-menu-rewind')
+                                  : null,
+                              onOpenRewind: _folderParentId != null
+                                  ? () => runAction(
+                                        () => _onLibraryMenu(
+                                          _LibraryAction.rewind,
+                                        ),
+                                      )
+                                  : null,
+                              storageKey:
+                                  const ValueKey('library-menu-storage'),
+                              onOpenStorage: () => runAction(
+                                () => _onLibraryMenu(_LibraryAction.storage),
+                              ),
+                              storageSummary: storageLabel,
+                              healthKey: const ValueKey('library-menu-health'),
+                              onOpenHealth: () => runAction(
+                                () => _onLibraryMenu(_LibraryAction.health),
+                              ),
+                              showChevron: true,
                             ),
                             if (recent.isNotEmpty) ...[
                               LibraryNavSectionLabel(l10n.sidebarRecentFolders),
-                              CleanGroupCard(
-                                children: [
-                                  for (final folder in recent)
-                                    LibraryNavRow(
-                                      key: ValueKey(
-                                        'drawer-recent-${folder.id}',
-                                      ),
-                                      glyph: OrbitGlyph.folder,
-                                      label: folder.name,
-                                      selected: folder.id == _folderParentId,
-                                      showChevron: true,
-                                      onTap: () => runAction(
-                                        () => _openFolderById(folder.id),
-                                      ),
-                                    ),
-                                ],
+                              LibraryNavRecentFoldersCard(
+                                recentFolders: recent,
+                                currentFolderId: _folderParentId,
+                                keyPrefix: 'drawer-recent-',
+                                showChevron: true,
+                                onOpenFolder: (id) =>
+                                    runAction(() => _openFolderById(id)),
                               ),
                             ],
                           ],
@@ -1441,10 +1479,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       },
       transitionBuilder: (dialogContext, animation, _, child) {
         if (disableAnimations) return child;
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: OrbitMotion.emphasizedDecelerate,
-          reverseCurve: OrbitMotion.emphasizedAccelerate,
+        final curved = animation.drive(
+          CurveTween(curve: OrbitMotion.emphasizedDecelerate),
         );
         final offset = Tween<Offset>(
           begin: const Offset(-1, 0),
@@ -1473,21 +1509,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       case _LibraryAction.favorites:
         _openFavorites();
       case _LibraryAction.trash:
-        Navigator.of(context).push(
-          OrbitPageRoute<void>(
-            builder: (context) => const TrashScreen(),
-          ),
-        );
+        _openTrash();
       case _LibraryAction.storage:
         _openStorage();
       case _LibraryAction.tags:
         _openTags();
       case _LibraryAction.health:
-        Navigator.of(context).push(
-          OrbitPageRoute<void>(
-            builder: (context) => const HealthScreen(),
-          ),
-        );
+        _openHealth();
     }
   }
 
@@ -1495,32 +1523,41 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     BuildContext context, {
     required LibrarySummary? summary,
   }) {
-    final effective = summary ??
-        const LibrarySummary(
-          files: 0,
-          folders: 0,
-          images: 0,
-          videos: 0,
-          audio: 0,
-          documents: 0,
-          apps: 0,
-          imagesBytes: 0,
-          videosBytes: 0,
-          audioBytes: 0,
-          documentsBytes: 0,
-          otherBytes: 0,
-          appsBytes: 0,
-        );
-    final recent = SliverToBoxAdapter(child: _recentSection(context));
+    final l10n = context.l10n;
+    final recent = SliverToBoxAdapter(
+      child: _RecentSection(
+        loadThumbnail: _loadThumbnail,
+        onOpenFile: _openFile,
+        onViewAll: () => ref.read(selectedTabProvider.notifier).state = 1,
+      ),
+    );
     if (summary == null && !_summaryFailed) {
       return [
         recent,
         SliverToBoxAdapter(child: _homeSummarySkeleton(context)),
       ];
     }
+    if (summary == null && _summaryFailed) {
+      return [
+        recent,
+        SliverToBoxAdapter(
+          child: CleanEmptyCard(
+            key: const ValueKey('library-summary-error'),
+            glyph: OrbitGlyph.alert,
+            title: l10n.libraryLoadFailed,
+            body: l10n.categoryLoadFailedBody,
+            primaryLabel: l10n.actionRetry,
+            primaryKey: const ValueKey('library-summary-retry'),
+            onPrimary: () => _loadSummary(retry: true),
+          ),
+        ),
+        SliverToBoxAdapter(child: _collectionsSection(context)),
+        SliverToBoxAdapter(child: _utilitiesSection(context)),
+      ];
+    }
     return [
       recent,
-      SliverToBoxAdapter(child: _categoryStrip(context, effective)),
+      SliverToBoxAdapter(child: _categoryStrip(context, summary!)),
       SliverToBoxAdapter(child: _collectionsSection(context)),
       SliverToBoxAdapter(child: _utilitiesSection(context)),
     ];
@@ -1543,246 +1580,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
             OrbitSkeleton(height: 94, radius: 24),
             SizedBox(height: OrbitSpacing.three),
             OrbitSkeleton(height: 94, radius: 24),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _homeSectionHeader(
-    BuildContext context,
-    String title, {
-    VoidCallback? onViewAll,
-  }) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        OrbitSpacing.page,
-        OrbitSpacing.four,
-        onViewAll != null ? OrbitSpacing.page - 6 : OrbitSpacing.page,
-        OrbitSpacing.two,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: 0.0,
-                  color: OrbitColors.textSecondary,
-                ),
-              ),
-            ),
-          ),
-          if (onViewAll != null)
-            InkWell(
-              key: const ValueKey('home-recent-view-all'),
-              borderRadius: BorderRadius.circular(OrbitRadii.full),
-              onTap: onViewAll,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      context.l10n.homeViewAll,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w500,
-                        color: OrbitColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(width: 2),
-                    OrbitIcon(
-                      OrbitGlyph.chevronRight,
-                      size: 15,
-                      color: OrbitColors.textSecondary.withOpacity(0.8),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _recentSection(BuildContext context) {
-    final theme = Theme.of(context);
-    final l10n = context.l10n;
-    final files = ref.watch(recentFilesProvider);
-    final hidden =
-        ref.watch(nodeHiddenIdsProvider).valueOrNull ?? const <String>{};
-    final loaded = files.valueOrNull ?? const <NodeRow>[];
-    final rows = [
-      for (final row in loaded)
-        if (!hidden.contains(row.id)) row,
-    ].take(8).toList();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _homeSectionHeader(
-          context,
-          l10n.tabRecent,
-          onViewAll: () => ref.read(selectedTabProvider.notifier).state = 1,
-        ),
-        if (rows.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              OrbitSpacing.page,
-              OrbitSpacing.one,
-              OrbitSpacing.page,
-              OrbitSpacing.two,
-            ),
-            child: Row(
-              children: [
-                OrbitIcon(
-                  OrbitGlyph.recent,
-                  size: 24,
-                  color: OrbitColors.textSecondary,
-                ),
-                const SizedBox(width: OrbitSpacing.three),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l10n.recentEmptyTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        l10n.recentEmptyBody,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: OrbitColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          Padding(
-            padding: const EdgeInsets.only(bottom: OrbitSpacing.one),
-            child: _RecentCarousel(
-              rows: rows,
-              itemBuilder:
-                  (context, row, width, height, radius, labelOpacity) =>
-                      _recentCard(
-                context,
-                row,
-                width: width,
-                height: height,
-                cornerRadius: radius,
-                labelOpacity: labelOpacity,
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _recentCard(
-    BuildContext context,
-    NodeRow row, {
-    required double width,
-    required double height,
-    double cornerRadius = 22,
-    double labelOpacity = 1.0,
-  }) {
-    final theme = Theme.of(context);
-    final isVideo = matchesFileFilter(row.name, FileFilter.videos);
-    final isImage = matchesFileFilter(row.name, FileFilter.images);
-    final radius = BorderRadius.all(Radius.circular(cornerRadius));
-    return OrbitPressable(
-      key: ValueKey('home-recent-${row.id}'),
-      borderRadius: radius,
-      semanticLabel: row.name,
-      onTap: () => _openFile(
-        row,
-        heroTag:
-            isThumbnailImageName(row.name) ? 'home-recent-${row.id}' : null,
-      ),
-      child: SizedBox(
-        width: width,
-        height: height,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            ColoredBox(color: OrbitColors.homeCard),
-            ExcludeSemantics(
-              child: ThumbnailImage(
-                nodeId: row.id,
-                name: row.name,
-                width: width,
-                height: height,
-                borderRadius: cornerRadius,
-                loadThumbnail: _loadThumbnail,
-                heroTag: 'home-recent-${row.id}',
-              ),
-            ),
-            if (OrbitColors.isDark && !isImage && !isVideo)
-              IgnorePointer(
-                child: ColoredBox(color: Colors.black.withOpacity(0.10)),
-              ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: 68,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.transparent,
-                        Colors.black.withOpacity(0.72),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            if (labelOpacity > 0.01)
-              Positioned(
-                left: 12,
-                right: 12,
-                bottom: 11,
-                child: ExcludeSemantics(
-                  child: Opacity(
-                    opacity: labelOpacity,
-                    child: Text(
-                      row.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
-                        height: 1.2,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
           ],
         ),
       ),
@@ -1864,7 +1661,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                           overflow: TextOverflow.ellipsis,
                           style: orbitTabularStyle(
                             theme.textTheme.bodySmall?.copyWith(
-                              fontSize: 11,
+                              fontSize: 13,
                               color: OrbitColors.textSecondary,
                             ),
                           ),
@@ -1936,7 +1733,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _homeSectionHeader(context, l10n.homeCategoriesTitle),
+        _buildHomeSectionHeader(context, l10n.homeCategoriesTitle),
         Padding(
           padding: const EdgeInsets.fromLTRB(
             OrbitSpacing.page,
@@ -1972,7 +1769,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _homeSectionHeader(context, l10n.homeCollectionsTitle),
+          _buildHomeSectionHeader(context, l10n.homeCollectionsTitle),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.page),
             child: CleanGroupCard(
@@ -1980,22 +1777,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
               borderColor: OrbitColors.homeCardBorder,
               dividerColor: OrbitColors.homeCardDivider,
               children: [
-                _collectionRow(
-                  context,
+                CleanRow(
                   key: const ValueKey('collection-folders'),
                   glyph: OrbitGlyph.folder,
                   title: l10n.homeFoldersTitle,
                   onTap: _openRootFolders,
                 ),
-                _collectionRow(
-                  context,
+                CleanRow(
                   key: const ValueKey('collection-favorites'),
                   glyph: OrbitGlyph.star,
                   title: l10n.favoritesTitle,
                   onTap: _openFavorites,
                 ),
-                _collectionRow(
-                  context,
+                CleanRow(
                   key: const ValueKey('collection-safe-folder'),
                   glyph: OrbitGlyph.lock,
                   title: l10n.homeSafeFolder,
@@ -2016,7 +1810,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _homeSectionHeader(context, l10n.utilitiesTitle),
+          _buildHomeSectionHeader(context, l10n.utilitiesTitle),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: OrbitSpacing.page),
             child: CleanGroupCard(
@@ -2024,19 +1818,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
               borderColor: OrbitColors.homeCardBorder,
               dividerColor: OrbitColors.homeCardDivider,
               children: [
-                _collectionRow(
-                  context,
+                CleanRow(
                   key: const ValueKey('collection-trash'),
                   glyph: OrbitGlyph.trash,
                   title: l10n.settingsTrashTitle,
-                  onTap: () => Navigator.of(context).push(
-                    OrbitPageRoute<void>(
-                      builder: (_) => const TrashScreen(),
-                    ),
-                  ),
+                  onTap: _openTrash,
                 ),
-                _collectionRow(
-                  context,
+                CleanRow(
                   key: const ValueKey('collection-storage'),
                   glyph: OrbitGlyph.storage,
                   title: l10n.storageTitle,
@@ -2046,57 +1834,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _collectionRow(
-    BuildContext context, {
-    required Key key,
-    required OrbitGlyph glyph,
-    required String title,
-    required VoidCallback onTap,
-  }) {
-    return OrbitPressable(
-      key: key,
-      scale: 0.985,
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: CleanMetrics.rowHorizontalPadding,
-            vertical: 15,
-          ),
-          child: Row(
-            children: [
-              OrbitIcon(
-                glyph,
-                size: CleanMetrics.glyphSize,
-                color: OrbitColors.textPrimary,
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: OrbitColors.textPrimary,
-                      ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              OrbitIcon(
-                OrbitGlyph.chevronRight,
-                size: 18,
-                color: OrbitColors.textSecondary.withOpacity(0.75),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -2189,8 +1926,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 SizedBox(
-                  width: 44,
-                  height: 40,
+                  width: 48,
+                  height: 48,
                   child: PopupMenuButton<_SortMenuAction>(
                     key: const ValueKey('library-sort-button'),
                     tooltip: l10n.librarySortTooltip,
@@ -2258,8 +1995,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                 ),
                 _pillDivider(),
                 SizedBox(
-                  width: 44,
-                  height: 40,
+                  width: 48,
+                  height: 48,
                   child: PopupMenuButton<FileFilter>(
                     key: const ValueKey('library-filter-button'),
                     tooltip: l10n.libraryFilterTooltip,
@@ -2292,7 +2029,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                       ? l10n.libraryShowListTooltip
                       : l10n.libraryShowGridTooltip,
                   constraints:
-                      const BoxConstraints.tightFor(width: 44, height: 40),
+                      const BoxConstraints.tightFor(width: 48, height: 48),
                   padding: EdgeInsets.zero,
                   onPressed: _toggleView,
                   icon: OrbitIcon(
@@ -3362,7 +3099,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
 
   void _playFolderTransition({required bool forward}) {
     if (!mounted) return;
-    _navForward = forward;
+    _folderOffsetTween.begin = Offset(forward ? 0.14 : -0.12, 0);
     if (MediaQuery.of(context).disableAnimations) {
       _folderTransition.value = 1.0;
       return;
@@ -3371,29 +3108,42 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   }
 
   Widget _wrapFolderTransition(Widget child) {
-    return AnimatedBuilder(
-      animation: _folderTransition,
-      builder: (context, inner) {
-        final t = orbitSamsungCurve.transform(_folderTransition.value);
-        final dx = (_navForward ? 0.14 : -0.12) * (1.0 - t);
-        final opacity = (0.15 + 0.85 * t).clamp(0.0, 1.0);
-        return Opacity(
-          opacity: opacity,
-          child: FractionalTranslation(
-            translation: Offset(dx, 0),
-            child: inner,
-          ),
-        );
-      },
-      child: child,
+    return FadeTransition(
+      opacity: _folderOpacity,
+      child: SlideTransition(
+        position: _folderOffset,
+        child: child,
+      ),
     );
   }
 
   void _openRootFolders() {
     if (_selecting) _endSelection();
+    final path = ref.read(libraryPathProvider);
+    if (path.isNotEmpty) {
+      ref.read(libraryPathProvider.notifier).state = const [];
+    }
     setState(() => _browsingRootFolders = true);
     if (_scrollController.hasClients) _scrollController.jumpTo(0);
-    _playFolderTransition(forward: true);
+    _playFolderTransition(forward: path.isEmpty);
+  }
+
+  void _openTrash() {
+    if (_selecting) _endSelection();
+    Navigator.of(context).push(
+      OrbitPageRoute<void>(
+        builder: (context) => const TrashScreen(),
+      ),
+    );
+  }
+
+  void _openHealth() {
+    if (_selecting) _endSelection();
+    Navigator.of(context).push(
+      OrbitPageRoute<void>(
+        builder: (context) => const HealthScreen(),
+      ),
+    );
   }
 
   void _goRoot() {
@@ -3745,14 +3495,241 @@ class _GroupedRowBorderPainter extends CustomPainter {
       oldDelegate.isLast != isLast;
 }
 
-typedef _RecentCardBuilder = Widget Function(
+Widget _buildHomeSectionHeader(
   BuildContext context,
-  NodeRow row,
-  double width,
-  double height,
-  double cornerRadius,
-  double labelOpacity,
-);
+  String title, {
+  VoidCallback? onViewAll,
+}) {
+  final theme = Theme.of(context);
+  return Padding(
+    padding: EdgeInsets.fromLTRB(
+      OrbitSpacing.page,
+      OrbitSpacing.four,
+      onViewAll != null ? OrbitSpacing.page - 6 : OrbitSpacing.page,
+      OrbitSpacing.two,
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w500,
+                letterSpacing: 0.0,
+                color: OrbitColors.textSecondary,
+              ),
+            ),
+          ),
+        ),
+        if (onViewAll != null)
+          InkWell(
+            key: const ValueKey('home-recent-view-all'),
+            borderRadius: BorderRadius.circular(OrbitRadii.full),
+            onTap: onViewAll,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Center(
+                widthFactor: 1,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        context.l10n.homeViewAll,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                          color: OrbitColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      OrbitIcon(
+                        OrbitGlyph.chevronRight,
+                        size: 15,
+                        color: OrbitColors.textSecondary.withOpacity(0.8),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _RecentSection extends ConsumerWidget {
+  const _RecentSection({
+    required this.loadThumbnail,
+    required this.onOpenFile,
+    required this.onViewAll,
+  });
+
+  final ThumbnailLoader loadThumbnail;
+  final void Function(NodeRow row, {String? heroTag}) onOpenFile;
+  final VoidCallback onViewAll;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final l10n = context.l10n;
+    final files = ref.watch(recentFilesProvider);
+    final hidden =
+        ref.watch(nodeHiddenIdsProvider).valueOrNull ?? const <String>{};
+    final loaded = files.valueOrNull ?? const <NodeRow>[];
+    final rows = [
+      for (final row in loaded)
+        if (!hidden.contains(row.id)) row,
+    ].take(8).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildHomeSectionHeader(
+          context,
+          l10n.tabRecent,
+          onViewAll: onViewAll,
+        ),
+        if (rows.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              OrbitSpacing.page,
+              OrbitSpacing.one,
+              OrbitSpacing.page,
+              OrbitSpacing.two,
+            ),
+            child: Row(
+              children: [
+                OrbitIcon(
+                  OrbitGlyph.recent,
+                  size: 24,
+                  color: OrbitColors.textSecondary,
+                ),
+                const SizedBox(width: OrbitSpacing.three),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.recentEmptyTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        l10n.recentEmptyBody,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: OrbitColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.only(bottom: OrbitSpacing.one),
+            child: _RecentCarousel(
+              rows: rows,
+              loadThumbnail: loadThumbnail,
+              onOpenFile: onOpenFile,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+Widget _buildRecentCard(
+  BuildContext context,
+  NodeRow row, {
+  required double width,
+  required double height,
+  required double cornerRadius,
+  required ThumbnailLoader loadThumbnail,
+  required void Function(NodeRow row, {String? heroTag}) onOpenFile,
+  required Widget label,
+}) {
+  final isVideo = matchesFileFilter(row.name, FileFilter.videos);
+  final isImage = matchesFileFilter(row.name, FileFilter.images);
+  final radius = BorderRadius.all(Radius.circular(cornerRadius));
+  return OrbitPressable(
+    key: ValueKey('home-recent-${row.id}'),
+    borderRadius: radius,
+    semanticLabel: row.name,
+    onTap: () => onOpenFile(
+      row,
+      heroTag: isThumbnailImageName(row.name) ? 'home-recent-${row.id}' : null,
+    ),
+    child: SizedBox(
+      width: width,
+      height: height,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ColoredBox(color: OrbitColors.homeCard),
+          ExcludeSemantics(
+            child: ThumbnailImage(
+              nodeId: row.id,
+              name: row.name,
+              width: width,
+              height: height,
+              borderRadius: cornerRadius,
+              loadThumbnail: loadThumbnail,
+              heroTag: 'home-recent-${row.id}',
+            ),
+          ),
+          if (OrbitColors.isDark && !isImage && !isVideo)
+            IgnorePointer(
+              child: ColoredBox(color: Colors.black.withOpacity(0.10)),
+            ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 68,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      Colors.black.withOpacity(0.72),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 11,
+            child: ExcludeSemantics(child: label),
+          ),
+        ],
+      ),
+    ),
+  );
+}
 
 /// Material 3 multi-browse style horizontal carousel for Home's Recent strip.
 /// Cards approaching the leading or trailing viewport edge smoothly narrow
@@ -3762,11 +3739,13 @@ typedef _RecentCardBuilder = Widget Function(
 class _RecentCarousel extends StatefulWidget {
   const _RecentCarousel({
     required this.rows,
-    required this.itemBuilder,
+    required this.loadThumbnail,
+    required this.onOpenFile,
   });
 
   final List<NodeRow> rows;
-  final _RecentCardBuilder itemBuilder;
+  final ThumbnailLoader loadThumbnail;
+  final void Function(NodeRow row, {String? heroTag}) onOpenFile;
 
   @override
   State<_RecentCarousel> createState() => _RecentCarouselState();
@@ -3779,6 +3758,20 @@ class _RecentCarouselState extends State<_RecentCarousel> {
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  Text _labelText(BuildContext context, String name) {
+    return Text(
+      name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: Colors.white,
+            height: 1.2,
+          ),
+    );
   }
 
   @override
@@ -3828,13 +3821,15 @@ class _RecentCarouselState extends State<_RecentCarousel> {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(maxRadius),
-                      child: widget.itemBuilder(
+                      child: _buildRecentCard(
                         context,
                         rows[i],
-                        largeExtent,
-                        cardHeight,
-                        maxRadius,
-                        1.0,
+                        width: largeExtent,
+                        height: cardHeight,
+                        cornerRadius: maxRadius,
+                        loadThumbnail: widget.loadThumbnail,
+                        onOpenFile: widget.onOpenFile,
+                        label: _labelText(context, rows[i].name),
                       ),
                     ),
                   ),
@@ -3861,6 +3856,43 @@ class _RecentCarouselState extends State<_RecentCarousel> {
           ),
         );
 
+        // Hoist static card widgets (including ThumbnailImage) outside the
+        // scroll AnimatedBuilder so scrolling never rebuilds or re-fetches
+        // thumbnails. Only the label opacity leaf listens to scroll ticks.
+        final cachedCards = [
+          for (var i = 0; i < rows.length; i++)
+            RepaintBoundary(
+              child: _buildRecentCard(
+                context,
+                rows[i],
+                width: largeExtent,
+                height: cardHeight,
+                cornerRadius: maxRadius,
+                loadThumbnail: widget.loadThumbnail,
+                onOpenFile: widget.onOpenFile,
+                label: AnimatedBuilder(
+                  animation: _controller,
+                  builder: (context, labelChild) {
+                    final scrollOffset = _controller.hasClients
+                        ? _controller.offset.clamp(0.0, maxScroll)
+                        : 0.0;
+                    final rawLeft = edgePadding + i * itemStride - scrollOffset;
+                    final visLeft = math.max(rawLeft, leftClip);
+                    final visRight = math.min(rawLeft + largeExtent, rightClip);
+                    final visWidth = visRight - visLeft;
+                    final labelOpacity =
+                        ((visWidth - 78.0) / 40.0).clamp(0.0, 1.0);
+                    return Opacity(
+                      opacity: labelOpacity >= 0.999 ? 1.0 : labelOpacity,
+                      child: labelChild,
+                    );
+                  },
+                  child: _labelText(context, rows[i].name),
+                ),
+              ),
+            ),
+        ];
+
         return SizedBox(
           height: cardHeight + 4,
           child: SingleChildScrollView(
@@ -3882,9 +3914,9 @@ class _RecentCarouselState extends State<_RecentCarousel> {
                     children: [
                       for (var i = 0; i < rows.length; i++)
                         _buildSlot(
-                          context,
                           index: i,
                           row: rows[i],
+                          card: cachedCards[i],
                           offset: offset,
                           edgePadding: edgePadding,
                           itemStride: itemStride,
@@ -3893,7 +3925,6 @@ class _RecentCarouselState extends State<_RecentCarousel> {
                           leftClip: leftClip,
                           rightClip: rightClip,
                           maxRadius: maxRadius,
-                          viewportWidth: viewportWidth,
                         ),
                     ],
                   ),
@@ -3906,10 +3937,10 @@ class _RecentCarouselState extends State<_RecentCarousel> {
     );
   }
 
-  Widget _buildSlot(
-    BuildContext context, {
+  Widget _buildSlot({
     required int index,
     required NodeRow row,
+    required Widget card,
     required double offset,
     required double edgePadding,
     required double itemStride,
@@ -3918,59 +3949,57 @@ class _RecentCarouselState extends State<_RecentCarousel> {
     required double leftClip,
     required double rightClip,
     required double maxRadius,
-    required double viewportWidth,
   }) {
     final rawLeft = edgePadding + index * itemStride - offset;
     final rawRight = rawLeft + largeExtent;
     final visLeft = math.max(rawLeft, leftClip);
     final visRight = math.min(rawRight, rightClip);
     final visWidth = visRight - visLeft;
-    if (visWidth <= 1.0) {
-      return const SizedBox.shrink();
-    }
-    final cornerRadius = math.min(maxRadius, visWidth / 2);
-    final cardOpacity = (visWidth / 24.0).clamp(0.0, 1.0);
-    final labelOpacity = ((visWidth - 78.0) / 40.0).clamp(0.0, 1.0);
+    final hidden = visWidth <= 1.0;
+    final clampedWidth = hidden ? largeExtent : visWidth;
+    final cornerRadius = hidden ? maxRadius : math.min(maxRadius, visWidth / 2);
+    final rawOpacity = hidden ? 0.0 : (visWidth / 24.0).clamp(0.0, 1.0);
+    // Keep exact 1.0 so RenderOpacity skips saveLayer on fully visible cards
+    // without remounting ThumbnailImage across the threshold.
+    final cardOpacity = rawOpacity >= 0.999 ? 1.0 : rawOpacity;
     final fullCenter = rawLeft + largeExtent / 2;
     final visCenter = (visLeft + visRight) / 2;
     final parallax = (visCenter - fullCenter) * 0.35;
-    final minInnerLeft = visWidth - largeExtent;
-    final centeredInnerLeft = (visWidth - largeExtent) / 2;
-    final innerLeft = (centeredInnerLeft + parallax).clamp(minInnerLeft, 0.0);
+    final minInnerLeft = math.min(0.0, clampedWidth - largeExtent);
+    final centeredInnerLeft = (clampedWidth - largeExtent) / 2;
+    final innerLeft =
+        hidden ? 0.0 : (centeredInnerLeft + parallax).clamp(minInnerLeft, 0.0);
 
     return Positioned(
-      left: offset + visLeft,
+      key: ValueKey('recent-slot-${row.id}'),
+      left: hidden ? 0.0 : offset + visLeft,
       top: 2,
-      width: visWidth,
+      width: clampedWidth,
       height: cardHeight,
-      child: Opacity(
-        opacity: cardOpacity,
-        child: DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(cornerRadius),
-            border: Border.all(color: OrbitColors.homeCardBorder),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(cornerRadius),
-            child: Stack(
-              clipBehavior: Clip.hardEdge,
-              children: [
-                Positioned(
-                  left: innerLeft,
-                  top: 0,
-                  width: largeExtent,
-                  height: cardHeight,
-                  child: widget.itemBuilder(
-                    context,
-                    row,
-                    largeExtent,
-                    cardHeight,
-                    maxRadius,
-                    labelOpacity,
+      child: Offstage(
+        offstage: hidden,
+        child: Opacity(
+          opacity: cardOpacity,
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(cornerRadius),
+              border: Border.all(color: OrbitColors.homeCardBorder),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(cornerRadius),
+              child: Stack(
+                clipBehavior: Clip.hardEdge,
+                children: [
+                  Positioned(
+                    left: innerLeft,
+                    top: 0,
+                    width: largeExtent,
+                    height: cardHeight,
+                    child: card,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

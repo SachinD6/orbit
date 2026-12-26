@@ -15,6 +15,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:orbit/ui/orbit_feedback.dart';
+import 'package:orbit/ui/theme.dart';
+import 'package:orbit/ui/tokens.dart';
 
 import 'ui_harness.dart';
 
@@ -318,5 +321,74 @@ void main() {
     await tester.tap(open);
     await _settle(tester);
     await _shot(tester, '56-transfers');
+  });
+
+  _tour('toasts', (tester) async {
+    tester.platformDispatcher.platformBrightnessTestValue =
+        _light ? Brightness.light : Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    final messengerKey = GlobalKey<ScaffoldMessengerState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        scaffoldMessengerKey: messengerKey,
+        theme: orbitTheme(dark: !_light),
+        home: Builder(
+          builder: (context) {
+            Theme.of(context);
+            return Scaffold(
+              backgroundColor: OrbitColors.settingsBackground,
+              body: const SizedBox.expand(),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    OrbitToast.showOn(
+      messengerKey.currentState,
+      'Folder created',
+      actionLabel: 'View',
+      onAction: () {},
+      tone: OrbitToastTone.success,
+      duration: const Duration(seconds: 30),
+    );
+    await _settle(tester);
+
+    final renderView = tester.binding.renderViews.first;
+    final layer = renderView.debugLayer! as OffsetLayer;
+    final size = tester.view.physicalSize;
+    final toastRect = tester.getRect(find.byKey(const ValueKey('orbit-toast')));
+    const dpr = 3.0;
+    final bytes = await tester.runAsync(() async {
+      final image = await layer.toImage(Offset.zero & size);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      final decoded = img.decodePng(data!.buffer.asUint8List())!;
+      final cropWidth = decoded.width.clamp(0, 1080);
+      final cropHeight = 520.clamp(0, decoded.height);
+      final centerY = (toastRect.center.dy * dpr).round();
+      final top =
+          (centerY - cropHeight ~/ 2).clamp(0, decoded.height - cropHeight);
+      final left = ((decoded.width - cropWidth) ~/ 2)
+          .clamp(0, decoded.width - cropWidth);
+      final cropped = img.copyCrop(
+        decoded,
+        x: left,
+        y: top,
+        width: cropWidth,
+        height: cropHeight,
+      );
+      return Uint8List.fromList(img.encodePng(cropped));
+    });
+    final suffix = _light ? '-light' : '';
+    final file = File('$_outDir/toast$suffix.png');
+    file.parent.createSync(recursive: true);
+    file.writeAsBytesSync(bytes!);
+    // ignore: avoid_print
+    print('shot: ${file.path}');
   });
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
@@ -50,6 +52,8 @@ abstract final class OrbitToast {
     if (messenger == null || !messenger.mounted) return;
     final disableAnimations =
         MediaQuery.maybeOf(messenger.context)?.disableAnimations ?? false;
+    final accessible =
+        MediaQuery.maybeOf(messenger.context)?.accessibleNavigation ?? false;
     messenger.removeCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(
@@ -65,7 +69,9 @@ abstract final class OrbitToast {
         duration: duration ??
             (actionLabel == null
                 ? const Duration(milliseconds: 2600)
-                : const Duration(milliseconds: 4200)),
+                : accessible && onAction != null
+                    ? const Duration(days: 1)
+                    : const Duration(milliseconds: 4200)),
         backgroundColor: Colors.transparent,
         elevation: 0,
         clipBehavior: Clip.none,
@@ -130,7 +136,14 @@ class _OrbitToastCardState extends State<_OrbitToastCard>
   );
   AnimationController? _dismissController;
 
-  Offset _dragOffset = Offset.zero;
+  final ValueNotifier<Offset> _dragOffsetNotifier = ValueNotifier(Offset.zero);
+  final ValueNotifier<double> _dismissProgressNotifier = ValueNotifier(0.0);
+  late final Listenable _motionListenable = Listenable.merge([
+    _enterController,
+    _dragOffsetNotifier,
+    _dismissProgressNotifier,
+  ]);
+
   Offset _springStart = Offset.zero;
   Offset _dismissStart = Offset.zero;
   Offset _dismissTarget = Offset.zero;
@@ -158,9 +171,8 @@ class _OrbitToastCardState extends State<_OrbitToastCard>
   void _onSpringTick() {
     if (!mounted || _dismissing) return;
     final t = _settleController.value;
-    setState(() {
-      _dragOffset = Offset.lerp(_springStart, Offset.zero, t) ?? Offset.zero;
-    });
+    _dragOffsetNotifier.value =
+        Offset.lerp(_springStart, Offset.zero, t) ?? Offset.zero;
   }
 
   void _onPanStart(DragStartDetails _) {
@@ -170,41 +182,41 @@ class _OrbitToastCardState extends State<_OrbitToastCard>
 
   void _onPanUpdate(DragUpdateDetails details) {
     if (_dismissing) return;
-    final nextDx = _dragOffset.dx + details.delta.dx;
-    final rawDy = _dragOffset.dy + details.delta.dy;
+    final current = _dragOffsetNotifier.value;
+    final nextDx = current.dx + details.delta.dx;
+    final rawDy = current.dy + details.delta.dy;
     // Allow smooth downward drag while giving gentle rubber-band resistance up.
     final nextDy = rawDy < 0 ? rawDy * 0.16 : rawDy;
-    setState(() {
-      _dragOffset = Offset(nextDx, nextDy);
-    });
+    _dragOffsetNotifier.value = Offset(nextDx, nextDy);
   }
 
   void _onPanEnd(DragEndDetails details) {
     if (_dismissing) return;
+    final dragOffset = _dragOffsetNotifier.value;
     final v = details.velocity.pixelsPerSecond;
-    final absDx = _dragOffset.dx.abs();
+    final absDx = dragOffset.dx.abs();
     final absVx = v.dx.abs();
     final horizontalDismiss = absDx > 56 || absVx > 360;
-    final downDismiss = _dragOffset.dy > 30 || v.dy > 300;
+    final downDismiss = dragOffset.dy > 30 || v.dy > 300;
 
     if (horizontalDismiss) {
-      final sign = _dragOffset.dx != 0
-          ? _dragOffset.dx.sign
+      final sign = dragOffset.dx != 0
+          ? dragOffset.dx.sign
           : (v.dx != 0 ? v.dx.sign : 1.0);
       final width = MediaQuery.sizeOf(context).width;
-      _flingDismiss(Offset(sign * (width * 0.85), _dragOffset.dy + 12));
+      _flingDismiss(Offset(sign * (width * 0.85), dragOffset.dy + 12));
       return;
     }
     if (downDismiss) {
-      _flingDismiss(Offset(_dragOffset.dx * 0.5, 96));
+      _flingDismiss(Offset(dragOffset.dx * 0.5, 96));
       return;
     }
 
     if (MediaQuery.of(context).disableAnimations) {
-      setState(() => _dragOffset = Offset.zero);
+      _dragOffsetNotifier.value = Offset.zero;
       return;
     }
-    _springStart = _dragOffset;
+    _springStart = dragOffset;
     _settleController.animateWith(
       SpringSimulation(OrbitMotion.springSnappy, 0.0, 1.0, 0.0),
     );
@@ -213,10 +225,10 @@ class _OrbitToastCardState extends State<_OrbitToastCard>
   void _onPanCancel() {
     if (_dismissing) return;
     if (MediaQuery.of(context).disableAnimations) {
-      setState(() => _dragOffset = Offset.zero);
+      _dragOffsetNotifier.value = Offset.zero;
       return;
     }
-    _springStart = _dragOffset;
+    _springStart = _dragOffsetNotifier.value;
     _settleController.animateWith(
       SpringSimulation(OrbitMotion.springSnappy, 0.0, 1.0, 0.0),
     );
@@ -231,7 +243,7 @@ class _OrbitToastCardState extends State<_OrbitToastCard>
       widget.onDismiss();
       return;
     }
-    _dismissStart = _dragOffset;
+    _dismissStart = _dragOffsetNotifier.value;
     _dismissTarget = target;
     final controller = AnimationController(
       vsync: this,
@@ -241,9 +253,9 @@ class _OrbitToastCardState extends State<_OrbitToastCard>
     controller.addListener(() {
       if (!mounted) return;
       final t = OrbitMotion.emphasizedAccelerate.transform(controller.value);
-      setState(() {
-        _dragOffset = Offset.lerp(_dismissStart, _dismissTarget, t) ?? target;
-      });
+      _dragOffsetNotifier.value =
+          Offset.lerp(_dismissStart, _dismissTarget, t) ?? target;
+      _dismissProgressNotifier.value = controller.value;
     });
     controller.addStatusListener((status) {
       if (status == AnimationStatus.completed) {
@@ -268,6 +280,8 @@ class _OrbitToastCardState extends State<_OrbitToastCard>
     _settleController.removeListener(_onSpringTick);
     _settleController.dispose();
     _dismissController?.dispose();
+    _dragOffsetNotifier.dispose();
+    _dismissProgressNotifier.dispose();
     super.dispose();
   }
 
@@ -277,9 +291,8 @@ class _OrbitToastCardState extends State<_OrbitToastCard>
     final isDark = OrbitColors.isDark;
     final surface = OrbitColors.toastPill;
     final border = OrbitColors.toastPillBorder;
-    final shadowColor = isDark
-        ? Colors.black.withOpacity(0.55)
-        : const Color(0xFF101828).withOpacity(0.08);
+    final shadowColor =
+        isDark ? Colors.black.withOpacity(0.55) : OrbitColors.toastShadowLight;
     final hasAction = widget.actionLabel != null && widget.onAction != null;
 
     return Align(
@@ -291,7 +304,7 @@ class _OrbitToastCardState extends State<_OrbitToastCard>
           liveRegion: true,
           container: true,
           child: AnimatedBuilder(
-            animation: _enterController,
+            animation: _motionListenable,
             builder: (context, child) {
               final raw = _enterController.value;
               final enterOpacity =
@@ -300,21 +313,22 @@ class _OrbitToastCardState extends State<_OrbitToastCard>
               final enterSlide = (1.0 - _slideCurve.transform(raw)) * 26.0;
               final enterScale = 0.86 + 0.14 * _scaleCurve.transform(raw);
 
-              final dragProgress = (_dragOffset.dx.abs() / 170.0 +
-                      (_dragOffset.dy > 0 ? _dragOffset.dy / 88.0 : 0.0))
+              final dragOffset = _dragOffsetNotifier.value;
+              final dragProgress = (dragOffset.dx.abs() / 170.0 +
+                      (dragOffset.dy > 0 ? dragOffset.dy / 88.0 : 0.0))
                   .clamp(0.0, 0.92);
-              final dismissProgress = _dismissController?.value ?? 0.0;
+              final dismissProgress = _dismissProgressNotifier.value;
               final opacity = (enterOpacity *
                       (1.0 - dragProgress * 0.85) *
                       (1.0 - dismissProgress))
                   .clamp(0.0, 1.0);
-              final tilt = (_dragOffset.dx / 320.0).clamp(-0.07, 0.07);
+              final tilt = (dragOffset.dx / 320.0).clamp(-0.07, 0.07);
               final scale = enterScale * (1.0 - dismissProgress * 0.06);
 
               return Opacity(
                 opacity: opacity,
                 child: Transform.translate(
-                  offset: Offset(_dragOffset.dx, _dragOffset.dy + enterSlide),
+                  offset: Offset(dragOffset.dx, dragOffset.dy + enterSlide),
                   child: Transform.rotate(
                     angle: tilt,
                     child: Transform.scale(
@@ -511,18 +525,19 @@ abstract final class OrbitConfirmDialog {
         ),
         transitionBuilder: (dialogContext, animation, _, child) {
           if (MediaQuery.of(dialogContext).disableAnimations) return child;
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: OrbitMotion.emphasizedDecelerate,
-            reverseCurve: OrbitMotion.emphasizedAccelerate,
-          );
+          final curve = animation.status == AnimationStatus.reverse
+              ? OrbitMotion.emphasizedAccelerate.flipped
+              : OrbitMotion.emphasizedDecelerate;
+          final curved = animation.drive(CurveTween(curve: curve));
           return FadeTransition(
             opacity: curved,
             child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.14),
-                end: Offset.zero,
-              ).animate(curved),
+              position: curved.drive(
+                Tween<Offset>(
+                  begin: const Offset(0, 0.14),
+                  end: Offset.zero,
+                ),
+              ),
               child: child,
             ),
           );
@@ -565,7 +580,18 @@ class OrbitBusyButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
-    final foreground = outlined ? OrbitColors.accent : OrbitColors.onAccent;
+    final disabledBg = style?.backgroundColor?.resolve(
+      const {WidgetState.disabled},
+    );
+    final foreground = busy
+        ? (outlined
+            ? OrbitColors.accent
+            : (disabledBg != null &&
+                    disabledBg.computeLuminance() > 0.12 &&
+                    disabledBg.computeLuminance() <= 0.4
+                ? Colors.white
+                : OrbitColors.textSecondary))
+        : (outlined ? OrbitColors.accent : OrbitColors.onAccent);
     final content = Row(
       mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -664,6 +690,124 @@ class OrbitSkeleton extends StatelessWidget {
         color: OrbitColors.surface,
         borderRadius: BorderRadius.circular(radius),
       ),
+    );
+  }
+}
+
+/// Fades cleanly between loading, empty, error, and content views without shaders.
+class OrbitContentSwitcher extends StatelessWidget {
+  const OrbitContentSwitcher({
+    super.key,
+    required this.child,
+    this.duration = OrbitMotion.medium,
+  });
+
+  final Widget child;
+  final Duration duration;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    return AnimatedSwitcher(
+      // Reduced motion keeps a short crossfade. No scale, no slide.
+      duration: reduceMotion
+          ? const Duration(milliseconds: 120)
+          : OrbitMotion.duration(context, duration),
+      switchInCurve: OrbitMotion.emphasizedDecelerate,
+      switchOutCurve: OrbitMotion.emphasizedAccelerate,
+      transitionBuilder: (child, animation) => ScaleTransition(
+        scale: Tween<double>(begin: reduceMotion ? 1 : 0.98, end: 1)
+            .animate(animation),
+        child: FadeTransition(opacity: animation, child: child),
+      ),
+      // The outgoing view is leaving. It must not stay tappable or visible
+      // to semantics while it fades under the incoming one.
+      layoutBuilder: (currentChild, previousChildren) => Stack(
+        children: [
+          for (final previousChild in previousChildren)
+            IgnorePointer(
+              child: ExcludeSemantics(child: previousChild),
+            ),
+          if (currentChild != null) currentChild,
+        ],
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Fades a sliver group in once when a CustomScrollView leaves its loading state.
+/// [delay] staggers sibling groups on first mount so a list of date groups
+/// cascades in instead of popping on together.
+class OrbitSliverReveal extends StatefulWidget {
+  const OrbitSliverReveal({
+    super.key,
+    required this.sliver,
+    this.duration = OrbitMotion.medium,
+    this.delay = Duration.zero,
+  });
+
+  final Widget sliver;
+  final Duration duration;
+  final Duration delay;
+
+  @override
+  State<OrbitSliverReveal> createState() => _OrbitSliverRevealState();
+}
+
+class _OrbitSliverRevealState extends State<OrbitSliverReveal>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+  );
+  late final CurvedAnimation _opacity = CurvedAnimation(
+    parent: _controller,
+    curve: OrbitMotion.emphasizedDecelerate,
+  );
+  var _started = false;
+  Timer? _delayTimer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Reduced motion wins even mid-reveal, not only before the first frame.
+    if (MediaQuery.of(context).disableAnimations) {
+      _started = true;
+      _delayTimer?.cancel();
+      _controller.value = 1;
+      return;
+    }
+    if (_started) return;
+    _started = true;
+    final resolved = OrbitMotion.duration(context, widget.duration);
+    if (resolved == Duration.zero) {
+      _controller.value = 1;
+      return;
+    }
+    _controller.duration = resolved;
+    if (widget.delay == Duration.zero) {
+      _controller.forward(from: 0);
+    } else {
+      _delayTimer = Timer(widget.delay, () {
+        if (mounted) _controller.forward(from: 0);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _delayTimer?.cancel();
+    _opacity.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverFadeTransition(
+      opacity: _opacity,
+      sliver: widget.sliver,
     );
   }
 }

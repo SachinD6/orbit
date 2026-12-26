@@ -4735,6 +4735,12 @@ abstract class AppLocalizations {
   /// **'Save your 24 words once to open your vault on any phone. Nobody else can reset them.'**
   String get welcomeSlide3Body;
 
+  /// No description provided for @welcomeSlideIndicator.
+  ///
+  /// In en, this message translates to:
+  /// **'Slide {current} of {total}'**
+  String welcomeSlideIndicator(int current, int total);
+
   /// No description provided for @transfersSummaryLive.
   ///
   /// In en, this message translates to:
@@ -4750,7 +4756,7 @@ abstract class AppLocalizations {
   /// No description provided for @transfersSummaryIssue.
   ///
   /// In en, this message translates to:
-  /// **'{count} issue'**
+  /// **'{count, plural, =1{1 issue} other{{count} issues}}'**
   String transfersSummaryIssue(int count);
 
   /// No description provided for @transfersSummaryDone.

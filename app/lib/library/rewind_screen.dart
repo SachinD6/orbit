@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core_models/models.dart';
+import '../core_sync/op_log.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
 import '../ui/clean_surfaces.dart';
@@ -14,7 +15,6 @@ import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
-import 'category_screen.dart';
 import 'rewind_view.dart';
 
 class RewindScreen extends ConsumerStatefulWidget {
@@ -34,6 +34,11 @@ class RewindScreen extends ConsumerStatefulWidget {
 class _RewindScreenState extends ConsumerState<RewindScreen> {
   var _ops = const <OrbitOp>[];
   var _current = const <String, OrbitNode>{};
+  var _latestRenames = const <String, HybridClock>{};
+  List<OrbitOp>? _cachedOps;
+  double? _cachedPosition;
+  String? _cachedFolderId;
+  RewindView? _cachedView;
   var _loaded = false;
   var _failed = false;
   var _position = 1.0;
@@ -59,9 +64,19 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
       final latest = ops.isEmpty
           ? start
           : ops.map((op) => op.clock.physicalMillis).reduce(max);
+      final latestRenames = <String, HybridClock>{};
+      for (final op in ops) {
+        if (op.kind != OpKind.rename) continue;
+        final known = latestRenames[op.nodeId];
+        if (known == null || op.clock > known) {
+          latestRenames[op.nodeId] = op.clock;
+        }
+      }
       setState(() {
         _ops = ops;
         _current = {for (final node in nodes) node.id: node};
+        _latestRenames = latestRenames;
+        _cachedView = null;
         _startMillis = start;
         _endMillis = max(DateTime.now().millisecondsSinceEpoch, latest);
         _position = 1;
@@ -75,6 +90,56 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
         _failed = true;
       });
     }
+  }
+
+  RewindView _computeView() {
+    if (_cachedView != null &&
+        identical(_cachedOps, _ops) &&
+        _cachedPosition == _position &&
+        _cachedFolderId == widget.folderId) {
+      return _cachedView!;
+    }
+    final bound = _clockAt(_millisAt(_position));
+    final now = _clockAt(_endMillis);
+    final nodes = OpReducer.replayTo(_ops, bound);
+    final folder = widget.folderId == null ? null : nodes[widget.folderId];
+    String? restoreNameFor(OrbitNode? historical) {
+      final live = historical == null ? null : _current[historical.id];
+      if (historical == null || live == null || live.isDeleted) return null;
+      final latest = _latestRenames[historical.id];
+      if (latest == null || latest >= now) return null;
+      return live.name == historical.name ? null : historical.name;
+    }
+
+    final entries = <RewindEntry>[
+      for (final node in nodes.values)
+        if (node.parentId == widget.folderId)
+          () {
+            final live = _current[node.id];
+            final gone = live == null || live.isDeleted;
+            return RewindEntry(
+              node: node,
+              goneNow: gone,
+              restoreName: gone ? null : restoreNameFor(node),
+            );
+          }(),
+    ]..sort((a, b) {
+        final byKind = a.node.kind.index.compareTo(b.node.kind.index);
+        if (byKind != 0) return byKind;
+        final byName =
+            a.node.name.toLowerCase().compareTo(b.node.name.toLowerCase());
+        return byName != 0 ? byName : a.node.id.compareTo(b.node.id);
+      });
+    final view = RewindView(
+      folderName: folder?.name ?? '',
+      folderRestoreName: restoreNameFor(folder),
+      entries: entries,
+    );
+    _cachedOps = _ops;
+    _cachedPosition = _position;
+    _cachedFolderId = widget.folderId;
+    _cachedView = view;
+    return view;
   }
 
   @override
@@ -100,6 +165,14 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
         iconColor: OrbitColors.danger,
         title: l10n.rewindTitle,
         body: l10n.rewindLoadFailed,
+        primaryLabel: l10n.actionTryAgain,
+        onPrimary: () {
+          setState(() {
+            _loaded = false;
+            _failed = false;
+          });
+          _load();
+        },
       );
     }
     if (!_loaded) return const Center(child: OrbitLoadingBlock());
@@ -110,15 +183,8 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
         body: l10n.rewindEmptyBody,
       );
     }
-    final now = _clockAt(_endMillis);
     final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
-    final view = rewindView(
-      ops: _ops,
-      folderId: widget.folderId,
-      bound: _clockAt(_millisAt(_position)),
-      current: _current,
-      now: now,
-    );
+    final view = _computeView();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -132,29 +198,19 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
                 )
               : CustomScrollView(
                   slivers: [
-                    SliverPadding(
+                    CleanSliverList(
                       padding: EdgeInsets.fromLTRB(
                         OrbitSpacing.page + inset,
                         2,
                         OrbitSpacing.page + inset,
                         OrbitSpacing.three,
                       ),
-                      sliver: CleanSliverCard(
-                        sliver: SliverList(
-                          delegate: SliverChildBuilderDelegate(
-                            (context, index) {
-                              if (index.isOdd) {
-                                return const CleanDivider(indent: 74);
-                              }
-                              return _row(
-                                context,
-                                view.entries[index ~/ 2],
-                                loadThumbnail,
-                              );
-                            },
-                            childCount: view.entries.length * 2 - 1,
-                          ),
-                        ),
+                      dividerIndent: 74,
+                      itemCount: view.entries.length,
+                      itemBuilder: (context, index) => _row(
+                        context,
+                        view.entries[index],
+                        loadThumbnail,
                       ),
                     ),
                   ],
@@ -205,6 +261,7 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
     final theme = Theme.of(context);
     final actions = _actions(context, entry);
     final row = Padding(
+      key: entry.goneNow ? null : ValueKey(entry.node.id),
       padding: const EdgeInsets.fromLTRB(
         CleanMetrics.rowHorizontalPadding - 2,
         12,
@@ -267,7 +324,13 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
         ],
       ),
     );
-    return entry.goneNow ? Opacity(opacity: 0.68, child: row) : row;
+    return entry.goneNow
+        ? Opacity(
+            key: ValueKey(entry.node.id),
+            opacity: 0.68,
+            child: row,
+          )
+        : row;
   }
 
   List<Widget>? _actions(BuildContext context, RewindEntry entry) {

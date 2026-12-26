@@ -15,7 +15,6 @@ import '../ui/orbit_feedback.dart';
 import '../ui/orbit_icons.dart';
 import '../ui/theme.dart';
 import '../ui/tokens.dart';
-import 'category_screen.dart';
 
 class TransfersScreen extends ConsumerStatefulWidget {
   const TransfersScreen({super.key});
@@ -26,10 +25,41 @@ class TransfersScreen extends ConsumerStatefulWidget {
 
 class _TransfersScreenState extends ConsumerState<TransfersScreen> {
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  final Map<String, ({JobRow row, TransferJobView? view})> _parsedCache = {};
+  List<JobRow>? _lastRows;
+  List<TransferJobView> _lastViews = const [];
 
   ScaffoldMessengerState get _messenger => _messengerKey.currentState!;
 
   TransferQueue get _queue => ref.read(transferQueueProvider);
+
+  List<TransferJobView> _memoizedViews(List<JobRow> rows) {
+    if (identical(rows, _lastRows)) return _lastViews;
+    final nextCache = <String, ({JobRow row, TransferJobView? view})>{};
+    final views = <TransferJobView>[];
+    for (final row in rows) {
+      final cached = _parsedCache[row.id];
+      final TransferJobView? view;
+      if (cached != null &&
+          cached.row.kind == row.kind &&
+          cached.row.state == row.state &&
+          cached.row.payload == row.payload &&
+          cached.row.createdAt == row.createdAt &&
+          cached.row.updatedAt == row.updatedAt) {
+        view = cached.view;
+      } else {
+        view = transferJobFromRow(row);
+      }
+      nextCache[row.id] = (row: row, view: view);
+      if (view != null) views.add(view);
+    }
+    _parsedCache
+      ..clear()
+      ..addAll(nextCache);
+    _lastRows = rows;
+    _lastViews = views;
+    return views;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -69,22 +99,10 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     );
   }
 
-  Widget _cardPadding(Widget child, {double bottom = 12}) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        OrbitSpacing.page,
-        0,
-        OrbitSpacing.page,
-        bottom,
-      ),
-      child: child,
-    );
-  }
-
   Widget _body(BuildContext context, AsyncValue<List<JobRow>> jobsAsync) {
     final rows = jobsAsync.valueOrNull;
     final views =
-        rows == null ? const <TransferJobView>[] : transferJobsFromRows(rows);
+        rows == null ? const <TransferJobView>[] : _memoizedViews(rows);
     final active = activeTransferJobs(views);
     final completed = completedTransferJobs(views);
     final l10n = context.l10n;
@@ -101,7 +119,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
               _header(l10n, inset),
               Expanded(
                 child: hasError
-                    ? SingleChildScrollView(
+                    ? Padding(
                         padding: EdgeInsets.fromLTRB(inset, 0, inset, 92),
                         child: CleanEmptyCard(
                           glyph: OrbitGlyph.alert,
@@ -119,7 +137,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                               child: OrbitLoadingBlock(),
                             ),
                           )
-                        : SingleChildScrollView(
+                        : Padding(
                             padding: EdgeInsets.fromLTRB(inset, 0, inset, 92),
                             child: CleanEmptyCard(
                               glyph: OrbitGlyph.upload,
@@ -146,64 +164,29 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
             )
             .toList();
 
-        Widget groupCard(List<TransferJobView> list) => _cardPadding(
-              CleanGroupCard(
-                dividers: false,
-                children: [
-                  for (var i = 0; i < list.length; i++) ...[
-                    if (i > 0) const CleanDivider(indent: 16),
-                    _TransferJobCard(
-                      key: ValueKey('transfer-job-${list[i].id}'),
-                      view: list[i],
-                      onPause: () => _act(() => _queue.pause(list[i].id)),
-                      onResume: () => _act(() => _queue.resume(list[i].id)),
-                      onCancel: () => _act(() => _queue.cancel(list[i].id)),
-                      onRetry: () => _act(() => _queue.retry(list[i].id)),
-                      onPrioritize: () =>
-                          _act(() => _queue.prioritize(list[i].id)),
-                    ),
-                  ],
-                ],
+        Widget groupSliver(List<TransferJobView> list) => CleanSliverList(
+              padding: EdgeInsets.fromLTRB(
+                OrbitSpacing.page + inset,
+                0,
+                OrbitSpacing.page + inset,
+                14,
               ),
-              bottom: 14,
+              dividerIndent: 16,
+              itemCount: list.length,
+              itemBuilder: (context, index) {
+                final view = list[index];
+                return _TransferJobCard(
+                  key: ValueKey('transfer-job-${view.id}'),
+                  view: view,
+                  onPause: () => _act(() => _queue.pause(view.id)),
+                  onResume: () => _act(() => _queue.resume(view.id)),
+                  onCancel: () => _act(() => _queue.cancel(view.id)),
+                  onRetry: () => _act(() => _queue.retry(view.id)),
+                  onPrioritize: () => _act(() => _queue.prioritize(view.id)),
+                );
+              },
             );
 
-        final children = <Widget>[
-          _cardPadding(
-            _TransferSummaryCard(active: active, completed: completed),
-            bottom: 18,
-          ),
-          if (activeUploading.isNotEmpty) groupCard(activeUploading),
-          if (activeFailed.isNotEmpty) groupCard(activeFailed),
-          if (activeWaiting.isNotEmpty) groupCard(activeWaiting),
-          if (completed.isNotEmpty) ...[
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                OrbitSpacing.page,
-                active.isEmpty ? 4 : 10,
-                OrbitSpacing.page,
-                0,
-              ),
-              child: CleanSectionLabel(l10n.transfersCompletedSection),
-            ),
-            _cardPadding(
-              CleanGroupCard(
-                dividers: false,
-                children: [
-                  for (var i = 0; i < completed.length; i++) ...[
-                    if (i > 0) const CleanDivider(indent: 74),
-                    _CompletedTransferRow(
-                      key: ValueKey('transfer-job-${completed[i].id}'),
-                      view: completed[i],
-                      loadThumbnail: loadThumbnail,
-                    ),
-                  ],
-                ],
-              ),
-              bottom: 0,
-            ),
-          ],
-        ];
         return Column(
           children: [
             _header(l10n, inset),
@@ -211,12 +194,55 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
               child: CustomScrollView(
                 slivers: [
                   SliverPadding(
-                    padding: EdgeInsets.fromLTRB(inset, 4, inset, 112),
-                    sliver: SliverList.builder(
-                      itemCount: children.length,
-                      itemBuilder: (context, index) => children[index],
+                    padding: EdgeInsets.fromLTRB(
+                      OrbitSpacing.page + inset,
+                      4,
+                      OrbitSpacing.page + inset,
+                      18,
+                    ),
+                    sliver: SliverToBoxAdapter(
+                      child: _TransferSummaryCard(
+                        active: active,
+                        completed: completed,
+                      ),
                     ),
                   ),
+                  if (activeUploading.isNotEmpty) groupSliver(activeUploading),
+                  if (activeFailed.isNotEmpty) groupSliver(activeFailed),
+                  if (activeWaiting.isNotEmpty) groupSliver(activeWaiting),
+                  if (completed.isNotEmpty) ...[
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        OrbitSpacing.page + inset,
+                        active.isEmpty ? 4 : 10,
+                        OrbitSpacing.page + inset,
+                        0,
+                      ),
+                      sliver: SliverToBoxAdapter(
+                        child:
+                            CleanSectionLabel(l10n.transfersCompletedSection),
+                      ),
+                    ),
+                    CleanSliverList(
+                      padding: EdgeInsets.fromLTRB(
+                        OrbitSpacing.page + inset,
+                        0,
+                        OrbitSpacing.page + inset,
+                        0,
+                      ),
+                      dividerIndent: 74,
+                      itemCount: completed.length,
+                      itemBuilder: (context, index) {
+                        final view = completed[index];
+                        return _CompletedTransferRow(
+                          key: ValueKey('transfer-job-${view.id}'),
+                          view: view,
+                          loadThumbnail: loadThumbnail,
+                        );
+                      },
+                    ),
+                  ],
+                  const SliverToBoxAdapter(child: SizedBox(height: 112)),
                 ],
               ),
             ),
@@ -848,8 +874,10 @@ class _TransferJobCardState extends State<_TransferJobCard> {
           if (controls.isNotEmpty) ...[
             const SizedBox(height: 10),
             if (controls.length == 2)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                alignment: WrapAlignment.spaceBetween,
                 children: controls,
               )
             else
@@ -887,7 +915,6 @@ class _TransferJobCardState extends State<_TransferJobCard> {
       return [
         _actionButton(
           key: ValueKey('transfer-cancel-$id'),
-          glyph: OrbitGlyph.close,
           label: _label(_PendingAction.cancel, l10n.actionCancel),
           semanticLabel: l10n.transferCancelSemantics(name),
           onPressed:
@@ -902,7 +929,6 @@ class _TransferJobCardState extends State<_TransferJobCard> {
         return [
           _actionButton(
             key: ValueKey('transfer-pause-$id'),
-            glyph: OrbitGlyph.pause,
             label: _label(_PendingAction.pause, l10n.transferPause),
             semanticLabel: l10n.transferPauseSemantics(name),
             onPressed:
@@ -911,7 +937,6 @@ class _TransferJobCardState extends State<_TransferJobCard> {
           ),
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
-            glyph: OrbitGlyph.close,
             label: _label(_PendingAction.cancel, l10n.actionCancel),
             semanticLabel: l10n.transferCancelSemantics(name),
             onPressed:
@@ -924,7 +949,6 @@ class _TransferJobCardState extends State<_TransferJobCard> {
         return [
           _actionButton(
             key: ValueKey('transfer-prioritize-$id'),
-            glyph: OrbitGlyph.priority,
             label: _label(
               _PendingAction.prioritize,
               l10n.transferPrioritize,
@@ -937,7 +961,6 @@ class _TransferJobCardState extends State<_TransferJobCard> {
           ),
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
-            glyph: OrbitGlyph.close,
             label: _label(_PendingAction.cancel, l10n.actionCancel),
             semanticLabel: l10n.transferCancelSemantics(name),
             onPressed:
@@ -950,7 +973,6 @@ class _TransferJobCardState extends State<_TransferJobCard> {
         return [
           _actionButton(
             key: ValueKey('transfer-resume-$id'),
-            glyph: OrbitGlyph.play,
             label: _label(_PendingAction.resume, l10n.transferResume),
             semanticLabel: l10n.transferResumeSemantics(name),
             onPressed:
@@ -959,7 +981,6 @@ class _TransferJobCardState extends State<_TransferJobCard> {
           ),
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
-            glyph: OrbitGlyph.close,
             label: _label(_PendingAction.cancel, l10n.actionCancel),
             semanticLabel: l10n.transferCancelSemantics(name),
             onPressed:
@@ -972,7 +993,6 @@ class _TransferJobCardState extends State<_TransferJobCard> {
         return [
           _actionButton(
             key: ValueKey('transfer-retry-$id'),
-            glyph: OrbitGlyph.rotate,
             label: _label(_PendingAction.retry, l10n.actionRetry),
             semanticLabel: l10n.transferRetrySemantics(name),
             onPressed:
@@ -981,7 +1001,6 @@ class _TransferJobCardState extends State<_TransferJobCard> {
           ),
           _actionButton(
             key: ValueKey('transfer-cancel-$id'),
-            glyph: OrbitGlyph.close,
             label: _label(_PendingAction.cancel, l10n.actionCancel),
             semanticLabel: l10n.transferCancelSemantics(name),
             onPressed:
@@ -1009,7 +1028,6 @@ class _TransferJobCardState extends State<_TransferJobCard> {
 
   Widget _actionButton({
     required Key key,
-    required OrbitGlyph glyph,
     required String label,
     required String semanticLabel,
     required VoidCallback? onPressed,
@@ -1041,11 +1059,19 @@ class _TransferJobCardState extends State<_TransferJobCard> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Text(label),
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ],
                   )
                 : Text(
                     label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w500,
@@ -1078,11 +1104,19 @@ class _TransferJobCardState extends State<_TransferJobCard> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Text(label),
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ],
                   )
                 : Text(
                     label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
@@ -1122,61 +1156,63 @@ class _TransferProgressBar extends StatelessWidget {
   Widget build(BuildContext context) {
     Theme.of(context);
     final value = progress.clamp(0.0, 1.0);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final fillWidth =
-            value <= 0 ? 0.0 : (width * value).clamp(height, width);
-        return SizedBox(
-          height: height,
-          child: Stack(
-            alignment: Alignment.centerLeft,
-            children: [
-              // Subtle recessed track with faint inner hairline definition.
-              Container(
-                width: width,
-                height: height,
-                decoration: BoxDecoration(
-                  color: OrbitColors.isDark
-                      ? Colors.white.withOpacity(0.06)
-                      : OrbitColors.settingsDivider,
-                  borderRadius: BorderRadius.circular(OrbitRadii.full),
-                ),
-              ),
-              if (fillWidth > 0)
+    return RepaintBoundary(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final fillWidth =
+              value <= 0 ? 0.0 : (width * value).clamp(height, width);
+          return SizedBox(
+            height: height,
+            child: Stack(
+              alignment: Alignment.centerLeft,
+              children: [
+                // Subtle recessed track with faint inner hairline definition.
                 Container(
-                  width: fillWidth,
+                  width: width,
                   height: height,
                   decoration: BoxDecoration(
+                    color: OrbitColors.isDark
+                        ? Colors.white.withOpacity(0.06)
+                        : OrbitColors.settingsDivider,
                     borderRadius: BorderRadius.circular(OrbitRadii.full),
-                    gradient: active
-                        ? LinearGradient(
-                            colors: [
-                              color.withOpacity(0.68),
-                              color,
-                            ],
-                          )
-                        : null,
-                    color: active ? null : color,
                   ),
                 ),
-              // Subtle precision tip highlight for active transfers.
-              if (active && fillWidth > height * 1.4)
-                Positioned(
-                  left: fillWidth - height + 1.5,
-                  child: Container(
-                    width: height - 3,
-                    height: height - 3,
+                if (fillWidth > 0)
+                  Container(
+                    width: fillWidth,
+                    height: height,
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.75),
-                      shape: BoxShape.circle,
+                      borderRadius: BorderRadius.circular(OrbitRadii.full),
+                      gradient: active
+                          ? LinearGradient(
+                              colors: [
+                                color.withOpacity(0.68),
+                                color,
+                              ],
+                            )
+                          : null,
+                      color: active ? null : color,
                     ),
                   ),
-                ),
-            ],
-          ),
-        );
-      },
+                // Subtle precision tip highlight for active transfers.
+                if (active && fillWidth > height * 1.4)
+                  Positioned(
+                    left: fillWidth - height + 1.5,
+                    child: Container(
+                      width: height - 3,
+                      height: height - 3,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.75),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }

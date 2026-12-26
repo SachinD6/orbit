@@ -631,7 +631,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('delete-confirm')));
     await _settle(tester);
     await _settle(tester);
-    expect(find.text('Moved to Trash.'), findsOneWidget);
+    expect(find.text('Moved 2 items to Trash.'), findsOneWidget);
     expect(find.byKey(ValueKey('search-result-$note')), findsNothing);
     expect(find.byKey(ValueKey('search-result-$other')), findsNothing);
 
@@ -650,6 +650,33 @@ void main() {
     expect(find.byKey(ValueKey('search-result-$other')), findsNothing);
     expect(find.byKey(ValueKey('search-result-$note')), findsOneWidget);
     expect(await app.db.isHidden(other), isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('folder-scoped search displays This folder switch label',
+      (tester) async {
+    final app = await _start(tester);
+    final folder = await app.service.createFolder(null, 'Trips');
+    await app.service.importFile(folder, 'plan.txt', utf8.encode('hello'));
+    await tester.pumpAndSettle();
+
+    final navigator =
+        tester.state<NavigatorState>(find.byType(Navigator).first);
+    navigator.push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => SearchScreen(
+          scopeFolderId: folder,
+          scopeName: 'Trips',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('search-scope-folder')), findsOneWidget);
+    expect(find.text('This folder'), findsOneWidget);
+    expect(find.text('Search by name only'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));

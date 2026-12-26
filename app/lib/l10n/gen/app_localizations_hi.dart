@@ -2564,6 +2564,11 @@ class AppLocalizationsHi extends AppLocalizations {
   String get welcomeSlide3Body => 'किसी भी फ़ोन पर अपना वॉल्ट खोलने के लिए 24 शब्द एक बार सहेज लें। कोई और उन्हें रीसेट नहीं कर सकता।';
 
   @override
+  String welcomeSlideIndicator(int current, int total) {
+    return 'स्लाइड $current / $total';
+  }
+
+  @override
   String transfersSummaryLive(int active, int total) {
     return '$active/$total चालू';
   }
@@ -2575,7 +2580,13 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String transfersSummaryIssue(int count) {
-    return '$count समस्या';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count समस्याएँ',
+      one: '1 समस्या',
+    );
+    return '$_temp0';
   }
 
   @override

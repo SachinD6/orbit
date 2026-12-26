@@ -773,8 +773,9 @@
   "welcomeSlide2Body": "फ़ाइलें आपके अपने निजी Telegram चैनल में रहती हैं और फ़ोन से निकलने से पहले ही एन्क्रिप्ट हो जाती हैं।",
   "welcomeSlide3Title": "चाबी केवल आपके पास है",
   "welcomeSlide3Body": "किसी भी फ़ोन पर अपना वॉल्ट खोलने के लिए 24 शब्द एक बार सहेज लें। कोई और उन्हें रीसेट नहीं कर सकता।",
+  "welcomeSlideIndicator": "स्लाइड {current} / {total}",
   "transfersSummaryLive": "{active}/{total} चालू",
   "transfersSummaryQueued": "{count} कतार में",
-  "transfersSummaryIssue": "{count} समस्या",
+  "transfersSummaryIssue": "{count, plural, =1{1 समस्या} other{{count} समस्याएँ}}",
   "transfersSummaryDone": "{count} पूरे"
 }

@@ -209,4 +209,59 @@ void main() {
 
     await stopUi(tester);
   });
+
+  testWidgets('storage screen refreshes totals after returning from Trash',
+      (tester) async {
+    final app = await startUi(tester);
+    final keep = await app.service.importFile(
+      null,
+      'keep.bin',
+      List<int>.filled(100, 1),
+    );
+    expect(keep, isNotEmpty);
+    final gone = await app.service.importFile(
+      null,
+      'gone.bin',
+      List<int>.filled(70, 2),
+    );
+    await app.service.delete(gone);
+    final before = await app.service.storageSummary();
+    await tester.pumpAndSettle();
+    await _openStorage(tester);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('storage-trash-size')))
+          .data,
+      formatBytes(before.trashBytes),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('storage-trash')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TrashScreen), findsOneWidget);
+
+    await tester.tap(find.byKey(ValueKey('trash-purge-$gone')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('trash-purge-confirm')));
+    await tester.pump();
+    for (var i = 0; i < 12; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    final after = await app.service.storageSummary();
+    expect(after.trashBytes, 0);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('storage-trash-size')))
+          .data,
+      formatBytes(0),
+    );
+
+    await stopUi(tester);
+  });
 }

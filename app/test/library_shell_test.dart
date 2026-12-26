@@ -1,12 +1,21 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
+import 'package:drift/native.dart';
 import 'package:file_picker/file_picker.dart';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/db/database.dart';
+import 'package:orbit/main.dart';
+import 'package:orbit/telegram_gateway/local_gateway.dart';
+import 'package:orbit/ui/format.dart';
 import 'package:orbit/ui/tokens.dart';
+import 'package:orbit/vault/local_metadata_gateway.dart';
+import 'package:orbit/vault/recovery_phrase.dart';
+import 'package:orbit/vault/secret_store.dart';
 import 'package:orbit/viewer/gallery_entry.dart';
 import 'package:orbit/viewer/viewer_screen.dart';
 
@@ -695,4 +704,151 @@ void main() {
 
     await stopUi(tester);
   });
+
+  testWidgets('recent carousel scrolls across offsets without clamp errors',
+      (tester) async {
+    final app = await startUi(tester, width: 390, height: 844);
+    for (var i = 0; i < 6; i++) {
+      await app.service.importFile(
+        null,
+        'item-$i.txt',
+        utf8.encode('content-$i'),
+      );
+    }
+    await tester.pumpAndSettle();
+
+    final carousel = find.byKey(const ValueKey('home-recent-carousel'));
+    expect(carousel, findsOneWidget);
+    for (final dx in const [-120.0, -240.0, -180.0, 200.0, 260.0]) {
+      await tester.drag(carousel, Offset(dx, 0));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    await stopUi(tester);
+  });
+
+  testWidgets('home shows vault error when vaultReadyProvider fails',
+      (tester) async {
+    await startUi(
+      tester,
+      width: 390,
+      height: 844,
+      overrides: [
+        vaultReadyProvider.overrideWith(
+          (ref) => Future<void>.error(StateError('vault read failed')),
+        ),
+      ],
+    );
+    expect(find.byKey(const ValueKey('library-vault-error')), findsOneWidget);
+    await stopUi(tester);
+  });
+
+  testWidgets('home shows summary error and recovers on retry', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final root = Directory.systemTemp.createTempSync('orbit-summary-err-');
+    addTearDown(() {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+    });
+    final store = InMemorySecretStore();
+    final key = generateMasterKey(random: Random(19));
+    await store.writeMasterKey(key);
+    final session = VaultSession.fromMasterKey(key);
+    final db = _FlakySummaryDb();
+    addTearDown(db.close);
+    final gateway = await LocalGateway.open(root);
+    final metadata = LocalMetadataGateway(root);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          secretStoreProvider.overrideWithValue(store),
+          databaseProvider.overrideWithValue(db),
+          vaultSessionProvider.overrideWith((ref) => session),
+          telegramGatewayProvider.overrideWithValue(gateway),
+          metadataGatewayProvider.overrideWithValue(metadata),
+          appDirectoryProvider.overrideWithValue(root),
+        ],
+        child: const OrbitApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('library-summary-error')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-summary-retry')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('library-summary-retry')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('library-summary-error')), findsNothing);
+    expect(find.byKey(const ValueKey('category-images')), findsOneWidget);
+
+    await stopUi(tester);
+  });
+
+  testWidgets('left-edge swipe then body swipe both open library drawer',
+      (tester) async {
+    await startUi(tester, width: 390, height: 844);
+
+    // 1) Left-edge swipe opens drawer, then close it.
+    await tester.drag(
+      find.byKey(const ValueKey('library-drawer-edge-swipe')),
+      const Offset(120, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('library-drawer')), findsOneWidget);
+
+    await tester.drag(
+      find.byKey(const ValueKey('library-drawer')),
+      const Offset(-160, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('library-drawer')), findsNothing);
+
+    // 2) Body swipe also opens drawer cleanly.
+    await tester.drag(
+      find.byKey(const ValueKey('collection-folders')),
+      const Offset(120, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('library-drawer')), findsOneWidget);
+
+    await stopUi(tester);
+  });
+
+  testWidgets('drawer storage summary does not double-count apk bytes',
+      (tester) async {
+    final app = await startUi(tester, width: 390, height: 844);
+    await app.service.importFile(null, 'app.apk', List<int>.filled(1000, 1));
+    await app.service.importFile(null, 'note.txt', List<int>.filled(200, 2));
+    await tester.pumpAndSettle();
+
+    final summary = await app.db.librarySummary();
+    expect(summary.appsBytes, 1000);
+    expect(summary.otherBytes, 1000);
+    expect(summary.documentsBytes, 200);
+
+    await tester.tap(find.byKey(const ValueKey('library-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('library-drawer')), findsOneWidget);
+    expect(find.text(formatBytes(1200)), findsWidgets);
+    expect(find.text(formatBytes(2200)), findsNothing);
+
+    await stopUi(tester);
+  });
+}
+
+class _FlakySummaryDb extends OrbitDatabase {
+  _FlakySummaryDb() : super(NativeDatabase.memory());
+
+  bool _shouldFail = true;
+
+  @override
+  Future<LibrarySummary> librarySummary() {
+    if (_shouldFail) {
+      _shouldFail = false;
+      return Future<LibrarySummary>.error(StateError('summary load failed'));
+    }
+    return super.librarySummary();
+  }
 }

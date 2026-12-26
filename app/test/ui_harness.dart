@@ -84,10 +84,23 @@ Future<UiApp> startUi(
 
 /// Opens Settings through the library drawer (bottom tabs are gone).
 Future<void> openSettingsTab(WidgetTester tester) async {
-  if (find.byKey(const ValueKey('library-more')).evaluate().isEmpty) {
+  var more = find.byKey(const ValueKey('library-more'));
+  if (more.evaluate().isEmpty) {
     await openLibraryTab(tester);
+    more = find.byKey(const ValueKey('library-more'));
   }
-  await tester.tap(find.byKey(const ValueKey('library-more')));
+  if (more.evaluate().isEmpty) {
+    final scrollables = find.byType(Scrollable);
+    for (var i = 0; i < 6 && more.evaluate().isEmpty; i++) {
+      if (scrollables.evaluate().isEmpty) break;
+      await tester.drag(scrollables.first, const Offset(0, 600));
+      await tester.pumpAndSettle();
+      more = find.byKey(const ValueKey('library-more'));
+    }
+  }
+  await tester.ensureVisible(more);
+  await tester.pumpAndSettle();
+  await tester.tap(more);
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('library-menu-settings')));
   await tester.pumpAndSettle();
@@ -108,25 +121,42 @@ Future<void> openRecentTab(WidgetTester tester) async {
 /// Returns to Library from Settings or Recent via their back buttons,
 /// or from a folder page via the app bar back chevron.
 Future<void> openLibraryTab(WidgetTester tester) async {
+  Future<bool> tapWhenRevealed(Finder target) async {
+    if (target.evaluate().isEmpty) {
+      final scrollables = find.byType(Scrollable);
+      for (var i = 0; i < 8 && target.evaluate().isEmpty; i++) {
+        if (scrollables.evaluate().isEmpty) break;
+        await tester.drag(scrollables.last, const Offset(0, 600));
+        await tester.pumpAndSettle();
+      }
+    }
+    if (target.evaluate().isEmpty) return false;
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+    return true;
+  }
+
   final settingsBack = find.byKey(const ValueKey('settings-back-home'));
   final recentBack = find.byKey(const ValueKey('recent-back-home'));
   if (settingsBack.evaluate().isNotEmpty) {
-    await tester.tap(settingsBack);
-    await tester.pumpAndSettle();
+    await tapWhenRevealed(settingsBack);
     return;
   }
   if (recentBack.evaluate().isNotEmpty) {
-    await tester.tap(recentBack);
-    await tester.pumpAndSettle();
+    await tapWhenRevealed(recentBack);
     return;
   }
-  for (final key in const ['tab-library', 'rail-library']) {
-    final tab = find.byKey(ValueKey(key));
-    if (tab.evaluate().isNotEmpty) {
-      await tester.tap(tab);
-      await tester.pumpAndSettle();
-      return;
-    }
+  if (find.byKey(const ValueKey('settings-about-nav')).evaluate().isNotEmpty ||
+      find.text('Settings').evaluate().isNotEmpty) {
+    if (await tapWhenRevealed(settingsBack)) return;
+  }
+  final rail = find.byKey(const ValueKey('rail-library'));
+  if (rail.evaluate().isNotEmpty) {
+    await tester.tap(rail);
+    await tester.pumpAndSettle();
+    return;
   }
   for (var i = 0; i < 5; i++) {
     final back = find.byTooltip('Back');
