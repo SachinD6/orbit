@@ -77,6 +77,12 @@ class Nodes extends Table {
   /// of scanning every row and calling lower(name).
   TextColumn get ext => text().withDefault(const Constant(''))();
 
+  /// Category index for indexed category paging: `-1` for folders, or
+  /// [FileCategory.index] (0..4) for files. Nullable so older direct
+  /// `NodeRow(...)` constructors in tests stay valid; populated on every write
+  /// and backfilled on schema upgrade to v7.
+  IntColumn get category => integer().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -171,6 +177,13 @@ class Jobs extends Table {
   IntColumn get nextRunAt => integer()();
   IntColumn get createdAt => integer()();
   IntColumn get updatedAt => integer()();
+
+  /// Parsed priority from [payload], stored as a column so queue claiming uses
+  /// the `jobs_claim_order` index instead of decoding every job row.
+  IntColumn get priority => integer().nullable()();
+
+  /// Whether the job is still staging (`1`) or ready to claim (`0`).
+  IntColumn get staging => integer().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -304,6 +317,23 @@ class CategoryFileEntry {
 
   final NodeRow row;
   final int? size;
+}
+
+/// Monthly count bucket for a category timeline scrollbar/index.
+class TimelineMonthBucket {
+  const TimelineMonthBucket({
+    required this.year,
+    required this.month,
+    required this.count,
+    required this.maxUpdatedPhysical,
+    required this.cumulativeOffset,
+  });
+
+  final int year;
+  final int month;
+  final int count;
+  final int maxUpdatedPhysical;
+  final int cumulativeOffset;
 }
 
 /// Live node counts and current-version bytes across the whole vault for
@@ -478,6 +508,15 @@ const _cursorSep = '\u001f';
 String childrenPageCursorOf(NodeRow row) =>
     '${row.kind}$_cursorSep${row.name}$_cursorSep${row.id}';
 
+/// Encodes [row]'s (updatedPhysical, updatedCounter, updatedDevice, id) tuple
+/// as a JSON cursor for [OrbitDatabase.categoryFilesPage].
+String categoryPageCursorOf(NodeRow row) => jsonEncode([
+      row.updatedPhysical,
+      row.updatedCounter,
+      row.updatedDevice,
+      row.id,
+    ]);
+
 @DriftDatabase(
   tables: [
     Nodes,
@@ -532,7 +571,7 @@ class OrbitDatabase extends _$OrbitDatabase {
   }
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -542,6 +581,9 @@ class OrbitDatabase extends _$OrbitDatabase {
             await customStatement(statement);
           }
           for (final statement in _partialIndexStatements) {
+            await customStatement(statement);
+          }
+          for (final statement in _performanceIndexStatements) {
             await customStatement(statement);
           }
         },
@@ -577,6 +619,19 @@ class OrbitDatabase extends _$OrbitDatabase {
             await m.createTable(recentSearchEntries);
             await m.createTable(playbackPositions);
           }
+          if (from < 7) {
+            if (!await _tableHasColumn('nodes', 'category')) {
+              await m.addColumn(nodes, nodes.category);
+            }
+            if (!await _tableHasColumn('jobs', 'priority')) {
+              await m.addColumn(jobs, jobs.priority);
+            }
+            if (!await _tableHasColumn('jobs', 'staging')) {
+              await m.addColumn(jobs, jobs.staging);
+            }
+            await _backfillNodeCategories();
+            await _backfillJobColumns();
+          }
         },
         beforeOpen: (details) async {
           for (final statement in _performanceIndexStatements) {
@@ -584,6 +639,14 @@ class OrbitDatabase extends _$OrbitDatabase {
           }
         },
       );
+
+  Future<bool> _tableHasColumn(String table, String column) async {
+    final rows = await customSelect('PRAGMA table_info($table)').get();
+    for (final row in rows) {
+      if (row.read<String>('name') == column) return true;
+    }
+    return false;
+  }
 
   Future<List<NodeRow>> childrenOf(String? parentId) {
     final filter = parentId == null ? 'parent_id IS NULL' : 'parent_id = ?';
@@ -780,28 +843,54 @@ class OrbitDatabase extends _$OrbitDatabase {
   static const int _recentMaxScan = 10000;
 
   /// The newest visible files, newest first, capped at 200. Candidates come
-  /// from the (kind, updated) index; trashed ancestors are checked in batched
-  /// levels (a handful of IN queries) instead of one select per row per level.
-  /// Extra candidate pages load only when trashed files hide the first page.
+  /// from the live (kind, updated) index using keyset cursor continuation;
+  /// trashed ancestors are checked in batched levels (a handful of IN queries)
+  /// instead of one select per row per level. Extra candidate pages load only
+  /// when trashed files hide the first page.
   Stream<List<NodeRow>> watchRecentFiles() {
     final rows = customSelect(
       'SELECT * FROM nodes WHERE kind = ? AND deleted_physical IS NULL '
       'ORDER BY updated_physical DESC, updated_counter DESC, '
-      'updated_device DESC, id ASC LIMIT $_recentPageCandidates',
+      'updated_device DESC, id ASC LIMIT $_recentVisibleLimit',
       variables: [Variable.withInt(NodeKind.fileNode.index)],
       readsFrom: {nodes},
     ).map((row) => nodes.map(row.data)).watch();
     return rows.asyncMap(_visibleRecent);
   }
 
-  Future<List<NodeRow>> _recentCandidates(int offset) {
+  Future<List<NodeRow>> _recentCandidatesAfter(
+    ({
+      int updatedPhysical,
+      int updatedCounter,
+      String updatedDevice,
+      String id,
+    }) cursor,
+    int limit,
+  ) {
     return customSelect(
       'SELECT * FROM nodes WHERE kind = ? AND deleted_physical IS NULL '
+      'AND updated_physical <= ? AND ('
+      'updated_physical < ? '
+      'OR (updated_physical = ? AND updated_counter < ?) '
+      'OR (updated_physical = ? AND updated_counter = ? AND updated_device < ?) '
+      'OR (updated_physical = ? AND updated_counter = ? AND updated_device = ? AND id > ?)'
+      ') '
       'ORDER BY updated_physical DESC, updated_counter DESC, '
-      'updated_device DESC, id ASC LIMIT $_recentPageCandidates OFFSET ?',
+      'updated_device DESC, id ASC LIMIT ?',
       variables: [
         Variable.withInt(NodeKind.fileNode.index),
-        Variable.withInt(offset),
+        Variable.withInt(cursor.updatedPhysical),
+        Variable.withInt(cursor.updatedPhysical),
+        Variable.withInt(cursor.updatedPhysical),
+        Variable.withInt(cursor.updatedCounter),
+        Variable.withInt(cursor.updatedPhysical),
+        Variable.withInt(cursor.updatedCounter),
+        Variable.withString(cursor.updatedDevice),
+        Variable.withInt(cursor.updatedPhysical),
+        Variable.withInt(cursor.updatedCounter),
+        Variable.withString(cursor.updatedDevice),
+        Variable.withString(cursor.id),
+        Variable.withInt(limit),
       ],
       readsFrom: {nodes},
     ).map((row) => nodes.map(row.data)).get();
@@ -810,19 +899,29 @@ class OrbitDatabase extends _$OrbitDatabase {
   Future<List<NodeRow>> _visibleRecent(List<NodeRow> rows) async {
     final visible = <NodeRow>[];
     var candidates = rows;
-    var offset = 0;
+    var expectedLimit = _recentVisibleLimit;
+    var scanned = 0;
     while (candidates.isNotEmpty) {
+      scanned += candidates.length;
       final batch = await _visibleBatch(candidates);
       for (final row in batch) {
         if (visible.length >= _recentVisibleLimit) return visible;
         visible.add(row);
       }
-      if (candidates.length < _recentPageCandidates ||
-          offset >= _recentMaxScan) {
+      if (candidates.length < expectedLimit || scanned >= _recentMaxScan) {
         break;
       }
-      offset += candidates.length;
-      candidates = await _recentCandidates(offset);
+      final last = candidates.last;
+      expectedLimit = _recentPageCandidates;
+      candidates = await _recentCandidatesAfter(
+        (
+          updatedPhysical: last.updatedPhysical,
+          updatedCounter: last.updatedCounter,
+          updatedDevice: last.updatedDevice,
+          id: last.id,
+        ),
+        expectedLimit,
+      );
     }
     return visible;
   }
@@ -909,25 +1008,261 @@ class OrbitDatabase extends _$OrbitDatabase {
 
   /// Live files in one category across the whole vault, newest first, capped
   /// at [limit] visible rows. A null filter (or [FileFilter.all]) returns
-  /// every live file. Candidates come from the live (kind, ext) index in pages
-  /// of 1000, and trashed ancestors are filtered with [_visibleBatch] so files
-  /// inside trashed folders stay hidden. Sizes come from the newest version
-  /// row and update the stream too.
+  /// every live file. Candidates come from the live `(kind, category, updated)`
+  /// index using keyset cursor continuation, and trashed ancestors are filtered
+  /// with [_visibleBatch] so files inside trashed folders stay hidden. Sizes
+  /// come from the newest version row and update the stream too.
   Stream<List<CategoryFileEntry>> watchCategoryFiles(
     FileFilter? filter, {
     int limit = 500,
   }) {
     if (limit <= 0) throw ArgumentError.value(limit, 'limit');
     final capped = limit > _categoryMaxLimit ? _categoryMaxLimit : limit;
-    final query = _categoryFilesQuery(filter, _categoryPageCandidates, 0);
+    final query = _categoryFilesQuery(filter, limit: capped);
     final rows = customSelect(
       query.sql,
       variables: query.variables,
       readsFrom: {nodes, fileVersions},
     ).map(_categoryEntryFromRow).watch();
     return rows.asyncMap(
-      (candidates) => _visibleCategoryFiles(candidates, filter, capped),
+      (candidates) => _visibleCategoryFiles(
+        candidates,
+        filter,
+        capped,
+        initialBatchLimit: capped,
+        maxScan: _categoryMaxScan,
+      ),
     );
+  }
+
+  /// Reactive first page for a category, backed by keyset cursor continuation.
+  Stream<List<CategoryFileEntry>> watchCategoryFilesFirstPage(
+    FileFilter? filter, {
+    int limit = 200,
+  }) =>
+      watchCategoryFiles(filter, limit: limit);
+
+  /// One keyset-paged slice of live files in [filter], ordered newest-first.
+  ///
+  /// Supply either [afterCursor] (older rows) or [beforeCursor] (newer rows,
+  /// returned reversed back to newest-first order), never both. Hidden or
+  /// excluded rows are skipped with a bounded candidate scan of
+  /// `max(limit * 4, 2000)` rows.
+  Future<List<CategoryFileEntry>> categoryFilesPage(
+    FileFilter? filter, {
+    required int limit,
+    String? afterCursor,
+    String? beforeCursor,
+    int? atOrBeforePhysicalMillis,
+    Set<String> excludeIds = const {},
+  }) async {
+    _checkPageLimit(limit);
+    if (afterCursor != null && beforeCursor != null) {
+      throw ArgumentError('cannot combine afterCursor and beforeCursor');
+    }
+    final after =
+        afterCursor == null ? null : _parseCategoryCursor(afterCursor);
+    final before =
+        beforeCursor == null ? null : _parseCategoryCursor(beforeCursor);
+    final maxScan = limit * 4 > 2000 ? limit * 4 : 2000;
+    final reverse = before != null;
+    final visible = <CategoryFileEntry>[];
+    var currentAfter = after;
+    var currentBefore = before;
+    var scanned = 0;
+
+    while (visible.length < limit && scanned < maxScan) {
+      final remaining = limit - visible.length;
+      final remainingScan = maxScan - scanned;
+      var batchLimit = scanned == 0 ? remaining : _categoryPageCandidates;
+      if (batchLimit < remaining) batchLimit = remaining;
+      if (batchLimit > remainingScan) batchLimit = remainingScan;
+      if (batchLimit <= 0) break;
+
+      final query = _categoryFilesQuery(
+        filter,
+        limit: batchLimit,
+        after: currentAfter,
+        before: currentBefore,
+        atOrBeforePhysicalMillis: atOrBeforePhysicalMillis,
+      );
+      final rawRows = await customSelect(
+        query.sql,
+        variables: query.variables,
+        readsFrom: {nodes, fileVersions},
+      ).get();
+      if (rawRows.isEmpty) break;
+      final page = [for (final row in rawRows) _categoryEntryFromRow(row)];
+      scanned += page.length;
+
+      final alive = await _visibleBatch([for (final e in page) e.row]);
+      final aliveIds = {for (final row in alive) row.id};
+      for (final entry in page) {
+        if (!aliveIds.contains(entry.row.id)) continue;
+        if (excludeIds.contains(entry.row.id)) continue;
+        visible.add(entry);
+        if (visible.length >= limit) break;
+      }
+
+      if (page.length < batchLimit) break;
+      final last = page.last.row;
+      final nextCursor = (
+        updatedPhysical: last.updatedPhysical,
+        updatedCounter: last.updatedCounter,
+        updatedDevice: last.updatedDevice,
+        id: last.id,
+      );
+      if (reverse) {
+        currentBefore = nextCursor;
+      } else {
+        currentAfter = nextCursor;
+      }
+    }
+
+    if (reverse) {
+      return visible.reversed.toList(growable: false);
+    }
+    return visible;
+  }
+
+  /// Monthly file counts for [filter], ordered newest-first, with
+  /// [TimelineMonthBucket.cumulativeOffset] precomputed across visible months.
+  /// Subtracts hidden nodes and live descendants of trashed folders without
+  /// double counting nodes that appear in both sets.
+  Future<List<TimelineMonthBucket>> categoryMonthBuckets(
+    FileFilter? filter, {
+    required int tzOffsetMillis,
+  }) async {
+    final categoryIndex = _categoryIndexForFilter(filter);
+    final categorySql = categoryIndex == null ? '' : ' AND n.category = ?';
+    final totalVars = <Variable<Object>>[
+      Variable.withInt(tzOffsetMillis),
+      Variable.withInt(NodeKind.fileNode.index),
+      if (categoryIndex != null) Variable.withInt(categoryIndex),
+    ];
+    final rows = await customSelect(
+      "SELECT strftime('%Y-%m', (n.updated_physical + ?) / 1000, 'unixepoch') AS ym, "
+      'COUNT(*) AS c, MAX(n.updated_physical) AS max_ts '
+      'FROM nodes n '
+      'WHERE n.kind = ? AND n.deleted_physical IS NULL$categorySql '
+      'GROUP BY ym',
+      variables: totalVars,
+      readsFrom: {nodes},
+    ).get();
+    if (rows.isEmpty) return const <TimelineMonthBucket>[];
+
+    final counts = <String, ({int count, int maxTs})>{};
+    for (final row in rows) {
+      final ym = row.readNullable<String>('ym');
+      if (ym == null || ym.length != 7) continue;
+      counts[ym] = (
+        count: row.read<int>('c'),
+        maxTs: row.read<int>('max_ts'),
+      );
+    }
+
+    final hasHidden = (await customSelect(
+      'SELECT 1 FROM hidden_nodes LIMIT 1',
+      readsFrom: {hiddenNodes},
+    ).get())
+        .isNotEmpty;
+    final hasTrashed = (await customSelect(
+      'SELECT 1 FROM nodes WHERE deleted_physical IS NOT NULL LIMIT 1',
+      readsFrom: {nodes},
+    ).get())
+        .isNotEmpty;
+
+    if (hasHidden || hasTrashed) {
+      final String excludedSql;
+      if (hasHidden && hasTrashed) {
+        excludedSql = 'WITH RECURSIVE trashed_desc(id) AS ('
+            'SELECT n.id FROM nodes n JOIN nodes t ON n.parent_id = t.id '
+            'WHERE t.deleted_physical IS NOT NULL '
+            'UNION '
+            'SELECT n.id FROM nodes n JOIN trashed_desc d ON n.parent_id = d.id'
+            '), excluded(id) AS ('
+            'SELECT node_id AS id FROM hidden_nodes '
+            'UNION '
+            'SELECT id FROM trashed_desc'
+            ') '
+            "SELECT strftime('%Y-%m', (n.updated_physical + ?) / 1000, 'unixepoch') AS ym, "
+            'COUNT(*) AS c FROM nodes n '
+            'WHERE n.id IN (SELECT id FROM excluded) '
+            'AND n.kind = ? AND n.deleted_physical IS NULL$categorySql '
+            'GROUP BY ym';
+      } else if (hasHidden) {
+        excludedSql =
+            "SELECT strftime('%Y-%m', (n.updated_physical + ?) / 1000, 'unixepoch') AS ym, "
+            'COUNT(*) AS c FROM nodes n '
+            'JOIN hidden_nodes h ON h.node_id = n.id '
+            'WHERE n.kind = ? AND n.deleted_physical IS NULL$categorySql '
+            'GROUP BY ym';
+      } else {
+        excludedSql = 'WITH RECURSIVE trashed_desc(id) AS ('
+            'SELECT n.id FROM nodes n JOIN nodes t ON n.parent_id = t.id '
+            'WHERE t.deleted_physical IS NOT NULL '
+            'UNION '
+            'SELECT n.id FROM nodes n JOIN trashed_desc d ON n.parent_id = d.id'
+            ') '
+            "SELECT strftime('%Y-%m', (n.updated_physical + ?) / 1000, 'unixepoch') AS ym, "
+            'COUNT(*) AS c FROM nodes n '
+            'WHERE n.id IN (SELECT id FROM trashed_desc) '
+            'AND n.kind = ? AND n.deleted_physical IS NULL$categorySql '
+            'GROUP BY ym';
+      }
+      final excludedRows = await customSelect(
+        excludedSql,
+        variables: totalVars,
+        readsFrom: {nodes, if (hasHidden) hiddenNodes},
+      ).get();
+      for (final row in excludedRows) {
+        final ym = row.readNullable<String>('ym');
+        if (ym == null) continue;
+        final existing = counts[ym];
+        if (existing == null) continue;
+        final next = existing.count - row.read<int>('c');
+        if (next <= 0) {
+          counts.remove(ym);
+        } else {
+          counts[ym] = (count: next, maxTs: existing.maxTs);
+        }
+      }
+    }
+
+    final parsed = <({int year, int month, int count, int maxTs})>[];
+    for (final entry in counts.entries) {
+      if (entry.value.count <= 0) continue;
+      final dash = entry.key.indexOf('-');
+      if (dash <= 0) continue;
+      final year = int.tryParse(entry.key.substring(0, dash));
+      final month = int.tryParse(entry.key.substring(dash + 1));
+      if (year == null || month == null) continue;
+      parsed.add((
+        year: year,
+        month: month,
+        count: entry.value.count,
+        maxTs: entry.value.maxTs,
+      ));
+    }
+    parsed.sort((a, b) {
+      final byYear = b.year.compareTo(a.year);
+      return byYear != 0 ? byYear : b.month.compareTo(a.month);
+    });
+    final buckets = <TimelineMonthBucket>[];
+    var offset = 0;
+    for (final item in parsed) {
+      buckets.add(
+        TimelineMonthBucket(
+          year: item.year,
+          month: item.month,
+          count: item.count,
+          maxUpdatedPhysical: item.maxTs,
+          cumulativeOffset: offset,
+        ),
+      );
+      offset += item.count;
+    }
+    return buckets;
   }
 
   CategoryFileEntry _categoryEntryFromRow(QueryRow row) => CategoryFileEntry(
@@ -935,28 +1270,19 @@ class OrbitDatabase extends _$OrbitDatabase {
         size: row.readNullable<int>('size'),
       );
 
-  Future<List<CategoryFileEntry>> _categoryCandidates(
-    FileFilter? filter,
-    int offset,
-  ) async {
-    final query = _categoryFilesQuery(filter, _categoryPageCandidates, offset);
-    final rows = await customSelect(
-      query.sql,
-      variables: query.variables,
-      readsFrom: {nodes, fileVersions},
-    ).get();
-    return [for (final row in rows) _categoryEntryFromRow(row)];
-  }
-
   Future<List<CategoryFileEntry>> _visibleCategoryFiles(
     List<CategoryFileEntry> candidates,
     FileFilter? filter,
-    int limit,
-  ) async {
+    int limit, {
+    required int initialBatchLimit,
+    required int maxScan,
+  }) async {
     final visible = <CategoryFileEntry>[];
     var page = candidates;
-    var offset = 0;
+    var expectedLimit = initialBatchLimit;
+    var scanned = 0;
     while (page.isNotEmpty) {
+      scanned += page.length;
       final alive = await _visibleBatch([for (final e in page) e.row]);
       final aliveIds = {for (final row in alive) row.id};
       for (final entry in page) {
@@ -964,62 +1290,151 @@ class OrbitDatabase extends _$OrbitDatabase {
         if (visible.length >= limit) return visible;
         visible.add(entry);
       }
-      if (page.length < _categoryPageCandidates || offset >= _categoryMaxScan) {
+      if (page.length < expectedLimit || scanned >= maxScan) {
         break;
       }
-      offset += page.length;
-      if (offset >= _categoryMaxScan) break;
-      page = await _categoryCandidates(filter, offset);
+      final last = page.last.row;
+      expectedLimit = _categoryPageCandidates;
+      final query = _categoryFilesQuery(
+        filter,
+        limit: expectedLimit,
+        after: (
+          updatedPhysical: last.updatedPhysical,
+          updatedCounter: last.updatedCounter,
+          updatedDevice: last.updatedDevice,
+          id: last.id,
+        ),
+      );
+      final rows = await customSelect(
+        query.sql,
+        variables: query.variables,
+        readsFrom: {nodes, fileVersions},
+      ).get();
+      page = [for (final row in rows) _categoryEntryFromRow(row)];
     }
     return visible;
   }
 
-  List<String> _extensionsForFilter(FileFilter? filter) => switch (filter) {
-        null || FileFilter.all => const <String>[],
-        FileFilter.images => photoExtensions.toList()..sort(),
-        FileFilter.videos => videoExtensions.toList()..sort(),
-        FileFilter.audio => audioExtensions.toList()..sort(),
-        FileFilter.documents => documentExtensions.toList()..sort(),
-        FileFilter.other => {
-            ...photoExtensions,
-            ...videoExtensions,
-            ...audioExtensions,
-            ...documentExtensions,
-          }.toList()
-            ..sort(),
+  int? _categoryIndexForFilter(FileFilter? filter) => switch (filter) {
+        null || FileFilter.all => null,
+        FileFilter.images => FileCategory.images.index,
+        FileFilter.videos => FileCategory.videos.index,
+        FileFilter.audio => FileCategory.audio.index,
+        FileFilter.documents => FileCategory.documents.index,
+        FileFilter.other => FileCategory.other.index,
       };
 
+  ({int updatedPhysical, int updatedCounter, String updatedDevice, String id})
+      _parseCategoryCursor(String cursor) {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(cursor);
+    } on FormatException {
+      throw ArgumentError.value(cursor, 'cursor', 'malformed cursor');
+    }
+    if (decoded is! List ||
+        decoded.length != 4 ||
+        decoded[0] is! int ||
+        decoded[1] is! int ||
+        decoded[2] is! String ||
+        decoded[3] is! String) {
+      throw ArgumentError.value(cursor, 'cursor', 'malformed cursor');
+    }
+    return (
+      updatedPhysical: decoded[0] as int,
+      updatedCounter: decoded[1] as int,
+      updatedDevice: decoded[2] as String,
+      id: decoded[3] as String,
+    );
+  }
+
   ({String sql, List<Variable<Object>> variables}) _categoryFilesQuery(
-    FileFilter? filter,
-    int limit,
-    int offset,
-  ) {
+    FileFilter? filter, {
+    required int limit,
+    ({
+      int updatedPhysical,
+      int updatedCounter,
+      String updatedDevice,
+      String id,
+    })? after,
+    ({
+      int updatedPhysical,
+      int updatedCounter,
+      String updatedDevice,
+      String id,
+    })? before,
+    int? atOrBeforePhysicalMillis,
+  }) {
     final variables = <Variable<Object>>[
       Variable.withInt(NodeKind.fileNode.index),
     ];
-    var extClause = '';
-    final extensions = _extensionsForFilter(filter);
-    if (extensions.isNotEmpty) {
-      final placeholders = List.filled(extensions.length, '?').join(', ');
-      final operator = filter == FileFilter.other ? 'NOT IN' : 'IN';
-      extClause = ' AND n.ext $operator ($placeholders)';
-      variables
-          .addAll([for (final ext in extensions) Variable.withString(ext)]);
+    final clauses = <String>['n.kind = ?', 'n.deleted_physical IS NULL'];
+    final categoryIndex = _categoryIndexForFilter(filter);
+    if (categoryIndex != null) {
+      clauses.add('n.category = ?');
+      variables.add(Variable.withInt(categoryIndex));
     }
-    variables.addAll([
-      Variable.withInt(limit),
-      Variable.withInt(offset),
-    ]);
+    if (atOrBeforePhysicalMillis != null) {
+      clauses.add('n.updated_physical <= ?');
+      variables.add(Variable.withInt(atOrBeforePhysicalMillis));
+    }
+    if (after != null) {
+      clauses.add(
+        'n.updated_physical <= ? AND ('
+        'n.updated_physical < ? '
+        'OR (n.updated_physical = ? AND n.updated_counter < ?) '
+        'OR (n.updated_physical = ? AND n.updated_counter = ? AND n.updated_device < ?) '
+        'OR (n.updated_physical = ? AND n.updated_counter = ? AND n.updated_device = ? AND n.id > ?)'
+        ')',
+      );
+      variables.addAll([
+        Variable.withInt(after.updatedPhysical),
+        Variable.withInt(after.updatedPhysical),
+        Variable.withInt(after.updatedPhysical),
+        Variable.withInt(after.updatedCounter),
+        Variable.withInt(after.updatedPhysical),
+        Variable.withInt(after.updatedCounter),
+        Variable.withString(after.updatedDevice),
+        Variable.withInt(after.updatedPhysical),
+        Variable.withInt(after.updatedCounter),
+        Variable.withString(after.updatedDevice),
+        Variable.withString(after.id),
+      ]);
+    } else if (before != null) {
+      clauses.add(
+        'n.updated_physical >= ? AND ('
+        'n.updated_physical > ? '
+        'OR (n.updated_physical = ? AND n.updated_counter > ?) '
+        'OR (n.updated_physical = ? AND n.updated_counter = ? AND n.updated_device > ?) '
+        'OR (n.updated_physical = ? AND n.updated_counter = ? AND n.updated_device = ? AND n.id < ?)'
+        ')',
+      );
+      variables.addAll([
+        Variable.withInt(before.updatedPhysical),
+        Variable.withInt(before.updatedPhysical),
+        Variable.withInt(before.updatedPhysical),
+        Variable.withInt(before.updatedCounter),
+        Variable.withInt(before.updatedPhysical),
+        Variable.withInt(before.updatedCounter),
+        Variable.withString(before.updatedDevice),
+        Variable.withInt(before.updatedPhysical),
+        Variable.withInt(before.updatedCounter),
+        Variable.withString(before.updatedDevice),
+        Variable.withString(before.id),
+      ]);
+    }
+    final orderBy = before != null
+        ? 'n.updated_physical ASC, n.updated_counter ASC, n.updated_device ASC, n.id DESC'
+        : 'n.updated_physical DESC, n.updated_counter DESC, n.updated_device DESC, n.id ASC';
+    variables.add(Variable.withInt(limit));
     return (
       sql: 'SELECT n.*, ('
           'SELECT fv.size FROM file_versions fv WHERE fv.node_id = n.id '
           'ORDER BY fv.created_physical DESC, fv.created_counter DESC, '
           'fv.created_device DESC LIMIT 1'
           ') AS size '
-          'FROM nodes n WHERE n.kind = ? AND n.deleted_physical IS NULL'
-          '$extClause '
-          'ORDER BY n.updated_physical DESC, n.updated_counter DESC, '
-          'n.updated_device DESC, n.id ASC LIMIT ? OFFSET ?',
+          'FROM nodes n WHERE ${clauses.join(' AND ')} '
+          'ORDER BY $orderBy LIMIT ?',
       variables: variables,
     );
   }
@@ -1859,6 +2274,251 @@ class OrbitDatabase extends _$OrbitDatabase {
     });
   }
 
+  /// Upserts [items] (node + version + parts) in chunks of 500 per transaction.
+  Future<void> batchSaveNodesAndVersions(
+    List<({OrbitNode node, FileVersion version, List<PartRef> parts})> items,
+  ) async {
+    if (items.isEmpty) return;
+    for (var start = 0; start < items.length; start += _inClauseBatchSize) {
+      final end = start + _inClauseBatchSize < items.length
+          ? start + _inClauseBatchSize
+          : items.length;
+      final chunk = items.sublist(start, end);
+      await transaction(() async {
+        final versionIds = [for (final item in chunk) item.version.id];
+        await (delete(parts)..where((row) => row.versionId.isIn(versionIds)))
+            .go();
+        await batch((b) {
+          b.insertAllOnConflictUpdate(
+            nodes,
+            [for (final item in chunk) _nodeCompanion(item.node)],
+          );
+          b.insertAllOnConflictUpdate(
+            fileVersions,
+            [for (final item in chunk) _versionCompanion(item.version)],
+          );
+          final partRows = <PartsCompanion>[
+            for (final item in chunk)
+              for (final part in item.parts)
+                _partCompanion(item.version.id, part),
+          ];
+          if (partRows.isNotEmpty) {
+            b.insertAllOnConflictUpdate(parts, partRows);
+          }
+        });
+      });
+    }
+  }
+
+  /// Returns node rows for [ids] using chunked IN queries of size 500.
+  Future<List<OrbitNode>> nodesByIds(Iterable<String> ids) async {
+    final unique = ids.toSet().toList(growable: false);
+    if (unique.isEmpty) return const <OrbitNode>[];
+    final result = <OrbitNode>[];
+    for (var start = 0; start < unique.length; start += _inClauseBatchSize) {
+      final end = start + _inClauseBatchSize < unique.length
+          ? start + _inClauseBatchSize
+          : unique.length;
+      final chunk = unique.sublist(start, end);
+      final rows =
+          await (select(nodes)..where((table) => table.id.isIn(chunk))).get();
+      for (final row in rows) {
+        result.add(_toNode(row));
+      }
+    }
+    return result;
+  }
+
+  /// Returns [rootIds] plus every descendant id in the tree. Uses `UNION` so
+  /// cycles terminate safely.
+  Future<Set<String>> subtreeIds(Set<String> rootIds) async {
+    if (rootIds.isEmpty) return <String>{};
+    final list = rootIds.toList(growable: false);
+    final result = <String>{};
+    for (var start = 0; start < list.length; start += _inClauseBatchSize) {
+      final end = start + _inClauseBatchSize < list.length
+          ? start + _inClauseBatchSize
+          : list.length;
+      final chunk = list.sublist(start, end);
+      final placeholders = List.filled(chunk.length, '?').join(', ');
+      final rows = await customSelect(
+        'WITH RECURSIVE sub(id) AS ('
+        'SELECT id FROM nodes WHERE id IN ($placeholders) '
+        'UNION '
+        'SELECT n.id FROM nodes n JOIN sub s ON n.parent_id = s.id'
+        ') SELECT id FROM sub',
+        variables: [for (final id in chunk) Variable.withString(id)],
+        readsFrom: {nodes},
+      ).get();
+      for (final row in rows) {
+        result.add(row.read<String>('id'));
+      }
+    }
+    return result;
+  }
+
+  /// Returns tombstoned nodes that have no tombstoned ancestor, sorted by
+  /// lowercase name then id.
+  Future<List<OrbitNode>> trashRootNodes({String? parentId}) async {
+    final sql = parentId == null
+        ? 'SELECT * FROM nodes WHERE deleted_physical IS NOT NULL'
+        : 'SELECT * FROM nodes WHERE deleted_physical IS NOT NULL AND parent_id = ?';
+    final rows = await customSelect(
+      sql,
+      variables: parentId == null
+          ? const <Variable<Object>>[]
+          : [Variable.withString(parentId)],
+      readsFrom: {nodes},
+    ).map((row) => nodes.map(row.data)).get();
+    if (rows.isEmpty) return const <OrbitNode>[];
+
+    final parents = <String, ({String? parentId, bool deleted})?>{};
+    var pending = <String>{
+      for (final row in rows)
+        if (row.parentId != null) row.parentId!,
+    };
+    while (pending.isNotEmpty) {
+      final missing = [
+        for (final id in pending)
+          if (!parents.containsKey(id)) id,
+      ];
+      if (missing.isEmpty) break;
+      await _loadParents(missing.toSet(), parents);
+      final next = <String>{};
+      for (final id in missing) {
+        final nextParent = parents[id]?.parentId;
+        if (nextParent != null && !parents.containsKey(nextParent)) {
+          next.add(nextParent);
+        }
+      }
+      pending = next;
+    }
+
+    final roots = <OrbitNode>[];
+    for (final row in rows) {
+      final seen = <String>{row.id};
+      var currentParentId = row.parentId;
+      var hasDeletedAncestor = false;
+      while (currentParentId != null) {
+        if (!seen.add(currentParentId)) break;
+        final info = parents[currentParentId];
+        if (info == null) break;
+        if (info.deleted) {
+          hasDeletedAncestor = true;
+          break;
+        }
+        currentParentId = info.parentId;
+      }
+      if (!hasDeletedAncestor) roots.add(_toNode(row));
+    }
+    roots.sort((a, b) {
+      final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      return byName != 0 ? byName : a.id.compareTo(b.id);
+    });
+    return roots;
+  }
+
+  /// Loads every version and its ordered parts for [nodeIds] using chunked IN
+  /// queries of size 500.
+  Future<List<VersionWithParts>> versionsWithPartsForNodes(
+    Set<String> nodeIds,
+  ) async {
+    if (nodeIds.isEmpty) return const <VersionWithParts>[];
+    final ids = nodeIds.toList(growable: false);
+    final versionRows = <FileVersionRow>[];
+    for (var start = 0; start < ids.length; start += _inClauseBatchSize) {
+      final end = start + _inClauseBatchSize < ids.length
+          ? start + _inClauseBatchSize
+          : ids.length;
+      final chunk = ids.sublist(start, end);
+      final rows = await (select(fileVersions)
+            ..where((table) => table.nodeId.isIn(chunk)))
+          .get();
+      versionRows.addAll(rows);
+    }
+    if (versionRows.isEmpty) return const <VersionWithParts>[];
+
+    final versionIds = [for (final row in versionRows) row.id];
+    final byVersion = <String, List<PartRef>>{};
+    for (var start = 0;
+        start < versionIds.length;
+        start += _inClauseBatchSize) {
+      final end = start + _inClauseBatchSize < versionIds.length
+          ? start + _inClauseBatchSize
+          : versionIds.length;
+      final chunk = versionIds.sublist(start, end);
+      final partRows = await (select(parts)
+            ..where((table) => table.versionId.isIn(chunk))
+            ..orderBy([
+              (table) => OrderingTerm.asc(table.versionId),
+              (table) => OrderingTerm.asc(table.partNumber),
+            ]))
+          .get();
+      for (final row in partRows) {
+        byVersion.putIfAbsent(row.versionId, () => []).add(_toPart(row));
+      }
+    }
+    return [
+      for (final row in versionRows)
+        VersionWithParts(
+          version: _toVersion(row),
+          parts: byVersion[row.id] ?? const <PartRef>[],
+        ),
+    ];
+  }
+
+  /// Returns the subset of [remoteFileIds] still referenced by a part row whose
+  /// `version_id` is not in [excludedVersionIds]. Uses the
+  /// `parts_remote_file_id` index.
+  Future<Set<String>> externallyReferencedRemoteFileIds(
+    Set<String> remoteFileIds,
+    Set<String> excludedVersionIds,
+  ) async {
+    if (remoteFileIds.isEmpty) return <String>{};
+    final ids = remoteFileIds.toList(growable: false);
+    final result = <String>{};
+    final inlineExclude =
+        excludedVersionIds.isNotEmpty && excludedVersionIds.length <= 400;
+    final excludedList =
+        inlineExclude ? excludedVersionIds.toList(growable: false) : null;
+    for (var start = 0; start < ids.length; start += _inClauseBatchSize) {
+      final end = start + _inClauseBatchSize < ids.length
+          ? start + _inClauseBatchSize
+          : ids.length;
+      final chunk = ids.sublist(start, end);
+      final placeholders = List.filled(chunk.length, '?').join(', ');
+      if (inlineExclude && excludedList != null) {
+        final exPlaceholders = List.filled(excludedList.length, '?').join(', ');
+        final rows = await customSelect(
+          'SELECT DISTINCT remote_file_id FROM parts '
+          'WHERE remote_file_id IN ($placeholders) '
+          'AND version_id NOT IN ($exPlaceholders)',
+          variables: [
+            for (final id in chunk) Variable.withString(id),
+            for (final id in excludedList) Variable.withString(id),
+          ],
+          readsFrom: {parts},
+        ).get();
+        for (final row in rows) {
+          result.add(row.read<String>('remote_file_id'));
+        }
+      } else {
+        final rows = await customSelect(
+          'SELECT DISTINCT remote_file_id, version_id FROM parts '
+          'WHERE remote_file_id IN ($placeholders)',
+          variables: [for (final id in chunk) Variable.withString(id)],
+          readsFrom: {parts},
+        ).get();
+        for (final row in rows) {
+          if (!excludedVersionIds.contains(row.read<String>('version_id'))) {
+            result.add(row.read<String>('remote_file_id'));
+          }
+        }
+      }
+    }
+    return result;
+  }
+
   Future<List<PartRef>> _partsForVersion(String versionId) async {
     final rows = await (select(parts)
           ..where((table) => table.versionId.equals(versionId))
@@ -1868,9 +2528,152 @@ class OrbitDatabase extends _$OrbitDatabase {
   }
 
   /// Persists a transfer job. Its state column holds [JobState.index].
-  Future<void> saveJob(JobRow job) => into(jobs).insertOnConflictUpdate(job);
+  /// Populates [Jobs.priority] and [Jobs.staging] from [JobRow.payload] when
+  /// null so queue claiming never needs to decode JSON.
+  Future<void> saveJob(JobRow job) =>
+      into(jobs).insertOnConflictUpdate(_normalizeJobRow(job));
 
-  Future<void> updateJob(JobRow job) => into(jobs).insertOnConflictUpdate(job);
+  Future<void> updateJob(JobRow job) =>
+      into(jobs).insertOnConflictUpdate(_normalizeJobRow(job));
+
+  /// Upserts [rows] in chunks of 500 per transaction, populating `priority`
+  /// and `staging` from each row's JSON payload when null.
+  Future<void> batchSaveJobs(List<JobRow> rows) async {
+    if (rows.isEmpty) return;
+    for (var start = 0; start < rows.length; start += _inClauseBatchSize) {
+      final end = start + _inClauseBatchSize < rows.length
+          ? start + _inClauseBatchSize
+          : rows.length;
+      final chunk = rows.sublist(start, end);
+      await transaction(() async {
+        await batch((b) {
+          b.insertAllOnConflictUpdate(
+            jobs,
+            [for (final row in chunk) _normalizeJobRow(row)],
+          );
+        });
+      });
+    }
+  }
+
+  /// Claims up to [limit] queued, non-staging jobs ordered by `priority DESC`,
+  /// `created_at ASC`, `id ASC` using the `jobs_claim_order` index.
+  Future<List<JobRow>> claimableQueuedJobs({
+    required int limit,
+    Set<String> excludeIds = const {},
+  }) async {
+    if (limit <= 0) return const <JobRow>[];
+    if (excludeIds.isEmpty) {
+      return customSelect(
+        'SELECT * FROM jobs WHERE state = ? AND staging = 0 '
+        'ORDER BY priority DESC, created_at ASC, id ASC LIMIT ?',
+        variables: [
+          Variable.withInt(JobState.queued.index),
+          Variable.withInt(limit),
+        ],
+        readsFrom: {jobs},
+      ).map((row) => jobs.map(row.data)).get();
+    }
+    if (excludeIds.length <= 400) {
+      final excluded = excludeIds.toList(growable: false);
+      final placeholders = List.filled(excluded.length, '?').join(', ');
+      return customSelect(
+        'SELECT * FROM jobs WHERE state = ? AND staging = 0 '
+        'AND id NOT IN ($placeholders) '
+        'ORDER BY priority DESC, created_at ASC, id ASC LIMIT ?',
+        variables: [
+          Variable.withInt(JobState.queued.index),
+          for (final id in excluded) Variable.withString(id),
+          Variable.withInt(limit),
+        ],
+        readsFrom: {jobs},
+      ).map((row) => jobs.map(row.data)).get();
+    }
+    final rows = await customSelect(
+      'SELECT * FROM jobs WHERE state = ? AND staging = 0 '
+      'ORDER BY priority DESC, created_at ASC, id ASC LIMIT ?',
+      variables: [
+        Variable.withInt(JobState.queued.index),
+        Variable.withInt(limit + excludeIds.length),
+      ],
+      readsFrom: {jobs},
+    ).map((row) => jobs.map(row.data)).get();
+    final result = <JobRow>[];
+    for (final row in rows) {
+      if (excludeIds.contains(row.id)) continue;
+      result.add(row);
+      if (result.length >= limit) break;
+    }
+    return result;
+  }
+
+  /// Highest priority value currently stored in `jobs`, or `0` when empty.
+  Future<int> maxJobPriority() async {
+    final row = await customSelect(
+      'SELECT COALESCE(MAX(priority), 0) AS max_priority FROM jobs',
+      readsFrom: {jobs},
+    ).getSingle();
+    return row.read<int>('max_priority');
+  }
+
+  /// True when another queued, non-staging job besides [excludeJobId] exists.
+  Future<bool> hasOtherQueuedUploadJobs(String excludeJobId) async {
+    final rows = await customSelect(
+      'SELECT 1 FROM jobs WHERE state = ? AND staging = 0 AND id != ? LIMIT 1',
+      variables: [
+        Variable.withInt(JobState.queued.index),
+        Variable.withString(excludeJobId),
+      ],
+      readsFrom: {jobs},
+    ).get();
+    return rows.isNotEmpty;
+  }
+
+  /// Deletes completed jobs older than the newest [keep] rows by
+  /// `(updated_at DESC, id DESC)`.
+  Future<int> pruneCompleteJobs({required int keep}) async {
+    if (keep < 0) throw ArgumentError.value(keep, 'keep');
+    if (keep == 0) {
+      return (delete(jobs)
+            ..where((row) => row.state.equals(JobState.complete.index)))
+          .go();
+    }
+    final overflow = await customSelect(
+      'SELECT 1 FROM jobs WHERE state = ? LIMIT 1 OFFSET ?',
+      variables: [
+        Variable.withInt(JobState.complete.index),
+        Variable.withInt(keep),
+      ],
+      readsFrom: {jobs},
+    ).get();
+    if (overflow.isEmpty) return 0;
+    return customUpdate(
+      'DELETE FROM jobs WHERE state = ? AND id NOT IN ('
+      'SELECT id FROM jobs WHERE state = ? '
+      'ORDER BY updated_at DESC, id DESC LIMIT ?)',
+      variables: [
+        Variable.withInt(JobState.complete.index),
+        Variable.withInt(JobState.complete.index),
+        Variable.withInt(keep),
+      ],
+      updates: {jobs},
+    );
+  }
+
+  /// All jobs not in [JobState.complete] or [JobState.cancelled], ordered by
+  /// `(created_at ASC, id ASC)`.
+  Future<List<JobRow>> incompleteJobsNow() => (select(jobs)
+        ..where(
+          (row) => row.state.isNotIn([
+            JobState.complete.index,
+            JobState.cancelled.index,
+          ]),
+        )
+        ..orderBy([
+          (row) => OrderingTerm.asc(row.createdAt),
+          (row) => OrderingTerm.asc(row.id),
+        ]))
+      .get();
 
   Future<void> deleteJob(String id) =>
       (delete(jobs)..where((row) => row.id.equals(id))).go();
@@ -1892,6 +2695,62 @@ class OrbitDatabase extends _$OrbitDatabase {
         );
       }
     });
+  }
+
+  Future<void> _backfillNodeCategories() async {
+    await customStatement(
+      'UPDATE nodes SET category = -1 WHERE kind = 0 AND category IS NULL',
+    );
+    Future<void> updateCategory(
+      FileCategory category,
+      Set<String> extensions,
+    ) async {
+      final list = extensions.toList()..sort();
+      final placeholders = List.filled(list.length, '?').join(', ');
+      await customStatement(
+        'UPDATE nodes SET category = ? '
+        'WHERE kind != 0 AND category IS NULL AND ext IN ($placeholders)',
+        [category.index, ...list],
+      );
+    }
+
+    await updateCategory(FileCategory.images, photoExtensions);
+    await updateCategory(FileCategory.videos, videoExtensions);
+    await updateCategory(FileCategory.audio, audioExtensions);
+    await updateCategory(FileCategory.documents, documentExtensions);
+    await customStatement(
+      'UPDATE nodes SET category = ? WHERE kind != 0 AND category IS NULL',
+      [FileCategory.other.index],
+    );
+  }
+
+  Future<void> _backfillJobColumns() async {
+    while (true) {
+      final rows = await customSelect(
+        'SELECT id, payload, priority, staging FROM jobs '
+        'WHERE priority IS NULL OR staging IS NULL '
+        'ORDER BY id ASC LIMIT $_inClauseBatchSize',
+        readsFrom: {jobs},
+      ).get();
+      if (rows.isEmpty) break;
+      await batch((b) {
+        for (final row in rows) {
+          final parsed = _jobColumnsFromPayload(row.read<String>('payload'));
+          b.update(
+            jobs,
+            JobsCompanion(
+              priority: Value(
+                row.readNullable<int>('priority') ?? parsed.priority,
+              ),
+              staging: Value(
+                row.readNullable<int>('staging') ?? parsed.staging,
+              ),
+            ),
+            where: (table) => table.id.equals(row.read<String>('id')),
+          );
+        }
+      });
+    }
   }
 
   Future<List<JobRow>> jobsNow() => _orderedJobs().get();
@@ -2181,173 +3040,183 @@ class OrbitDatabase extends _$OrbitDatabase {
         ),
       );
 
-  /// Current-version storage numbers for the dashboard. Effective trash
-  /// includes live descendants of tombstoned folders so those bytes are not
-  /// counted twice as live storage.
+  /// Current-version storage numbers for the dashboard, pushed into SQL so
+  /// large vaults never load the whole `nodes` or `file_versions` tables into
+  /// Dart. Effective trash includes live descendants of tombstoned folders so
+  /// those bytes are not counted twice as live storage.
   Future<StorageSummary> storageSummary() async {
-    final nodeRows = await select(nodes).get();
-    final versionRows = await select(fileVersions).get();
-    final byId = {for (final row in nodeRows) row.id: row};
-
-    bool newerVersion(FileVersionRow candidate, FileVersionRow current) {
-      final physical = candidate.createdPhysical.compareTo(
-        current.createdPhysical,
-      );
-      if (physical != 0) return physical > 0;
-      final counter = candidate.createdCounter.compareTo(
-        current.createdCounter,
-      );
-      if (counter != 0) return counter > 0;
-      return candidate.createdDevice.compareTo(current.createdDevice) > 0;
-    }
-
-    final latest = <String, FileVersionRow>{};
-    for (final row in versionRows) {
-      final current = latest[row.nodeId];
-      if (current == null || newerVersion(row, current)) {
-        latest[row.nodeId] = row;
-      }
-    }
-
-    final trashMemo = <String, bool>{};
-    bool inTrash(NodeRow row) {
-      final cached = trashMemo[row.id];
-      if (cached != null) return cached;
-      final chain = <String>[];
-      final seen = <String>{};
-      var current = row;
-      var result = false;
-      while (true) {
-        final known = trashMemo[current.id];
-        if (known != null) {
-          result = known;
-          break;
-        }
-        chain.add(current.id);
-        if (current.deletedPhysical != null) {
-          result = true;
-          break;
-        }
-        final parentId = current.parentId;
-        if (parentId == null) break;
-        final parent = byId[parentId];
-        if (parent == null || !seen.add(current.id)) break;
-        current = parent;
-      }
-      for (final id in chain) {
-        trashMemo[id] = result;
-      }
-      return result;
-    }
-
-    int cipherBytesFor(FileVersionRow? version) => version == null
-        ? 0
-        : version.size + version.totalBlocks * cipherBlockOverhead;
+    final hasTrashed = (await customSelect(
+      'SELECT 1 FROM nodes WHERE deleted_physical IS NOT NULL LIMIT 1',
+      readsFrom: {nodes},
+    ).get())
+        .isNotEmpty;
+    const trashedCte = 'trashed_subtree(id) AS ('
+        'SELECT id FROM nodes WHERE deleted_physical IS NOT NULL '
+        'UNION '
+        'SELECT n.id FROM nodes n JOIN trashed_subtree t ON n.parent_id = t.id'
+        ')';
+    const latestJoin = 'LEFT JOIN file_versions fv ON fv.id = ('
+        'SELECT fv2.id FROM file_versions fv2 '
+        'WHERE fv2.node_id = n.id '
+        'ORDER BY fv2.created_physical DESC, fv2.created_counter DESC, '
+        'fv2.created_device DESC LIMIT 1)';
+    final notTrashedFilter =
+        hasTrashed ? ' AND n.id NOT IN (SELECT id FROM trashed_subtree)' : '';
+    final withTrashed = hasTrashed ? 'WITH RECURSIVE $trashedCte ' : '';
+    final fileKind = NodeKind.fileNode.index;
+    final folderKind = NodeKind.folder.index;
 
     final categoryBytes = <String, int>{
       for (final category in FileCategory.values) category.name: 0,
     };
-    final rootFolders = <FolderStorage>[];
-    final folderBytes = <String, int>{};
-    for (final row in nodeRows) {
-      if (row.kind == NodeKind.folder.index &&
-          row.parentId == null &&
-          row.deletedPhysical == null) {
-        folderBytes[row.id] = 0;
-      }
-    }
-
     var liveBytes = 0;
-    var trashBytes = 0;
     var liveCiphertextBytes = 0;
-    var trashCiphertextBytes = 0;
-    var rootBytes = 0;
-    final liveEntries = <StorageFileEntry>[];
-    final duplicateBuckets = <String, List<StorageFileEntry>>{};
-
-    for (final row in nodeRows) {
-      if (row.kind != NodeKind.fileNode.index) continue;
-      final version = latest[row.id];
-      final size = version?.size ?? 0;
-      final cipherBytes = cipherBytesFor(version);
-      if (inTrash(row)) {
-        trashBytes += size;
-        trashCiphertextBytes += cipherBytes;
-        continue;
-      }
-      liveBytes += size;
+    final catRows = await customSelect(
+      '${withTrashed}SELECT COALESCE(n.category, 4) AS cat, '
+      'COALESCE(SUM(COALESCE(fv.size, 0)), 0) AS bytes, '
+      'COALESCE(SUM(COALESCE(fv.size, 0) + COALESCE(fv.total_blocks, 0) * ?), 0) '
+      'AS cipher_bytes '
+      'FROM nodes n $latestJoin '
+      'WHERE n.kind = ? AND n.deleted_physical IS NULL$notTrashedFilter '
+      'GROUP BY cat',
+      variables: [
+        Variable.withInt(cipherBlockOverhead),
+        Variable.withInt(fileKind),
+      ],
+      readsFrom: {nodes, fileVersions},
+    ).get();
+    for (final row in catRows) {
+      final catIndex = row.read<int>('cat');
+      final bytes = row.read<int>('bytes');
+      final cipherBytes = row.read<int>('cipher_bytes');
+      liveBytes += bytes;
       liveCiphertextBytes += cipherBytes;
-      final entry = StorageFileEntry(row: row, size: size);
-      liveEntries.add(entry);
-      final category = categoryForExtension(row.ext);
-      categoryBytes[category.name] = categoryBytes[category.name]! + size;
-
-      var top = row;
-      final seen = <String>{};
-      while (true) {
-        final parentId = top.parentId;
-        if (parentId == null) break;
-        final parent = byId[parentId];
-        if (parent == null || !seen.add(parent.id)) {
-          top = row;
-          break;
-        }
-        top = parent;
-      }
-      if (top.id == row.id) {
-        rootBytes += size;
-      } else if (folderBytes.containsKey(top.id)) {
-        folderBytes[top.id] = folderBytes[top.id]! + size;
-      } else if (top.kind == NodeKind.folder.index) {
-        folderBytes[top.id] = (folderBytes[top.id] ?? 0) + size;
-      }
-
-      final hash = version?.dedupHash;
-      if (hash != null && hash.isNotEmpty) {
-        duplicateBuckets.putIfAbsent(hash, () => []).add(entry);
-      }
+      final category = (catIndex >= 0 && catIndex < FileCategory.values.length)
+          ? FileCategory.values[catIndex]
+          : FileCategory.other;
+      categoryBytes[category.name] =
+          (categoryBytes[category.name] ?? 0) + bytes;
     }
 
-    for (final row in nodeRows) {
-      if (row.kind == NodeKind.folder.index &&
-          row.parentId == null &&
-          row.deletedPhysical == null) {
-        rootFolders.add(
-          FolderStorage(row: row, bytes: folderBytes[row.id] ?? 0),
-        );
-      }
+    var trashBytes = 0;
+    var trashCiphertextBytes = 0;
+    if (hasTrashed) {
+      final trashRow = await customSelect(
+        'WITH RECURSIVE $trashedCte '
+        'SELECT COALESCE(SUM(COALESCE(fv.size, 0)), 0) AS bytes, '
+        'COALESCE(SUM(COALESCE(fv.size, 0) + COALESCE(fv.total_blocks, 0) * ?), 0) '
+        'AS cipher_bytes '
+        'FROM nodes n JOIN trashed_subtree t ON t.id = n.id $latestJoin '
+        'WHERE n.kind = ?',
+        variables: [
+          Variable.withInt(cipherBlockOverhead),
+          Variable.withInt(fileKind),
+        ],
+        readsFrom: {nodes, fileVersions},
+      ).getSingle();
+      trashBytes = trashRow.read<int>('bytes');
+      trashCiphertextBytes = trashRow.read<int>('cipher_bytes');
     }
-    rootFolders.sort((a, b) {
-      final byBytes = b.bytes.compareTo(a.bytes);
-      if (byBytes != 0) return byBytes;
-      final byName =
-          a.row.name.toLowerCase().compareTo(b.row.name.toLowerCase());
-      return byName != 0 ? byName : a.row.id.compareTo(b.row.id);
-    });
 
-    liveEntries.sort((a, b) {
-      final bySize = b.size.compareTo(a.size);
-      if (bySize != 0) return bySize;
-      final byName =
-          a.row.name.toLowerCase().compareTo(b.row.name.toLowerCase());
-      return byName != 0 ? byName : a.row.id.compareTo(b.row.id);
-    });
-    final largestFiles =
-        liveEntries.length > 20 ? liveEntries.sublist(0, 20) : liveEntries;
+    final folderPrefix = hasTrashed ? '$trashedCte, ' : '';
+    final folderRows = await customSelect(
+      'WITH RECURSIVE $folderPrefix'
+      'root_folders(id) AS ('
+      'SELECT id FROM nodes WHERE kind = ? AND parent_id IS NULL '
+      'AND deleted_physical IS NULL'
+      '), folder_tree(id, root_id) AS ('
+      'SELECT id, id FROM root_folders '
+      'UNION '
+      'SELECT n.id, ft.root_id FROM nodes n '
+      'JOIN folder_tree ft ON n.parent_id = ft.id '
+      'WHERE n.kind = ? AND n.deleted_physical IS NULL'
+      '), folder_totals(root_id, bytes) AS ('
+      'SELECT ft.root_id, COALESCE(SUM(COALESCE(fv.size, 0)), 0) AS bytes '
+      'FROM folder_tree ft '
+      'JOIN nodes n ON n.parent_id = ft.id $latestJoin '
+      'WHERE n.kind = ? AND n.deleted_physical IS NULL$notTrashedFilter '
+      'GROUP BY ft.root_id'
+      ') '
+      'SELECT r.*, COALESCE(ftot.bytes, 0) AS bytes '
+      'FROM nodes r '
+      'JOIN root_folders rf ON rf.id = r.id '
+      'LEFT JOIN folder_totals ftot ON ftot.root_id = r.id '
+      'ORDER BY bytes DESC, LOWER(r.name) ASC, r.id ASC',
+      variables: [
+        Variable.withInt(folderKind),
+        Variable.withInt(folderKind),
+        Variable.withInt(fileKind),
+      ],
+      readsFrom: {nodes, fileVersions},
+    ).get();
+    final topLevelFolders = [
+      for (final row in folderRows)
+        FolderStorage(row: nodes.map(row.data), bytes: row.read<int>('bytes')),
+    ];
 
+    final rootRow = await customSelect(
+      '${withTrashed}SELECT COALESCE(SUM(COALESCE(fv.size, 0)), 0) AS bytes '
+      'FROM nodes n $latestJoin '
+      'WHERE n.kind = ? AND n.deleted_physical IS NULL$notTrashedFilter '
+      'AND (n.parent_id IS NULL '
+      'OR NOT EXISTS (SELECT 1 FROM nodes p WHERE p.id = n.parent_id))',
+      variables: [Variable.withInt(fileKind)],
+      readsFrom: {nodes, fileVersions},
+    ).getSingle();
+    final rootBytes = rootRow.read<int>('bytes');
+
+    final largestRows = await customSelect(
+      '${withTrashed}SELECT n.*, COALESCE(fv.size, 0) AS size '
+      'FROM nodes n $latestJoin '
+      'WHERE n.kind = ? AND n.deleted_physical IS NULL$notTrashedFilter '
+      'ORDER BY size DESC, LOWER(n.name) ASC, n.id ASC LIMIT 20',
+      variables: [Variable.withInt(fileKind)],
+      readsFrom: {nodes, fileVersions},
+    ).get();
+    final largestFiles = [
+      for (final row in largestRows)
+        StorageFileEntry(row: nodes.map(row.data), size: row.read<int>('size')),
+    ];
+
+    final dupRows = await customSelect(
+      'WITH RECURSIVE $folderPrefix'
+      'dup_hashes(dedup_hash) AS ('
+      "SELECT dedup_hash FROM file_versions WHERE dedup_hash != '' "
+      'GROUP BY dedup_hash HAVING COUNT(*) > 1'
+      ') '
+      'SELECT n.*, COALESCE(fv.size, 0) AS size, fv.dedup_hash AS dup_hash '
+      'FROM file_versions fv '
+      'JOIN dup_hashes dh ON dh.dedup_hash = fv.dedup_hash '
+      'JOIN nodes n ON n.id = fv.node_id '
+      'WHERE n.kind = ? AND n.deleted_physical IS NULL$notTrashedFilter '
+      'AND fv.id = ('
+      'SELECT fv2.id FROM file_versions fv2 '
+      'WHERE fv2.node_id = n.id '
+      'ORDER BY fv2.created_physical DESC, fv2.created_counter DESC, '
+      'fv2.created_device DESC LIMIT 1'
+      ') '
+      'ORDER BY fv.dedup_hash ASC, LOWER(n.name) ASC, n.id ASC',
+      variables: [Variable.withInt(fileKind)],
+      readsFrom: {nodes, fileVersions},
+    ).get();
+    final duplicateBuckets = <String, List<StorageFileEntry>>{};
+    for (final row in dupRows) {
+      final hash = row.read<String>('dup_hash');
+      duplicateBuckets.putIfAbsent(hash, () => []).add(
+            StorageFileEntry(
+              row: nodes.map(row.data),
+              size: row.read<int>('size'),
+            ),
+          );
+    }
     final duplicateGroups = <DuplicateGroup>[];
     for (final bucket in duplicateBuckets.entries) {
       if (bucket.value.length < 2) continue;
-      final files = [...bucket.value]..sort((a, b) {
-          final byName =
-              a.row.name.toLowerCase().compareTo(b.row.name.toLowerCase());
-          return byName != 0 ? byName : a.row.id.compareTo(b.row.id);
-        });
       duplicateGroups.add(
         DuplicateGroup(
           dedupHash: bucket.key,
-          size: files.first.size,
-          files: List.unmodifiable(files),
+          size: bucket.value.first.size,
+          files: List.unmodifiable(bucket.value),
         ),
       );
     }
@@ -2362,7 +3231,7 @@ class OrbitDatabase extends _$OrbitDatabase {
       liveCiphertextBytes: liveCiphertextBytes,
       trashCiphertextBytes: trashCiphertextBytes,
       categoryBytes: categoryBytes,
-      topLevelFolders: rootFolders,
+      topLevelFolders: topLevelFolders,
       rootBytes: rootBytes,
       largestFiles: largestFiles,
       duplicateGroups: duplicateGroups,
@@ -2370,22 +3239,49 @@ class OrbitDatabase extends _$OrbitDatabase {
   }
 }
 
-NodesCompanion _nodeCompanion(OrbitNode node) => NodesCompanion.insert(
-      id: node.id,
-      parentId: Value(node.parentId),
-      name: node.name,
-      kind: node.kind.index,
-      createdPhysical: node.createdClock.physicalMillis,
-      createdCounter: node.createdClock.counter,
-      createdDevice: node.createdClock.deviceId,
-      updatedPhysical: node.updatedClock.physicalMillis,
-      updatedCounter: node.updatedClock.counter,
-      updatedDevice: node.updatedClock.deviceId,
-      deletedPhysical: Value(node.deletedClock?.physicalMillis),
-      deletedCounter: Value(node.deletedClock?.counter),
-      deletedDevice: Value(node.deletedClock?.deviceId),
-      ext: Value(indexedExtensionFor(node.name, node.kind.index)),
-    );
+NodesCompanion _nodeCompanion(OrbitNode node) {
+  final ext = indexedExtensionFor(node.name, node.kind.index);
+  return NodesCompanion.insert(
+    id: node.id,
+    parentId: Value(node.parentId),
+    name: node.name,
+    kind: node.kind.index,
+    createdPhysical: node.createdClock.physicalMillis,
+    createdCounter: node.createdClock.counter,
+    createdDevice: node.createdClock.deviceId,
+    updatedPhysical: node.updatedClock.physicalMillis,
+    updatedCounter: node.updatedClock.counter,
+    updatedDevice: node.updatedClock.deviceId,
+    deletedPhysical: Value(node.deletedClock?.physicalMillis),
+    deletedCounter: Value(node.deletedClock?.counter),
+    deletedDevice: Value(node.deletedClock?.deviceId),
+    ext: Value(ext),
+    category: Value(categoryIndexForNode(ext, node.kind.index)),
+  );
+}
+
+({int priority, int staging}) _jobColumnsFromPayload(String payload) {
+  try {
+    final decoded = jsonDecode(payload);
+    if (decoded is! Map) return (priority: 0, staging: 0);
+    final rawPriority = decoded['priority'];
+    final priority = rawPriority is int ? rawPriority : 0;
+    final rawStaging = decoded['staging'];
+    final staging = rawStaging == true ? 1 : 0;
+    return (priority: priority, staging: staging);
+  } on FormatException {
+    return (priority: 0, staging: 0);
+  }
+}
+
+JobRow _normalizeJobRow(JobRow job) {
+  if (job.priority != null && job.staging != null) return job;
+  final parsed = _jobColumnsFromPayload(job.payload);
+  return job.copyWith(
+    priority: Value(job.priority ?? parsed.priority),
+    staging: Value(job.staging ?? parsed.staging),
+  );
+}
 
 FileVersionsCompanion _versionCompanion(FileVersion version) =>
     FileVersionsCompanion.insert(
@@ -2550,6 +3446,21 @@ const _performanceIndexStatements = <String>[
   'CREATE INDEX IF NOT EXISTS file_versions_node_created_size '
       'ON file_versions (node_id, created_physical DESC, '
       'created_counter DESC, created_device DESC, size)',
+  'CREATE INDEX IF NOT EXISTS nodes_live_kind_cat_updated ON nodes '
+      '(kind, category, updated_physical DESC, updated_counter DESC, '
+      'updated_device DESC, id ASC) WHERE deleted_physical IS NULL',
+  'CREATE INDEX IF NOT EXISTS nodes_live_kind_updated ON nodes '
+      '(kind, updated_physical DESC, updated_counter DESC, '
+      'updated_device DESC, id ASC) WHERE deleted_physical IS NULL',
+  'CREATE INDEX IF NOT EXISTS nodes_deleted_physical ON nodes '
+      '(deleted_physical, id) WHERE deleted_physical IS NOT NULL',
+  'CREATE INDEX IF NOT EXISTS jobs_claim_order ON jobs '
+      '(state, staging, priority DESC, created_at ASC, id ASC)',
+  'CREATE INDEX IF NOT EXISTS file_versions_dedup_hash ON file_versions '
+      "(dedup_hash) WHERE dedup_hash != ''",
+  'CREATE INDEX IF NOT EXISTS parts_remote_file_id ON parts (remote_file_id)',
+  'CREATE INDEX IF NOT EXISTS bundle_entries_bundle_id ON bundle_entries '
+      '(bundle_id)',
 ];
 
 final _databaseKeyHexPattern = RegExp(r'^[0-9a-f]+$');

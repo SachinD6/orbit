@@ -101,19 +101,23 @@ Future<DriftSeedResult> seedDriftDatabase(
   );
 }
 
-NodesCompanion _nodeCompanion(OrbitNode node) => NodesCompanion.insert(
-      id: node.id,
-      parentId: Value(node.parentId),
-      name: node.name,
-      kind: node.kind.index,
-      createdPhysical: node.createdClock.physicalMillis,
-      createdCounter: node.createdClock.counter,
-      createdDevice: node.createdClock.deviceId,
-      updatedPhysical: node.updatedClock.physicalMillis,
-      updatedCounter: node.updatedClock.counter,
-      updatedDevice: node.updatedClock.deviceId,
-      ext: Value(indexedExtensionFor(node.name, node.kind.index)),
-    );
+NodesCompanion _nodeCompanion(OrbitNode node) {
+  final ext = indexedExtensionFor(node.name, node.kind.index);
+  return NodesCompanion.insert(
+    id: node.id,
+    parentId: Value(node.parentId),
+    name: node.name,
+    kind: node.kind.index,
+    createdPhysical: node.createdClock.physicalMillis,
+    createdCounter: node.createdClock.counter,
+    createdDevice: node.createdClock.deviceId,
+    updatedPhysical: node.updatedClock.physicalMillis,
+    updatedCounter: node.updatedClock.counter,
+    updatedDevice: node.updatedClock.deviceId,
+    ext: Value(ext),
+    category: Value(categoryIndexForNode(ext, node.kind.index)),
+  );
+}
 
 Iterable<OrbitNode> _benchTree({
   required int nodeCount,

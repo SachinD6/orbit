@@ -673,4 +673,131 @@ void main() {
     expect(find.byKey(const ValueKey('storage-screen')), findsOneWidget);
     await stopUi(tester);
   });
+
+  testWidgets(
+      'shared Telegram key shows BYO recommendation card, cancel leaves state untouched, switch preserves chatId',
+      (tester) async {
+    final store = InMemoryTelegramCredentialStore();
+    await store.saveCredentials(
+      apiId: 111111,
+      apiHash: 'shared-hash',
+      chatId: '777',
+      backend: vaultBackendTelegram,
+    );
+    final harness = TelegramSignInHarness();
+    addTearDown(harness.dispose);
+    var switchCalls = 0;
+    int? switchedApiId;
+    String? switchedHash;
+    Directory? switchedDir;
+
+    await startUi(
+      tester,
+      telegramCredentialStore: store,
+      overrides: [
+        bundledTelegramCredentialsProvider.overrideWithValue(
+          const TelegramAppCredentials(apiId: 111111, apiHash: 'shared-hash'),
+        ),
+        telegramAuthFactoryProvider.overrideWithValue(harness.authFactory),
+        telegramTransportFactoryProvider
+            .overrideWithValue(harness.transportFactory),
+        vaultSwitchTelegramKeyProvider.overrideWithValue(
+          (result, {stagedTdlibDir}) async {
+            switchCalls++;
+            switchedApiId = result.apiId;
+            switchedHash = result.apiHash;
+            switchedDir = stagedTdlibDir;
+            await store.saveCredentials(
+              apiId: result.apiId,
+              apiHash: result.apiHash,
+              backend: vaultBackendTelegram,
+            );
+          },
+        ),
+      ],
+    );
+    await openSettingsTab(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('settings-telegram-byo-card')),
+      findsOneWidget,
+    );
+    expect(find.text('Bring your own Telegram API key'), findsOneWidget);
+    expect(find.textContaining('never deleted'), findsOneWidget);
+
+    final switchBtn =
+        find.byKey(const ValueKey('settings-telegram-switch-key'));
+    expect(switchBtn, findsOneWidget);
+
+    // Cancel at confirmation dialog leaves everything untouched.
+    await tester.tap(switchBtn);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('settings-telegram-byo-dialog')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(switchCalls, 0);
+    expect((await store.readCredentials())!.apiId, 111111);
+    expect(await store.readChatId(), '777');
+
+    // Confirm and complete sign-in switches key and keeps chatId intact.
+    await tester.tap(switchBtn);
+    await tester.pumpAndSettle();
+    await tester
+        .tap(find.byKey(const ValueKey('settings-telegram-byo-confirm')));
+    await tester.pumpAndSettle();
+    await driveTelegramSignIn(tester);
+    await tester.pumpAndSettle();
+
+    expect(switchCalls, 1);
+    expect(switchedApiId, isNotNull);
+    expect(switchedHash, isNotEmpty);
+    expect(switchedDir, isNotNull);
+    expect(p.basename(switchedDir!.path), 'telegram-tdlib-switch');
+    expect(await store.readChatId(), '777');
+    expect(await store.readBackend(), vaultBackendTelegram);
+    await stopUi(tester);
+  });
+
+  testWidgets('personal Telegram key shows masked API ID and Change key action',
+      (tester) async {
+    final store = InMemoryTelegramCredentialStore();
+    await store.saveCredentials(
+      apiId: 23610882,
+      apiHash: 'f1113e302e9e15fc9fe56108f9d9df3e',
+      chatId: '777',
+      backend: vaultBackendTelegram,
+    );
+    await startUi(
+      tester,
+      telegramCredentialStore: store,
+      overrides: [
+        bundledTelegramCredentialsProvider.overrideWithValue(
+          const TelegramAppCredentials(apiId: 111111, apiHash: 'shared-hash'),
+        ),
+      ],
+    );
+    await openSettingsTab(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('settings-telegram-byo-card')),
+      findsOneWidget,
+    );
+    expect(find.text('Personal Telegram API key'), findsOneWidget);
+    expect(
+      find.text('Using your own key · API ID ···0882'),
+      findsOneWidget,
+    );
+    expect(find.text('Change key'), findsOneWidget);
+    expect(find.text('Bring your own Telegram API key'), findsNothing);
+    await stopUi(tester);
+  });
 }

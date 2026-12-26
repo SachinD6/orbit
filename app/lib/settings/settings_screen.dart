@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 
 import '../db/database.dart';
 import '../health/health_screen.dart';
@@ -40,6 +41,12 @@ const double _settingsCardGap = 14.0;
 final telegramBackendProvider = FutureProvider<String>((ref) async {
   final store = ref.watch(telegramCredentialStoreProvider);
   return await store.readBackend() ?? vaultBackendLocal;
+});
+
+final telegramCredentialsProvider =
+    FutureProvider<TelegramAppCredentials?>((ref) async {
+  final store = ref.watch(telegramCredentialStoreProvider);
+  return store.readCredentials();
 });
 
 final _settingsStorageSummaryProvider =
@@ -857,6 +864,7 @@ class _BackupSettingsScreenState extends ConsumerState<BackupSettingsScreen> {
   var _chargingBusy = false;
   var _cameraBusy = false;
   var _migrating = false;
+  var _switchingKey = false;
   var _savingResilient = false;
   var _exporting = false;
 
@@ -865,6 +873,7 @@ class _BackupSettingsScreenState extends ConsumerState<BackupSettingsScreen> {
       _chargingBusy ||
       _cameraBusy ||
       _migrating ||
+      _switchingKey ||
       _savingResilient ||
       _exporting;
 
@@ -984,6 +993,66 @@ class _BackupSettingsScreenState extends ConsumerState<BackupSettingsScreen> {
       await reopen();
     } finally {
       queue.thaw();
+    }
+  }
+
+  Future<void> _switchTelegramKey() async {
+    if (_busy) return;
+    final l10n = context.l10n;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final confirmed = await OrbitConfirmDialog.show(
+      context,
+      key: const ValueKey('settings-telegram-byo-dialog'),
+      confirmKey: const ValueKey('settings-telegram-byo-confirm'),
+      title: l10n.settingsTelegramByoConfirmTitle,
+      body: l10n.settingsTelegramByoConfirmBody,
+      confirmLabel: l10n.settingsTelegramByoConfirmAction,
+    );
+    if (!confirmed || !mounted) return;
+    final store = ref.read(telegramCredentialStoreProvider);
+    final support = ref.read(appDirectoryProvider);
+    final authFactory = ref.read(telegramAuthFactoryProvider);
+    final transportFactory = ref.read(telegramTransportFactoryProvider);
+    final queue = ref.read(transferQueueProvider);
+    final switchKey = ref.read(vaultSwitchTelegramKeyProvider);
+    const stagingSubdir = 'telegram-tdlib-switch';
+    final stagedDir = Directory(p.join(support.path, 'orbit', stagingSubdir));
+    setState(() => _switchingKey = true);
+    var switched = false;
+    try {
+      await queue.freezeForMigration();
+      if (stagedDir.existsSync()) stagedDir.deleteSync(recursive: true);
+      final result = await navigator.push<TelegramSignInResult>(
+        OrbitPageRoute<TelegramSignInResult>(
+          builder: (_) => TelegramSignInScreen(
+            credentialStore: store,
+            authFactory: authFactory,
+            transportFactory: transportFactory,
+            supportDirectory: support,
+            persistOnReady: false,
+            tdlibSubdirectory: stagingSubdir,
+          ),
+        ),
+      );
+      if (result == null) {
+        if (stagedDir.existsSync()) stagedDir.deleteSync(recursive: true);
+        return;
+      }
+      await switchKey(result, stagedTdlibDir: stagedDir);
+      switched = true;
+      ref.invalidate(telegramCredentialsProvider);
+    } on Object {
+      if (stagedDir.existsSync()) {
+        try {
+          stagedDir.deleteSync(recursive: true);
+        } on Object {
+          // Best-effort cleanup of failed staging directory.
+        }
+      }
+      if (mounted) OrbitToast.show(context, l10n.settingsTelegramSwitchFailed);
+    } finally {
+      if (!switched) queue.thaw();
+      if (mounted) setState(() => _switchingKey = false);
     }
   }
 
@@ -1141,6 +1210,15 @@ class _BackupSettingsScreenState extends ConsumerState<BackupSettingsScreen> {
     final telegramAvailable = !telegramBackend.isLoading &&
         !telegramBackend.hasError &&
         !telegramConnected;
+    final telegramCreds = ref.watch(telegramCredentialsProvider).valueOrNull;
+    final bundledCreds = ref.watch(bundledTelegramCredentialsProvider);
+    final usingSharedKey = telegramCreds != null &&
+        bundledCreds != null &&
+        telegramCreds.apiId == bundledCreds.apiId;
+    final apiIdText = telegramCreds?.apiId.toString() ?? '';
+    final lastFour = apiIdText.length <= 4
+        ? apiIdText
+        : apiIdText.substring(apiIdText.length - 4);
     final resilientEnabled =
         ref.watch(resilientModeEnabledProvider).valueOrNull ?? false;
 
@@ -1175,6 +1253,100 @@ class _BackupSettingsScreenState extends ConsumerState<BackupSettingsScreen> {
             ),
           ],
         ),
+        if (telegramConnected) ...[
+          const SizedBox(height: _settingsCardGap),
+          CleanGroupCard(
+            key: const ValueKey('settings-telegram-byo-card'),
+            dividers: false,
+            padding: usingSharedKey
+                ? const EdgeInsets.all(CleanMetrics.rowHorizontalPadding)
+                : EdgeInsets.zero,
+            children: usingSharedKey
+                ? [
+                    Row(
+                      children: [
+                        OrbitIcon(
+                          OrbitGlyph.shieldCheck,
+                          size: 20,
+                          color: OrbitColors.accent,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            l10n.settingsTelegramByoTitle,
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: OrbitColors.textPrimary,
+                                ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      l10n.settingsTelegramByoBody,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            fontSize: 13,
+                            color: OrbitColors.textSecondary,
+                            height: 1.44,
+                          ),
+                    ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OrbitBusyButton(
+                        key: const ValueKey('settings-telegram-switch-key'),
+                        busy: _switchingKey,
+                        onPressed: _busy ? null : _switchTelegramKey,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          backgroundColor: OrbitColors.settingsCta,
+                          foregroundColor: OrbitColors.settingsCtaForeground,
+                          disabledBackgroundColor:
+                              OrbitColors.settingsSubtleButton,
+                          disabledForegroundColor: OrbitColors.textSecondary,
+                          elevation: 0,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Text(
+                          l10n.settingsTelegramByoAction,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ]
+                : [
+                    _SettingsRow(
+                      glyph: OrbitGlyph.shieldCheck,
+                      title: l10n.settingsTelegramPersonalKeyTitle,
+                      subtitle:
+                          l10n.settingsTelegramPersonalKeySubtitle(lastFour),
+                      trailing: TextButton(
+                        key: const ValueKey('settings-telegram-switch-key'),
+                        onPressed: _busy ? null : _switchTelegramKey,
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          foregroundColor: OrbitColors.accent,
+                        ),
+                        child: Text(
+                          l10n.settingsTelegramChangeKeyAction,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      showChevron: false,
+                      busy: _switchingKey,
+                      onTap: _busy ? null : _switchTelegramKey,
+                    ),
+                  ],
+          ),
+        ],
         const SizedBox(height: _settingsCardGap),
         CleanGroupCard(
           children: [

@@ -111,6 +111,7 @@ class _Harness {
     TelegramGateway gatewayOverride, {
     Random? random,
     HybridClock Function()? clockFactory,
+    int? bundleThresholdBytes = 4 * 1024 * 1024,
     int maxConcurrentJobs = 1,
     int partConcurrency = 1,
     UriStageCallback? uriStage,
@@ -128,6 +129,7 @@ class _Harness {
         sleeps.add(duration);
       },
       clockFactory: clockFactory ?? clock,
+      bundleThresholdBytes: bundleThresholdBytes,
       maxConcurrentJobs: maxConcurrentJobs,
       partConcurrency: partConcurrency,
       uriStage: uriStage,
@@ -784,6 +786,7 @@ void main() {
     };
     final queue = harness.queue(
       gateway,
+      bundleThresholdBytes: null,
       maxConcurrentJobs: 2,
       partConcurrency: 1,
     );

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -511,15 +512,18 @@ void main() {
         nonceLength: metadataNonceLength,
         macLength: metadataMacLength,
       );
-      final snapDecoded = jsonDecode(
-        utf8.decode(
-          dartCipher.decryptSync(
-            snapBox,
-            secretKey: SecretKeyData(snapshotKey),
-            aad: aad,
-          ),
+      final snapRaw = Uint8List.fromList(
+        dartCipher.decryptSync(
+          snapBox,
+          secretKey: SecretKeyData(snapshotKey),
+          aad: aad,
         ),
-      ) as Map<String, dynamic>;
+      );
+      final snapJsonBytes = isSnapshotMagic(snapRaw)
+          ? gzip.decode(snapRaw.sublist(snapshotGzipMagic.length))
+          : snapRaw;
+      final snapDecoded =
+          jsonDecode(utf8.decode(snapJsonBytes)) as Map<String, dynamic>;
       expect(snapDecoded['t'], 'snapshot');
       expect(snapDecoded['opCount'], 2);
       expect(snapDecoded['appliedOps'], ['op-legacy', 'op-new']);
