@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart' show SpringSimulation;
 import 'package:flutter/services.dart';
 
+import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../vault/thumbnail_cache.dart';
+import '../vault/thumbnail_pipeline.dart';
 import 'format.dart';
 import 'motion.dart';
 import 'orbit_icons.dart';
@@ -119,6 +121,12 @@ class TypeTile extends StatelessWidget {
 /// method here, which keeps this widget free of provider lookups.
 typedef ThumbnailLoader = Future<ThumbnailEntry?> Function(String nodeId);
 
+/// Requests a cancellable thumbnail handle for a node id.
+typedef ThumbnailHandleLoader = ThumbnailLoadHandle Function(
+  String nodeId, {
+  String? fingerprint,
+});
+
 /// A [size]dp image tile. While the loader is running, returns null, or
 /// fails it shows the type tile icon. Once the entry lands the average
 /// color fills the tile behind the decoded JPEG.
@@ -132,6 +140,8 @@ class ThumbnailImage extends StatefulWidget {
     this.height,
     this.borderRadius,
     this.loadThumbnail,
+    this.loadThumbnailHandle,
+    this.thumbnailFingerprint,
     this.onAspectRatio,
     this.heroTag,
     this.monochromeFallback = false,
@@ -144,6 +154,8 @@ class ThumbnailImage extends StatefulWidget {
   final double? height;
   final double? borderRadius;
   final ThumbnailLoader? loadThumbnail;
+  final ThumbnailHandleLoader? loadThumbnailHandle;
+  final String? thumbnailFingerprint;
   final ValueChanged<double>? onAspectRatio;
   final String? heroTag;
   final bool monochromeFallback;
@@ -217,6 +229,7 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
   var _failed = false;
   var _generation = 0;
   ThumbnailEntry? _reportedEntry;
+  ThumbnailLoadHandle? _activeHandle;
 
   @override
   void initState() {
@@ -229,27 +242,55 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.nodeId != widget.nodeId ||
         oldWidget.name != widget.name ||
-        oldWidget.loadThumbnail != widget.loadThumbnail) {
+        oldWidget.loadThumbnail != widget.loadThumbnail ||
+        oldWidget.loadThumbnailHandle != widget.loadThumbnailHandle ||
+        oldWidget.thumbnailFingerprint != widget.thumbnailFingerprint) {
       _load();
     }
   }
 
+  @override
+  void dispose() {
+    _activeHandle?.cancel();
+    _activeHandle = null;
+    super.dispose();
+  }
+
   void _load() {
+    _activeHandle?.cancel();
+    _activeHandle = null;
     final generation = ++_generation;
     _syncEntry = null;
     _failed = false;
-    final loader = widget.loadThumbnail;
-    if (loader == null) return;
+    final handleLoader = widget.loadThumbnailHandle;
     final Future<ThumbnailEntry?> future;
-    try {
-      future = loader(widget.nodeId);
-    } on Object {
-      _failed = true;
-      return;
+    if (handleLoader != null) {
+      final ThumbnailLoadHandle handle;
+      try {
+        handle = handleLoader(
+          widget.nodeId,
+          fingerprint: widget.thumbnailFingerprint,
+        );
+      } on Object {
+        _failed = true;
+        return;
+      }
+      _activeHandle = handle;
+      future = handle.future;
+    } else {
+      final loader = widget.loadThumbnail;
+      if (loader == null) return;
+      try {
+        future = loader(widget.nodeId);
+      } on Object {
+        _failed = true;
+        return;
+      }
     }
     var async = false;
     void apply(ThumbnailEntry? entry, bool failed) {
       if (!mounted || generation != _generation) return;
+      _activeHandle = null;
       if (async) {
         setState(() {
           _syncEntry = entry;
@@ -1175,6 +1216,8 @@ class OrbitTimelineScroll extends StatefulWidget {
     required this.topOffset,
     required this.labelFor,
     required this.child,
+    this.monthBuckets,
+    this.onJumpToMonth,
   });
 
   final ScrollController controller;
@@ -1182,6 +1225,8 @@ class OrbitTimelineScroll extends StatefulWidget {
   final double topOffset;
   final String Function(DateTime date) labelFor;
   final Widget child;
+  final List<TimelineMonthBucket>? monthBuckets;
+  final ValueChanged<TimelineMonthBucket>? onJumpToMonth;
 
   @override
   State<OrbitTimelineScroll> createState() => _OrbitTimelineScrollState();
@@ -1189,17 +1234,70 @@ class OrbitTimelineScroll extends StatefulWidget {
 
 class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
   static const _labelInterval = Duration(milliseconds: 80);
+  static const _jumpDebounce = Duration(milliseconds: 60);
   Timer? _hideTimer;
   Timer? _labelTimer;
+  Timer? _jumpDebounceTimer;
   final ValueNotifier<bool> _visible = ValueNotifier(false);
   final ValueNotifier<String?> _label = ValueNotifier(null);
   DateTime? _lastLabelUpdate;
   var _pendingFromDrag = false;
+  var _scrubFraction = 0.0;
+  TimelineMonthBucket? _lastScrubBucket;
+  TimelineMonthBucket? _pendingJumpBucket;
+
+  bool get _hasMonthBuckets {
+    final buckets = widget.monthBuckets;
+    return buckets != null && buckets.length >= 2;
+  }
+
+  int _totalBucketCount(List<TimelineMonthBucket> buckets) {
+    if (buckets.isEmpty) return 0;
+    final last = buckets.last;
+    return last.cumulativeOffset + last.count;
+  }
+
+  TimelineMonthBucket _bucketForIndex(
+    List<TimelineMonthBucket> buckets,
+    int index,
+  ) {
+    var low = 0;
+    var high = buckets.length - 1;
+    while (low < high) {
+      final mid = (low + high) >> 1;
+      final bucket = buckets[mid];
+      if (index < bucket.cumulativeOffset) {
+        high = mid - 1;
+      } else if (index >= bucket.cumulativeOffset + bucket.count) {
+        low = mid + 1;
+      } else {
+        return bucket;
+      }
+    }
+    return buckets[low.clamp(0, buckets.length - 1)];
+  }
+
+  TimelineSection? _currentSection() {
+    if (widget.sections.isEmpty) return null;
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return widget.sections.first;
+    final viewportTop = box.localToGlobal(Offset.zero).dy;
+    var current = widget.sections.first;
+    for (final section in widget.sections) {
+      final header =
+          section.key.currentContext?.findRenderObject() as RenderBox?;
+      if (header == null || !header.hasSize) continue;
+      final top = header.localToGlobal(Offset.zero).dy - viewportTop;
+      if (top <= widget.topOffset + 4) current = section;
+    }
+    return current;
+  }
 
   @override
   void dispose() {
     _hideTimer?.cancel();
     _labelTimer?.cancel();
+    _jumpDebounceTimer?.cancel();
     _visible.dispose();
     _label.dispose();
     super.dispose();
@@ -1214,18 +1312,8 @@ class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
   }
 
   void _updateLabel({bool fromDrag = false}) {
-    if (widget.sections.isEmpty) return;
-    final box = context.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return;
-    final viewportTop = box.localToGlobal(Offset.zero).dy;
-    var current = widget.sections.first;
-    for (final section in widget.sections) {
-      final header =
-          section.key.currentContext?.findRenderObject() as RenderBox?;
-      if (header == null || !header.hasSize) continue;
-      final top = header.localToGlobal(Offset.zero).dy - viewportTop;
-      if (top <= widget.topOffset + 4) current = section;
-    }
+    final current = _currentSection();
+    if (current == null) return;
     final label = widget.labelFor(current.date);
     final previous = _label.value;
     if (label != previous) {
@@ -1260,8 +1348,77 @@ class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
     });
   }
 
+  void _scheduleBucketJump(TimelineMonthBucket bucket) {
+    _pendingJumpBucket = bucket;
+    _jumpDebounceTimer?.cancel();
+    _jumpDebounceTimer = Timer(_jumpDebounce, _flushPendingJump);
+  }
+
+  void _flushPendingJump() {
+    _jumpDebounceTimer?.cancel();
+    _jumpDebounceTimer = null;
+    final pending = _pendingJumpBucket;
+    _pendingJumpBucket = null;
+    if (pending != null && mounted) {
+      widget.onJumpToMonth?.call(pending);
+    }
+  }
+
+  void _onDragStart(DragStartDetails details) {
+    _show();
+    if (!_hasMonthBuckets) return;
+    final buckets = widget.monthBuckets!;
+    final total = _totalBucketCount(buckets);
+    if (total <= 1) {
+      _scrubFraction = 0.0;
+      _lastScrubBucket = buckets.isEmpty ? null : buckets.first;
+      return;
+    }
+    final current = _currentSection();
+    if (current != null) {
+      final match = buckets.indexWhere(
+        (b) => b.year == current.date.year && b.month == current.date.month,
+      );
+      if (match >= 0) {
+        final bucket = buckets[match];
+        _scrubFraction =
+            (bucket.cumulativeOffset / (total - 1)).clamp(0.0, 1.0).toDouble();
+        _lastScrubBucket = bucket;
+        return;
+      }
+    }
+    _scrubFraction = 0.0;
+    _lastScrubBucket = null;
+  }
+
   void _onDrag(DragUpdateDetails details) {
     _show();
+    if (_hasMonthBuckets) {
+      final buckets = widget.monthBuckets!;
+      final total = _totalBucketCount(buckets);
+      if (total <= 0) return;
+      _scrubFraction = (_scrubFraction + details.delta.dy / _scrubTrackExtent)
+          .clamp(0.0, 1.0)
+          .toDouble();
+      final index = total == 1 ? 0 : (_scrubFraction * (total - 1)).round();
+      final bucket = _bucketForIndex(buckets, index);
+      final label = widget.labelFor(DateTime(bucket.year, bucket.month));
+      final previousLabel = _label.value;
+      if (label != previousLabel) {
+        if (previousLabel != null) {
+          HapticFeedback.selectionClick();
+        }
+        _label.value = label;
+      }
+      final prevBucket = _lastScrubBucket;
+      if (prevBucket == null ||
+          prevBucket.year != bucket.year ||
+          prevBucket.month != bucket.month) {
+        _lastScrubBucket = bucket;
+        _scheduleBucketJump(bucket);
+      }
+      return;
+    }
     final controller = widget.controller;
     if (!controller.hasClients) return;
     final max = controller.position.maxScrollExtent;
@@ -1272,6 +1429,14 @@ class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
             .toDouble();
     controller.jumpTo(target);
     _requestLabelUpdate(fromDrag: true);
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    _flushPendingJump();
+  }
+
+  void _onDragCancel() {
+    _flushPendingJump();
   }
 
   bool _onScrollNotification(ScrollNotification notification) {
@@ -1286,10 +1451,13 @@ class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
-    final showPill = widget.sections.length >= 2;
-    final fallbackLabel = widget.sections.isEmpty
-        ? ''
-        : widget.labelFor(widget.sections.first.date);
+    final buckets = widget.monthBuckets;
+    final showPill = _hasMonthBuckets || widget.sections.length >= 2;
+    final fallbackLabel = widget.sections.isNotEmpty
+        ? widget.labelFor(widget.sections.first.date)
+        : (buckets != null && buckets.isNotEmpty
+            ? widget.labelFor(DateTime(buckets.first.year, buckets.first.month))
+            : '');
     return Stack(
       children: [
         NotificationListener<ScrollNotification>(
@@ -1312,7 +1480,10 @@ class _OrbitTimelineScrollState extends State<OrbitTimelineScroll> {
                     ignoring: !visible,
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
+                      onVerticalDragStart: _onDragStart,
                       onVerticalDragUpdate: _onDrag,
+                      onVerticalDragEnd: _onDragEnd,
+                      onVerticalDragCancel: _onDragCancel,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,

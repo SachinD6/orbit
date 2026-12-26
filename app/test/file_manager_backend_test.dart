@@ -130,7 +130,7 @@ void main() {
 
     final migrated = OrbitDatabase(NativeDatabase(file));
     addTearDown(migrated.close);
-    expect(migrated.schemaVersion, 6);
+    expect(migrated.schemaVersion, 7);
     expect((await migrated.childrenOf(null)).single.name, 'kept.txt');
     await migrated.addFavorite('node-1', createdAt: 7);
     expect(await migrated.favoriteIds(), {'node-1'});
@@ -152,7 +152,7 @@ void main() {
     final version =
         check.select('PRAGMA user_version').single.values.first as int;
     check.dispose();
-    expect(version, 6);
+    expect(version, 7);
     expect(
       tables,
       containsAll([

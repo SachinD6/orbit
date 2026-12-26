@@ -90,6 +90,12 @@ class $NodesTable extends Nodes with TableInfo<$NodesTable, NodeRow> {
       type: DriftSqlType.string,
       requiredDuringInsert: false,
       defaultValue: const Constant(''));
+  static const VerificationMeta _categoryMeta =
+      const VerificationMeta('category');
+  @override
+  late final GeneratedColumn<int> category = GeneratedColumn<int>(
+      'category', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
   @override
   List<GeneratedColumn> get $columns => [
         id,
@@ -105,7 +111,8 @@ class $NodesTable extends Nodes with TableInfo<$NodesTable, NodeRow> {
         deletedPhysical,
         deletedCounter,
         deletedDevice,
-        ext
+        ext,
+        category
       ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -208,6 +215,10 @@ class $NodesTable extends Nodes with TableInfo<$NodesTable, NodeRow> {
       context.handle(
           _extMeta, ext.isAcceptableOrUnknown(data['ext']!, _extMeta));
     }
+    if (data.containsKey('category')) {
+      context.handle(_categoryMeta,
+          category.isAcceptableOrUnknown(data['category']!, _categoryMeta));
+    }
     return context;
   }
 
@@ -245,6 +256,8 @@ class $NodesTable extends Nodes with TableInfo<$NodesTable, NodeRow> {
           .read(DriftSqlType.string, data['${effectivePrefix}deleted_device']),
       ext: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}ext'])!,
+      category: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}category']),
     );
   }
 
@@ -273,6 +286,12 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
   /// Maintained on every node write so category counts use an index instead
   /// of scanning every row and calling lower(name).
   final String ext;
+
+  /// Category index for indexed category paging: `-1` for folders, or
+  /// [FileCategory.index] (0..4) for files. Nullable so older direct
+  /// `NodeRow(...)` constructors in tests stay valid; populated on every write
+  /// and backfilled on schema upgrade to v7.
+  final int? category;
   const NodeRow(
       {required this.id,
       this.parentId,
@@ -287,7 +306,8 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
       this.deletedPhysical,
       this.deletedCounter,
       this.deletedDevice,
-      required this.ext});
+      required this.ext,
+      this.category});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -313,6 +333,9 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
       map['deleted_device'] = Variable<String>(deletedDevice);
     }
     map['ext'] = Variable<String>(ext);
+    if (!nullToAbsent || category != null) {
+      map['category'] = Variable<int>(category);
+    }
     return map;
   }
 
@@ -340,6 +363,9 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
           ? const Value.absent()
           : Value(deletedDevice),
       ext: Value(ext),
+      category: category == null && nullToAbsent
+          ? const Value.absent()
+          : Value(category),
     );
   }
 
@@ -361,6 +387,7 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
       deletedCounter: serializer.fromJson<int?>(json['deletedCounter']),
       deletedDevice: serializer.fromJson<String?>(json['deletedDevice']),
       ext: serializer.fromJson<String>(json['ext']),
+      category: serializer.fromJson<int?>(json['category']),
     );
   }
   @override
@@ -381,6 +408,7 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
       'deletedCounter': serializer.toJson<int?>(deletedCounter),
       'deletedDevice': serializer.toJson<String?>(deletedDevice),
       'ext': serializer.toJson<String>(ext),
+      'category': serializer.toJson<int?>(category),
     };
   }
 
@@ -398,7 +426,8 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
           Value<int?> deletedPhysical = const Value.absent(),
           Value<int?> deletedCounter = const Value.absent(),
           Value<String?> deletedDevice = const Value.absent(),
-          String? ext}) =>
+          String? ext,
+          Value<int?> category = const Value.absent()}) =>
       NodeRow(
         id: id ?? this.id,
         parentId: parentId.present ? parentId.value : this.parentId,
@@ -418,6 +447,7 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
         deletedDevice:
             deletedDevice.present ? deletedDevice.value : this.deletedDevice,
         ext: ext ?? this.ext,
+        category: category.present ? category.value : this.category,
       );
   NodeRow copyWithCompanion(NodesCompanion data) {
     return NodeRow(
@@ -453,6 +483,7 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
           ? data.deletedDevice.value
           : this.deletedDevice,
       ext: data.ext.present ? data.ext.value : this.ext,
+      category: data.category.present ? data.category.value : this.category,
     );
   }
 
@@ -472,7 +503,8 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
           ..write('deletedPhysical: $deletedPhysical, ')
           ..write('deletedCounter: $deletedCounter, ')
           ..write('deletedDevice: $deletedDevice, ')
-          ..write('ext: $ext')
+          ..write('ext: $ext, ')
+          ..write('category: $category')
           ..write(')'))
         .toString();
   }
@@ -492,7 +524,8 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
       deletedPhysical,
       deletedCounter,
       deletedDevice,
-      ext);
+      ext,
+      category);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -510,7 +543,8 @@ class NodeRow extends DataClass implements Insertable<NodeRow> {
           other.deletedPhysical == this.deletedPhysical &&
           other.deletedCounter == this.deletedCounter &&
           other.deletedDevice == this.deletedDevice &&
-          other.ext == this.ext);
+          other.ext == this.ext &&
+          other.category == this.category);
 }
 
 class NodesCompanion extends UpdateCompanion<NodeRow> {
@@ -528,6 +562,7 @@ class NodesCompanion extends UpdateCompanion<NodeRow> {
   final Value<int?> deletedCounter;
   final Value<String?> deletedDevice;
   final Value<String> ext;
+  final Value<int?> category;
   final Value<int> rowid;
   const NodesCompanion({
     this.id = const Value.absent(),
@@ -544,6 +579,7 @@ class NodesCompanion extends UpdateCompanion<NodeRow> {
     this.deletedCounter = const Value.absent(),
     this.deletedDevice = const Value.absent(),
     this.ext = const Value.absent(),
+    this.category = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   NodesCompanion.insert({
@@ -561,6 +597,7 @@ class NodesCompanion extends UpdateCompanion<NodeRow> {
     this.deletedCounter = const Value.absent(),
     this.deletedDevice = const Value.absent(),
     this.ext = const Value.absent(),
+    this.category = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : id = Value(id),
         name = Value(name),
@@ -586,6 +623,7 @@ class NodesCompanion extends UpdateCompanion<NodeRow> {
     Expression<int>? deletedCounter,
     Expression<String>? deletedDevice,
     Expression<String>? ext,
+    Expression<int>? category,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -603,6 +641,7 @@ class NodesCompanion extends UpdateCompanion<NodeRow> {
       if (deletedCounter != null) 'deleted_counter': deletedCounter,
       if (deletedDevice != null) 'deleted_device': deletedDevice,
       if (ext != null) 'ext': ext,
+      if (category != null) 'category': category,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -622,6 +661,7 @@ class NodesCompanion extends UpdateCompanion<NodeRow> {
       Value<int?>? deletedCounter,
       Value<String?>? deletedDevice,
       Value<String>? ext,
+      Value<int?>? category,
       Value<int>? rowid}) {
     return NodesCompanion(
       id: id ?? this.id,
@@ -638,6 +678,7 @@ class NodesCompanion extends UpdateCompanion<NodeRow> {
       deletedCounter: deletedCounter ?? this.deletedCounter,
       deletedDevice: deletedDevice ?? this.deletedDevice,
       ext: ext ?? this.ext,
+      category: category ?? this.category,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -687,6 +728,9 @@ class NodesCompanion extends UpdateCompanion<NodeRow> {
     if (ext.present) {
       map['ext'] = Variable<String>(ext.value);
     }
+    if (category.present) {
+      map['category'] = Variable<int>(category.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -710,6 +754,7 @@ class NodesCompanion extends UpdateCompanion<NodeRow> {
           ..write('deletedCounter: $deletedCounter, ')
           ..write('deletedDevice: $deletedDevice, ')
           ..write('ext: $ext, ')
+          ..write('category: $category, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2823,9 +2868,31 @@ class $JobsTable extends Jobs with TableInfo<$JobsTable, JobRow> {
   late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
       'updated_at', aliasedName, false,
       type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _priorityMeta =
+      const VerificationMeta('priority');
   @override
-  List<GeneratedColumn> get $columns =>
-      [id, kind, state, payload, attempts, nextRunAt, createdAt, updatedAt];
+  late final GeneratedColumn<int> priority = GeneratedColumn<int>(
+      'priority', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  static const VerificationMeta _stagingMeta =
+      const VerificationMeta('staging');
+  @override
+  late final GeneratedColumn<int> staging = GeneratedColumn<int>(
+      'staging', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        kind,
+        state,
+        payload,
+        attempts,
+        nextRunAt,
+        createdAt,
+        updatedAt,
+        priority,
+        staging
+      ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -2885,6 +2952,14 @@ class $JobsTable extends Jobs with TableInfo<$JobsTable, JobRow> {
     } else if (isInserting) {
       context.missing(_updatedAtMeta);
     }
+    if (data.containsKey('priority')) {
+      context.handle(_priorityMeta,
+          priority.isAcceptableOrUnknown(data['priority']!, _priorityMeta));
+    }
+    if (data.containsKey('staging')) {
+      context.handle(_stagingMeta,
+          staging.isAcceptableOrUnknown(data['staging']!, _stagingMeta));
+    }
     return context;
   }
 
@@ -2910,6 +2985,10 @@ class $JobsTable extends Jobs with TableInfo<$JobsTable, JobRow> {
           .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!,
       updatedAt: attachedDatabase.typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}updated_at'])!,
+      priority: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}priority']),
+      staging: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}staging']),
     );
   }
 
@@ -2928,6 +3007,13 @@ class JobRow extends DataClass implements Insertable<JobRow> {
   final int nextRunAt;
   final int createdAt;
   final int updatedAt;
+
+  /// Parsed priority from [payload], stored as a column so queue claiming uses
+  /// the `jobs_claim_order` index instead of decoding every job row.
+  final int? priority;
+
+  /// Whether the job is still staging (`1`) or ready to claim (`0`).
+  final int? staging;
   const JobRow(
       {required this.id,
       required this.kind,
@@ -2936,7 +3022,9 @@ class JobRow extends DataClass implements Insertable<JobRow> {
       required this.attempts,
       required this.nextRunAt,
       required this.createdAt,
-      required this.updatedAt});
+      required this.updatedAt,
+      this.priority,
+      this.staging});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -2948,6 +3036,12 @@ class JobRow extends DataClass implements Insertable<JobRow> {
     map['next_run_at'] = Variable<int>(nextRunAt);
     map['created_at'] = Variable<int>(createdAt);
     map['updated_at'] = Variable<int>(updatedAt);
+    if (!nullToAbsent || priority != null) {
+      map['priority'] = Variable<int>(priority);
+    }
+    if (!nullToAbsent || staging != null) {
+      map['staging'] = Variable<int>(staging);
+    }
     return map;
   }
 
@@ -2961,6 +3055,12 @@ class JobRow extends DataClass implements Insertable<JobRow> {
       nextRunAt: Value(nextRunAt),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
+      priority: priority == null && nullToAbsent
+          ? const Value.absent()
+          : Value(priority),
+      staging: staging == null && nullToAbsent
+          ? const Value.absent()
+          : Value(staging),
     );
   }
 
@@ -2976,6 +3076,8 @@ class JobRow extends DataClass implements Insertable<JobRow> {
       nextRunAt: serializer.fromJson<int>(json['nextRunAt']),
       createdAt: serializer.fromJson<int>(json['createdAt']),
       updatedAt: serializer.fromJson<int>(json['updatedAt']),
+      priority: serializer.fromJson<int?>(json['priority']),
+      staging: serializer.fromJson<int?>(json['staging']),
     );
   }
   @override
@@ -2990,6 +3092,8 @@ class JobRow extends DataClass implements Insertable<JobRow> {
       'nextRunAt': serializer.toJson<int>(nextRunAt),
       'createdAt': serializer.toJson<int>(createdAt),
       'updatedAt': serializer.toJson<int>(updatedAt),
+      'priority': serializer.toJson<int?>(priority),
+      'staging': serializer.toJson<int?>(staging),
     };
   }
 
@@ -3001,7 +3105,9 @@ class JobRow extends DataClass implements Insertable<JobRow> {
           int? attempts,
           int? nextRunAt,
           int? createdAt,
-          int? updatedAt}) =>
+          int? updatedAt,
+          Value<int?> priority = const Value.absent(),
+          Value<int?> staging = const Value.absent()}) =>
       JobRow(
         id: id ?? this.id,
         kind: kind ?? this.kind,
@@ -3011,6 +3117,8 @@ class JobRow extends DataClass implements Insertable<JobRow> {
         nextRunAt: nextRunAt ?? this.nextRunAt,
         createdAt: createdAt ?? this.createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
+        priority: priority.present ? priority.value : this.priority,
+        staging: staging.present ? staging.value : this.staging,
       );
   JobRow copyWithCompanion(JobsCompanion data) {
     return JobRow(
@@ -3022,6 +3130,8 @@ class JobRow extends DataClass implements Insertable<JobRow> {
       nextRunAt: data.nextRunAt.present ? data.nextRunAt.value : this.nextRunAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      priority: data.priority.present ? data.priority.value : this.priority,
+      staging: data.staging.present ? data.staging.value : this.staging,
     );
   }
 
@@ -3035,14 +3145,16 @@ class JobRow extends DataClass implements Insertable<JobRow> {
           ..write('attempts: $attempts, ')
           ..write('nextRunAt: $nextRunAt, ')
           ..write('createdAt: $createdAt, ')
-          ..write('updatedAt: $updatedAt')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('priority: $priority, ')
+          ..write('staging: $staging')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
-      id, kind, state, payload, attempts, nextRunAt, createdAt, updatedAt);
+  int get hashCode => Object.hash(id, kind, state, payload, attempts, nextRunAt,
+      createdAt, updatedAt, priority, staging);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3054,7 +3166,9 @@ class JobRow extends DataClass implements Insertable<JobRow> {
           other.attempts == this.attempts &&
           other.nextRunAt == this.nextRunAt &&
           other.createdAt == this.createdAt &&
-          other.updatedAt == this.updatedAt);
+          other.updatedAt == this.updatedAt &&
+          other.priority == this.priority &&
+          other.staging == this.staging);
 }
 
 class JobsCompanion extends UpdateCompanion<JobRow> {
@@ -3066,6 +3180,8 @@ class JobsCompanion extends UpdateCompanion<JobRow> {
   final Value<int> nextRunAt;
   final Value<int> createdAt;
   final Value<int> updatedAt;
+  final Value<int?> priority;
+  final Value<int?> staging;
   final Value<int> rowid;
   const JobsCompanion({
     this.id = const Value.absent(),
@@ -3076,6 +3192,8 @@ class JobsCompanion extends UpdateCompanion<JobRow> {
     this.nextRunAt = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.priority = const Value.absent(),
+    this.staging = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   JobsCompanion.insert({
@@ -3087,6 +3205,8 @@ class JobsCompanion extends UpdateCompanion<JobRow> {
     required int nextRunAt,
     required int createdAt,
     required int updatedAt,
+    this.priority = const Value.absent(),
+    this.staging = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : id = Value(id),
         kind = Value(kind),
@@ -3105,6 +3225,8 @@ class JobsCompanion extends UpdateCompanion<JobRow> {
     Expression<int>? nextRunAt,
     Expression<int>? createdAt,
     Expression<int>? updatedAt,
+    Expression<int>? priority,
+    Expression<int>? staging,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3116,6 +3238,8 @@ class JobsCompanion extends UpdateCompanion<JobRow> {
       if (nextRunAt != null) 'next_run_at': nextRunAt,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
+      if (priority != null) 'priority': priority,
+      if (staging != null) 'staging': staging,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3129,6 +3253,8 @@ class JobsCompanion extends UpdateCompanion<JobRow> {
       Value<int>? nextRunAt,
       Value<int>? createdAt,
       Value<int>? updatedAt,
+      Value<int?>? priority,
+      Value<int?>? staging,
       Value<int>? rowid}) {
     return JobsCompanion(
       id: id ?? this.id,
@@ -3139,6 +3265,8 @@ class JobsCompanion extends UpdateCompanion<JobRow> {
       nextRunAt: nextRunAt ?? this.nextRunAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      priority: priority ?? this.priority,
+      staging: staging ?? this.staging,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3170,6 +3298,12 @@ class JobsCompanion extends UpdateCompanion<JobRow> {
     if (updatedAt.present) {
       map['updated_at'] = Variable<int>(updatedAt.value);
     }
+    if (priority.present) {
+      map['priority'] = Variable<int>(priority.value);
+    }
+    if (staging.present) {
+      map['staging'] = Variable<int>(staging.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3187,6 +3321,8 @@ class JobsCompanion extends UpdateCompanion<JobRow> {
           ..write('nextRunAt: $nextRunAt, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
+          ..write('priority: $priority, ')
+          ..write('staging: $staging, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5642,6 +5778,7 @@ typedef $$NodesTableCreateCompanionBuilder = NodesCompanion Function({
   Value<int?> deletedCounter,
   Value<String?> deletedDevice,
   Value<String> ext,
+  Value<int?> category,
   Value<int> rowid,
 });
 typedef $$NodesTableUpdateCompanionBuilder = NodesCompanion Function({
@@ -5659,6 +5796,7 @@ typedef $$NodesTableUpdateCompanionBuilder = NodesCompanion Function({
   Value<int?> deletedCounter,
   Value<String?> deletedDevice,
   Value<String> ext,
+  Value<int?> category,
   Value<int> rowid,
 });
 
@@ -5718,6 +5856,9 @@ class $$NodesTableFilterComposer
 
   ColumnFilters<String> get ext => $composableBuilder(
       column: $table.ext, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get category => $composableBuilder(
+      column: $table.category, builder: (column) => ColumnFilters(column));
 }
 
 class $$NodesTableOrderingComposer
@@ -5779,6 +5920,9 @@ class $$NodesTableOrderingComposer
 
   ColumnOrderings<String> get ext => $composableBuilder(
       column: $table.ext, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get category => $composableBuilder(
+      column: $table.category, builder: (column) => ColumnOrderings(column));
 }
 
 class $$NodesTableAnnotationComposer
@@ -5831,6 +5975,9 @@ class $$NodesTableAnnotationComposer
 
   GeneratedColumn<String> get ext =>
       $composableBuilder(column: $table.ext, builder: (column) => column);
+
+  GeneratedColumn<int> get category =>
+      $composableBuilder(column: $table.category, builder: (column) => column);
 }
 
 class $$NodesTableTableManager extends RootTableManager<
@@ -5870,6 +6017,7 @@ class $$NodesTableTableManager extends RootTableManager<
             Value<int?> deletedCounter = const Value.absent(),
             Value<String?> deletedDevice = const Value.absent(),
             Value<String> ext = const Value.absent(),
+            Value<int?> category = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               NodesCompanion(
@@ -5887,6 +6035,7 @@ class $$NodesTableTableManager extends RootTableManager<
             deletedCounter: deletedCounter,
             deletedDevice: deletedDevice,
             ext: ext,
+            category: category,
             rowid: rowid,
           ),
           createCompanionCallback: ({
@@ -5904,6 +6053,7 @@ class $$NodesTableTableManager extends RootTableManager<
             Value<int?> deletedCounter = const Value.absent(),
             Value<String?> deletedDevice = const Value.absent(),
             Value<String> ext = const Value.absent(),
+            Value<int?> category = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               NodesCompanion.insert(
@@ -5921,6 +6071,7 @@ class $$NodesTableTableManager extends RootTableManager<
             deletedCounter: deletedCounter,
             deletedDevice: deletedDevice,
             ext: ext,
+            category: category,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0
@@ -6984,6 +7135,8 @@ typedef $$JobsTableCreateCompanionBuilder = JobsCompanion Function({
   required int nextRunAt,
   required int createdAt,
   required int updatedAt,
+  Value<int?> priority,
+  Value<int?> staging,
   Value<int> rowid,
 });
 typedef $$JobsTableUpdateCompanionBuilder = JobsCompanion Function({
@@ -6995,6 +7148,8 @@ typedef $$JobsTableUpdateCompanionBuilder = JobsCompanion Function({
   Value<int> nextRunAt,
   Value<int> createdAt,
   Value<int> updatedAt,
+  Value<int?> priority,
+  Value<int?> staging,
   Value<int> rowid,
 });
 
@@ -7029,6 +7184,12 @@ class $$JobsTableFilterComposer extends Composer<_$OrbitDatabase, $JobsTable> {
 
   ColumnFilters<int> get updatedAt => $composableBuilder(
       column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get priority => $composableBuilder(
+      column: $table.priority, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get staging => $composableBuilder(
+      column: $table.staging, builder: (column) => ColumnFilters(column));
 }
 
 class $$JobsTableOrderingComposer
@@ -7063,6 +7224,12 @@ class $$JobsTableOrderingComposer
 
   ColumnOrderings<int> get updatedAt => $composableBuilder(
       column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get priority => $composableBuilder(
+      column: $table.priority, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get staging => $composableBuilder(
+      column: $table.staging, builder: (column) => ColumnOrderings(column));
 }
 
 class $$JobsTableAnnotationComposer
@@ -7097,6 +7264,12 @@ class $$JobsTableAnnotationComposer
 
   GeneratedColumn<int> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get priority =>
+      $composableBuilder(column: $table.priority, builder: (column) => column);
+
+  GeneratedColumn<int> get staging =>
+      $composableBuilder(column: $table.staging, builder: (column) => column);
 }
 
 class $$JobsTableTableManager extends RootTableManager<
@@ -7130,6 +7303,8 @@ class $$JobsTableTableManager extends RootTableManager<
             Value<int> nextRunAt = const Value.absent(),
             Value<int> createdAt = const Value.absent(),
             Value<int> updatedAt = const Value.absent(),
+            Value<int?> priority = const Value.absent(),
+            Value<int?> staging = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               JobsCompanion(
@@ -7141,6 +7316,8 @@ class $$JobsTableTableManager extends RootTableManager<
             nextRunAt: nextRunAt,
             createdAt: createdAt,
             updatedAt: updatedAt,
+            priority: priority,
+            staging: staging,
             rowid: rowid,
           ),
           createCompanionCallback: ({
@@ -7152,6 +7329,8 @@ class $$JobsTableTableManager extends RootTableManager<
             required int nextRunAt,
             required int createdAt,
             required int updatedAt,
+            Value<int?> priority = const Value.absent(),
+            Value<int?> staging = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               JobsCompanion.insert(
@@ -7163,6 +7342,8 @@ class $$JobsTableTableManager extends RootTableManager<
             nextRunAt: nextRunAt,
             createdAt: createdAt,
             updatedAt: updatedAt,
+            priority: priority,
+            staging: staging,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0

@@ -204,9 +204,7 @@ void main() {
       expect(entry!.color, [12, 34, 56]);
       expect(entry.jpegBytes, jpeg);
 
-      final stored = File(
-        p.join(root.path, 'cache', 'thumbs', '$_nodeId.thumb'),
-      );
+      final stored = cache.shardedFileFor(_nodeId);
       expect(stored.existsSync(), isTrue);
       final storedBytes = stored.readAsBytesSync();
       expect(_containsBytes(storedBytes, utf8.encode('JFIF')), isFalse);
@@ -392,16 +390,7 @@ void main() {
       expect(first!.length, greaterThan(2));
       expect(first[0], 0xFF);
       expect(first[1], 0xD8);
-      final cacheFile = File(
-        p.join(
-          harness.appDirectory.path,
-          'orbit',
-          harness.session.vaultId,
-          'cache',
-          'thumbs',
-          '$nodeId.thumb',
-        ),
-      );
+      final cacheFile = harness.service.thumbnailCache!.shardedFileFor(nodeId);
       expect(cacheFile.existsSync(), isTrue);
       expect(
         _containsBytes(cacheFile.readAsBytesSync(), utf8.encode('JFIF')),

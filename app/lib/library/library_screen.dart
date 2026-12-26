@@ -66,6 +66,7 @@ enum _SortMenuAction {
 }
 
 const _pageSize = 100;
+const _maxWindowRows = 800;
 const _prefetchRows = 20;
 
 // About 20 list rows of scroll distance.
@@ -152,6 +153,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   var _moreLoading = false;
   var _moreError = false;
   var _hasMore = false;
+  var _trimmedHead = false;
   var _loadScheduled = false;
   var _folderGeneration = 0;
   var _firstPageGeneration = 0;
@@ -731,11 +733,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     _moreLoading = false;
     _moreError = false;
     _hasMore = false;
+    _trimmedHead = false;
   }
 
   void _applyFirstPage(List<ChildPageEntry> page) {
     _firstPageGeneration++;
     _tailRevalidationGeneration++;
+    if (_trimmedHead && _rows.isNotEmpty) {
+      if (_folderParentId == null) _loadSummary();
+      return;
+    }
     final pageRows = [for (final entry in page) entry.row];
     final pageIds = {for (final row in pageRows) row.id};
     final previousFirstPageIds = _firstPageIds;
@@ -786,7 +793,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         parentId: _folderParentId,
         firstPage: page,
         cursor: childrenPageCursorOf(pageRows.last),
-        limit: preserved.length,
+        limit: math.min(preserved.length, _maxWindowRows),
         expectedRowCount: rows.length,
       );
     } else {
@@ -1040,19 +1047,34 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
           firstGeneration != _firstPageGeneration) {
         return;
       }
+      var nextRows = [..._rows, for (final entry in page) entry.row];
+      final nextCounts = {
+        ..._counts,
+        for (final entry in page)
+          if (entry.childCount != null) entry.row.id: entry.childCount!,
+      };
+      final nextSizes = {
+        ..._sizes,
+        for (final entry in page)
+          if (entry.size != null) entry.row.id: entry.size!,
+      };
+      var trimmedHead = _trimmedHead;
+      if (nextRows.length > _maxWindowRows) {
+        final evictCount = nextRows.length - _maxWindowRows;
+        final evictedIds = {
+          for (var i = 0; i < evictCount; i++) nextRows[i].id,
+        };
+        nextRows = nextRows.sublist(evictCount);
+        nextCounts.removeWhere((id, _) => evictedIds.contains(id));
+        nextSizes.removeWhere((id, _) => evictedIds.contains(id));
+        trimmedHead = true;
+      }
       setState(() {
-        _rows = [..._rows, for (final entry in page) entry.row];
-        _counts = {
-          ..._counts,
-          for (final entry in page)
-            if (entry.childCount != null) entry.row.id: entry.childCount!,
-        };
-        _sizes = {
-          ..._sizes,
-          for (final entry in page)
-            if (entry.size != null) entry.row.id: entry.size!,
-        };
+        _rows = nextRows;
+        _counts = nextCounts;
+        _sizes = nextSizes;
         _hasMore = page.length >= _pageSize;
+        _trimmedHead = trimmedHead;
         _moreLoading = false;
         _moreError = false;
       });
@@ -3269,27 +3291,88 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     final path = ref.read(libraryPathProvider);
     final parentId = path.isEmpty ? null : path.last.id;
     final queue = ref.read(transferQueueProvider);
+    final stagedDocs = [
+      for (final document in documents)
+        if (document.stagedPath != null) document,
+    ];
+    final uriDocs = [
+      for (final document in documents)
+        if (document.stagedPath == null) document,
+    ];
     var added = 0;
     String? firstFailure;
-    for (final document in documents) {
+    if (stagedDocs.length > 1) {
       try {
-        final stagedPath = document.stagedPath;
-        if (stagedPath != null) {
-          await queue.enqueueUpload(
-            parentId: parentId,
-            name: document.name,
-            source: File(stagedPath),
-            stageInBackground: true,
-            moveSource: true,
-          );
-        } else {
-          await queue.enqueuePickedUri(
-            parentId: parentId,
-            name: document.name,
-            uri: document.uri,
-            size: document.size,
-          );
-        }
+        final ids = await queue.enqueueUploadBatch(
+          [
+            for (final document in stagedDocs)
+              (
+                parentId: parentId,
+                name: document.name,
+                source: File(document.stagedPath!),
+                moveSource: true,
+              ),
+          ],
+          stageInBackground: true,
+        );
+        added += ids.length;
+      } on VaultServiceException catch (error) {
+        firstFailure ??= error.message;
+      } on StateError catch (error) {
+        firstFailure ??= error.message.toString();
+      } on Object {
+        firstFailure ??= l10n.shareAddFailed;
+      }
+    } else if (stagedDocs.length == 1) {
+      final document = stagedDocs.single;
+      try {
+        await queue.enqueueUpload(
+          parentId: parentId,
+          name: document.name,
+          source: File(document.stagedPath!),
+          stageInBackground: true,
+          moveSource: true,
+        );
+        added++;
+      } on VaultServiceException catch (error) {
+        firstFailure ??= error.message;
+      } on StateError catch (error) {
+        firstFailure ??= error.message.toString();
+      } on Object {
+        firstFailure ??= l10n.shareAddFailed;
+      }
+    }
+    if (uriDocs.length > 1) {
+      try {
+        final ids = await queue.enqueuePickedUriBatch(
+          [
+            for (final document in uriDocs)
+              (
+                parentId: parentId,
+                name: document.name,
+                uri: document.uri,
+                size: document.size,
+              ),
+          ],
+          stageInBackground: true,
+        );
+        added += ids.length;
+      } on VaultServiceException catch (error) {
+        firstFailure ??= error.message;
+      } on StateError catch (error) {
+        firstFailure ??= error.message.toString();
+      } on Object {
+        firstFailure ??= l10n.shareAddFailed;
+      }
+    } else if (uriDocs.length == 1) {
+      final document = uriDocs.single;
+      try {
+        await queue.enqueuePickedUri(
+          parentId: parentId,
+          name: document.name,
+          uri: document.uri,
+          size: document.size,
+        );
         added++;
       } on VaultServiceException catch (error) {
         firstFailure ??= error.message;
@@ -3321,7 +3404,30 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     final queue = ref.read(transferQueueProvider);
     var added = 0;
     String? firstFailure;
-    for (final file in picked) {
+    if (picked.length > 1) {
+      try {
+        final ids = await queue.enqueueUploadBatch(
+          [
+            for (final file in picked)
+              (
+                parentId: parentId,
+                name: file.name,
+                source: File(file.path!),
+                moveSource: true,
+              ),
+          ],
+          stageInBackground: true,
+        );
+        added += ids.length;
+      } on VaultServiceException catch (error) {
+        firstFailure ??= error.message;
+      } on StateError catch (error) {
+        firstFailure ??= error.message.toString();
+      } on Object {
+        firstFailure ??= l10n.shareAddFailed;
+      }
+    } else {
+      final file = picked.single;
       try {
         await queue.enqueueUpload(
           parentId: parentId,
@@ -3579,6 +3685,8 @@ class _RecentSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
+    final loadThumbnailHandle =
+        ref.read(vaultServiceProvider).thumbnailHandleFor;
     final files = ref.watch(recentFilesProvider);
     final hidden =
         ref.watch(nodeHiddenIdsProvider).valueOrNull ?? const <String>{};
@@ -3644,6 +3752,7 @@ class _RecentSection extends ConsumerWidget {
             child: _RecentCarousel(
               rows: rows,
               loadThumbnail: loadThumbnail,
+              loadThumbnailHandle: loadThumbnailHandle,
               onOpenFile: onOpenFile,
             ),
           ),
@@ -3659,6 +3768,7 @@ Widget _buildRecentCard(
   required double height,
   required double cornerRadius,
   required ThumbnailLoader loadThumbnail,
+  ThumbnailHandleLoader? loadThumbnailHandle,
   required void Function(NodeRow row, {String? heroTag}) onOpenFile,
   required Widget label,
 }) {
@@ -3688,6 +3798,9 @@ Widget _buildRecentCard(
               height: height,
               borderRadius: cornerRadius,
               loadThumbnail: loadThumbnail,
+              loadThumbnailHandle: loadThumbnailHandle,
+              thumbnailFingerprint:
+                  '${row.kind}:${row.name}:${row.updatedPhysical}:${row.updatedCounter}',
               heroTag: 'home-recent-${row.id}',
             ),
           ),
@@ -3736,11 +3849,13 @@ class _RecentCarousel extends StatefulWidget {
   const _RecentCarousel({
     required this.rows,
     required this.loadThumbnail,
+    this.loadThumbnailHandle,
     required this.onOpenFile,
   });
 
   final List<NodeRow> rows;
   final ThumbnailLoader loadThumbnail;
+  final ThumbnailHandleLoader? loadThumbnailHandle;
   final void Function(NodeRow row, {String? heroTag}) onOpenFile;
 
   @override
@@ -3824,6 +3939,7 @@ class _RecentCarouselState extends State<_RecentCarousel> {
                         height: cardHeight,
                         cornerRadius: maxRadius,
                         loadThumbnail: widget.loadThumbnail,
+                        loadThumbnailHandle: widget.loadThumbnailHandle,
                         onOpenFile: widget.onOpenFile,
                         label: _labelText(context, rows[i].name),
                       ),
@@ -3865,6 +3981,7 @@ class _RecentCarouselState extends State<_RecentCarousel> {
                 height: cardHeight,
                 cornerRadius: maxRadius,
                 loadThumbnail: widget.loadThumbnail,
+                loadThumbnailHandle: widget.loadThumbnailHandle,
                 onOpenFile: widget.onOpenFile,
                 label: AnimatedBuilder(
                   animation: _controller,
