@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_models/models.dart';
@@ -26,9 +28,10 @@ List<JobRow> _jobs(int count) => [
         ),
     ];
 
-/// The badge label must paint fully inside the button's bounds, and the
-/// Badge must not live inside a clipping Material (that is what cut the
-/// 99+ label off at the circle/capsule edge).
+/// The count pill must paint fully inside the button's bounds. It is
+/// rendered directly (no Badge widget, whose 16dp anchoring painted
+/// 99+ past the right edge) and must not live inside the clipping
+/// Material/IconButton.
 void _expectBadgeInsideButton(WidgetTester tester) {
   final badgeText = find.text('99+');
   expect(badgeText, findsOneWidget);
@@ -43,13 +46,33 @@ void _expectBadgeInsideButton(WidgetTester tester) {
   // On the old layout the badge lived inside the IconButton, under the
   // clipping circle/capsule Material.
   expect(
-    find.ancestor(of: find.byType(Badge), matching: find.byType(IconButton)),
+    find.ancestor(of: badgeText, matching: find.byType(IconButton)),
     findsNothing,
-    reason: 'badge must be outside the clipping Material/IconButton',
+    reason: 'count pill must be outside the clipping Material/IconButton',
+  );
+  expect(
+    find.ancestor(of: badgeText, matching: find.byType(Badge)),
+    findsNothing,
+    reason: 'count pill is rendered directly, not via Badge',
   );
 }
 
 void main() {
+  setUpAll(() async {
+    // Load the bundled OrbitSans so text measurements match Android
+    // instead of the test font.
+    final loader = FontLoader('OrbitSans');
+    for (final asset in const [
+      'assets/fonts/PlusJakartaSans-Regular.ttf',
+      'assets/fonts/PlusJakartaSans-Medium.ttf',
+      'assets/fonts/PlusJakartaSans-SemiBold.ttf',
+      'assets/fonts/PlusJakartaSans-Bold.ttf',
+    ]) {
+      loader.addFont(rootBundle.load(asset));
+    }
+    await loader.load();
+  });
+
   // Real localized strings per locale, so a locale that never switches
   // (the old localeTestValue approach) fails this test.
   const labels = <String, (String, String)>{
@@ -86,22 +109,30 @@ void main() {
       expect(safeFolderCard, findsOneWidget);
 
       final (documentsLabel, safeFolderLabel) = entry.value;
-      for (final (card, label) in [
-        (documentsCard, documentsLabel),
-        (safeFolderCard, safeFolderLabel),
+      for (final (card, label, maxLines) in [
+        (documentsCard, documentsLabel, 2),
+        // No line cap on the safe-folder card, so the full label wraps
+        // at large text scales instead of silently dropping text.
+        (safeFolderCard, safeFolderLabel, null),
       ]) {
         final text = find.descendant(of: card, matching: find.text(label));
         expect(text, findsOneWidget,
             reason: '$label should render in locale ${entry.key}');
         final widget = tester.widget<Text>(text);
-        // Full width at real size: wraps to two lines, never ellipsized
-        // and never scaled down by a FittedBox.
-        expect(widget.maxLines, 2);
+        // Full width at real size: never ellipsized and never scaled
+        // down. OrbitIcon uses a FittedBox internally, so check the
+        // label Text itself has no FittedBox ancestor.
+        expect(widget.maxLines, maxLines);
         expect(widget.overflow, isNot(TextOverflow.ellipsis));
         expect(widget.style?.fontSize, greaterThanOrEqualTo(13));
         expect(
-          find.descendant(of: card, matching: find.byType(FittedBox)),
+          find.ancestor(of: text, matching: find.byType(FittedBox)),
           findsNothing,
+        );
+        expect(
+          tester.renderObject<RenderParagraph>(text).didExceedMaxLines,
+          isFalse,
+          reason: '$label must not drop text in locale ${entry.key}',
         );
         final cardRect = tester.getRect(card);
         final labelRect = tester.getRect(text);
@@ -115,6 +146,11 @@ void main() {
         final finder =
             find.descendant(of: documentsCard, matching: find.text(text));
         expect(finder, findsOneWidget);
+        expect(
+          tester.renderObject<RenderParagraph>(finder).didExceedMaxLines,
+          isFalse,
+          reason: '$text must not drop text in locale ${entry.key}',
+        );
         final cardRect = tester.getRect(documentsCard);
         final rect = tester.getRect(finder);
         expect(cardRect.contains(rect.topLeft), isTrue);
@@ -128,11 +164,15 @@ void main() {
 
   testWidgets('transfers badge caps at 99+ inside the button bounds',
       (tester) async {
+    final container = ProviderContainer(
+      overrides: [
+        transferJobsProvider.overrideWith((ref) => Stream.value(_jobs(150))),
+      ],
+    );
+    addTearDown(container.dispose);
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          transferJobsProvider.overrideWith((ref) => Stream.value(_jobs(150))),
-        ],
+      UncontrolledProviderScope(
+        container: container,
         child: MaterialApp(
           theme: orbitTheme(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -143,6 +183,11 @@ void main() {
     );
     await tester.pump();
     _expectBadgeInsideButton(tester);
+    // Tapping the outer corner of the 99+ pill still opens Transfers.
+    final pillRect = tester.getRect(find.text('99+'));
+    await tester.tapAt(pillRect.topRight + const Offset(4, -1));
+    await tester.pump();
+    expect(container.read(transfersOpenProvider), isTrue);
     expect(tester.takeException(), isNull);
   });
 
