@@ -703,7 +703,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     Uint8List bytes,
   ) {
     final transform = _transformFor(entry.nodeId);
-    Widget image = _previewImage(context, bytes, entry.name);
+    final thumb = ref.read(vaultServiceProvider).peekThumbnail(entry.nodeId);
+    Widget image = _previewImage(
+      context,
+      bytes,
+      entry.name,
+      placeholderThumb: thumb,
+    );
     if (widget.heroTag != null && entry.nodeId == widget.nodeId) {
       image = Hero(tag: widget.heroTag!, child: image);
     }
@@ -1772,36 +1778,46 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     String? heroTag,
   }) {
     final l10n = context.l10n;
+    // Scale the cached thumbnail to the full viewport box so it matches the
+    // final image bounds instead of flashing at its tiny intrinsic pixel size.
     // Intentionally omit semanticLabel so tests and semantics only match the
     // full-resolution image once decrypted.
-    Widget placeholder = Image.memory(
-      entry.jpegBytes,
-      fit: BoxFit.contain,
-      gaplessPlayback: true,
-      excludeFromSemantics: true,
-      errorBuilder: (context, error, stack) =>
-          const CircularProgressIndicator(color: Colors.white),
+    Widget placeholder = SizedBox.expand(
+      child: Image.memory(
+        entry.jpegBytes,
+        width: double.infinity,
+        height: double.infinity,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.low,
+        gaplessPlayback: true,
+        excludeFromSemantics: true,
+        errorBuilder: (context, error, stack) => const Center(
+          child: CircularProgressIndicator(color: Colors.white),
+        ),
+      ),
     );
     if (heroTag != null) {
       placeholder = Hero(tag: heroTag, child: placeholder);
     }
     return Semantics(
       label: l10n.viewerOpeningFile,
-      child: Center(child: placeholder),
+      child: placeholder,
     );
   }
 
   Widget _previewImage(
     BuildContext context,
     Uint8List bytes,
-    String semanticLabel,
-  ) {
+    String semanticLabel, {
+    ThumbnailEntry? placeholderThumb,
+  }) {
     final size = MediaQuery.sizeOf(context);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     // Cap decoded dimensions to screen device pixels (max 2048) to keep memory
     // bounded and frame decoding fast.
     final maxWidth = (size.width * dpr).round().clamp(1, 2048);
     final maxHeight = (size.height * dpr).round().clamp(1, 2048);
+    final disableAnimations = MediaQuery.of(context).disableAnimations;
     return Image(
       image: ResizeImage(
         MemoryImage(bytes),
@@ -1812,6 +1828,34 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       semanticLabel: semanticLabel,
       fit: BoxFit.contain,
       gaplessPlayback: true,
+      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+        if (wasSynchronouslyLoaded || placeholderThumb == null) return child;
+        final ready = frame != null;
+        return Stack(
+          fit: StackFit.passthrough,
+          alignment: Alignment.center,
+          children: [
+            if (!ready)
+              Image.memory(
+                placeholderThumb.jpegBytes,
+                width: double.infinity,
+                height: double.infinity,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.low,
+                gaplessPlayback: true,
+                excludeFromSemantics: true,
+              ),
+            AnimatedOpacity(
+              opacity: ready ? 1.0 : 0.0,
+              duration: disableAnimations
+                  ? Duration.zero
+                  : const Duration(milliseconds: 120),
+              curve: Curves.easeOut,
+              child: child,
+            ),
+          ],
+        );
+      },
       errorBuilder: (context, error, stack) => _previewMessage(
         context,
         OrbitGlyph.image,
@@ -1848,7 +1892,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   }
 
   Widget _image(BuildContext context, Uint8List bytes) {
-    Widget image = _previewImage(context, bytes, _currentName);
+    final thumb = ref.read(vaultServiceProvider).peekThumbnail(widget.nodeId);
+    Widget image = _previewImage(
+      context,
+      bytes,
+      _currentName,
+      placeholderThumb: thumb,
+    );
     if (widget.heroTag != null) {
       image = Hero(tag: widget.heroTag!, child: image);
     }
