@@ -595,17 +595,14 @@ class _OrbitMark extends StatelessWidget {
   Widget build(BuildContext context) {
     Theme.of(context);
     return ExcludeSemantics(
-      child: Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: OrbitColors.accent,
-          borderRadius: BorderRadius.circular(OrbitRadii.medium),
-        ),
-        child: OrbitIcon(
-          OrbitGlyph.lock,
-          size: 22,
-          color: OrbitColors.onAccent,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(OrbitRadii.medium),
+        child: Image.asset(
+          'assets/img/logo.png',
+          width: 44,
+          height: 44,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.medium,
         ),
       ),
     );
