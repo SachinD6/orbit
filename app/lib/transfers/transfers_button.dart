@@ -30,9 +30,10 @@ class TransfersButton extends ConsumerWidget {
     return Semantics(
       label: l10n.transfersTitle,
       button: true,
-      // The badge sits outside the clipping circular Material, in the
-      // top-right corner of the 48dp button bounds, so a 99+ label is
-      // never cut off by the circle.
+      // The count pill is rendered directly in the top-right corner of
+      // the 48dp button bounds, outside the clipping circular Material,
+      // so a 99+ label never paints past the button's right edge and
+      // taps on that corner still open Transfers.
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -52,21 +53,36 @@ class TransfersButton extends ConsumerWidget {
               icon: const OrbitIcon(OrbitGlyph.swapVert, size: 21),
             ),
           ),
-          Positioned(
-            top: 0,
-            right: 0,
-            child: IgnorePointer(
-              child: Badge(
-                isLabelVisible: active > 0,
-                backgroundColor: OrbitColors.accent,
-                textColor: OrbitColors.onAccent,
-                alignment: Alignment.center,
-                offset: Offset.zero,
-                label: Text(active > 99 ? '99+' : '$active'),
-                child: const SizedBox(width: 30, height: 18),
+          if (active > 0)
+            Positioned(
+              top: 0,
+              right: 0,
+              child: GestureDetector(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  ref.read(transfersOpenProvider.notifier).state = true;
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: OrbitColors.accent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    active > 99 ? '99+' : '$active',
+                    style: TextStyle(
+                      color: OrbitColors.onAccent,
+                      fontSize: 11,
+                      height: 1,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
