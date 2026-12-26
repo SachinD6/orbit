@@ -626,6 +626,218 @@ void main() {
     expect(_section(manifest, 'failed:', null), contains('root.txt'));
   }, timeout: const Timeout(Duration(minutes: 2)));
 
+  test(
+      'restores legacy 4 MiB and 32 MiB part geometries with batched ops and '
+      'chunked gzipped snapshots', () async {
+    final root = Directory.systemTemp.createTempSync('orbit-recover-chunked-');
+    addTearDown(() {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+    });
+    final masterKey = Uint8List.fromList(List<int>.generate(32, (i) => i + 19));
+    final phrase = encodePhrase(masterKey);
+    final dataDir = Directory(
+      p.join(root.path, 'support', 'orbit', _deriveVaultId(masterKey)),
+    )..createSync(recursive: true);
+    final gateway = await LocalGateway.open(dataDir);
+    final metadataGateway = LocalMetadataGateway(dataDir);
+    final db = OrbitDatabase.memory();
+    final sync = MetadataSync(
+      gateway: metadataGateway,
+      metadataKey: deriveOrbitKey(masterKey, 'metadata'),
+      snapshotKey: deriveOrbitKey(masterKey, 'snapshot'),
+      vaultId: _deriveVaultId(masterKey),
+      maxSnapshotChunkBytes: 512,
+    );
+
+    var tick = 0;
+    HybridClock nextClock() {
+      tick++;
+      return HybridClock(
+        physicalMillis: 1700000000000 + tick,
+        counter: tick,
+        deviceId: 'device-chunked-cli',
+      );
+    }
+
+    final folderClock = nextClock();
+    await db.saveNode(
+      OrbitNode(
+        id: 'folder-mixed',
+        parentId: null,
+        name: 'Mixed',
+        kind: NodeKind.folder,
+        createdClock: folderClock,
+        updatedClock: folderClock,
+      ),
+    );
+    final batchedOps = <OrbitOp>[
+      OrbitOp(
+        id: 'op-folder-mixed',
+        clock: folderClock,
+        deviceId: folderClock.deviceId,
+        kind: OpKind.createFolder,
+        nodeId: 'folder-mixed',
+        name: 'Mixed',
+      ),
+    ];
+
+    // 5 MiB payload so legacy 4 MiB geometry splits into 2 parts (4 MiB + 1 MiB)
+    // while 32 MiB geometry keeps it in 1 part.
+    const payloadLength = 5 * 1024 * 1024;
+    final legacyBytes = Uint8List(payloadLength);
+    final wideBytes = Uint8List(payloadLength);
+    for (var i = 0; i < payloadLength; i++) {
+      legacyBytes[i] = (i * 17 + 3) & 0xff;
+      wideBytes[i] = (i * 29 + 7) & 0xff;
+    }
+
+    final legacyClock = nextClock();
+    final legacyUpload = await uploadFile(
+      plaintext: legacyBytes,
+      fileKey: generateMasterKey(random: Random(901)),
+      wrappingKey: deriveOrbitKey(masterKey, 'filewrap'),
+      dedupSecret: deriveOrbitKey(masterKey, 'dedup'),
+      blockSize: 256 * 1024,
+      partBlockCount: 16, // 4 MiB legacy part geometry.
+      uploadId: 'upload-legacy-4mb',
+      nodeId: 'file-legacy-4mb',
+      gateway: gateway,
+      clockFactory: () => legacyClock,
+    );
+    expect(legacyUpload.parts, hasLength(2));
+    await db.saveNode(
+      OrbitNode(
+        id: 'file-legacy-4mb',
+        parentId: 'folder-mixed',
+        name: 'legacy4mb.bin',
+        kind: NodeKind.fileNode,
+        createdClock: legacyClock,
+        updatedClock: legacyClock,
+      ),
+    );
+    await db.saveVersion(legacyUpload.version, legacyUpload.parts);
+    batchedOps.add(
+      OrbitOp(
+        id: 'op-legacy-4mb',
+        clock: legacyClock,
+        deviceId: legacyClock.deviceId,
+        kind: OpKind.putVersion,
+        nodeId: 'file-legacy-4mb',
+        name: 'legacy4mb.bin',
+        parentId: 'folder-mixed',
+        versionId: legacyUpload.version.id,
+      ),
+    );
+
+    final wideClock = nextClock();
+    final wideUpload = await uploadFile(
+      plaintext: wideBytes,
+      fileKey: generateMasterKey(random: Random(902)),
+      wrappingKey: deriveOrbitKey(masterKey, 'filewrap'),
+      dedupSecret: deriveOrbitKey(masterKey, 'dedup'),
+      blockSize: 256 * 1024,
+      partBlockCount: 128, // 32 MiB part geometry.
+      uploadId: 'upload-wide-32mb',
+      nodeId: 'file-wide-32mb',
+      gateway: gateway,
+      clockFactory: () => wideClock,
+    );
+    expect(wideUpload.parts, hasLength(1));
+    await db.saveNode(
+      OrbitNode(
+        id: 'file-wide-32mb',
+        parentId: 'folder-mixed',
+        name: 'wide32mb.bin',
+        kind: NodeKind.fileNode,
+        createdClock: wideClock,
+        updatedClock: wideClock,
+      ),
+    );
+    await db.saveVersion(wideUpload.version, wideUpload.parts);
+    batchedOps.add(
+      OrbitOp(
+        id: 'op-wide-32mb',
+        clock: wideClock,
+        deviceId: wideClock.deviceId,
+        kind: OpKind.putVersion,
+        nodeId: 'file-wide-32mb',
+        name: 'wide32mb.bin',
+        parentId: 'folder-mixed',
+        versionId: wideUpload.version.id,
+      ),
+    );
+
+    // Extra folders ensure the gzipped snapshot spans multiple 512-byte chunks
+    // and exercises a larger batched "t":"ops" entry.
+    for (var i = 0; i < 40; i++) {
+      final clock = nextClock();
+      final id = 'folder-extra-$i';
+      final name = 'Extra-$i';
+      await db.saveNode(
+        OrbitNode(
+          id: id,
+          parentId: 'folder-mixed',
+          name: name,
+          kind: NodeKind.folder,
+          createdClock: clock,
+          updatedClock: clock,
+        ),
+      );
+      batchedOps.add(
+        OrbitOp(
+          id: 'op-extra-$i',
+          clock: clock,
+          deviceId: clock.deviceId,
+          kind: OpKind.createFolder,
+          nodeId: id,
+          name: name,
+          parentId: 'folder-mixed',
+        ),
+      );
+    }
+
+    await sync.appendOpsBatch(batchedOps);
+    expect((await metadataGateway.loadMessages()), hasLength(1));
+    await sync.saveSnapshot(
+      VaultSnapshot(
+        nodes: await db.allNodes(),
+        versions: await db.allVersionsWithParts(),
+        opCount: batchedOps.length,
+        appliedOpIds: [for (final op in batchedOps) op.id],
+      ),
+    );
+    expect(
+      (await metadataGateway.loadMessages()).length,
+      greaterThan(2),
+    );
+    await db.close();
+
+    final phraseFile = File(p.join(root.path, 'phrase.txt'))
+      ..writeAsStringSync('$phrase\n');
+    final out = Directory(p.join(root.path, 'out'));
+    final result = await _runCli([
+      '--phrase-file',
+      phraseFile.path,
+      '--data',
+      dataDir.path,
+      '--out',
+      out.path,
+    ]);
+
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    expect(result.stdout, contains('Nodes restored: 43'));
+    expect(result.stdout, contains('Files exported: 2'));
+    expect(result.stdout, contains('Failed: 0'));
+    expect(
+      File(p.join(out.path, 'Mixed', 'legacy4mb.bin')).readAsBytesSync(),
+      legacyBytes,
+    );
+    expect(
+      File(p.join(out.path, 'Mixed', 'wide32mb.bin')).readAsBytesSync(),
+      wideBytes,
+    );
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
   test('help states the local only layout and limits', () async {
     final result = await _runCli(['--help']);
 
