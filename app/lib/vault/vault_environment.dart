@@ -6,10 +6,15 @@ import '../db/database.dart';
 import '../telegram_gateway/gateway.dart';
 import '../telegram_gateway/local_gateway.dart';
 import '../telegram_gateway/tdlib_gateway.dart';
+import '../transfers/adaptive_scheduler.dart';
 import 'local_metadata_gateway.dart';
 import 'metadata_sync.dart';
 import 'resilient_channel.dart';
 import 'secret_store.dart';
+
+/// SQLCipher settings key storing the active Telegram FloodWait cooldown end
+/// timestamp (UTC epoch milliseconds), or empty when cleared.
+const String telegramFloodWaitSettingKey = 'telegram.flood_wait_until_ms_v1';
 
 /// Gateways opened for a telegram-backed vault. [buildMetadata] runs once
 /// the chat id is known, after provisioning when needed, so both gateways
@@ -20,6 +25,7 @@ class TelegramGatewayBundle {
     required this.buildMetadata,
     this.onClose,
     this.parityGateway,
+    this.rateLimiter,
   });
 
   final TelegramGateway gateway;
@@ -28,6 +34,9 @@ class TelegramGatewayBundle {
 
   /// Separate gateway for Resilient mode parity shards, when available.
   final TelegramGateway? parityGateway;
+
+  /// Shared Telegram rate limiter bound to SQLCipher settings when present.
+  final AdaptiveUploadScheduler? rateLimiter;
 }
 
 class VaultNotFoundException implements Exception {
@@ -64,6 +73,7 @@ class VaultEnvironment {
     required this.gateway,
     required this.metadata,
     this.parityGateway,
+    this.rateLimiter,
     Future<void> Function()? onClose,
   }) : _onClose = onClose;
 
@@ -75,6 +85,9 @@ class VaultEnvironment {
 
   /// Parity gateway when Resilient mode is enabled and its binding is valid.
   final TelegramGateway? parityGateway;
+
+  /// Shared Telegram rate limiter for this vault, when backed by Telegram.
+  final AdaptiveUploadScheduler? rateLimiter;
   final Future<void> Function()? _onClose;
 
   /// Opens the local environment by default. When [credentialStore] records
@@ -122,6 +135,21 @@ class VaultEnvironment {
           credentials: credentials,
           chatId: storedChatId,
         );
+        final limiter = bundle.rateLimiter;
+        if (limiter != null) {
+          limiter.attachPersistence(
+            load: () async {
+              final raw = await db.getSetting(telegramFloodWaitSettingKey);
+              if (raw == null || raw.isEmpty) return null;
+              return int.tryParse(raw);
+            },
+            save: (epochMs) => db.setSetting(
+              telegramFloodWaitSettingKey,
+              epochMs == null ? '' : epochMs.toString(),
+            ),
+          );
+          await limiter.restorePersistedCooldown();
+        }
         gateway = bundle.gateway;
         final resolved = await _resolveVaultChannel(
           bundle: bundle,
@@ -179,6 +207,7 @@ class VaultEnvironment {
         gateway: gateway,
         metadata: metadata,
         parityGateway: parityGateway,
+        rateLimiter: bundle?.rateLimiter,
         onClose: bundle?.onClose,
       );
     } on Object {

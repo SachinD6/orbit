@@ -1554,5 +1554,43 @@
         "type": "int"
       }
     }
-  }
+  },
+  "transfersRateLimitCooldown": "Telegram asked Orbit to pause · resuming in {seconds}s",
+  "@transfersRateLimitCooldown": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "transfersRateLimitHardPaused": "Telegram sync paused automatically to protect your account after a long or repeated rate limit. Wait a few minutes, then resume.",
+  "transfersRateLimitResume": "Resume",
+  "telegramCredentialsGuidedSubtitle": "One-time setup (~60 seconds). Create your own free Telegram API key so your vault runs under your account alone.",
+  "telegramGuideStep1Title": "Open Telegram's developer page",
+  "telegramGuideStep1Body": "Sign in with your phone number, then tap API development tools.",
+  "telegramGuideStep2Title": "Create a free app key",
+  "telegramGuideStep2Body": "Enter any App title and Short name (like OrbitVault), choose Android, leave URL blank, and tap Create application.",
+  "telegramGuideStep3Title": "Copy & return to Orbit",
+  "telegramGuideStep3Body": "Copy your App api_id and App api_hash (even both lines together) and come back — Orbit fills them automatically.",
+  "telegramPasteFromClipboard": "Paste from clipboard",
+  "telegramClipboardNothingFound": "No API ID or 32-character API hash found on the clipboard. Copy them from my.telegram.org and try again.",
+  "telegramApiHashInvalidLength": "API hash should be 32 letters and numbers.",
+  "telegramRiskNotice": "Using your own key keeps your account isolated from shared traffic. Telegram is an unofficial backend, so a secondary account and keeping another backup are recommended.",
+  "settingsTelegramByoTitle": "Bring your own Telegram API key",
+  "settingsTelegramByoBody": "Shared keys pool traffic across every Orbit user, which increases rate-limit and ban risk and can stop sync if throttled or revoked. Your own free key from my.telegram.org isolates your account and keeps sync under your control. Your files and Orbit Vault channel are never deleted — you only confirm your phone code once.",
+  "settingsTelegramByoAction": "Switch to my own key",
+  "settingsTelegramByoConfirmTitle": "Switch to your own API key?",
+  "settingsTelegramByoConfirmBody": "Personal keys are safer than shared keys because your traffic is never pooled with other Orbit users. Your files and Orbit Vault channel stay completely intact — you only confirm your phone code once.",
+  "settingsTelegramByoConfirmAction": "Continue",
+  "settingsTelegramPersonalKeyTitle": "Personal Telegram API key",
+  "settingsTelegramPersonalKeySubtitle": "Using your own key · API ID ···{lastFour}",
+  "@settingsTelegramPersonalKeySubtitle": {
+    "placeholders": {
+      "lastFour": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsTelegramChangeKeyAction": "Change key",
+  "settingsTelegramSwitchFailed": "Could not switch your Telegram API key. Your existing vault and files are unchanged. Try again."
 }

@@ -2593,4 +2593,80 @@ class AppLocalizationsEs extends AppLocalizations {
   String transfersSummaryDone(int count) {
     return '$count listos';
   }
+
+  @override
+  String transfersRateLimitCooldown(int seconds) {
+    return 'Telegram pidió a Orbit pausar · reanudando en ${seconds}s';
+  }
+
+  @override
+  String get transfersRateLimitHardPaused => 'La sincronización con Telegram se pausó automáticamente para proteger tu cuenta tras un límite de velocidad largo o repetido. Espera unos minutos antes de reanudar.';
+
+  @override
+  String get transfersRateLimitResume => 'Reanudar';
+
+  @override
+  String get telegramCredentialsGuidedSubtitle => 'Configuración única (~60 segundos). Crea tu propia clave API gratuita de Telegram para que tu bóveda funcione solo bajo tu cuenta.';
+
+  @override
+  String get telegramGuideStep1Title => 'Abre la página de desarrolladores de Telegram';
+
+  @override
+  String get telegramGuideStep1Body => 'Inicia sesión con tu número de teléfono y toca API development tools.';
+
+  @override
+  String get telegramGuideStep2Title => 'Crea una clave de app gratuita';
+
+  @override
+  String get telegramGuideStep2Body => 'Escribe cualquier título de app y nombre corto (como OrbitVault), elige Android, deja la URL en blanco y toca Create application.';
+
+  @override
+  String get telegramGuideStep3Title => 'Copia y vuelve a Orbit';
+
+  @override
+  String get telegramGuideStep3Body => 'Copia tu App api_id y App api_hash (incluso ambas líneas juntas) y vuelve: Orbit los rellena automáticamente.';
+
+  @override
+  String get telegramPasteFromClipboard => 'Pegar del portapapeles';
+
+  @override
+  String get telegramClipboardNothingFound => 'No se encontró ningún API ID ni API hash de 32 caracteres en el portapapeles. Cópialos de my.telegram.org e inténtalo de nuevo.';
+
+  @override
+  String get telegramApiHashInvalidLength => 'El API hash debe tener 32 letras y números.';
+
+  @override
+  String get telegramRiskNotice => 'Usar tu propia clave mantiene tu cuenta aislada del tráfico compartido. Telegram es un backend no oficial, por lo que se recomienda usar una cuenta secundaria y mantener otra copia de seguridad.';
+
+  @override
+  String get settingsTelegramByoTitle => 'Usa tu propia clave API de Telegram';
+
+  @override
+  String get settingsTelegramByoBody => 'Las claves compartidas agrupan el tráfico de todos los usuarios de Orbit, lo que aumenta el riesgo de límites de velocidad y suspensiones y puede detener la sincronización si se limitan o revocan. Tu propia clave gratuita de my.telegram.org aísla tu cuenta y mantiene la sincronización bajo tu control. Tus archivos y tu canal Orbit Vault nunca se eliminan: solo confirmas tu código telefónico una vez.';
+
+  @override
+  String get settingsTelegramByoAction => 'Cambiar a mi propia clave';
+
+  @override
+  String get settingsTelegramByoConfirmTitle => '¿Cambiar a tu propia clave API?';
+
+  @override
+  String get settingsTelegramByoConfirmBody => 'Las claves personales son más seguras que las compartidas porque tu tráfico nunca se mezcla con el de otros usuarios de Orbit. Tus archivos y tu canal Orbit Vault permanecen intactos: solo confirmas tu código telefónico una vez.';
+
+  @override
+  String get settingsTelegramByoConfirmAction => 'Continuar';
+
+  @override
+  String get settingsTelegramPersonalKeyTitle => 'Clave API personal de Telegram';
+
+  @override
+  String settingsTelegramPersonalKeySubtitle(String lastFour) {
+    return 'Usando tu propia clave · API ID ···$lastFour';
+  }
+
+  @override
+  String get settingsTelegramChangeKeyAction => 'Cambiar clave';
+
+  @override
+  String get settingsTelegramSwitchFailed => 'No se pudo cambiar tu clave API de Telegram. Tu bóveda y archivos existentes no han cambiado. Inténtalo de nuevo.';
 }
