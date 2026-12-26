@@ -15,11 +15,17 @@ extension L10nContext on BuildContext {
       AppLocalizations.of(this) ?? fallbackLocalizations();
 }
 
-/// Resolves the device locale against the app locales, falling back to English.
-Locale resolveAppLocale(Locale? locale, Iterable<Locale> supported) {
-  if (locale == null) return const Locale('en');
-  for (final candidate in supported) {
-    if (candidate.languageCode == locale.languageCode) return candidate;
+/// Resolves the device locale list against the app locales, picking the first
+/// preferred locale that Orbit supports and falling back to English.
+///
+/// Used as a `localeListResolutionCallback`, so later entries in the device
+/// language list are considered when earlier ones are unsupported.
+Locale resolveAppLocale(List<Locale>? locales, Iterable<Locale> supported) {
+  if (locales == null || locales.isEmpty) return const Locale('en');
+  for (final locale in locales) {
+    for (final candidate in supported) {
+      if (candidate.languageCode == locale.languageCode) return candidate;
+    }
   }
   return const Locale('en');
 }
