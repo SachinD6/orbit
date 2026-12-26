@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -24,10 +25,20 @@ import 'move_copy_picker.dart';
 import 'search_screen.dart';
 import 'selection_bar.dart';
 
-final _categoryFilesProvider =
-    StreamProvider.autoDispose.family<List<CategoryFileEntry>, FileFilter>(
-  (ref, filter) => ref.watch(databaseProvider).watchCategoryFiles(filter),
-);
+int _compareCategoryEntries(CategoryFileEntry a, CategoryFileEntry b) {
+  final ra = a.row;
+  final rb = b.row;
+  final byPhysical = rb.updatedPhysical.compareTo(ra.updatedPhysical);
+  if (byPhysical != 0) return byPhysical;
+  final byCounter = rb.updatedCounter.compareTo(ra.updatedCounter);
+  if (byCounter != 0) return byCounter;
+  final byDevice = ra.updatedDevice.compareTo(rb.updatedDevice);
+  if (byDevice != 0) return byDevice;
+  return ra.id.compareTo(rb.id);
+}
+
+String _thumbnailFingerprintOf(NodeRow row) =>
+    '${row.kind}:${row.name}:${row.updatedPhysical}:${row.updatedCounter}';
 
 class CategoryDateGroup {
   CategoryDateGroup(this.label, this.entries);
@@ -514,11 +525,37 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
   final _headerKeys = <String, GlobalKey>{};
   final _collapsed = ValueNotifier<bool>(false);
   static const _heroExtent = 230.0;
+  static const _categoryPageSize = 200;
+  static const _maxWindowItems = 800;
+  static const _prefetchPixels = 800.0;
+  static const _bucketDebounceDuration = Duration(milliseconds: 150);
+
   var _grid = true;
+  StreamSubscription<List<CategoryFileEntry>>? _firstPageSub;
   StreamSubscription<Set<String>>? _hiddenSub;
   StreamSubscription<Set<String>>? _favoriteSub;
   Set<String> _hiddenIds = const {};
   Set<String> _favoriteIds = const {};
+  List<CategoryFileEntry> _entries = const [];
+  Set<String> _firstPageIds = const {};
+  List<TimelineMonthBucket> _monthBuckets = const [];
+  var _hasMoreAfter = false;
+  var _hasMoreBefore = false;
+  var _loadingAfter = false;
+  var _loadingBefore = false;
+  var _firstLoaded = false;
+  var _loadError = false;
+  var _jumped = false;
+  var _suppressBeforeUntilScroll = false;
+  var _windowGeneration = 0;
+  var _firstPageSubGeneration = 0;
+  var _pageLoadScheduled = false;
+  Timer? _bucketsDebounce;
+  var _bucketsRefreshInFlight = false;
+  var _bucketsRefreshPending = false;
+  var _bucketsGeneration = 0;
+  double _lastViewportWidth = 390.0;
+
   final Set<String> _selected = {};
   Key? _selectionBusyKey;
   var _selectionActionInFlight = false;
@@ -527,16 +564,365 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
   var _selecting = false;
   var _isDragging = false;
 
+  @visibleForTesting
+  int get debugLoadedCount => _entries.length;
+
+  @visibleForTesting
+  bool get debugHasMoreAfter => _hasMoreAfter;
+
+  @visibleForTesting
+  bool get debugHasMoreBefore => _hasMoreBefore;
+
+  @visibleForTesting
+  List<TimelineMonthBucket> get debugMonthBuckets => _monthBuckets;
+
   ScaffoldMessengerState get _messenger => _messengerKey.currentState!;
 
   GlobalKey _headerKeyFor(String label) =>
       _headerKeys.putIfAbsent(label, GlobalKey.new);
+
+  void _pruneHeaderKeys(Iterable<CategoryDateGroup> groups) {
+    final active = {for (final group in groups) group.label};
+    _headerKeys.removeWhere((label, _) => !active.contains(label));
+  }
 
   void _onScroll() {
     if (!_scrollController.hasClients) return;
     final collapsed = _scrollController.offset >= _heroExtent - 24;
     if (_collapsed.value != collapsed) {
       _collapsed.value = collapsed;
+    }
+    if (_suppressBeforeUntilScroll &&
+        _scrollController.offset > _prefetchPixels) {
+      _suppressBeforeUntilScroll = false;
+    }
+    _maybeTriggerPaging();
+  }
+
+  void _maybeTriggerPaging() {
+    if (!_firstLoaded ||
+        _loadError ||
+        _entries.isEmpty ||
+        !_scrollController.hasClients ||
+        _pageLoadScheduled ||
+        _loadingAfter ||
+        _loadingBefore) {
+      return;
+    }
+    final position = _scrollController.position;
+    if (position.extentAfter <= _prefetchPixels && _hasMoreAfter) {
+      _pageLoadScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _pageLoadScheduled = false;
+        if (mounted) unawaited(_loadMoreAfter());
+      });
+    } else if (!_suppressBeforeUntilScroll &&
+        _scrollController.offset <= _prefetchPixels &&
+        _hasMoreBefore) {
+      _pageLoadScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _pageLoadScheduled = false;
+        if (mounted) unawaited(_loadMoreBefore());
+      });
+    }
+  }
+
+  void _subscribeFirstPage() {
+    _firstPageSub?.cancel();
+    final subGen = ++_firstPageSubGeneration;
+    final db = ref.read(databaseProvider);
+    _firstPageSub = db
+        .watchCategoryFilesFirstPage(widget.filter, limit: _categoryPageSize)
+        .listen(
+      (page) {
+        if (!mounted || subGen != _firstPageSubGeneration) return;
+        _applyFirstPage(page);
+      },
+      onError: (Object _) {
+        if (!mounted || subGen != _firstPageSubGeneration) return;
+        setState(() => _loadError = true);
+      },
+    );
+  }
+
+  void _applyFirstPage(List<CategoryFileEntry> page) {
+    final pageIds = {for (final entry in page) entry.row.id};
+    final hasMorePage = page.length >= _categoryPageSize;
+    if (!_firstLoaded) {
+      setState(() {
+        _entries = page;
+        _firstPageIds = pageIds;
+        _hasMoreAfter = hasMorePage;
+        _hasMoreBefore = false;
+        _jumped = false;
+        _firstLoaded = true;
+        _loadError = false;
+      });
+      unawaited(_refreshBuckets());
+      return;
+    }
+    if (_hasMoreBefore || _jumped) {
+      _scheduleRefreshBuckets();
+      return;
+    }
+    final previousFirstPageIds = _firstPageIds;
+    final preserved = <CategoryFileEntry>[];
+    if (hasMorePage && page.isNotEmpty) {
+      final seen = <String>{...pageIds};
+      final lastEntry = page.last;
+      for (final entry in _entries) {
+        if (!seen.add(entry.row.id)) continue;
+        if (previousFirstPageIds.contains(entry.row.id) &&
+            _compareCategoryEntries(entry, lastEntry) <= 0) {
+          continue;
+        }
+        preserved.add(entry);
+      }
+    }
+    var combined = [...page, ...preserved];
+    if (preserved.isNotEmpty) combined.sort(_compareCategoryEntries);
+    var hasMoreAfter = preserved.isNotEmpty ? _hasMoreAfter : hasMorePage;
+    if (combined.length > _maxWindowItems) {
+      combined = combined.sublist(0, _maxWindowItems);
+      hasMoreAfter = true;
+    }
+    final liveIds = {for (final entry in combined) entry.row.id};
+    setState(() {
+      _entries = combined;
+      _firstPageIds = pageIds;
+      _hasMoreAfter = hasMoreAfter;
+      _loadError = false;
+      if (!_hasMoreAfter && _selected.isNotEmpty) {
+        _selected.removeWhere((id) => !liveIds.contains(id));
+      }
+    });
+    _scheduleRefreshBuckets();
+  }
+
+  void _scheduleRefreshBuckets() {
+    _bucketsDebounce?.cancel();
+    _bucketsDebounce = Timer(_bucketDebounceDuration, () {
+      _bucketsDebounce = null;
+      if (mounted) unawaited(_refreshBuckets());
+    });
+  }
+
+  Future<void> _refreshBuckets() async {
+    if (_bucketsRefreshInFlight) {
+      _bucketsRefreshPending = true;
+      return;
+    }
+    _bucketsRefreshInFlight = true;
+    _bucketsRefreshPending = false;
+    try {
+      while (mounted) {
+        final gen = ++_bucketsGeneration;
+        try {
+          final buckets = await ref.read(databaseProvider).categoryMonthBuckets(
+                widget.filter,
+                tzOffsetMillis: DateTime.now().timeZoneOffset.inMilliseconds,
+              );
+          if (!mounted || gen != _bucketsGeneration) return;
+          setState(() => _monthBuckets = buckets);
+        } on Object {
+          // Scrubber buckets are optional navigation metadata; keep prior list.
+        }
+        if (!_bucketsRefreshPending) return;
+        _bucketsRefreshPending = false;
+      }
+    } finally {
+      _bucketsRefreshInFlight = false;
+    }
+  }
+
+  double _estimateEntriesHeight(
+    List<CategoryFileEntry> slice,
+    CategoryFileEntry? boundaryEntry,
+  ) {
+    if (slice.isEmpty || !mounted) return 0.0;
+    final headerExtent = timelineDateHeaderExtent(context);
+    final width = _lastViewportWidth;
+    final columns = width >= 900
+        ? 6
+        : width >= 640
+            ? 5
+            : width >= 340
+                ? 4
+                : 3;
+    const spacing = 1.0;
+    final tileSize = (width - (columns - 1) * spacing) / columns;
+    final groups = groupCategoryEntriesByDate(slice);
+    var total = groups.length * headerExtent;
+    if (boundaryEntry != null &&
+        groups.last.label ==
+            categoryDateHeading(boundaryEntry.row.updatedPhysical)) {
+      total -= headerExtent;
+    }
+    if (_grid) {
+      for (final group in groups) {
+        final rows = (group.entries.length / columns).ceil();
+        if (rows > 0) {
+          total += rows * tileSize + (rows - 1) * spacing;
+        }
+      }
+    } else {
+      for (final group in groups) {
+        total += group.entries.length * (CleanMetrics.rowMinHeight + 2);
+        total += OrbitSpacing.three;
+      }
+    }
+    return total > 0 ? total : 0.0;
+  }
+
+  Future<void> _loadMoreAfter() async {
+    if (_loadingAfter || _loadingBefore || !_hasMoreAfter || _entries.isEmpty) {
+      return;
+    }
+    final gen = _windowGeneration;
+    final cursor = categoryPageCursorOf(_entries.last.row);
+    setState(() => _loadingAfter = true);
+    try {
+      final page = await ref.read(databaseProvider).categoryFilesPage(
+            widget.filter,
+            limit: _categoryPageSize,
+            afterCursor: cursor,
+            excludeIds: _hiddenIds,
+          );
+      if (!mounted || gen != _windowGeneration) return;
+      final existingIds = {for (final entry in _entries) entry.row.id};
+      final unique = [
+        for (final entry in page)
+          if (existingIds.add(entry.row.id)) entry,
+      ];
+      var nextEntries = [..._entries, ...unique];
+      var hasMoreBefore = _hasMoreBefore;
+      var jumped = _jumped;
+      var evictedDelta = 0.0;
+      if (nextEntries.length > _maxWindowItems) {
+        final evictedCount = nextEntries.length - _maxWindowItems;
+        final evicted = nextEntries.sublist(0, evictedCount);
+        nextEntries = nextEntries.sublist(evictedCount);
+        evictedDelta = _estimateEntriesHeight(evicted, nextEntries.first);
+        hasMoreBefore = true;
+        jumped = true;
+      }
+      setState(() {
+        _entries = nextEntries;
+        _hasMoreAfter = page.length >= _categoryPageSize;
+        _hasMoreBefore = hasMoreBefore;
+        _jumped = jumped;
+        _loadingAfter = false;
+      });
+      if (evictedDelta > 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || gen != _windowGeneration) return;
+          if (!_scrollController.hasClients) return;
+          final target = (_scrollController.offset - evictedDelta)
+              .clamp(0.0, _scrollController.position.maxScrollExtent)
+              .toDouble();
+          if ((_scrollController.offset - target).abs() > 0.5) {
+            _scrollController.jumpTo(target);
+          }
+        });
+      }
+    } on Object {
+      if (!mounted || gen != _windowGeneration) return;
+      setState(() => _loadingAfter = false);
+    }
+  }
+
+  Future<void> _loadMoreBefore() async {
+    if (_loadingBefore ||
+        _loadingAfter ||
+        !_hasMoreBefore ||
+        _entries.isEmpty) {
+      return;
+    }
+    final gen = _windowGeneration;
+    final cursor = categoryPageCursorOf(_entries.first.row);
+    setState(() => _loadingBefore = true);
+    try {
+      final page = await ref.read(databaseProvider).categoryFilesPage(
+            widget.filter,
+            limit: _categoryPageSize,
+            beforeCursor: cursor,
+            excludeIds: _hiddenIds,
+          );
+      if (!mounted || gen != _windowGeneration) return;
+      final existingIds = {for (final entry in _entries) entry.row.id};
+      final unique = [
+        for (final entry in page)
+          if (existingIds.add(entry.row.id)) entry,
+      ];
+      if (unique.isEmpty) {
+        setState(() {
+          _hasMoreBefore = false;
+          _jumped = false;
+          _loadingBefore = false;
+        });
+        return;
+      }
+      final addedDelta = _estimateEntriesHeight(unique, _entries.first);
+      var nextEntries = [...unique, ..._entries];
+      var hasMoreAfter = _hasMoreAfter;
+      if (nextEntries.length > _maxWindowItems) {
+        nextEntries = nextEntries.sublist(0, _maxWindowItems);
+        hasMoreAfter = true;
+      }
+      final hasMoreBefore = page.length >= _categoryPageSize;
+      setState(() {
+        _entries = nextEntries;
+        _hasMoreBefore = hasMoreBefore;
+        _hasMoreAfter = hasMoreAfter;
+        _jumped = hasMoreBefore;
+        _loadingBefore = false;
+      });
+      if (addedDelta > 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || gen != _windowGeneration) return;
+          if (!_scrollController.hasClients) return;
+          final target = (_scrollController.offset + addedDelta)
+              .clamp(0.0, _scrollController.position.maxScrollExtent)
+              .toDouble();
+          if ((_scrollController.offset - target).abs() > 0.5) {
+            _scrollController.jumpTo(target);
+          }
+        });
+      }
+    } on Object {
+      if (!mounted || gen != _windowGeneration) return;
+      setState(() => _loadingBefore = false);
+    }
+  }
+
+  Future<void> _jumpToMonth(TimelineMonthBucket bucket) async {
+    final gen = ++_windowGeneration;
+    _loadingAfter = false;
+    _loadingBefore = false;
+    _pageLoadScheduled = false;
+    _jumped = true;
+    _suppressBeforeUntilScroll = true;
+    try {
+      final page = await ref.read(databaseProvider).categoryFilesPage(
+            widget.filter,
+            limit: _categoryPageSize,
+            atOrBeforePhysicalMillis: bucket.maxUpdatedPhysical,
+            excludeIds: _hiddenIds,
+          );
+      if (!mounted || gen != _windowGeneration) return;
+      setState(() {
+        _entries = page;
+        _hasMoreBefore = bucket.cumulativeOffset > 0;
+        _hasMoreAfter = page.length >= _categoryPageSize;
+        _firstLoaded = true;
+        _loadError = false;
+      });
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(0);
+      }
+    } on Object {
+      if (!mounted || gen != _windowGeneration) return;
+      setState(() => _loadError = true);
     }
   }
 
@@ -565,6 +951,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
         _hiddenIds = ids;
         _selected.removeWhere(ids.contains);
       });
+      _scheduleRefreshBuckets();
     });
     _favoriteSub = db.watchFavoriteIds().listen((ids) {
       if (!mounted) return;
@@ -574,13 +961,16 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
         _favoriteIds = ids;
       }
     });
+    _subscribeFirstPage();
   }
 
   @override
   void dispose() {
+    _bucketsDebounce?.cancel();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _collapsed.dispose();
+    _firstPageSub?.cancel();
     _hiddenSub?.cancel();
     _favoriteSub?.cancel();
     super.dispose();
@@ -619,18 +1009,6 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
   Widget build(BuildContext context) {
     Theme.of(context);
     final l10n = context.l10n;
-    ref.listen<AsyncValue<List<CategoryFileEntry>>>(
-      _categoryFilesProvider(widget.filter),
-      (_, next) {
-        final rows = next.valueOrNull;
-        if (rows == null || _selected.isEmpty) return;
-        final liveIds = {for (final entry in rows) entry.row.id};
-        if (_selected.any((id) => !liveIds.contains(id))) {
-          setState(() => _selected.removeWhere((id) => !liveIds.contains(id)));
-        }
-      },
-    );
-    final files = ref.watch(_categoryFilesProvider(widget.filter));
     final sortPrefs = ref.watch(
       libraryViewProvider.select(
         (s) => (s.sortField, s.ascending, s.foldersFirst),
@@ -641,13 +1019,14 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
       ascending: sortPrefs.$2,
       foldersFirst: sortPrefs.$3,
     );
-    final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
-    final rawEntries = files.hasError ? null : files.valueOrNull;
-    final entries = rawEntries == null
+    final vault = ref.read(vaultServiceProvider);
+    final loadThumbnail = vault.thumbnailEntryFor;
+    final loadThumbnailHandle = vault.thumbnailHandleFor;
+    final entries = !_firstLoaded || _loadError
         ? null
         : sortCategoryEntries(
             [
-              for (final entry in rawEntries)
+              for (final entry in _entries)
                 if (!_hiddenIds.contains(entry.row.id)) entry,
             ],
             settings,
@@ -659,6 +1038,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
     final groups = entries == null
         ? const <CategoryDateGroup>[]
         : groupCategoryEntriesByDate(entries, l10n: l10n);
+    _pruneHeaderKeys(groups);
     final sections = [
       for (final group in groups)
         TimelineSection(
@@ -697,178 +1077,199 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
               child: OrbitTimelineScroll(
                 controller: _scrollController,
                 sections: sections,
+                monthBuckets: _monthBuckets,
+                onJumpToMonth: (bucket) => unawaited(_jumpToMonth(bucket)),
                 topOffset: pinnedExtent + timelineDateHeaderExtent(context),
                 labelFor: (date) =>
                     '${monthShort(l10n, date.month)} ${date.year}',
-                child: OrbitScrollActivityTracker(
-                  onDraggingChanged: (dragging) {
-                    if (_isDragging == dragging || !mounted) return;
-                    if (_selecting) {
-                      setState(() => _isDragging = dragging);
-                    } else {
-                      _isDragging = dragging;
+                child: NotificationListener<UserScrollNotification>(
+                  onNotification: (notification) {
+                    if (notification.direction != ScrollDirection.idle &&
+                        _suppressBeforeUntilScroll) {
+                      _suppressBeforeUntilScroll = false;
                     }
+                    return false;
                   },
-                  child: LayoutBuilder(
-                    builder: (context, constraints) =>
-                        OrbitExpandableHeaderSnap(
-                      controller: _scrollController,
-                      collapseExtent: _heroExtent,
-                      child: CustomScrollView(
-                        controller: _scrollController,
-                        slivers: [
-                          SliverToBoxAdapter(
-                            child: SizedBox(
-                              height: _heroExtent,
-                              child: Center(
-                                child: ValueListenableBuilder<bool>(
-                                  valueListenable: _collapsed,
-                                  builder: (context, collapsed, _) => Semantics(
-                                    header: true,
-                                    child: Text(
-                                      titleText,
-                                      key: collapsed
-                                          ? null
-                                          : const ValueKey('category-title'),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.center,
-                                      style: cleanTitleStyle(context)
-                                          ?.copyWith(fontSize: 42),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (_selecting) ...[
-                            SliverAppBar(
-                              pinned: true,
-                              automaticallyImplyLeading: false,
-                              toolbarHeight: 60,
-                              titleSpacing: 0,
-                              backgroundColor: OrbitColors.settingsBackground,
-                              surfaceTintColor: Colors.transparent,
-                              scrolledUnderElevation: 0,
-                              leading: IconButton(
-                                key: const ValueKey('selection-close'),
-                                tooltip: l10n.actionCloseSelection,
-                                icon: OrbitIcon(
-                                  OrbitGlyph.close,
-                                  size: 24,
-                                  color: OrbitColors.textPrimary,
-                                ),
-                                onPressed: _endSelection,
-                              ),
-                              title: ValueListenableBuilder<bool>(
-                                valueListenable: _collapsed,
-                                builder: (context, collapsed, _) {
-                                  if (!collapsed) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  return Semantics(
-                                    header: true,
-                                    child: Text(
-                                      titleText,
-                                      key: const ValueKey('category-title'),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: orbitTabularStyle(
-                                        cleanTitleStyle(context),
+                  child: OrbitScrollActivityTracker(
+                    onDraggingChanged: (dragging) {
+                      if (_isDragging == dragging || !mounted) return;
+                      if (_selecting) {
+                        setState(() => _isDragging = dragging);
+                      } else {
+                        _isDragging = dragging;
+                      }
+                    },
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        _lastViewportWidth = constraints.maxWidth;
+                        return OrbitExpandableHeaderSnap(
+                          controller: _scrollController,
+                          collapseExtent: _heroExtent,
+                          child: CustomScrollView(
+                            controller: _scrollController,
+                            slivers: [
+                              SliverToBoxAdapter(
+                                child: SizedBox(
+                                  height: _heroExtent,
+                                  child: Center(
+                                    child: ValueListenableBuilder<bool>(
+                                      valueListenable: _collapsed,
+                                      builder: (context, collapsed, _) =>
+                                          Semantics(
+                                        header: true,
+                                        child: Text(
+                                          titleText,
+                                          key: collapsed
+                                              ? null
+                                              : const ValueKey(
+                                                  'category-title',
+                                                ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.center,
+                                          style: cleanTitleStyle(context)
+                                              ?.copyWith(fontSize: 42),
+                                        ),
                                       ),
                                     ),
-                                  );
-                                },
-                              ),
-                              actions: [
-                                TextButton(
-                                  key: const ValueKey('selection-select-all'),
-                                  onPressed: _toggleSelectAll,
-                                  child: Text(
-                                    allSelected
-                                        ? l10n.actionClearAll
-                                        : l10n.actionSelectAll,
-                                    style: TextStyle(
-                                      color: OrbitColors.accent,
-                                      fontWeight: FontWeight.w600,
-                                    ),
                                   ),
                                 ),
-                              ],
-                            ),
-                          ] else ...[
-                            SliverAppBar(
-                              pinned: true,
-                              automaticallyImplyLeading: false,
-                              toolbarHeight: 60,
-                              titleSpacing: 0,
-                              backgroundColor: OrbitColors.settingsBackground,
-                              surfaceTintColor: Colors.transparent,
-                              scrolledUnderElevation: 0,
-                              leading: IconButton(
-                                tooltip: l10n.actionBack,
-                                icon: OrbitIcon(
-                                  OrbitGlyph.chevronLeft,
-                                  size: 26,
-                                  color: OrbitColors.textPrimary,
-                                ),
-                                onPressed: () =>
-                                    Navigator.of(context).maybePop(),
                               ),
-                              title: ValueListenableBuilder<bool>(
-                                valueListenable: _collapsed,
-                                builder: (context, collapsed, _) {
-                                  if (!collapsed) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  return Semantics(
-                                    header: true,
-                                    child: Text(
-                                      titleText,
-                                      key: const ValueKey('category-title'),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: cleanTitleStyle(context),
+                              if (_selecting) ...[
+                                SliverAppBar(
+                                  pinned: true,
+                                  automaticallyImplyLeading: false,
+                                  toolbarHeight: 60,
+                                  titleSpacing: 0,
+                                  backgroundColor:
+                                      OrbitColors.settingsBackground,
+                                  surfaceTintColor: Colors.transparent,
+                                  scrolledUnderElevation: 0,
+                                  leading: IconButton(
+                                    key: const ValueKey('selection-close'),
+                                    tooltip: l10n.actionCloseSelection,
+                                    icon: OrbitIcon(
+                                      OrbitGlyph.close,
+                                      size: 24,
+                                      color: OrbitColors.textPrimary,
                                     ),
-                                  );
-                                },
-                              ),
-                              actions: [
-                                IconButton(
-                                  key: const ValueKey('category-search'),
-                                  tooltip: l10n.searchHint,
-                                  icon: OrbitIcon(
-                                    OrbitGlyph.search,
-                                    size: 24,
-                                    color: OrbitColors.textPrimary,
+                                    onPressed: _endSelection,
                                   ),
-                                  onPressed: () {
-                                    HapticFeedback.selectionClick();
-                                    Navigator.of(context).push<NodeRow>(
-                                      OrbitPageRoute<NodeRow>(
-                                        builder: (_) => const SearchScreen(),
+                                  title: ValueListenableBuilder<bool>(
+                                    valueListenable: _collapsed,
+                                    builder: (context, collapsed, _) {
+                                      if (!collapsed) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return Semantics(
+                                        header: true,
+                                        child: Text(
+                                          titleText,
+                                          key: const ValueKey('category-title'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: orbitTabularStyle(
+                                            cleanTitleStyle(context),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      key: const ValueKey(
+                                        'selection-select-all',
                                       ),
-                                    );
-                                  },
+                                      onPressed: _toggleSelectAll,
+                                      child: Text(
+                                        allSelected
+                                            ? l10n.actionClearAll
+                                            : l10n.actionSelectAll,
+                                        style: TextStyle(
+                                          color: OrbitColors.accent,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                if (entries != null && entries.isNotEmpty)
-                                  _viewToggle(),
+                              ] else ...[
+                                SliverAppBar(
+                                  pinned: true,
+                                  automaticallyImplyLeading: false,
+                                  toolbarHeight: 60,
+                                  titleSpacing: 0,
+                                  backgroundColor:
+                                      OrbitColors.settingsBackground,
+                                  surfaceTintColor: Colors.transparent,
+                                  scrolledUnderElevation: 0,
+                                  leading: IconButton(
+                                    tooltip: l10n.actionBack,
+                                    icon: OrbitIcon(
+                                      OrbitGlyph.chevronLeft,
+                                      size: 26,
+                                      color: OrbitColors.textPrimary,
+                                    ),
+                                    onPressed: () =>
+                                        Navigator.of(context).maybePop(),
+                                  ),
+                                  title: ValueListenableBuilder<bool>(
+                                    valueListenable: _collapsed,
+                                    builder: (context, collapsed, _) {
+                                      if (!collapsed) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return Semantics(
+                                        header: true,
+                                        child: Text(
+                                          titleText,
+                                          key: const ValueKey('category-title'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: cleanTitleStyle(context),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                  actions: [
+                                    IconButton(
+                                      key: const ValueKey('category-search'),
+                                      tooltip: l10n.searchHint,
+                                      icon: OrbitIcon(
+                                        OrbitGlyph.search,
+                                        size: 24,
+                                        color: OrbitColors.textPrimary,
+                                      ),
+                                      onPressed: () {
+                                        HapticFeedback.selectionClick();
+                                        Navigator.of(context).push<NodeRow>(
+                                          OrbitPageRoute<NodeRow>(
+                                            builder: (_) =>
+                                                const SearchScreen(),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                    if (entries != null && entries.isNotEmpty)
+                                      _viewToggle(),
+                                  ],
+                                ),
                               ],
-                            ),
-                          ],
-                          ..._body(
-                            context,
-                            files,
-                            entries,
-                            groups,
-                            loadThumbnail,
-                            constraints.maxWidth,
+                              ..._body(
+                                context,
+                                entries,
+                                groups,
+                                loadThumbnail,
+                                loadThumbnailHandle,
+                                constraints.maxWidth,
+                              ),
+                              const SliverToBoxAdapter(
+                                child: SizedBox(height: 124),
+                              ),
+                            ],
                           ),
-                          const SliverToBoxAdapter(
-                            child: SizedBox(height: 124),
-                          ),
-                        ],
-                      ),
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -881,12 +1282,11 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
   }
 
   void _toggleSelectAll() {
-    final files = ref.read(_categoryFilesProvider(widget.filter)).valueOrNull;
-    if (files == null) return;
+    if (!_firstLoaded) return;
     final settings = ref.read(libraryViewProvider);
     final visible = sortCategoryEntries(
       [
-        for (final entry in files)
+        for (final entry in _entries)
           if (!_hiddenIds.contains(entry.row.id)) entry,
       ],
       settings,
@@ -903,10 +1303,9 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
   }
 
   List<CategoryFileEntry> _selectedEntries() {
-    final files = ref.read(_categoryFilesProvider(widget.filter)).valueOrNull;
-    if (files == null) return const [];
+    if (!_firstLoaded) return const [];
     return [
-      for (final entry in files)
+      for (final entry in _entries)
         if (_selected.contains(entry.row.id) &&
             !_hiddenIds.contains(entry.row.id))
           entry,
@@ -1196,14 +1595,14 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
 
   List<Widget> _body(
     BuildContext context,
-    AsyncValue<List<CategoryFileEntry>> files,
     List<CategoryFileEntry>? entries,
     List<CategoryDateGroup> groups,
     ThumbnailLoader loadThumbnail,
+    ThumbnailHandleLoader loadThumbnailHandle,
     double width,
   ) {
     final l10n = context.l10n;
-    if (files.hasError) {
+    if (_loadError) {
       return [
         SliverFillRemaining(
           hasScrollBody: false,
@@ -1214,8 +1613,21 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
             title: l10n.categoryLoadFailedTitle,
             body: l10n.categoryLoadFailedBody,
             primaryLabel: l10n.actionTryAgain,
-            onPrimary: () =>
-                ref.invalidate(_categoryFilesProvider(widget.filter)),
+            onPrimary: () {
+              setState(() {
+                _loadError = false;
+                _firstLoaded = false;
+                _entries = const [];
+                _hasMoreAfter = false;
+                _hasMoreBefore = false;
+                _loadingAfter = false;
+                _loadingBefore = false;
+                _jumped = false;
+                _suppressBeforeUntilScroll = false;
+                _windowGeneration++;
+              });
+              _subscribeFirstPage();
+            },
             secondaryLabel: l10n.categoryBackToLibrary,
             onSecondary: () => Navigator.of(context).maybePop(),
           ),
@@ -1246,7 +1658,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
     }
     return _grid
         ? _gridSlivers(context, groups, loadThumbnail, width)
-        : _listSlivers(context, groups, loadThumbnail);
+        : _listSlivers(context, groups, loadThumbnail, loadThumbnailHandle);
   }
 
   String _emptyTitle(AppLocalizations l10n) => switch (widget.filter) {
@@ -1319,6 +1731,10 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
             tileSize: tileSize,
             isVideo: matchesFileFilter(entry.row.name, FileFilter.videos),
             loadThumbnail: loadThumbnail,
+            loadThumbnailHandle:
+                ref.read(vaultServiceProvider).thumbnailHandleFor,
+            thumbnailFingerprint:
+                '${entry.row.kind}:${entry.row.name}:${entry.row.updatedPhysical}:${entry.row.updatedCounter}',
             heroTag: 'category-${entry.row.id}',
             onTap: () => _onEntryTap(entry),
             onLongPress: () => _enterSelection(entry.row),
@@ -1336,12 +1752,10 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
       _toggleSelected(entry.row);
       return;
     }
-    final files =
-        ref.read(_categoryFilesProvider(widget.filter)).valueOrNull ?? const [];
     final settings = ref.read(libraryViewProvider);
     final entries = sortCategoryEntries(
       [
-        for (final item in files)
+        for (final item in _entries)
           if (!_hiddenIds.contains(item.row.id)) item,
       ],
       settings,
@@ -1373,6 +1787,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
     BuildContext context,
     List<CategoryDateGroup> groups,
     ThumbnailLoader loadThumbnail,
+    ThumbnailHandleLoader loadThumbnailHandle,
   ) {
     return [
       for (final group in groups) ...[
@@ -1390,6 +1805,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
             context,
             group.entries[index],
             loadThumbnail,
+            loadThumbnailHandle,
           ),
         ),
       ],
@@ -1400,6 +1816,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
     BuildContext context,
     CategoryFileEntry entry,
     ThumbnailLoader loadThumbnail,
+    ThumbnailHandleLoader loadThumbnailHandle,
   ) {
     final row = entry.row;
     final selected = _selected.contains(row.id);
@@ -1411,6 +1828,8 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
       size: 44,
       borderRadius: OrbitRadii.small,
       loadThumbnail: loadThumbnail,
+      loadThumbnailHandle: loadThumbnailHandle,
+      thumbnailFingerprint: _thumbnailFingerprintOf(row),
     );
     if (isVideo) {
       thumb = Stack(

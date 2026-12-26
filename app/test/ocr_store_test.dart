@@ -90,7 +90,7 @@ void main() {
     raw.dispose();
 
     final migrated = OrbitDatabase(NativeDatabase(file));
-    expect(migrated.schemaVersion, 6);
+    expect(migrated.schemaVersion, 7);
     expect(
       (await migrated.childrenOf(null)).map((row) => row.name),
       ['scan.png'],
@@ -113,7 +113,7 @@ void main() {
     final version =
         check.select('PRAGMA user_version').single.values.first as int;
     check.dispose();
-    expect(version, 6);
+    expect(version, 7);
   });
 
   test('saveOcr and tags round trip, normalize, and cap', () async {
