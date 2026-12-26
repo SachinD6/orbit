@@ -100,7 +100,7 @@ void main() {
       expect(sheet.showDragHandle, isTrue);
       expect(sheet.elevation, 0);
       expect(sheet.modalElevation, 0);
-      expect(sheet.backgroundColor, OrbitColors.surfaceRaised);
+      expect(sheet.backgroundColor, OrbitColors.settingsBackground);
       expect(sheet.dragHandleColor, isNotNull);
       expect(sheet.dragHandleSize, const Size(36, 4));
       final sheetShape = sheet.shape! as RoundedRectangleBorder;
@@ -113,7 +113,7 @@ void main() {
       final dialogShape = theme.dialogTheme.shape! as RoundedRectangleBorder;
       expect(
         dialogShape.borderRadius,
-        BorderRadius.circular(OrbitRadii.dialog),
+        BorderRadius.circular(OrbitRadii.large),
       );
       expect(theme.dialogTheme.elevation, 0);
       expect(theme.snackBarTheme.behavior, SnackBarBehavior.floating);
@@ -121,7 +121,7 @@ void main() {
     }
   });
 
-  testWidgets('page route slides in and drops to zero duration when reduced',
+  testWidgets('page route slides in and uses short fade when reduced',
       (tester) async {
     addTearDown(() => setOrbitDarkMode(false));
     OrbitPageRoute<void>? route;
@@ -304,7 +304,7 @@ void main() {
     });
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('tab-recent')));
+    await openRecentTab(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(ValueKey('recent-file-$first')));
     await tester.pumpAndSettle();
@@ -375,8 +375,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('search-clear')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Recent searches'), findsOneWidget);
-    final chip = find.widgetWithText(ActionChip, 'notes');
+    expect(find.text('You might be looking for'), findsOneWidget);
+    final chip = find.text('notes');
     expect(chip, findsOneWidget);
     await tester.tap(chip);
     await tester.pumpAndSettle();

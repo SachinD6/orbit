@@ -57,7 +57,7 @@ void main() {
       (tester) async {
     await startUi(tester);
 
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await openSettingsTab(tester);
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('settings-trash')), findsOneWidget);
@@ -124,7 +124,7 @@ void main() {
       (tester) async {
     final store = InMemoryTelegramCredentialStore();
     await startUi(tester, telegramCredentialStore: store);
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await openSettingsTab(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
     await tester.pumpAndSettle();
@@ -190,7 +190,7 @@ void main() {
       backend: vaultBackendTelegram,
     );
     await startUi(tester, telegramCredentialStore: store);
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await openSettingsTab(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
     await tester.pumpAndSettle();
@@ -257,7 +257,7 @@ void main() {
         }),
       ],
     );
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await openSettingsTab(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
     await tester.pumpAndSettle();
@@ -332,7 +332,7 @@ void main() {
         }),
       ],
     );
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await openSettingsTab(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
     await tester.pumpAndSettle();
@@ -400,7 +400,7 @@ void main() {
         }),
       ],
     );
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await openSettingsTab(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
     await tester.pumpAndSettle();
@@ -434,7 +434,7 @@ void main() {
       (tester) async {
     final store = _DelayedBackendStore();
     await startUi(tester, telegramCredentialStore: store);
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await openSettingsTab(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
     await tester.pumpAndSettle();
@@ -475,7 +475,7 @@ void main() {
         }),
       ],
     );
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await openSettingsTab(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
     await tester.pumpAndSettle();
@@ -499,7 +499,7 @@ void main() {
       (tester) async {
     addTearDown(() => setOrbitDarkMode(false));
     final app = await startUi(tester);
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await openSettingsTab(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-appearance-nav')));
     await tester.pumpAndSettle();
@@ -514,7 +514,7 @@ void main() {
     final settingsContext = tester.element(find.byType(Scaffold).first);
     expect(Theme.of(settingsContext).brightness, Brightness.dark);
     expect(OrbitColors.settingsBackground, const Color(0xFF000000));
-    expect(OrbitColors.settingsCard, const Color(0xFF131417));
+    expect(OrbitColors.settingsCard, const Color(0xFF0D0E11));
     expect(OrbitColors.surfaceRaised, const Color(0xFF1D2026));
 
     await tester.tap(find.byKey(const ValueKey('theme-light')));
@@ -530,7 +530,7 @@ void main() {
   testWidgets('on-device OCR toggle defaults off and persists opt-in',
       (tester) async {
     final app = await startUi(tester);
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await openSettingsTab(tester);
     await tester.pumpAndSettle();
 
     final toggle = find.byKey(const ValueKey('settings-ocr-toggle'));
@@ -560,7 +560,7 @@ void main() {
   testWidgets('export asks for confirmation before choosing a folder',
       (tester) async {
     await startUi(tester);
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await openSettingsTab(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
     await tester.pumpAndSettle();
@@ -587,7 +587,7 @@ void main() {
   testWidgets('Resilient mode toggle defaults off and persists opt-in',
       (tester) async {
     final app = await startUi(tester);
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await openSettingsTab(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
     await tester.pumpAndSettle();
@@ -626,7 +626,7 @@ void main() {
       setOrbitDarkMode(false);
     });
     final app = await startUi(tester);
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await openSettingsTab(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-appearance-nav')));
     await tester.pumpAndSettle();
@@ -650,7 +650,7 @@ void main() {
 
   testWidgets('vault status hero opens storage screen', (tester) async {
     await startUi(tester);
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await openSettingsTab(tester);
     await tester.pumpAndSettle();
 
     final hero = find.byKey(const ValueKey('settings-vault-hero'));
@@ -663,7 +663,7 @@ void main() {
 
   testWidgets('Open Storage button opens storage screen', (tester) async {
     await startUi(tester);
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await openSettingsTab(tester);
     await tester.pumpAndSettle();
 
     final button = find.byKey(const ValueKey('settings-open-storage'));

@@ -81,7 +81,7 @@ Future<UiApp> _startUi(
 }
 
 Future<void> _openSettings(WidgetTester tester) async {
-  await tester.tap(find.byKey(const ValueKey('tab-settings')));
+  await openSettingsTab(tester);
   await tester.pumpAndSettle();
 }
 

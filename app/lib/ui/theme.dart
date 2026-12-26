@@ -56,6 +56,9 @@ SystemUiOverlayStyle orbitOverlayStyle({required bool dark}) {
   );
 }
 
+/// Samsung One UI basic interpolator: fast acceleration, gentle settle.
+const Curve orbitSamsungCurve = Cubic(0.22, 0.25, 0.0, 1.0);
+
 /// Full-width horizontal page slide used for every push and pop, matching
 /// Samsung One UI Settings: the incoming page slides in from the right edge
 /// on the emphasized decelerate curve while the page underneath parallaxes
@@ -405,9 +408,13 @@ ThemeData _buildOrbitTheme({required bool dark, Color? seed}) {
     iconTheme: IconThemeData(color: OrbitColors.textPrimary),
     // InkRipple, not InkSparkle: no fragment shader compile on low-end phones.
     splashFactory: InkRipple.splashFactory,
-    splashColor: OrbitColors.accent.withOpacity(0.08),
-    highlightColor: OrbitColors.accent.withOpacity(0.06),
-    hoverColor: OrbitColors.accent.withOpacity(0.04),
+    splashColor:
+        dark ? Colors.white.withOpacity(0.11) : Colors.black.withOpacity(0.075),
+    highlightColor: dark
+        ? Colors.white.withOpacity(0.065)
+        : Colors.black.withOpacity(0.045),
+    hoverColor:
+        dark ? Colors.white.withOpacity(0.045) : Colors.black.withOpacity(0.03),
     appBarTheme: AppBarTheme(
       backgroundColor: OrbitColors.background,
       foregroundColor: OrbitColors.textPrimary,
@@ -574,30 +581,31 @@ ThemeData _buildOrbitTheme({required bool dark, Color? seed}) {
       ),
     ),
     chipTheme: ChipThemeData(
-      backgroundColor: OrbitColors.surfaceRaised,
-      selectedColor: OrbitColors.accent,
-      disabledColor: OrbitColors.surface,
-      side: BorderSide(color: OrbitColors.hairline),
+      backgroundColor: OrbitColors.settingsCard,
+      selectedColor: OrbitColors.settingsCta,
+      disabledColor: OrbitColors.settingsWell,
+      side: BorderSide(color: OrbitColors.settingsCardBorder),
       shape: const StadiumBorder(),
       labelStyle: _type(
         fontSize: 13.5,
         height: 1.2,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w500,
       ).copyWith(
         color: WidgetStateColor.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? OrbitColors.onAccent
+              ? OrbitColors.settingsCtaForeground
               : OrbitColors.textPrimary,
         ),
       ),
       secondaryLabelStyle: _type(
         fontSize: 13.5,
         height: 1.2,
-        fontWeight: FontWeight.w700,
-        color: OrbitColors.onAccent,
+        fontWeight: FontWeight.w600,
+        color: OrbitColors.settingsCtaForeground,
       ),
+      deleteIconColor: OrbitColors.textSecondary,
       iconTheme: IconThemeData(size: 18, color: OrbitColors.textPrimary),
-      checkmarkColor: OrbitColors.onAccent,
+      checkmarkColor: OrbitColors.settingsCtaForeground,
       showCheckmark: false,
       labelPadding: const EdgeInsets.symmetric(horizontal: 4),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -635,23 +643,82 @@ ThemeData _buildOrbitTheme({required bool dark, Color? seed}) {
       ),
     ),
     popupMenuTheme: PopupMenuThemeData(
-      color: OrbitColors.surfaceRaised,
+      color: OrbitColors.settingsCard,
       surfaceTintColor: Colors.transparent,
-      elevation: 0,
+      elevation: 8,
+      shadowColor: Colors.black.withOpacity(0.32),
+      menuPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
       shape: RoundedRectangleBorder(
-        borderRadius:
-            const BorderRadius.all(Radius.circular(OrbitRadii.medium)),
-        side: BorderSide(color: OrbitColors.hairline),
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: OrbitColors.settingsCardBorder),
       ),
-      textStyle: _type(fontSize: 14.5, color: OrbitColors.textPrimary),
+      textStyle: _type(
+        fontSize: 15,
+        height: 1.25,
+        fontWeight: FontWeight.w500,
+        color: OrbitColors.textPrimary,
+      ),
+      labelTextStyle: WidgetStatePropertyAll(
+        _type(
+          fontSize: 15,
+          height: 1.25,
+          fontWeight: FontWeight.w500,
+          color: OrbitColors.textPrimary,
+        ),
+      ),
+    ),
+    menuTheme: MenuThemeData(
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(OrbitColors.settingsCard),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        shadowColor: WidgetStatePropertyAll(
+          Colors.black.withOpacity(0.32),
+        ),
+        elevation: const WidgetStatePropertyAll(8),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        ),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: OrbitColors.settingsCardBorder),
+          ),
+        ),
+      ),
+    ),
+    dropdownMenuTheme: DropdownMenuThemeData(
+      textStyle: _type(
+        fontSize: 15,
+        height: 1.25,
+        fontWeight: FontWeight.w500,
+        color: OrbitColors.textPrimary,
+      ),
+      menuStyle: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(OrbitColors.settingsCard),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        shadowColor: WidgetStatePropertyAll(
+          Colors.black.withOpacity(0.32),
+        ),
+        elevation: const WidgetStatePropertyAll(8),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        ),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: OrbitColors.settingsCardBorder),
+          ),
+        ),
+      ),
     ),
     dialogTheme: DialogTheme(
-      backgroundColor: OrbitColors.surfaceRaised,
+      backgroundColor: OrbitColors.settingsCard,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(OrbitRadii.dialog),
+        borderRadius: BorderRadius.circular(OrbitRadii.large),
+        side: BorderSide(color: OrbitColors.settingsCardBorder),
       ),
       titleTextStyle: _type(
         fontSize: 20,
@@ -668,19 +735,20 @@ ThemeData _buildOrbitTheme({required bool dark, Color? seed}) {
       actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
     ),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: OrbitColors.surfaceRaised,
-      modalBackgroundColor: OrbitColors.surfaceRaised,
+      backgroundColor: OrbitColors.settingsBackground,
+      modalBackgroundColor: OrbitColors.settingsBackground,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       modalElevation: 0,
       showDragHandle: true,
-      dragHandleColor: OrbitColors.textSecondary.withOpacity(0.44),
+      dragHandleColor: OrbitColors.textSecondary.withOpacity(0.35),
       dragHandleSize: const Size(36, 4),
       clipBehavior: Clip.antiAlias,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(
           top: Radius.circular(OrbitRadii.sheet),
         ),
+        side: BorderSide(color: OrbitColors.settingsCardBorder),
       ),
     ),
     snackBarTheme: SnackBarThemeData(

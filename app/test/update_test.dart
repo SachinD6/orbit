@@ -1095,7 +1095,7 @@ Orbit 0.29.3 makes first-run onboarding simpler.
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('update-banner')), findsNothing);
 
-      await tester.tap(find.byKey(const ValueKey('tab-settings')));
+      await openSettingsTab(tester);
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('settings-about-nav')),
@@ -1157,7 +1157,7 @@ Orbit 0.29.3 makes first-run onboarding simpler.
       await tester.pumpAndSettle();
       expect(service.checkCalls, 1);
 
-      await tester.tap(find.byKey(const ValueKey('tab-settings')));
+      await openSettingsTab(tester);
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('settings-about-nav')),

@@ -447,7 +447,7 @@ void main() {
     final app = await startUi(tester);
     final store = BackupRulesStore(app.db);
 
-    await tester.tap(find.byKey(const ValueKey('tab-settings')));
+    await openSettingsTab(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-backup-nav')));
     await tester.pumpAndSettle();
