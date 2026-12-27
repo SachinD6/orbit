@@ -34,7 +34,7 @@ typedef TelegramAuthFactory = TdlibAuth Function({
 typedef TelegramTransportFactory = TdlibTransport Function();
 
 /// Matches the app version declared in `app/pubspec.yaml`.
-const String orbitAppVersion = '0.33.0';
+const String orbitAppVersion = '0.33.1';
 
 /// Device model reported to TDLib during `setTdlibParameters`.
 String orbitTdlibDeviceModel() => switch (Platform.operatingSystem) {
