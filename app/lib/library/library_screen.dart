@@ -178,6 +178,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   final Set<String> _openingActionIds = {};
   Key? _selectionBusyKey;
   late final ThumbnailLoader _loadThumbnail;
+  late final Stream<String> _thumbnailUpdates;
 
   ScaffoldMessengerState get _messenger => _messengerKey.currentState!;
 
@@ -200,7 +201,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   @override
   void initState() {
     super.initState();
-    _loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
+    final vault = ref.read(vaultServiceProvider);
+    _loadThumbnail = vault.thumbnailEntryFor;
+    _thumbnailUpdates = vault.thumbnailUpdates;
     _folderTransition = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 320),
@@ -2726,6 +2729,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       name: row.name,
       size: size,
       loadThumbnail: _loadThumbnail,
+      thumbnailUpdates: _thumbnailUpdates,
     );
   }
 
@@ -3685,8 +3689,9 @@ class _RecentSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
-    final loadThumbnailHandle =
-        ref.read(vaultServiceProvider).thumbnailHandleFor;
+    final vault = ref.read(vaultServiceProvider);
+    final loadThumbnailHandle = vault.thumbnailHandleFor;
+    final thumbnailUpdates = vault.thumbnailUpdates;
     final files = ref.watch(recentFilesProvider);
     final hidden =
         ref.watch(nodeHiddenIdsProvider).valueOrNull ?? const <String>{};
@@ -3753,6 +3758,7 @@ class _RecentSection extends ConsumerWidget {
               rows: rows,
               loadThumbnail: loadThumbnail,
               loadThumbnailHandle: loadThumbnailHandle,
+              thumbnailUpdates: thumbnailUpdates,
               onOpenFile: onOpenFile,
             ),
           ),
@@ -3769,6 +3775,7 @@ Widget _buildRecentCard(
   required double cornerRadius,
   required ThumbnailLoader loadThumbnail,
   ThumbnailHandleLoader? loadThumbnailHandle,
+  Stream<String>? thumbnailUpdates,
   required void Function(NodeRow row, {String? heroTag}) onOpenFile,
   required Widget label,
 }) {
@@ -3801,6 +3808,7 @@ Widget _buildRecentCard(
               loadThumbnailHandle: loadThumbnailHandle,
               thumbnailFingerprint:
                   '${row.kind}:${row.name}:${row.updatedPhysical}:${row.updatedCounter}',
+              thumbnailUpdates: thumbnailUpdates,
               heroTag: 'home-recent-${row.id}',
             ),
           ),
@@ -3850,12 +3858,14 @@ class _RecentCarousel extends StatefulWidget {
     required this.rows,
     required this.loadThumbnail,
     this.loadThumbnailHandle,
+    this.thumbnailUpdates,
     required this.onOpenFile,
   });
 
   final List<NodeRow> rows;
   final ThumbnailLoader loadThumbnail;
   final ThumbnailHandleLoader? loadThumbnailHandle;
+  final Stream<String>? thumbnailUpdates;
   final void Function(NodeRow row, {String? heroTag}) onOpenFile;
 
   @override
@@ -3940,6 +3950,7 @@ class _RecentCarouselState extends State<_RecentCarousel> {
                         cornerRadius: maxRadius,
                         loadThumbnail: widget.loadThumbnail,
                         loadThumbnailHandle: widget.loadThumbnailHandle,
+                        thumbnailUpdates: widget.thumbnailUpdates,
                         onOpenFile: widget.onOpenFile,
                         label: _labelText(context, rows[i].name),
                       ),
@@ -3982,6 +3993,7 @@ class _RecentCarouselState extends State<_RecentCarousel> {
                 cornerRadius: maxRadius,
                 loadThumbnail: widget.loadThumbnail,
                 loadThumbnailHandle: widget.loadThumbnailHandle,
+                thumbnailUpdates: widget.thumbnailUpdates,
                 onOpenFile: widget.onOpenFile,
                 label: AnimatedBuilder(
                   animation: _controller,

@@ -1022,6 +1022,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
     final vault = ref.read(vaultServiceProvider);
     final loadThumbnail = vault.thumbnailEntryFor;
     final loadThumbnailHandle = vault.thumbnailHandleFor;
+    final thumbnailUpdates = vault.thumbnailUpdates;
     final entries = !_firstLoaded || _loadError
         ? null
         : sortCategoryEntries(
@@ -1261,6 +1262,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
                                 groups,
                                 loadThumbnail,
                                 loadThumbnailHandle,
+                                thumbnailUpdates,
                                 constraints.maxWidth,
                               ),
                               const SliverToBoxAdapter(
@@ -1599,6 +1601,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
     List<CategoryDateGroup> groups,
     ThumbnailLoader loadThumbnail,
     ThumbnailHandleLoader loadThumbnailHandle,
+    Stream<String> thumbnailUpdates,
     double width,
   ) {
     final l10n = context.l10n;
@@ -1657,8 +1660,21 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
       ];
     }
     return _grid
-        ? _gridSlivers(context, groups, loadThumbnail, width)
-        : _listSlivers(context, groups, loadThumbnail, loadThumbnailHandle);
+        ? _gridSlivers(
+            context,
+            groups,
+            loadThumbnail,
+            loadThumbnailHandle,
+            thumbnailUpdates,
+            width,
+          )
+        : _listSlivers(
+            context,
+            groups,
+            loadThumbnail,
+            loadThumbnailHandle,
+            thumbnailUpdates,
+          );
   }
 
   String _emptyTitle(AppLocalizations l10n) => switch (widget.filter) {
@@ -1687,6 +1703,8 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
     BuildContext context,
     List<CategoryDateGroup> groups,
     ThumbnailLoader loadThumbnail,
+    ThumbnailHandleLoader loadThumbnailHandle,
+    Stream<String> thumbnailUpdates,
     double width,
   ) {
     final columns = width >= 900
@@ -1701,7 +1719,15 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
     return [
       for (final group in groups) ...[
         _sectionHeader(context, group),
-        _gridSliver(group, columns, tileSize, spacing, loadThumbnail),
+        _gridSliver(
+          group,
+          columns,
+          tileSize,
+          spacing,
+          loadThumbnail,
+          loadThumbnailHandle,
+          thumbnailUpdates,
+        ),
       ],
     ];
   }
@@ -1712,6 +1738,8 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
     double tileSize,
     double spacing,
     ThumbnailLoader loadThumbnail,
+    ThumbnailHandleLoader loadThumbnailHandle,
+    Stream<String> thumbnailUpdates,
   ) {
     return SliverGrid(
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -1731,10 +1759,10 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
             tileSize: tileSize,
             isVideo: matchesFileFilter(entry.row.name, FileFilter.videos),
             loadThumbnail: loadThumbnail,
-            loadThumbnailHandle:
-                ref.read(vaultServiceProvider).thumbnailHandleFor,
+            loadThumbnailHandle: loadThumbnailHandle,
             thumbnailFingerprint:
                 '${entry.row.kind}:${entry.row.name}:${entry.row.updatedPhysical}:${entry.row.updatedCounter}',
+            thumbnailUpdates: thumbnailUpdates,
             heroTag: 'category-${entry.row.id}',
             onTap: () => _onEntryTap(entry),
             onLongPress: () => _enterSelection(entry.row),
@@ -1788,6 +1816,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
     List<CategoryDateGroup> groups,
     ThumbnailLoader loadThumbnail,
     ThumbnailHandleLoader loadThumbnailHandle,
+    Stream<String> thumbnailUpdates,
   ) {
     return [
       for (final group in groups) ...[
@@ -1806,6 +1835,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
             group.entries[index],
             loadThumbnail,
             loadThumbnailHandle,
+            thumbnailUpdates,
           ),
         ),
       ],
@@ -1817,6 +1847,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
     CategoryFileEntry entry,
     ThumbnailLoader loadThumbnail,
     ThumbnailHandleLoader loadThumbnailHandle,
+    Stream<String> thumbnailUpdates,
   ) {
     final row = entry.row;
     final selected = _selected.contains(row.id);
@@ -1830,6 +1861,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
       loadThumbnail: loadThumbnail,
       loadThumbnailHandle: loadThumbnailHandle,
       thumbnailFingerprint: _thumbnailFingerprintOf(row),
+      thumbnailUpdates: thumbnailUpdates,
     );
     if (isVideo) {
       thumb = Stack(

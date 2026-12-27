@@ -179,11 +179,25 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       // the route transition completes.
       _bytesFor(_entries[_currentIndex]);
     }
-    _bytes = !_galleryActive &&
+    final singleBytes = !_galleryActive &&
             mediaContentTypeFor(widget.name) == null &&
             !_isPdfName(widget.name)
         ? ref.read(vaultServiceProvider).readFileBytes(widget.nodeId)
         : null;
+    _bytes = singleBytes;
+    if (singleBytes != null && _isImage) {
+      final vault = ref.read(vaultServiceProvider);
+      unawaited(
+        singleBytes.then(
+          (bytes) => vault.warmThumbnailFromBytes(
+            nodeId: widget.nodeId,
+            name: widget.name,
+            bytes: bytes,
+          ),
+          onError: (Object _) {},
+        ),
+      );
+    }
     _transform = TransformationController();
     _zoomController = AnimationController(
       vsync: this,
@@ -741,11 +755,19 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       _bytesCache[entry.nodeId] = existing;
       return existing;
     }
-    final future = ref.read(vaultServiceProvider).readFileBytes(entry.nodeId);
+    final vault = ref.read(vaultServiceProvider);
+    final future = vault.readFileBytes(entry.nodeId);
     // Preloaded neighbours may fail before their page is built.
     future.ignore();
     _bytesCache[entry.nodeId] = future;
     unawaited(future.then((bytes) {
+      unawaited(
+        vault.warmThumbnailFromBytes(
+          nodeId: entry.nodeId,
+          name: entry.name,
+          bytes: bytes,
+        ),
+      );
       if (!mounted || !identical(_bytesCache[entry.nodeId], future)) return;
       final previous = _bytesCacheSizes[entry.nodeId];
       if (previous != null) _bytesCacheTotal -= previous;

@@ -187,10 +187,18 @@ class VaultService {
     peek: (nodeId, {fingerprint}) =>
         _thumbnailCache?.peek(nodeId, fingerprint: fingerprint),
     load: _loadThumbnailWithCancel,
-    maxQueued: 30,
+    maxQueued: 96,
     maxConcurrent: 4,
   );
+  final StreamController<String> _thumbnailUpdates =
+      StreamController<String>.broadcast();
   final Map<String, int> _thumbnailGenerations = <String, int>{};
+  int _activePlaybackStreams = 0;
+  final List<Completer<void>> _playbackIdleWaiters = <Completer<void>>[];
+
+  /// Emits a node id whenever a real thumbnail is newly stored or invalidated
+  /// after playback stops so visible tiles can refresh immediately.
+  Stream<String> get thumbnailUpdates => _thumbnailUpdates.stream;
   final int _metadataCompactionThreshold;
   final Random _random = Random.secure();
   final Set<String> _appliedOpIds = <String>{};
@@ -1104,8 +1112,10 @@ class VaultService {
   /// The bundled source for a member version, or null when the version is
   /// stored as a plain file.
   Future<BundledBlockSource?> _bundledSourceFor(
-    FileVersion memberVersion,
-  ) async {
+    FileVersion memberVersion, {
+    int downloadPriority = 1,
+    bool enableStreamingReadAhead = false,
+  }) async {
     final row = await _db.bundleEntryForVersion(memberVersion.id);
     if (row == null) return null;
     final bundle = await _db.bundleVersionWithParts(row.bundleId);
@@ -1126,6 +1136,8 @@ class VaultService {
         bundleOffset: row.bundleOffset,
         length: row.length,
       ),
+      downloadPriority: downloadPriority,
+      enableStreamingReadAhead: enableStreamingReadAhead,
     );
   }
 
@@ -1911,7 +1923,34 @@ class VaultService {
 
   /// Serves one live file over a loopback range server. The player seeks by
   /// requesting byte ranges, and only overlapping blocks are decrypted.
-  Future<MediaStreamHandle> openMediaStream(String nodeId) async {
+  Future<MediaStreamHandle> openMediaStream(String nodeId) =>
+      _openMediaStreamInternal(
+        nodeId,
+        isForegroundPlayback: true,
+        downloadPriority: 32,
+        enableStreamingReadAhead: true,
+        initialChunkBytes: importBlockSize,
+        cacheBlocks: 64,
+      );
+
+  Future<MediaStreamHandle> _openThumbnailStream(String nodeId) =>
+      _openMediaStreamInternal(
+        nodeId,
+        isForegroundPlayback: false,
+        downloadPriority: 4,
+        enableStreamingReadAhead: false,
+        initialChunkBytes: null,
+        cacheBlocks: 16,
+      );
+
+  Future<MediaStreamHandle> _openMediaStreamInternal(
+    String nodeId, {
+    required bool isForegroundPlayback,
+    required int downloadPriority,
+    required bool enableStreamingReadAhead,
+    required int? initialChunkBytes,
+    required int cacheBlocks,
+  }) async {
     final node = await _nodeById(nodeId);
     final contentType = node == null ? null : mediaContentTypeFor(node.name);
     if (contentType == null) {
@@ -1925,34 +1964,65 @@ class VaultService {
       contentTypeOverrides: <String, String>{
         entry.version.id: contentType,
       },
+      initialStreamChunkBytes: initialChunkBytes,
+      streamChunkBytes: 1024 * 1024,
     );
     try {
       await server.start();
-      final bundled = await _bundledSourceFor(entry.version);
+      final bundled = await _bundledSourceFor(
+        entry.version,
+        downloadPriority: downloadPriority,
+        enableStreamingReadAhead: enableStreamingReadAhead,
+      );
       final fileKey = unwrapFileKey(
         _session.filewrapKey,
         entry.version.wrappedFileKey,
       );
-      server.registerVersion(
-        entry.version,
-        bundled ??
-            (_isPendingUploadParts(entry.parts)
-                ? _localSourceFor(entry, fileKey)
-                : GatewayBlockSource(
-                    parts: entry.parts,
-                    version: entry.version,
-                    fileKey: fileKey,
-                    gateway: _gateway,
-                    decryptRun: _decryptCipherRun,
-                  )),
-      );
+      final BlockSource source = bundled ??
+          (_isPendingUploadParts(entry.parts)
+              ? _localSourceFor(entry, fileKey, cacheBlocks: cacheBlocks)
+              : GatewayBlockSource(
+                  parts: entry.parts,
+                  version: entry.version,
+                  fileKey: fileKey,
+                  gateway: _gateway,
+                  cacheBlocks: cacheBlocks,
+                  decryptRun: _decryptCipherRun,
+                  downloadPriority: downloadPriority,
+                  enableStreamingReadAhead: enableStreamingReadAhead,
+                ));
+      server.registerVersion(entry.version, source);
       final versionId = entry.version.id;
+      if (isForegroundPlayback) {
+        _activePlaybackStreams++;
+      }
+      var stopped = false;
       return MediaStreamHandle(
         url: server.streamUrl(versionId),
         contentType: contentType,
         stop: () async {
+          if (stopped) return;
+          stopped = true;
           server.unregisterVersion(versionId);
           await server.stop();
+          if (source is StreamingBlockSource) {
+            await (source as StreamingBlockSource).releaseResources();
+          }
+          if (isForegroundPlayback) {
+            if (_activePlaybackStreams > 0) _activePlaybackStreams--;
+            if (_activePlaybackStreams == 0 &&
+                _playbackIdleWaiters.isNotEmpty) {
+              final waiters = _playbackIdleWaiters.toList(growable: false);
+              _playbackIdleWaiters.clear();
+              for (final waiter in waiters) {
+                if (!waiter.isCompleted) waiter.complete();
+              }
+            }
+            if (_thumbnailCache?.peek(nodeId) == null) {
+              _thumbnailGenerator.invalidateNode(nodeId);
+              _emitThumbnailUpdate(nodeId);
+            }
+          }
         },
       );
     } on Object {
@@ -1965,12 +2035,72 @@ class VaultService {
     }
   }
 
+  void _emitThumbnailUpdate(String nodeId) {
+    if (!_thumbnailUpdates.isClosed) {
+      _thumbnailUpdates.add(nodeId);
+    }
+  }
+
+  Future<void> _waitForPlaybackIdle(bool Function()? isCancelled) async {
+    while (_activePlaybackStreams > 0) {
+      if (isCancelled?.call() == true) return;
+      final waiter = Completer<void>();
+      _playbackIdleWaiters.add(waiter);
+      await Future.any<void>([
+        waiter.future,
+        Future<void>.delayed(const Duration(milliseconds: 100)),
+      ]);
+      _playbackIdleWaiters.remove(waiter);
+    }
+  }
+
+  /// Warms RAM and disk thumbnail cache directly from already-decrypted image
+  /// bytes (for example after opening an image in the viewer).
+  Future<void> warmThumbnailFromBytes({
+    required String nodeId,
+    required String name,
+    required Uint8List bytes,
+  }) async {
+    final cache = _thumbnailCache;
+    if (cache == null || !isThumbnailImageName(name)) return;
+    if (bytes.isEmpty || bytes.length > maxThumbnailSourceBytes) return;
+    final existing = cache.peek(nodeId);
+    if (existing != null && !existing.isFallback) return;
+    final generation = _thumbnailGenerations[nodeId] ?? 0;
+    try {
+      final entry = await _thumbnailGenerator.generateFromPlaintextBytes(
+        name: name,
+        bytes: bytes,
+      );
+      if (entry == null || (_thumbnailGenerations[nodeId] ?? 0) != generation) {
+        return;
+      }
+      final node = await _db.nodeById(nodeId);
+      if (node == null || (_thumbnailGenerations[nodeId] ?? 0) != generation) {
+        return;
+      }
+      final fingerprint =
+          '${node.kind}:${node.name}:${node.updatedPhysical}:${node.updatedCounter}';
+      _thumbnailGenerator.invalidateNode(nodeId);
+      await cache.put(
+        nodeId,
+        entry.jpegBytes,
+        entry.color,
+        fingerprint: fingerprint,
+        cacheInMemory: true,
+      );
+      _emitThumbnailUpdate(nodeId);
+    } on Object {
+      // Warming is best effort; viewing never fails because of a thumbnail.
+    }
+  }
+
   Future<Uint8List> readFileBytes(String nodeId) async {
     final entry = await _currentVersion(nodeId);
     if (entry == null) {
       throw const VaultServiceException('This file has no stored content.');
     }
-    return _readVersionBytes(entry);
+    return _readVersionBytes(entry, downloadPriority: 24);
   }
 
   /// Synchronous RAM-only peek for [nodeId]. Returns `null` on a miss
@@ -2045,16 +2175,28 @@ class VaultService {
           (_thumbnailGenerations[nodeId] ?? 0) != generation) {
         return null;
       }
+      if (_activePlaybackStreams > 0 && _gateway is StreamingDownloadGateway) {
+        await _waitForPlaybackIdle(isCancelled);
+        if (isCancelled?.call() == true ||
+            (_thumbnailGenerations[nodeId] ?? 0) != generation) {
+          return null;
+        }
+      }
       final request = ThumbnailRequest(
         nodeId: nodeId,
         name: node.name,
         versionId: current.version.id,
         size: current.version.size,
+        isCancelled: isCancelled,
         readBytes: () => current.parts.isEmpty
             ? readFileBytes(nodeId)
-            : _readVersionBytes(current),
+            : _readVersionBytes(
+                current,
+                downloadPriority: 4,
+                isCancelled: isCancelled,
+              ),
         openStream: () async {
-          final handle = await openMediaStream(nodeId);
+          final handle = await _openThumbnailStream(nodeId);
           return ThumbnailMediaStream(url: handle.url, stop: handle.stop);
         },
       );
@@ -2068,16 +2210,19 @@ class VaultService {
           (_thumbnailGenerations[nodeId] ?? 0) != generation) {
         return null;
       }
-      try {
-        await cache.put(
-          nodeId,
-          entry.jpegBytes,
-          entry.color,
-          fingerprint: nodeFingerprint,
-          cacheInMemory: true,
-        );
-      } on Object {
-        // A cache write failure should still show the generated thumbnail.
+      if (!entry.isFallback) {
+        try {
+          await cache.put(
+            nodeId,
+            entry.jpegBytes,
+            entry.color,
+            fingerprint: nodeFingerprint,
+            cacheInMemory: true,
+          );
+          _emitThumbnailUpdate(nodeId);
+        } on Object {
+          // A cache write failure should still show the generated thumbnail.
+        }
       }
       return entry;
     } on Object {
@@ -2085,10 +2230,21 @@ class VaultService {
     }
   }
 
-  Future<Uint8List> _readVersionBytes(VersionWithParts entry) async {
-    final bundled = await _bundledSourceFor(entry.version);
+  Future<Uint8List> _readVersionBytes(
+    VersionWithParts entry, {
+    int downloadPriority = 1,
+    bool Function()? isCancelled,
+  }) async {
+    final bundled = await _bundledSourceFor(
+      entry.version,
+      downloadPriority: downloadPriority,
+    );
     if (bundled != null) {
-      return bundled.readPlaintextRange(0, bundled.plainSize);
+      return bundled.readPlaintextRangeStreaming(
+        0,
+        bundled.plainSize,
+        isCancelled: isCancelled,
+      );
     }
     final fileKey = unwrapFileKey(
       _session.filewrapKey,
@@ -2103,6 +2259,8 @@ class VaultService {
       version: entry.version,
       fileKey: fileKey,
       gateway: _gateway,
+      downloadPriority: downloadPriority,
+      isCancelled: isCancelled,
     );
   }
 

@@ -19,10 +19,18 @@ bool isThumbnailImageName(String name) =>
 /// One decrypted thumbnail. [color] is three RGB bytes used as the
 /// placeholder behind the image while it decodes.
 class ThumbnailEntry {
-  ThumbnailEntry({required this.color, required this.jpegBytes});
+  ThumbnailEntry({
+    required this.color,
+    required this.jpegBytes,
+    this.isFallback = false,
+  });
 
   final List<int> color;
   final Uint8List jpegBytes;
+
+  /// True when this entry is a synthetic fallback cover generated after a
+  /// transient failure or size cap rather than a real decoded thumbnail.
+  final bool isFallback;
   double? _aspectRatio;
 
   List<int> get averageColorRgb => color;

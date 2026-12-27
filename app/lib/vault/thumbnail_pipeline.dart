@@ -17,8 +17,14 @@ class ThumbnailLoadHandle {
   final Future<ThumbnailEntry?> future;
   final void Function()? _onCancel;
   bool _cancelled = false;
+  bool _wasDropped = false;
 
   bool get isCancelled => _cancelled;
+  bool get wasDropped => _wasDropped;
+
+  void _markDropped() {
+    _wasDropped = true;
+  }
 
   void cancel() {
     if (_cancelled) return;
@@ -121,6 +127,7 @@ class ThumbnailPipeline {
         _entriesByNode.remove(nodeId);
       }
       _droppedCount++;
+      entry.markDropped();
       entry.completeAll(null);
       return handle;
     }
@@ -133,6 +140,7 @@ class ThumbnailPipeline {
         _entriesByNode.remove(evicted.nodeId);
       }
       _droppedCount++;
+      evicted.markDropped();
       evicted.completeAll(null);
     }
     _pump();
@@ -176,18 +184,22 @@ class ThumbnailPipeline {
 
   ThumbnailLoadHandle _attachWaiter(_PipelineEntry entry) {
     final completer = Completer<ThumbnailEntry?>();
-    entry.waiters.add(completer);
-    return ThumbnailLoadHandle._(
+    final handle = ThumbnailLoadHandle._(
       completer.future,
       () => _cancelWaiter(entry, completer),
     );
+    entry.waiters.add((completer: completer, handle: handle));
+    return handle;
   }
 
   void _cancelWaiter(
     _PipelineEntry entry,
     Completer<ThumbnailEntry?> completer,
   ) {
-    final removed = entry.waiters.remove(completer);
+    final before = entry.waiters.length;
+    entry.waiters
+        .removeWhere((waiter) => identical(waiter.completer, completer));
+    final removed = entry.waiters.length != before;
     if (!completer.isCompleted) {
       completer.complete(null);
     }
@@ -269,20 +281,30 @@ class _PipelineEntry {
 
   final String nodeId;
   final String? fingerprint;
-  final List<Completer<ThumbnailEntry?>> waiters =
-      <Completer<ThumbnailEntry?>>[];
+  final List<
+          ({Completer<ThumbnailEntry?> completer, ThumbnailLoadHandle handle})>
+      waiters = <({
+    Completer<ThumbnailEntry?> completer,
+    ThumbnailLoadHandle handle,
+  })>[];
   bool started = false;
   bool cancelled = false;
   bool invalidated = false;
   bool removed = false;
 
+  void markDropped() {
+    for (final waiter in waiters) {
+      waiter.handle._markDropped();
+    }
+  }
+
   void completeAll(ThumbnailEntry? value) {
     if (waiters.isEmpty) return;
     final snapshot = waiters.toList(growable: false);
     waiters.clear();
-    for (final completer in snapshot) {
-      if (!completer.isCompleted) {
-        completer.complete(value);
+    for (final waiter in snapshot) {
+      if (!waiter.completer.isCompleted) {
+        waiter.completer.complete(value);
       }
     }
   }
@@ -291,9 +313,9 @@ class _PipelineEntry {
     if (waiters.isEmpty) return;
     final snapshot = waiters.toList(growable: false);
     waiters.clear();
-    for (final completer in snapshot) {
-      if (!completer.isCompleted) {
-        completer.completeError(error, stackTrace);
+    for (final waiter in snapshot) {
+      if (!waiter.completer.isCompleted) {
+        waiter.completer.completeError(error, stackTrace);
       }
     }
   }

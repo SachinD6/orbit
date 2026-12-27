@@ -59,7 +59,8 @@ class TdlibSentDocument {
 /// Production [TelegramGateway] over TDLib. Telegram holds ciphertext only;
 /// captions carry encrypted [PartHeader]s. Only remote file ids, unique ids,
 /// chat ids, and message ids are treated as durable references.
-class TdlibGateway implements TelegramGateway, PartDeletionGateway {
+class TdlibGateway
+    implements TelegramGateway, PartDeletionGateway, StreamingDownloadGateway {
   TdlibGateway({
     required UpdateRouter router,
     required String vaultId,
@@ -118,7 +119,8 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
   final int _historyMaxMessages;
   final Random _random = Random.secure();
   final Map<String, int> _localIdByRemoteId = {};
-  final Map<int, int> _activeDownloadsByLocalId = {};
+  final TdlibDownloadCoordinator _downloadCoordinator =
+      TdlibDownloadCoordinator();
 
   String? _vaultChatId;
   int? _captionLengthMaxCache;
@@ -474,23 +476,127 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
     String remoteFileId,
     int offset,
     int limit,
-  ) async {
+  ) =>
+      downloadRangeWithOptions(remoteFileId, offset, limit);
+
+  @override
+  Future<Uint8List> downloadRangeWithOptions(
+    String remoteFileId,
+    int offset,
+    int limit, {
+    DownloadRangeOptions options = const DownloadRangeOptions(),
+  }) async {
     if (offset < 0 || limit < 0) {
       throw const GatewayFailure('negative download range');
     }
     if (limit == 0) return Uint8List(0);
     return _runRead(() async {
-      final localId = await _resolveLocalId(remoteFileId);
-      return downloadTdlibRange(
-        router: _router,
-        localFileId: localId,
-        offset: offset,
-        limit: limit,
-        timeout: _downloadTimeout,
-        pollInterval: _pollInterval,
-        activeDownloadsByLocalId: _activeDownloadsByLocalId,
-      );
+      var localId = await _resolveLocalId(remoteFileId);
+      try {
+        return await downloadTdlibRange(
+          router: _router,
+          localFileId: localId,
+          offset: offset,
+          limit: limit,
+          timeout: _downloadTimeout,
+          pollInterval: _pollInterval,
+          priority: options.priority,
+          readAheadBytes: options.readAheadBytes,
+          keepWarm: options.keepWarm,
+          expectedSize: options.partSize,
+          isCancelled: options.isCancelled,
+          coordinator: _downloadCoordinator,
+        );
+      } on FloodWaitException {
+        rethrow;
+      } on _TdlibDownloadCancelledException {
+        throw const GatewayFailure('download cancelled');
+      } on Object catch (error) {
+        final canRefresh =
+            error is _TdlibDownloadAbortedException || error is GatewayFailure;
+        final chatId = options.chatId;
+        final messageId = options.messageId;
+        if (!canRefresh ||
+            options.isCancelled?.call() == true ||
+            chatId == null ||
+            messageId == null ||
+            messageId <= 0) {
+          if (error is _TdlibDownloadAbortedException) {
+            throw const GatewayFailure('download aborted by tdlib');
+          }
+          rethrow;
+        }
+        final refreshedId = await _refreshLocalIdFromMessage(
+          chatId: chatId,
+          messageId: messageId,
+          remoteFileId: remoteFileId,
+        );
+        if (refreshedId == null || refreshedId == 0) {
+          if (error is _TdlibDownloadAbortedException) {
+            throw const GatewayFailure('download aborted by tdlib');
+          }
+          rethrow;
+        }
+        localId = refreshedId;
+        try {
+          return await downloadTdlibRange(
+            router: _router,
+            localFileId: localId,
+            offset: offset,
+            limit: limit,
+            timeout: _downloadTimeout,
+            pollInterval: _pollInterval,
+            priority: options.priority,
+            readAheadBytes: options.readAheadBytes,
+            keepWarm: options.keepWarm,
+            expectedSize: options.partSize,
+            isCancelled: options.isCancelled,
+            coordinator: _downloadCoordinator,
+          );
+        } on _TdlibDownloadCancelledException {
+          throw const GatewayFailure('download cancelled');
+        } on _TdlibDownloadAbortedException {
+          throw const GatewayFailure('download aborted by tdlib');
+        }
+      }
     });
+  }
+
+  @override
+  Future<void> cancelDownload(String remoteFileId) async {
+    final localId = _localIdByRemoteId[remoteFileId];
+    if (localId == null || localId == 0) return;
+    if (_downloadCoordinator.hasActive(localId)) return;
+    await _cancelIfActive(_router, localId);
+  }
+
+  Future<int?> _refreshLocalIdFromMessage({
+    required String chatId,
+    required int messageId,
+    required String remoteFileId,
+  }) async {
+    final parsedChatId = int.tryParse(chatId);
+    if (parsedChatId == null || parsedChatId == 0) return null;
+    try {
+      final response = await _router.sendRequest({
+        '@type': 'getMessage',
+        'chat_id': parsedChatId,
+        'message_id': messageId,
+      });
+      final document = tdlibMessageDocument(response);
+      final freshId = tdlibAsInt(document?['id']);
+      if (freshId == 0) return null;
+      _localIdByRemoteId.remove(remoteFileId);
+      _localIdByRemoteId[remoteFileId] = freshId;
+      while (_localIdByRemoteId.length > _maxLocalIdCacheEntries) {
+        _localIdByRemoteId.remove(_localIdByRemoteId.keys.first);
+      }
+      return freshId;
+    } on FloodWaitException {
+      rethrow;
+    } on Object {
+      return null;
+    }
   }
 
   Future<int> _resolveLocalId(String remoteFileId) async {
@@ -824,6 +930,156 @@ TdlibSentDocument _mergeProgress(
   );
 }
 
+class _TdlibDownloadAbortedException implements Exception {
+  const _TdlibDownloadAbortedException();
+}
+
+class _TdlibDownloadCancelledException implements Exception {
+  const _TdlibDownloadCancelledException();
+}
+
+/// Coordinates concurrent ranged downloads sharing one TDLib local file id so
+/// same-priority requests never thrash `downloadFile` offsets and higher
+/// priority playback preempts background thumbnails cleanly.
+class TdlibDownloadCoordinator {
+  final Map<int, List<_ActiveRangeDownload>> _entriesByLocalId = {};
+  int _nextId = 0;
+  int _generation = 0;
+
+  int get generation => _generation;
+
+  bool hasActive(int localFileId) {
+    final entries = _entriesByLocalId[localFileId];
+    return entries != null && entries.isNotEmpty;
+  }
+
+  _ActiveRangeDownload _register({
+    required int localFileId,
+    required int offset,
+    required int limit,
+    required int downloadLimit,
+    required int priority,
+  }) {
+    final entry = _ActiveRangeDownload(
+      id: ++_nextId,
+      offset: offset,
+      limit: limit,
+      downloadLimit: downloadLimit,
+      priority: priority,
+    );
+    _entriesByLocalId.putIfAbsent(localFileId, () => []).add(entry);
+    _generation++;
+    return entry;
+  }
+
+  void _bumpGeneration() {
+    _generation++;
+  }
+
+  List<_ActiveRangeDownload> _entriesFor(int localFileId) =>
+      _entriesByLocalId[localFileId] ?? const <_ActiveRangeDownload>[];
+
+  bool _hasHigherPriorityActive(int localFileId, int priority) {
+    final entries = _entriesByLocalId[localFileId];
+    if (entries == null) return false;
+    for (final entry in entries) {
+      if (entry.priority > priority) return true;
+    }
+    return false;
+  }
+
+  _ActiveRangeDownload? _cursorOwner(
+    int localFileId,
+    int? cursorOffset, {
+    _ActiveRangeDownload? exclude,
+  }) {
+    if (cursorOffset == null) return null;
+    final entries = _entriesByLocalId[localFileId];
+    if (entries == null) return null;
+    _ActiveRangeDownload? best;
+    for (final entry in entries) {
+      if (identical(entry, exclude)) continue;
+      if (entry.offset != cursorOffset) continue;
+      if (best == null ||
+          entry.priority > best.priority ||
+          (entry.priority == best.priority && entry.id < best.id)) {
+        best = entry;
+      }
+    }
+    return best;
+  }
+
+  _ActiveRangeDownload? _preferredWaiter(int localFileId) {
+    final entries = _entriesByLocalId[localFileId];
+    if (entries == null || entries.isEmpty) return null;
+    _ActiveRangeDownload? best;
+    for (final entry in entries) {
+      if (best == null ||
+          entry.priority > best.priority ||
+          (entry.priority == best.priority && entry.id < best.id)) {
+        best = entry;
+      }
+    }
+    return best;
+  }
+
+  void _wakeOthers(int localFileId, {_ActiveRangeDownload? exclude}) {
+    final entries = _entriesByLocalId[localFileId];
+    if (entries == null) return;
+    for (final entry in entries) {
+      if (!identical(entry, exclude)) entry.wake();
+    }
+  }
+
+  bool _unregister(int localFileId, _ActiveRangeDownload entry) {
+    final entries = _entriesByLocalId[localFileId];
+    if (entries == null) return true;
+    entries.remove(entry);
+    _generation++;
+    if (entries.isEmpty) {
+      _entriesByLocalId.remove(localFileId);
+      return true;
+    }
+    for (final remaining in entries) {
+      remaining.wake();
+    }
+    return false;
+  }
+}
+
+class _ActiveRangeDownload {
+  _ActiveRangeDownload({
+    required this.id,
+    required this.offset,
+    required this.limit,
+    required this.downloadLimit,
+    required this.priority,
+  });
+
+  final int id;
+  final int offset;
+  final int limit;
+  final int downloadLimit;
+  final int priority;
+  Completer<void>? _waiter;
+
+  Future<void> waitSignal() {
+    final existing = _waiter;
+    if (existing != null && !existing.isCompleted) return existing.future;
+    final created = Completer<void>();
+    _waiter = created;
+    return created.future;
+  }
+
+  void wake() {
+    final waiter = _waiter;
+    _waiter = null;
+    if (waiter != null && !waiter.isCompleted) {
+      waiter.complete();
+    }
+  }
+}
+
 /// Downloads one range of a local file through [UpdateRouter], waits for the
 /// downloaded prefix, reads the part, and verifies the exact byte length.
 Future<Uint8List> downloadTdlibRange({
@@ -834,48 +1090,134 @@ Future<Uint8List> downloadTdlibRange({
   int? expectedSize,
   Duration timeout = const Duration(seconds: 60),
   Duration pollInterval = const Duration(milliseconds: 40),
+  int priority = 1,
+  int readAheadBytes = 0,
+  bool keepWarm = false,
+  bool Function()? isCancelled,
   Map<int, int>? activeDownloadsByLocalId,
+  TdlibDownloadCoordinator? coordinator,
 }) async {
-  if (activeDownloadsByLocalId != null) {
+  if (isCancelled?.call() == true) {
+    throw const _TdlibDownloadCancelledException();
+  }
+  final clampedPriority = priority.clamp(1, 32).toInt();
+  final effectiveDownloadLimit = _effectiveDownloadLimit(
+    offset: offset,
+    limit: limit,
+    readAheadBytes: readAheadBytes,
+    expectedSize: expectedSize,
+  );
+  final activeCoordinator = coordinator;
+  _ActiveRangeDownload? self;
+  if (activeCoordinator != null) {
+    self = activeCoordinator._register(
+      localFileId: localFileId,
+      offset: offset,
+      limit: limit,
+      downloadLimit: effectiveDownloadLimit,
+      priority: clampedPriority,
+    );
+  } else if (activeDownloadsByLocalId != null) {
     activeDownloadsByLocalId[localFileId] =
         (activeDownloadsByLocalId[localFileId] ?? 0) + 1;
   }
+
+  var succeeded = false;
+  var cancelled = false;
+  var issuedDownload = false;
+  var lastIssuedGeneration = -1;
   try {
-    await router.sendRequest({
-      '@type': 'downloadFile',
-      'file_id': localFileId,
-      'priority': 1,
-      'offset': offset,
-      'limit': limit,
-      'synchronous': false,
-    });
-    await _waitForPrefix(
-      router,
-      localFileId,
-      offset,
-      limit,
-      expectedSize,
-      timeout,
-      pollInterval,
-      activeDownloadsByLocalId,
-    );
-    return await _readExactPart(
-        router, localFileId, offset, limit, expectedSize);
+    // Fast path: reuse already downloaded local bytes without issuing a new
+    // downloadFile request while still keeping this reader refcounted.
+    final cached = router.fileProgressFor(localFileId);
+    final needed = _neededPrefix(cached, limit, expectedSize);
+    final fastPathHit = cached != null &&
+        (cached.isDownloadingCompleted || keepWarm) &&
+        _progressCovers(cached, offset, needed, limit);
+    if (!fastPathHit) {
+      final deferredForHigherPriority = activeCoordinator != null &&
+          activeCoordinator._hasHigherPriorityActive(
+              localFileId, clampedPriority);
+      if (!deferredForHigherPriority) {
+        await router.sendRequest({
+          '@type': 'downloadFile',
+          'file_id': localFileId,
+          'priority': clampedPriority,
+          'offset': offset,
+          'limit': effectiveDownloadLimit,
+          'synchronous': false,
+        });
+        issuedDownload = true;
+        if (activeCoordinator != null) {
+          activeCoordinator._bumpGeneration();
+          lastIssuedGeneration = activeCoordinator.generation;
+          if (clampedPriority > 1) {
+            activeCoordinator._wakeOthers(localFileId, exclude: self);
+          }
+        }
+      }
+      await _waitForPrefix(
+        router,
+        localFileId,
+        offset,
+        limit,
+        effectiveDownloadLimit,
+        clampedPriority,
+        expectedSize,
+        timeout,
+        pollInterval,
+        activeDownloadsByLocalId,
+        coordinator: activeCoordinator,
+        self: self,
+        isCancelled: isCancelled,
+        issuedInitially: issuedDownload,
+        initialIssuedGeneration: lastIssuedGeneration,
+      );
+    }
+    if (isCancelled?.call() == true) {
+      cancelled = true;
+      throw const _TdlibDownloadCancelledException();
+    }
+    final bytes =
+        await _readExactPart(router, localFileId, offset, limit, expectedSize);
+    succeeded = true;
+    return bytes;
+  } on _TdlibDownloadCancelledException {
+    cancelled = true;
+    rethrow;
   } finally {
-    var shouldCancel = true;
-    if (activeDownloadsByLocalId != null) {
+    var isLast = true;
+    if (activeCoordinator != null && self != null) {
+      isLast = activeCoordinator._unregister(localFileId, self);
+    } else if (activeDownloadsByLocalId != null) {
       final remaining = (activeDownloadsByLocalId[localFileId] ?? 1) - 1;
       if (remaining <= 0) {
         activeDownloadsByLocalId.remove(localFileId);
       } else {
         activeDownloadsByLocalId[localFileId] = remaining;
-        shouldCancel = false;
+        isLast = false;
       }
     }
+    final shouldCancel = isLast && (!keepWarm || !succeeded || cancelled);
     if (shouldCancel) {
       await _cancelIfActive(router, localFileId);
     }
   }
+}
+
+int _effectiveDownloadLimit({
+  required int offset,
+  required int limit,
+  required int readAheadBytes,
+  required int? expectedSize,
+}) {
+  if (limit <= 0 || readAheadBytes <= limit) return limit;
+  var desired = readAheadBytes;
+  if (expectedSize != null && expectedSize > offset) {
+    final remaining = expectedSize - offset;
+    if (desired > remaining) desired = remaining;
+  }
+  return desired > limit ? desired : limit;
 }
 
 Future<void> _waitForPrefix(
@@ -883,19 +1225,31 @@ Future<void> _waitForPrefix(
   int localId,
   int offset,
   int limit,
+  int downloadLimit,
+  int priority,
   int? expectedSize,
   Duration timeout,
   Duration pollInterval,
-  Map<int, int>? activeDownloadsByLocalId,
-) async {
+  Map<int, int>? activeDownloadsByLocalId, {
+  TdlibDownloadCoordinator? coordinator,
+  _ActiveRangeDownload? self,
+  bool Function()? isCancelled,
+  bool issuedInitially = true,
+  int initialIssuedGeneration = -1,
+}) async {
   final start = DateTime.now();
   final maxTotal =
       timeout < const Duration(seconds: 5) ? timeout * 8 : timeout * 16;
   final hardDeadline = start.add(maxTotal);
   var inactivityDeadline = start.add(timeout);
   var highestPrefix = 0;
-  var sawConcurrent = (activeDownloadsByLocalId?[localId] ?? 1) > 1;
-  var reissued = false;
+  var sawConcurrent = coordinator != null
+      ? coordinator._entriesFor(localId).length > 1
+      : (activeDownloadsByLocalId?[localId] ?? 1) > 1;
+  var issuedDownload = issuedInitially;
+  var lastIssuedGeneration = initialIssuedGeneration;
+  final initialProgress = router.fileProgressFor(localId);
+  var sawDownloadingActive = initialProgress?.isDownloadingActive == true;
 
   void resetInactivityDeadline() {
     final refreshed = DateTime.now().add(timeout);
@@ -915,31 +1269,110 @@ Future<void> _waitForPrefix(
     if (progress.isDownloadingCompleted) {
       return _neededPrefix(progress, limit, expectedSize);
     }
-    if (progress.downloadOffset == offset) {
-      return progress.downloadedPrefixSize;
+    if (limit > 0 &&
+        progress.downloadOffset <= offset &&
+        progress.downloadOffset + progress.downloadedPrefixSize > offset) {
+      return progress.downloadOffset + progress.downloadedPrefixSize - offset;
     }
     return 0;
   }
 
   while (true) {
-    final activeCount = activeDownloadsByLocalId?[localId] ?? 1;
-    if (activeCount > 1) {
-      sawConcurrent = true;
-    } else if (sawConcurrent && !reissued) {
-      final cached = router.fileProgressFor(localId);
-      if (cached != null &&
-          !cached.isDownloadingCompleted &&
-          cached.downloadOffset != offset) {
-        reissued = true;
-        await router.sendRequest({
-          '@type': 'downloadFile',
-          'file_id': localId,
-          'priority': 1,
-          'offset': offset,
-          'limit': limit,
-          'synchronous': false,
-        });
-        resetInactivityDeadline();
+    if (isCancelled?.call() == true) {
+      throw const _TdlibDownloadCancelledException();
+    }
+
+    final cached = router.fileProgressFor(localId);
+    if (cached != null &&
+        cached.isDownloadingActive &&
+        (cached.downloadOffset == offset || !sawConcurrent)) {
+      sawDownloadingActive = true;
+    }
+
+    if (coordinator != null && self != null) {
+      final activeEntries = coordinator._entriesFor(localId);
+      if (activeEntries.length > 1) {
+        sawConcurrent = true;
+      }
+      final neededNow = _neededPrefix(cached, limit, expectedSize);
+      final covered = _progressCovers(cached, offset, neededNow, limit);
+      if (!covered) {
+        final owner = coordinator._cursorOwner(
+          localId,
+          cached?.downloadOffset,
+          exclude: self,
+        );
+        final higherActive =
+            coordinator._hasHigherPriorityActive(localId, priority);
+        if (higherActive) {
+          resetInactivityDeadline();
+        } else if (owner != null && owner.priority >= priority) {
+          // Another equal- or higher-priority download owns the active TDLib
+          // cursor; wait quietly without displacing it or timing out.
+          resetInactivityDeadline();
+        } else {
+          final winner = coordinator._preferredWaiter(localId);
+          final shouldIssue = identical(winner, self) &&
+              (!issuedDownload ||
+                  lastIssuedGeneration != coordinator.generation) &&
+              (cached == null ||
+                  !cached.isDownloadingCompleted &&
+                      (cached.downloadOffset != offset || !issuedDownload) ||
+                  (owner != null && priority > owner.priority));
+          if (shouldIssue) {
+            await router.sendRequest({
+              '@type': 'downloadFile',
+              'file_id': localId,
+              'priority': priority,
+              'offset': offset,
+              'limit': downloadLimit,
+              'synchronous': false,
+            });
+            issuedDownload = true;
+            coordinator._bumpGeneration();
+            lastIssuedGeneration = coordinator.generation;
+            resetInactivityDeadline();
+            final afterIssue = router.fileProgressFor(localId);
+            if (afterIssue?.isDownloadingActive == true) {
+              sawDownloadingActive = true;
+            }
+          }
+        }
+      }
+    } else {
+      final activeCount = activeDownloadsByLocalId?[localId] ?? 1;
+      if (activeCount > 1) {
+        sawConcurrent = true;
+      } else if (sawConcurrent && !issuedDownload) {
+        if (cached != null &&
+            !cached.isDownloadingCompleted &&
+            cached.downloadOffset != offset) {
+          issuedDownload = true;
+          await router.sendRequest({
+            '@type': 'downloadFile',
+            'file_id': localId,
+            'priority': priority,
+            'offset': offset,
+            'limit': downloadLimit,
+            'synchronous': false,
+          });
+          resetInactivityDeadline();
+        }
+      } else if (sawConcurrent && lastIssuedGeneration == -1) {
+        if (cached != null &&
+            !cached.isDownloadingCompleted &&
+            cached.downloadOffset != offset) {
+          lastIssuedGeneration = 1;
+          await router.sendRequest({
+            '@type': 'downloadFile',
+            'file_id': localId,
+            'priority': priority,
+            'offset': offset,
+            'limit': downloadLimit,
+            'synchronous': false,
+          });
+          resetInactivityDeadline();
+        }
       }
     }
 
@@ -947,6 +1380,31 @@ Future<void> _waitForPrefix(
         await _checkPrefix(router, localId, offset, limit, expectedSize);
     if (check.ready) return;
     recordProgress(check.observed);
+
+    // Detect TDLib aborting the download (e.g. expired file reference) instead
+    // of stalling until the full inactivity timeout.
+    final afterCheck = router.fileProgressFor(localId);
+    final isCursorOwner = coordinator == null || self == null
+        ? !sawConcurrent
+        : afterCheck != null &&
+            afterCheck.downloadOffset == offset &&
+            coordinator._cursorOwner(
+                  localId,
+                  afterCheck.downloadOffset,
+                  exclude: self,
+                ) ==
+                null;
+    if (issuedDownload &&
+        sawDownloadingActive &&
+        isCursorOwner &&
+        afterCheck != null &&
+        !afterCheck.isDownloadingActive &&
+        !afterCheck.isDownloadingCompleted) {
+      final neededAfterStop = _neededPrefix(afterCheck, limit, expectedSize);
+      final queried = await _queryPrefixSize(router, localId, offset);
+      if (neededAfterStop > 0 && queried >= neededAfterStop) return;
+      throw const _TdlibDownloadAbortedException();
+    }
 
     final effectiveDeadline = inactivityDeadline.isBefore(hardDeadline)
         ? inactivityDeadline
@@ -956,15 +1414,32 @@ Future<void> _waitForPrefix(
       throw const GatewayFailure('download prefix timed out');
     }
     final wait = remaining < pollInterval ? remaining : pollInterval;
-    final updated = await router.awaitFileProgress(
+    final progressFuture = router.awaitFileProgress(
       localId,
       (progress) {
+        if (progress.isDownloadingActive &&
+            (progress.downloadOffset == offset || !sawConcurrent)) {
+          sawDownloadingActive = true;
+        }
         final needed = _neededPrefix(progress, limit, expectedSize);
         if (_progressCovers(progress, offset, needed, limit)) return true;
+        if (issuedDownload &&
+            sawDownloadingActive &&
+            !progress.isDownloadingActive &&
+            !progress.isDownloadingCompleted &&
+            progress.downloadOffset == offset) {
+          return true;
+        }
         return matchingPrefix(progress) > highestPrefix;
       },
       timeout: wait,
     );
+    final updated = self == null
+        ? await progressFuture
+        : await Future.any<TdlibFileProgress?>([
+            progressFuture,
+            self.waitSignal().then<TdlibFileProgress?>((_) => null),
+          ]);
     if (updated != null) {
       final needed = _neededPrefix(updated, limit, expectedSize);
       if (_progressCovers(updated, offset, needed, limit)) return;
@@ -985,8 +1460,11 @@ Future<({bool ready, int observed})> _checkPrefix(
   if (_progressCovers(progress, offset, needed, limit)) {
     return (ready: true, observed: needed);
   }
-  final cachedObserved = progress != null && progress.downloadOffset == offset
-      ? progress.downloadedPrefixSize
+  final cachedObserved = progress != null &&
+          limit > 0 &&
+          progress.downloadOffset <= offset &&
+          progress.downloadOffset + progress.downloadedPrefixSize > offset
+      ? progress.downloadOffset + progress.downloadedPrefixSize - offset
       : 0;
   final queried = await _queryPrefixSize(router, localId, offset);
   final observed = queried > cachedObserved ? queried : cachedObserved;
@@ -1008,9 +1486,10 @@ bool _progressCovers(
 ) {
   if (progress == null) return false;
   if (progress.isDownloadingCompleted) return true;
-  if (limit == 0) return false;
-  if (progress.downloadOffset != offset) return false;
-  return needed > 0 && progress.downloadedPrefixSize >= needed;
+  if (limit == 0 || needed <= 0) return false;
+  return progress.downloadOffset <= offset &&
+      progress.downloadOffset + progress.downloadedPrefixSize >=
+          offset + needed;
 }
 
 Future<int> _queryPrefixSize(

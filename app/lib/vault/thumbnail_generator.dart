@@ -17,7 +17,7 @@ import 'media_thumbnail_bridge.dart';
 import 'thumbnail_cache.dart';
 
 /// Byte-read thumbnail sources larger than this keep a generated cover.
-const int maxThumbnailSourceBytes = 16 * 1024 * 1024;
+const int maxThumbnailSourceBytes = 32 * 1024 * 1024;
 
 /// Side length of generated covers and target thumbnail box.
 const int thumbnailTargetSize = 256;
@@ -84,6 +84,7 @@ class ThumbnailRequest {
     required this.size,
     required this.readBytes,
     required this.openStream,
+    this.isCancelled,
   });
 
   final String nodeId;
@@ -92,6 +93,7 @@ class ThumbnailRequest {
   final int size;
   final Future<Uint8List> Function() readBytes;
   final Future<ThumbnailMediaStream> Function() openStream;
+  final bool Function()? isCancelled;
 }
 
 abstract class PdfThumbnailRenderer {
@@ -239,10 +241,14 @@ class ThumbnailGenerator {
     ThumbnailTaskRunner? taskRunner,
     this.maxSourceBytes = maxThumbnailSourceBytes,
     int maxConcurrency = 2,
+    Duration failureRetryAfter = const Duration(seconds: 20),
+    DateTime Function()? now,
   })  : _mediaExtractor = mediaExtractor ?? MediaThumbnailBridge(),
         _mediaEnabled = mediaExtractor != null || Platform.isAndroid,
         _taskRunner = taskRunner ?? runThumbnailTaskInIsolate,
-        _maxConcurrency = maxConcurrency < 1 ? 1 : maxConcurrency {
+        _maxConcurrency = maxConcurrency < 1 ? 1 : maxConcurrency,
+        _failureRetryAfter = failureRetryAfter,
+        _now = now ?? DateTime.now {
     if (maxSourceBytes < 0) {
       throw ArgumentError.value(
           maxSourceBytes, 'maxSourceBytes', 'must be >= 0');
@@ -260,8 +266,10 @@ class ThumbnailGenerator {
   late final PdfThumbnailRenderer _pdfRenderer;
   final ThumbnailTaskRunner _taskRunner;
   final int _maxConcurrency;
+  final Duration _failureRetryAfter;
+  final DateTime Function() _now;
   final Map<String, Future<ThumbnailEntry?>> _inFlight = {};
-  final Map<String, Object?> _failures = {};
+  final Map<String, DateTime> _failures = {};
   final Queue<Completer<void>> _waiters = Queue<Completer<void>>();
   int _active = 0;
 
@@ -301,21 +309,57 @@ class ThumbnailGenerator {
     }
   }
 
+  /// Generates an image thumbnail directly from already-decrypted [bytes]
+  /// without returning a synthetic cover on failure.
+  Future<ThumbnailEntry?> generateFromPlaintextBytes({
+    required String name,
+    required Uint8List bytes,
+  }) async {
+    if (thumbnailKindForName(name) != ThumbnailKind.image) return null;
+    if (bytes.isEmpty || bytes.length > maxSourceBytes) return null;
+    if (_mediaEnabled) {
+      try {
+        final native =
+            await _mediaExtractor.extractImageThumbnail(bytes: bytes);
+        if (native != null) return native;
+      } on Object {
+        // Fall through to the Dart codec decode path.
+      }
+    }
+    try {
+      return await _imageDecoder(bytes);
+    } on Object {
+      return null;
+    }
+  }
+
   Future<ThumbnailEntry?> generate(ThumbnailRequest request) {
     final existing = _inFlight[request.nodeId];
     if (existing != null) return existing;
     final failureKey = '${request.nodeId}:${request.versionId}';
-    if (_failures.containsKey(failureKey)) {
-      return Future<ThumbnailEntry?>.value(null);
+    final failedAt = _failures[failureKey];
+    if (failedAt != null) {
+      if (_now().difference(failedAt) < _failureRetryAfter) {
+        return Future<ThumbnailEntry?>.value(null);
+      }
+      _failures.remove(failureKey);
     }
+    var cancelled = false;
     late final Future<ThumbnailEntry?> future;
     future = _schedule(() async {
+      if (request.isCancelled?.call() == true) {
+        cancelled = true;
+        return null;
+      }
       try {
         return await _generate(request);
       } on Object {
         return null;
       }
     }).then((entry) {
+      if (cancelled || request.isCancelled?.call() == true) {
+        return null;
+      }
       if (entry == null) {
         _rememberFailure(failureKey);
       } else {
@@ -346,7 +390,7 @@ class ThumbnailGenerator {
 
   Future<ThumbnailEntry?> _generateImage(ThumbnailRequest request) async {
     if (request.size <= 0 || request.size > maxSourceBytes) {
-      return _cover(request.name, ThumbnailKind.image);
+      return _cover(request.name, ThumbnailKind.image, isFallback: true);
     }
     final Uint8List bytes;
     try {
@@ -355,7 +399,7 @@ class ThumbnailGenerator {
       return null;
     }
     if (bytes.length > maxSourceBytes) {
-      return _cover(request.name, ThumbnailKind.image);
+      return _cover(request.name, ThumbnailKind.image, isFallback: true);
     }
     if (_mediaEnabled) {
       try {
@@ -381,17 +425,21 @@ class ThumbnailGenerator {
   }) async {
     final kind = video ? ThumbnailKind.video : ThumbnailKind.audio;
     if (request.size <= 0 || !_mediaEnabled) {
-      return _cover(request.name, kind);
+      return _cover(request.name, kind, isFallback: video);
     }
     ThumbnailMediaStream? stream;
+    var isFallback = video;
     try {
       stream = await request.openStream();
       final entry = video
           ? await _mediaExtractor.extractVideoFrame(stream.url)
           : await _mediaExtractor.extractAudioArtwork(stream.url);
       if (entry != null) return entry;
+      // Stream opened cleanly: missing embedded audio artwork is deterministic,
+      // whereas a missing video frame may be a transient stream/codec timeout.
+      isFallback = video;
     } on Object {
-      // Fall through to the generated cover.
+      isFallback = true;
     } finally {
       final active = stream;
       if (active != null) {
@@ -402,7 +450,7 @@ class ThumbnailGenerator {
         }
       }
     }
-    return _cover(request.name, kind);
+    return _cover(request.name, kind, isFallback: isFallback);
   }
 
   Future<ThumbnailEntry?> _generatePdf(ThumbnailRequest request) async {
@@ -476,14 +524,25 @@ class ThumbnailGenerator {
     }
   }
 
-  Future<ThumbnailEntry> _cover(String name, ThumbnailKind kind) async {
+  Future<ThumbnailEntry> _cover(
+    String name,
+    ThumbnailKind kind, {
+    bool isFallback = false,
+  }) async {
+    ThumbnailEntry entry;
     try {
-      return await _taskRunner(
+      entry = await _taskRunner(
         () async => buildThumbnailCoverEntry(name, kind),
       );
     } on Object {
-      return buildThumbnailCoverEntry(name, kind);
+      entry = buildThumbnailCoverEntry(name, kind);
     }
+    if (!isFallback) return entry;
+    return ThumbnailEntry(
+      color: entry.color,
+      jpegBytes: entry.jpegBytes,
+      isFallback: true,
+    );
   }
 
   Future<void> _acquire() async {
@@ -515,7 +574,7 @@ class ThumbnailGenerator {
   }
 
   void _rememberFailure(String key) {
-    _failures[key] = true;
+    _failures[key] = _now();
     while (_failures.length > _maxCachedFailures) {
       _failures.remove(_failures.keys.first);
     }

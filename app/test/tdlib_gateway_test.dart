@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 import 'package:orbit/core_models/models.dart';
+import 'package:orbit/telegram_gateway/gateway.dart';
 import 'package:orbit/telegram_gateway/local_gateway.dart';
 import 'package:orbit/telegram_gateway/metadata_gateway_tdlib.dart';
 import 'package:orbit/telegram_gateway/part_envelope.dart';
@@ -2407,6 +2408,380 @@ void main() {
         throwsA(isHardPaused),
       );
       expect(transport.sent, isEmpty);
+    });
+  });
+
+  group('streaming downloads and recovery', () {
+    test('4-way concurrent bundle offset downloads complete without deadlock',
+        () async {
+      final stored = List<int>.generate(16, (i) => i + 1);
+      final activeOffsets = <int>{};
+      final pendingReads =
+          <({Map<String, dynamic> req, int offset, int count})>[];
+      int? currentCursorOffset;
+      final transport = _FakeTransport();
+      final router = UpdateRouter(
+        const Stream<Map<String, dynamic>>.empty(),
+        sender: (request) => transport.send(jsonEncode(request)),
+      );
+      transport.router = router;
+      transport.responder = (request) {
+        switch (request['@type']) {
+          case 'getRemoteFile':
+            return [_file(id: 301, remoteId: 'bundle-4way', size: 16)];
+          case 'downloadFile':
+            final offset = request['offset'] as int;
+            currentCursorOffset = offset;
+            activeOffsets.add(offset);
+            return [
+              _file(
+                id: 301,
+                size: 16,
+                downloadOffset: offset,
+                prefix: 4,
+                downloadingActive: true,
+              ),
+            ];
+          case 'getFileDownloadedPrefixSize':
+            final offset = request['offset'] as int;
+            final ready = currentCursorOffset == offset ? 4 : 0;
+            return [
+              {'@type': 'fileDownloadedPrefixSize', 'size': ready},
+            ];
+          case 'readFilePart':
+            pendingReads.add((
+              req: request,
+              offset: request['offset'] as int,
+              count: request['count'] as int,
+            ));
+            return const [];
+          case 'cancelDownloadFile':
+            return [
+              {'@type': 'ok'},
+            ];
+          default:
+            return const [];
+        }
+      };
+      final tempDir = Directory.systemTemp.createTempSync('orbit-tdlib-4way-');
+      addTearDown(() async {
+        await router.close();
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+      final gateway = TdlibGateway(
+        router: router,
+        vaultId: _vaultId,
+        metadataKey: _key,
+        tempDirectory: tempDir,
+        blockInfoFor: _blockInfo,
+        vaultChatId: '$_chatId',
+        pollInterval: const Duration(milliseconds: 15),
+        downloadTimeout: const Duration(milliseconds: 250),
+      );
+
+      final futures = [
+        for (var i = 0; i < 4; i++)
+          gateway.downloadRange('bundle-4way', i * 4, 4),
+      ];
+      final completed = <bool>[false, false, false, false];
+      for (var i = 0; i < 4; i++) {
+        unawaited(futures[i].then((_) => completed[i] = true));
+      }
+
+      // Complete each readPart as its winner reaches readFilePart.
+      for (var step = 0; step < 200 && completed.contains(false); step++) {
+        while (pendingReads.isNotEmpty) {
+          final item = pendingReads.removeAt(0);
+          router.handleDecoded({
+            ..._filePart(stored.sublist(item.offset, item.offset + item.count)),
+            '@extra': item.req['@extra'],
+          });
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+
+      final results =
+          await Future.wait(futures).timeout(const Duration(seconds: 2));
+      expect(results, [
+        [1, 2, 3, 4],
+        [5, 6, 7, 8],
+        [9, 10, 11, 12],
+        [13, 14, 15, 16],
+      ]);
+      expect(activeOffsets, {0, 4, 8, 12});
+    });
+
+    test('aborted download auto-heals via getMessage and retries once',
+        () async {
+      final stored = [41, 42, 43, 44];
+      var getMessageCalls = 0;
+      final transport = _FakeTransport();
+      final router = UpdateRouter(
+        const Stream<Map<String, dynamic>>.empty(),
+        sender: (request) => transport.send(jsonEncode(request)),
+      );
+      transport.router = router;
+      transport.responder = (request) {
+        switch (request['@type']) {
+          case 'getRemoteFile':
+            return [_file(id: 401, remoteId: 'stale-ref', size: 4)];
+          case 'downloadFile':
+            final fileId = request['file_id'] as int;
+            if (fileId == 401) {
+              Timer(const Duration(milliseconds: 10), () {
+                router.handleDecoded(
+                  _updateFile(
+                    _file(
+                      id: 401,
+                      size: 4,
+                      downloadOffset: 0,
+                      prefix: 0,
+                      downloadingActive: false,
+                    ),
+                  ),
+                );
+              });
+              return [
+                _file(
+                  id: 401,
+                  size: 4,
+                  downloadOffset: 0,
+                  prefix: 0,
+                  downloadingActive: true,
+                ),
+              ];
+            }
+            return [
+              _file(
+                id: 402,
+                size: 4,
+                downloadOffset: 0,
+                prefix: 4,
+                downloadingActive: true,
+              ),
+            ];
+          case 'getFileDownloadedPrefixSize':
+            final fileId = request['file_id'] as int;
+            return [
+              {
+                '@type': 'fileDownloadedPrefixSize',
+                'size': fileId == 402 ? 4 : 0,
+              },
+            ];
+          case 'getMessage':
+            getMessageCalls++;
+            return [
+              _documentMessage(
+                id: 888,
+                localId: 402,
+                caption: '',
+                remoteId: 'stale-ref',
+                size: 4,
+              ),
+            ];
+          case 'readFilePart':
+            return [_filePart(stored)];
+          case 'cancelDownloadFile':
+            return [
+              {'@type': 'ok'},
+            ];
+          default:
+            return const [];
+        }
+      };
+      final tempDir = Directory.systemTemp.createTempSync('orbit-tdlib-heal-');
+      addTearDown(() async {
+        await router.close();
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+      final gateway = TdlibGateway(
+        router: router,
+        vaultId: _vaultId,
+        metadataKey: _key,
+        tempDirectory: tempDir,
+        blockInfoFor: _blockInfo,
+        vaultChatId: '$_chatId',
+        pollInterval: const Duration(milliseconds: 15),
+        downloadTimeout: const Duration(seconds: 10),
+      );
+
+      final sw = Stopwatch()..start();
+      final bytes = await gateway.downloadRangeWithOptions(
+        'stale-ref',
+        0,
+        4,
+        options: const DownloadRangeOptions(
+          chatId: '$_chatId',
+          messageId: 888,
+          priority: 24,
+        ),
+      );
+      sw.stop();
+
+      expect(bytes, stored);
+      expect(getMessageCalls, 1);
+      expect(sw.elapsed, lessThan(const Duration(milliseconds: 500)));
+    });
+
+    test('keepWarm read-ahead reuses local prefix and honors cancelDownload',
+        () async {
+      final stored = List<int>.generate(12, (i) => 100 + i);
+      final transport = _FakeTransport();
+      final router = UpdateRouter(
+        const Stream<Map<String, dynamic>>.empty(),
+        sender: (request) => transport.send(jsonEncode(request)),
+      );
+      transport.router = router;
+      transport.responder = (request) {
+        switch (request['@type']) {
+          case 'getRemoteFile':
+            return [_file(id: 501, remoteId: 'warm-video', size: 12)];
+          case 'downloadFile':
+            return [
+              _file(
+                id: 501,
+                size: 12,
+                downloadOffset: request['offset'] as int,
+                prefix: request['limit'] as int,
+                downloadingActive: true,
+              ),
+            ];
+          case 'readFilePart':
+            final offset = request['offset'] as int;
+            final count = request['count'] as int;
+            return [_filePart(stored.sublist(offset, offset + count))];
+          case 'cancelDownloadFile':
+            return [
+              {'@type': 'ok'},
+            ];
+          default:
+            return const [];
+        }
+      };
+      final tempDir = Directory.systemTemp.createTempSync('orbit-tdlib-warm-');
+      addTearDown(() async {
+        await router.close();
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+      final gateway = TdlibGateway(
+        router: router,
+        vaultId: _vaultId,
+        metadataKey: _key,
+        tempDirectory: tempDir,
+        blockInfoFor: _blockInfo,
+        vaultChatId: '$_chatId',
+      );
+
+      final first = await gateway.downloadRangeWithOptions(
+        'warm-video',
+        0,
+        4,
+        options: const DownloadRangeOptions(
+          priority: 32,
+          readAheadBytes: 10,
+          keepWarm: true,
+          partSize: 12,
+        ),
+      );
+      expect(first, stored.sublist(0, 4));
+      final downloadReq = transport.requestsOfType('downloadFile').single;
+      expect(downloadReq['priority'], 32);
+      expect(downloadReq['limit'], 10);
+      expect(transport.requestsOfType('cancelDownloadFile'), isEmpty);
+
+      // Next chunk falls inside the already-downloaded prefix [0, 10).
+      final second = await gateway.downloadRangeWithOptions(
+        'warm-video',
+        4,
+        4,
+        options: const DownloadRangeOptions(
+          priority: 32,
+          readAheadBytes: 10,
+          keepWarm: true,
+          partSize: 12,
+        ),
+      );
+      expect(second, stored.sublist(4, 8));
+      expect(transport.requestsOfType('downloadFile'), hasLength(1));
+      expect(transport.requestsOfType('cancelDownloadFile'), isEmpty);
+
+      await gateway.cancelDownload('warm-video');
+      expect(transport.requestsOfType('cancelDownloadFile'), hasLength(1));
+    });
+
+    test('isCancelled aborts pending download and cancels TDLib transfer',
+        () async {
+      var cancelled = false;
+      final transport = _FakeTransport(responder: (request) {
+        switch (request['@type']) {
+          case 'getRemoteFile':
+            return [_file(id: 601, remoteId: 'cancel-me', size: 10)];
+          case 'downloadFile':
+            return [
+              _file(
+                id: 601,
+                size: 10,
+                downloadOffset: 0,
+                prefix: 0,
+                downloadingActive: true,
+              ),
+            ];
+          case 'getFileDownloadedPrefixSize':
+            return [
+              {'@type': 'fileDownloadedPrefixSize', 'size': 0},
+            ];
+          case 'cancelDownloadFile':
+            return [
+              {'@type': 'ok'},
+            ];
+          default:
+            return const [];
+        }
+      });
+      final router = UpdateRouter(
+        const Stream<Map<String, dynamic>>.empty(),
+        sender: (request) => transport.send(jsonEncode(request)),
+      );
+      transport.router = router;
+      final tempDir = Directory.systemTemp.createTempSync('orbit-tdlib-cncl-');
+      addTearDown(() async {
+        await router.close();
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+      final gateway = TdlibGateway(
+        router: router,
+        vaultId: _vaultId,
+        metadataKey: _key,
+        tempDirectory: tempDir,
+        blockInfoFor: _blockInfo,
+        vaultChatId: '$_chatId',
+        pollInterval: const Duration(milliseconds: 15),
+        downloadTimeout: const Duration(seconds: 10),
+      );
+
+      Timer(const Duration(milliseconds: 25), () => cancelled = true);
+      final sw = Stopwatch()..start();
+      await expectLater(
+        gateway.downloadRangeWithOptions(
+          'cancel-me',
+          0,
+          4,
+          options: DownloadRangeOptions(
+            priority: 32,
+            isCancelled: () => cancelled,
+          ),
+        ),
+        throwsA(
+          isA<GatewayFailure>().having(
+            (e) => e.message,
+            'message',
+            contains('cancelled'),
+          ),
+        ),
+      );
+      sw.stop();
+      expect(sw.elapsed, lessThan(const Duration(milliseconds: 500)));
+      expect(transport.requestsOfType('cancelDownloadFile'), hasLength(1));
     });
   });
 }

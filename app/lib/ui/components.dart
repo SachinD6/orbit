@@ -142,6 +142,7 @@ class ThumbnailImage extends StatefulWidget {
     this.loadThumbnail,
     this.loadThumbnailHandle,
     this.thumbnailFingerprint,
+    this.thumbnailUpdates,
     this.onAspectRatio,
     this.heroTag,
     this.monochromeFallback = false,
@@ -156,6 +157,7 @@ class ThumbnailImage extends StatefulWidget {
   final ThumbnailLoader? loadThumbnail;
   final ThumbnailHandleLoader? loadThumbnailHandle;
   final String? thumbnailFingerprint;
+  final Stream<String>? thumbnailUpdates;
   final ValueChanged<double>? onAspectRatio;
   final String? heroTag;
   final bool monochromeFallback;
@@ -179,6 +181,7 @@ class FileTile extends StatelessWidget {
     this.width,
     this.height,
     this.loadThumbnail,
+    this.thumbnailUpdates,
     this.heroTag,
     this.monochromeFallback = false,
   });
@@ -190,6 +193,7 @@ class FileTile extends StatelessWidget {
   final double? width;
   final double? height;
   final ThumbnailLoader? loadThumbnail;
+  final Stream<String>? thumbnailUpdates;
   final String? heroTag;
   final bool monochromeFallback;
 
@@ -218,6 +222,7 @@ class FileTile extends StatelessWidget {
       width: tileWidth,
       height: tileHeight,
       loadThumbnail: loadThumbnail,
+      thumbnailUpdates: thumbnailUpdates,
       heroTag: heroTag,
       monochromeFallback: monochromeFallback,
     );
@@ -225,21 +230,34 @@ class FileTile extends StatelessWidget {
 }
 
 class _ThumbnailImageState extends State<ThumbnailImage> {
+  static const int _maxDroppedRetries = 3;
+  static const Duration _droppedRetryDelay = Duration(milliseconds: 500);
+
   ThumbnailEntry? _syncEntry;
   var _failed = false;
   var _generation = 0;
+  var _droppedRetries = 0;
   ThumbnailEntry? _reportedEntry;
   ThumbnailLoadHandle? _activeHandle;
+  StreamSubscription<String>? _updatesSub;
+  Timer? _droppedRetryTimer;
 
   @override
   void initState() {
     super.initState();
+    _subscribeUpdates();
     _load();
   }
 
   @override
   void didUpdateWidget(ThumbnailImage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.thumbnailUpdates != widget.thumbnailUpdates) {
+      _subscribeUpdates();
+    }
+    if (oldWidget.nodeId != widget.nodeId) {
+      _droppedRetries = 0;
+    }
     if (oldWidget.nodeId != widget.nodeId ||
         oldWidget.name != widget.name ||
         oldWidget.loadThumbnail != widget.loadThumbnail ||
@@ -249,23 +267,44 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
     }
   }
 
+  void _subscribeUpdates() {
+    _updatesSub?.cancel();
+    _updatesSub = null;
+    final updates = widget.thumbnailUpdates;
+    if (updates == null) return;
+    _updatesSub = updates.listen((updatedNodeId) {
+      if (!mounted || updatedNodeId != widget.nodeId) return;
+      final current = _syncEntry;
+      if (current == null || current.isFallback) {
+        _droppedRetries = 0;
+        _load();
+      }
+    });
+  }
+
   @override
   void dispose() {
+    _updatesSub?.cancel();
+    _updatesSub = null;
+    _droppedRetryTimer?.cancel();
+    _droppedRetryTimer = null;
     _activeHandle?.cancel();
     _activeHandle = null;
     super.dispose();
   }
 
   void _load() {
+    _droppedRetryTimer?.cancel();
+    _droppedRetryTimer = null;
     _activeHandle?.cancel();
     _activeHandle = null;
     final generation = ++_generation;
     _syncEntry = null;
     _failed = false;
     final handleLoader = widget.loadThumbnailHandle;
+    final ThumbnailLoadHandle? handle;
     final Future<ThumbnailEntry?> future;
     if (handleLoader != null) {
-      final ThumbnailLoadHandle handle;
       try {
         handle = handleLoader(
           widget.nodeId,
@@ -278,6 +317,7 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
       _activeHandle = handle;
       future = handle.future;
     } else {
+      handle = null;
       final loader = widget.loadThumbnail;
       if (loader == null) return;
       try {
@@ -291,6 +331,14 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
     void apply(ThumbnailEntry? entry, bool failed) {
       if (!mounted || generation != _generation) return;
       _activeHandle = null;
+      if (entry != null && !entry.isFallback) {
+        _droppedRetries = 0;
+      }
+      final shouldRetryDropped = entry == null &&
+          !failed &&
+          handle != null &&
+          handle.wasDropped &&
+          _droppedRetries < _maxDroppedRetries;
       if (async) {
         setState(() {
           _syncEntry = entry;
@@ -299,6 +347,13 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
       } else {
         _syncEntry = entry;
         _failed = failed;
+      }
+      if (shouldRetryDropped) {
+        _droppedRetries++;
+        _droppedRetryTimer = Timer(_droppedRetryDelay, () {
+          if (!mounted || generation != _generation) return;
+          _load();
+        });
       }
     }
 

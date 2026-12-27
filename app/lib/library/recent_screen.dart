@@ -504,7 +504,10 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
         ref.watch(nodeHiddenIdsProvider).valueOrNull ?? const <String>{};
     final rows = _visibleRows(files, hidden);
     final selecting = _selected.isNotEmpty;
-    final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
+    final vault = ref.read(vaultServiceProvider);
+    final loadThumbnail = vault.thumbnailEntryFor;
+    final loadThumbnailHandle = vault.thumbnailHandleFor;
+    final thumbnailUpdates = vault.thumbnailUpdates;
     final sizes = ref
             .watch(
               _recentSizesProvider(
@@ -694,6 +697,8 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
                         groups,
                         sizes,
                         loadThumbnail,
+                        loadThumbnailHandle,
+                        thumbnailUpdates,
                         selecting,
                         constraints.maxWidth,
                       ),
@@ -779,6 +784,8 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     List<RecentGroup> groups,
     Map<String, int> sizes,
     ThumbnailLoader loadThumbnail,
+    ThumbnailHandleLoader loadThumbnailHandle,
+    Stream<String> thumbnailUpdates,
     bool selecting,
     double width,
   ) {
@@ -839,6 +846,8 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
             groups,
             sizes,
             loadThumbnail,
+            loadThumbnailHandle,
+            thumbnailUpdates,
             gallery,
             galleryIndex,
             selecting,
@@ -849,6 +858,8 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
             groups,
             sizes,
             loadThumbnail,
+            loadThumbnailHandle,
+            thumbnailUpdates,
             gallery,
             galleryIndex,
             selecting,
@@ -875,6 +886,8 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     double spacing,
     Map<String, int> sizes,
     ThumbnailLoader loadThumbnail,
+    ThumbnailHandleLoader loadThumbnailHandle,
+    Stream<String> thumbnailUpdates,
     List<GalleryEntry> gallery,
     Map<String, int> galleryIndex,
     bool selecting,
@@ -897,6 +910,10 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
             tileSize: tileSize,
             isVideo: matchesFileFilter(row.name, FileFilter.videos),
             loadThumbnail: loadThumbnail,
+            loadThumbnailHandle: loadThumbnailHandle,
+            thumbnailFingerprint:
+                '${row.kind}:${row.name}:${row.updatedPhysical}:${row.updatedCounter}',
+            thumbnailUpdates: thumbnailUpdates,
             heroTag: 'recent-${row.id}',
             selecting: selecting,
             selected: _selected.contains(row.id),
@@ -914,6 +931,8 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     List<RecentGroup> groups,
     Map<String, int> sizes,
     ThumbnailLoader loadThumbnail,
+    ThumbnailHandleLoader loadThumbnailHandle,
+    Stream<String> thumbnailUpdates,
     List<GalleryEntry> gallery,
     Map<String, int> galleryIndex,
     bool selecting,
@@ -939,6 +958,8 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
           spacing,
           sizes,
           loadThumbnail,
+          loadThumbnailHandle,
+          thumbnailUpdates,
           gallery,
           galleryIndex,
           selecting,
@@ -952,6 +973,8 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     List<RecentGroup> groups,
     Map<String, int> sizes,
     ThumbnailLoader loadThumbnail,
+    ThumbnailHandleLoader loadThumbnailHandle,
+    Stream<String> thumbnailUpdates,
     List<GalleryEntry> gallery,
     Map<String, int> galleryIndex,
     bool selecting,
@@ -975,6 +998,8 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
               row,
               sizes[row.id],
               loadThumbnail,
+              loadThumbnailHandle,
+              thumbnailUpdates,
               gallery,
               galleryIndex,
               selecting,
@@ -990,6 +1015,8 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     NodeRow row,
     int? size,
     ThumbnailLoader loadThumbnail,
+    ThumbnailHandleLoader loadThumbnailHandle,
+    Stream<String> thumbnailUpdates,
     List<GalleryEntry> gallery,
     Map<String, int> galleryIndex,
     bool selecting,
@@ -1007,6 +1034,10 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
             size: 44,
             borderRadius: OrbitRadii.small,
             loadThumbnail: loadThumbnail,
+            loadThumbnailHandle: loadThumbnailHandle,
+            thumbnailFingerprint:
+                '${row.kind}:${row.name}:${row.updatedPhysical}:${row.updatedCounter}',
+            thumbnailUpdates: thumbnailUpdates,
           );
     if (selecting) {
       tile = Stack(

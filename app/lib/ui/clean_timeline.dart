@@ -228,6 +228,7 @@ class CleanPhotoTile extends StatelessWidget {
     this.heroTag,
     this.loadThumbnailHandle,
     this.thumbnailFingerprint,
+    this.thumbnailUpdates,
   });
 
   final String nodeId;
@@ -247,6 +248,7 @@ class CleanPhotoTile extends StatelessWidget {
   final String? heroTag;
   final ThumbnailHandleLoader? loadThumbnailHandle;
   final String? thumbnailFingerprint;
+  final Stream<String>? thumbnailUpdates;
 
   @override
   Widget build(BuildContext context) {
@@ -291,6 +293,7 @@ class CleanPhotoTile extends StatelessWidget {
           loadThumbnail: loadThumbnail,
           loadThumbnailHandle: loadThumbnailHandle,
           thumbnailFingerprint: thumbnailFingerprint,
+          thumbnailUpdates: thumbnailUpdates,
           onAspectRatio: onAspectRatio,
           heroTag: heroTag,
         ),
