@@ -761,6 +761,7 @@ class VaultService {
         members, {
     TelegramGateway? gateway,
     bool deferSnapshot = false,
+    void Function(int index, String dedupHash)? onMemberDedupHash,
   }) async {
     if (members.isEmpty) return const <String>[];
     final names = [for (final member in members) _checkedName(member.name)];
@@ -920,6 +921,7 @@ class VaultService {
             ),
           );
           memberDedupHashes.add(hash);
+          onMemberDedupHash?.call(i, hash);
           offset += written;
 
           final clock = _clock();

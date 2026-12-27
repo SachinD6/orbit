@@ -279,7 +279,12 @@ void main() {
       ids,
       (row) {
         final job = _decodeJob(row);
-        return job.stage == UploadStage.encryptedLocal && !job.staging;
+        // Large (>4 MiB) non-bundled files may be picked up by Stage 2 and
+        // block on spy.sendGate between polls; both stages prove Stage 1
+        // finished while spy.acceptedSends stays 0.
+        return !job.staging &&
+            (job.stage == UploadStage.encryptedLocal ||
+                job.stage == UploadStage.uploading);
       },
     );
     expect(spy.acceptedSends, 0);
@@ -706,5 +711,62 @@ void main() {
         isFalse,
       );
     }
+  });
+
+  test('bundled upload persists computed dedupHash when job starts without one',
+      () async {
+    final harness = await _openHarness();
+    final queue = harness.queue(harness.gateway, localFirstIngest: false);
+    addTearDown(queue.dispose);
+
+    final jobId = _hexId(0x9100);
+    final nodeId = _hexId(0x9200);
+    final uploadId = _hexId(0x9300);
+    final data = _patternBytes(64 * 1024, 55);
+    const blockSize = 32 * 1024;
+    final totalBlocks = totalBlocksFor(data.length, blockSize);
+    final fileKey = Uint8List.fromList(List<int>.filled(32, 9));
+    final wrapped = wrapFileKey(harness.session.filewrapKey, fileKey);
+    File(p.join(harness.stagingRoot.path, '$jobId.pending'))
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(data);
+    final payload = UploadJob(
+      id: jobId,
+      nodeId: nodeId,
+      uploadId: uploadId,
+      parentId: null,
+      name: 'no-hmac.bin',
+      size: data.length,
+      blockSize: blockSize,
+      partBlockCount: 4,
+      totalBlocks: totalBlocks,
+      wrappedFileKey: base64Encode(wrapped),
+      dedupHash: null,
+      stage: UploadStage.localStaged,
+      uploadStarted: false,
+    );
+    await harness.db.saveJob(
+      JobRow(
+        id: jobId,
+        kind: uploadJobKind,
+        state: JobState.queued.index,
+        payload: jsonEncode(payload.toJson()),
+        attempts: 0,
+        nextRunAt: 0,
+        createdAt: 1000,
+        updatedAt: 1000,
+      ),
+    );
+    await queue.start();
+    await queue.flushBundles();
+    final doneRows = await _waitForAll(
+      harness.db,
+      [jobId],
+      (row) => row.state == JobState.complete.index,
+    );
+    expect(
+      _decodeJob(doneRows.single).dedupHash,
+      dedupHash(harness.session.dedupKey, data),
+    );
   });
 }

@@ -467,6 +467,7 @@ class AdaptiveUploadScheduler {
     await _awaitCooldownGate(
       isCancelled: isCancelled,
       isFrozen: isFrozen,
+      pollCancellation: isCancelled != null || isFrozen != null,
     );
     _throwIfAborted(isCancelled: isCancelled, isFrozen: isFrozen);
     try {
@@ -620,6 +621,7 @@ class AdaptiveUploadScheduler {
   Future<void> _awaitCooldownGate({
     bool Function()? isCancelled,
     bool Function()? isFrozen,
+    bool pollCancellation = false,
   }) async {
     while (true) {
       _throwIfAborted(isCancelled: isCancelled, isFrozen: isFrozen);
@@ -627,10 +629,10 @@ class AdaptiveUploadScheduler {
       final cooldown = _cooldownUntil;
       if (cooldown != null && currentTime.isBefore(cooldown)) {
         final remaining = cooldown.difference(currentTime);
-        final wait = (isCancelled != null || isFrozen != null) &&
-                remaining > _cancelledCooldownPollInterval
-            ? _cancelledCooldownPollInterval
-            : remaining;
+        final wait =
+            pollCancellation && remaining > _cancelledCooldownPollInterval
+                ? _cancelledCooldownPollInterval
+                : remaining;
         final ok = await _sleep(wait);
         if (!ok) {
           _throwIfAborted(isCancelled: isCancelled, isFrozen: isFrozen);

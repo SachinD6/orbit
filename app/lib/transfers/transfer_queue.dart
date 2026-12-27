@@ -2106,26 +2106,33 @@ class TransferQueue {
         if (_frozen) {
           deferred = true;
         } else {
-          final activeInputs = [
+          final activeSources = [
             for (final source in sources)
-              if (!_cancelledBundleJobIds.contains(source.jobId))
-                (
-                  nodeId: source.nodeId,
-                  parentId: source.parentId,
-                  name: source.name,
-                  file: source.file,
-                  encryptedFile: source.encryptedFile,
-                  fileKey: source.fileKey,
-                  blockSize: source.blockSize,
-                  totalBlocks: source.totalBlocks,
-                  size: source.size,
-                  dedupHash: source.dedupHash,
-                ),
+              if (!_cancelledBundleJobIds.contains(source.jobId)) source,
           ];
+          final activeInputs = [
+            for (final source in activeSources)
+              (
+                nodeId: source.nodeId,
+                parentId: source.parentId,
+                name: source.name,
+                file: source.file,
+                encryptedFile: source.encryptedFile,
+                fileKey: source.fileKey,
+                blockSize: source.blockSize,
+                totalBlocks: source.totalBlocks,
+                size: source.size,
+                dedupHash: source.dedupHash,
+              ),
+          ];
+          final computedDedupHashes = <String, String>{};
           if (activeInputs.isNotEmpty) {
             await _vault.importFilesBundledFromSources(
               activeInputs,
               gateway: _bundleFloodGateway,
+              onMemberDedupHash: (index, hash) {
+                computedDedupHashes[activeSources[index].jobId] = hash;
+              },
             );
             _snapshotFlushPending = false;
             _snapshotFlushRetries = 0;
@@ -2135,7 +2142,10 @@ class TransferQueue {
             final updates = <JobRow>[];
             for (final member in members) {
               final row = await _db.jobById(member.jobId);
-              final updated = _buildCompletedBundledRow(row);
+              final updated = _buildCompletedBundledRow(
+                row,
+                dedupHash: computedDedupHashes[member.jobId],
+              );
               if (updated != null) updates.add(updated);
             }
             if (updates.isNotEmpty) {
@@ -2182,7 +2192,7 @@ class TransferQueue {
     }
   }
 
-  JobRow? _buildCompletedBundledRow(JobRow? row) {
+  JobRow? _buildCompletedBundledRow(JobRow? row, {String? dedupHash}) {
     if (row == null) return null;
     if (JobState.values[row.state] == JobState.cancelled ||
         JobState.values[row.state] == JobState.complete) {
@@ -2192,6 +2202,7 @@ class TransferQueue {
     final completed = payload.copyWith(
       partsDone: payload.partCount,
       bytesDone: payload.bytesTotal,
+      dedupHash: dedupHash ?? payload.dedupHash,
       stage: UploadStage.synced,
       error: null,
     );
