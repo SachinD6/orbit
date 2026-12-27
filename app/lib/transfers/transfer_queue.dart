@@ -101,6 +101,7 @@ class UploadJob {
     this.sourceUri,
     this.stage = UploadStage.localStaged,
     this.uploadStarted = false,
+    this.localNodeCommitted = false,
   });
 
   factory UploadJob.fromJson(Map<String, Object?> json) {
@@ -133,6 +134,8 @@ class UploadJob {
       sourceUri: _jsonOptionalString(json, 'sourceUri'),
       stage: _parseUploadStage(json['stage']),
       uploadStarted: _jsonOptionalBool(json, 'uploadStarted') ?? true,
+      localNodeCommitted:
+          _jsonOptionalBool(json, 'localNodeCommitted') ?? false,
     );
   }
 
@@ -174,6 +177,11 @@ class UploadJob {
   /// crash recovery calls `listPartRefs` instead of duplicating remote parts.
   final bool uploadStarted;
 
+  /// True once Stage 1 has committed a local node row for this job. Kept
+  /// true across `uploading`, retries, pause/resume, and crash recovery so
+  /// permanently purged Stage-1 nodes are never recreated on completion.
+  final bool localNodeCommitted;
+
   int get partCount => (totalBlocks + partBlockCount - 1) ~/ partBlockCount;
   int get bytesTotal => size + totalBlocks * cipherBlockOverhead;
 
@@ -190,6 +198,7 @@ class UploadJob {
     Object? sourceUri = _unset,
     UploadStage? stage,
     bool? uploadStarted,
+    bool? localNodeCommitted,
   }) {
     return UploadJob(
       id: id,
@@ -219,6 +228,7 @@ class UploadJob {
           identical(sourceUri, _unset) ? this.sourceUri : sourceUri as String?,
       stage: stage ?? this.stage,
       uploadStarted: uploadStarted ?? this.uploadStarted,
+      localNodeCommitted: localNodeCommitted ?? this.localNodeCommitted,
     );
   }
 
@@ -244,6 +254,7 @@ class UploadJob {
         if (sourceUri != null) 'sourceUri': sourceUri,
         if (stage != UploadStage.localStaged) 'stage': stage.name,
         'uploadStarted': uploadStarted,
+        if (localNodeCommitted) 'localNodeCommitted': true,
       };
 }
 
@@ -510,7 +521,6 @@ class TransferQueue {
   final Set<String> _freezePausedJobIds = {};
   final Set<String> _rateLimitPausedJobIds = {};
   int _hardPauseResumeGeneration = 0;
-  bool _bundlePausedForRateLimit = false;
   int _lastCreatedAt = 0;
 
   late final _FloodWaitGateway _bundleFloodGateway = _FloodWaitGateway(
@@ -539,11 +549,8 @@ class TransferQueue {
     if (paused.isNotEmpty) {
       await _resumeAfterFreeze(paused);
     }
-    final flushDeferredBundles = _bundlePausedForRateLimit;
-    _bundlePausedForRateLimit = false;
     _kick();
-    if (flushDeferredBundles &&
-        (_deferredBundles.isNotEmpty || _pendingBundles.isNotEmpty)) {
+    if (_deferredBundles.isNotEmpty || _pendingBundles.isNotEmpty) {
       unawaited(flushBundles());
     }
   }
@@ -618,8 +625,9 @@ class TransferQueue {
     _freezePausedJobIds.clear();
     if (_disposed) return;
     if (paused.isNotEmpty) unawaited(_resumeAfterFreeze(paused));
-    for (final parentId in _pendingBundles.keys.toList()) {
-      _queueClaimedFlush(parentId);
+    if (!_scheduler.currentState.hardPaused &&
+        (_deferredBundles.isNotEmpty || _pendingBundles.isNotEmpty)) {
+      unawaited(flushBundles());
     }
     if (_snapshotFlushPending) _scheduleSnapshotFlush();
     _pumpStage1();
@@ -682,6 +690,7 @@ class TransferQueue {
           final ready = payload.copyWith(
             staging: false,
             stage: UploadStage.encryptedLocal,
+            localNodeCommitted: true,
             sourcePath: null,
             sourceUri: null,
             bytesDone: 0,
@@ -1759,6 +1768,7 @@ class TransferQueue {
     final ready = payload.copyWith(
       staging: false,
       stage: UploadStage.encryptedLocal,
+      localNodeCommitted: true,
       dedupHash: dedup,
       sourcePath: null,
       sourceUri: null,
@@ -2058,9 +2068,14 @@ class TransferQueue {
   }
 
   void _queueClaimedFlush(String? parentId) {
-    if (_frozen || _scheduler.currentState.hardPaused) return;
     final claimed = _claimPendingBundle(parentId);
     if (claimed.isEmpty) return;
+    // Always detach a full or claimed bundle from _pendingBundles so new
+    // Stage-1 imports during freeze or hard pause never overflow _bundleMaxBytes.
+    if (_frozen || _scheduler.currentState.hardPaused) {
+      _deferredBundles.add(claimed);
+      return;
+    }
     _chainBundleFlush(claimed);
   }
 
@@ -2122,12 +2137,12 @@ class TransferQueue {
     final bundleResumeGen = _hardPauseResumeGeneration;
     var resumedDuringUnwind = false;
     var deferred = false;
+    final committedJobIds = <String>{};
+    final committedNodeByJob = <String, String>{};
+    final computedDedupHashes = <String, String>{};
     try {
       if (!await _waitWhileBundleGateOpen()) {
         deferred = true;
-        if (_scheduler.currentState.hardPaused) {
-          _bundlePausedForRateLimit = true;
-        }
       } else {
         final sources = <({
           String jobId,
@@ -2154,7 +2169,8 @@ class TransferQueue {
           }
           final payload = _tryDecodePayload(row.payload);
           if (payload == null) continue;
-          final expectExisting = payload.stage == UploadStage.encryptedLocal;
+          final expectExisting = payload.localNodeCommitted ||
+              payload.stage == UploadStage.encryptedLocal;
           final encFile = _encryptedFile(member.jobId);
           if (await encFile.exists() &&
               await encFile.length() == payload.bytesTotal) {
@@ -2227,8 +2243,12 @@ class TransferQueue {
               if (source.expectExistingNode && source.nodeId != null)
                 source.nodeId!,
           };
-          final computedDedupHashes = <String, String>{};
           if (activeInputs.isNotEmpty) {
+            for (final source in activeSources) {
+              if (source.nodeId != null) {
+                committedNodeByJob[source.jobId] = source.nodeId!;
+              }
+            }
             await _vault.importFilesBundledFromSources(
               activeInputs,
               gateway: _bundleFloodGateway,
@@ -2236,6 +2256,13 @@ class TransferQueue {
                 computedDedupHashes[activeSources[index].jobId] = hash;
               },
               expectExistingNodeIds: expectExistingNodeIds,
+              isMemberCancelled: (index) =>
+                  _cancelledBundleJobIds.contains(activeSources[index].jobId),
+              onMembersCommitted: (indices) {
+                for (final index in indices) {
+                  committedJobIds.add(activeSources[index].jobId);
+                }
+              },
             );
             _snapshotFlushPending = false;
             _snapshotFlushRetries = 0;
@@ -2264,33 +2291,67 @@ class TransferQueue {
     } on TransferPaused {
       deferred = true;
       resumedDuringUnwind = _hardPauseResumeGeneration != bundleResumeGen;
-      if (_scheduler.currentState.hardPaused) {
-        _bundlePausedForRateLimit = true;
-      }
     } on Object catch (error) {
-      await _synchronized(() async {
-        final updates = <JobRow>[];
-        for (final member in members) {
-          final row = await _db.jobById(member.jobId);
-          final updated = _buildFailedBundledRow(row, error);
-          if (updated != null) updates.add(updated);
+      if (committedJobIds.isNotEmpty) {
+        // The bundle DB transaction already committed these members, so mark
+        // them complete instead of failing/re-uploading a duplicate version.
+        await _synchronized(() async {
+          final updates = <JobRow>[];
+          for (final member in members) {
+            final row = await _db.jobById(member.jobId);
+            final updated = committedJobIds.contains(member.jobId)
+                ? _buildCompletedBundledRow(
+                    row,
+                    dedupHash: computedDedupHashes[member.jobId],
+                  )
+                : _buildFailedBundledRow(row, error);
+            if (updated != null) updates.add(updated);
+          }
+          if (updates.isNotEmpty) {
+            await _db.batchSaveJobs(updates);
+          }
+        });
+        for (final jobId in committedJobIds) {
+          await _deleteStaged(jobId);
         }
-        if (updates.isNotEmpty) {
-          await _db.batchSaveJobs(updates);
-        }
-      });
+        await _pruneCompleteJobs();
+        _snapshotFlushPending = true;
+        _scheduleSnapshotFlush();
+      } else {
+        await _synchronized(() async {
+          final updates = <JobRow>[];
+          for (final member in members) {
+            final row = await _db.jobById(member.jobId);
+            final updated = _buildFailedBundledRow(row, error);
+            if (updated != null) updates.add(updated);
+          }
+          if (updates.isNotEmpty) {
+            await _db.batchSaveJobs(updates);
+          }
+        });
+      }
     } finally {
       final cancelled = Set<String>.of(_cancelledBundleJobIds);
       _bundleInFlight.removeAll(jobIds);
       _bundledJobIds.removeAll(jobIds);
       _cancelledBundleJobIds.removeAll(jobIds);
+      for (final jobId in committedJobIds) {
+        if (!cancelled.contains(jobId)) continue;
+        final nodeId = committedNodeByJob[jobId];
+        if (nodeId == null) continue;
+        try {
+          await _vault.delete(nodeId);
+          await _vault.purge(nodeId);
+        } on Object {
+          // Best-effort removal of a member cancelled after DB commit.
+        }
+      }
       if (deferred) _restoreDeferredBundle(members, cancelled);
       if (resumedDuringUnwind &&
           !_frozen &&
           !_disposed &&
           !_scheduler.currentState.hardPaused &&
           (_deferredBundles.isNotEmpty || _pendingBundles.isNotEmpty)) {
-        _bundlePausedForRateLimit = false;
         unawaited(flushBundles());
       }
     }
@@ -2549,6 +2610,7 @@ class TransferQueue {
 
   bool _shouldRemoveLocalNode(UploadJob payload) =>
       _localFirstIngest ||
+      payload.localNodeCommitted ||
       payload.stage == UploadStage.encryptedLocal ||
       payload.stage == UploadStage.uploading;
 
@@ -2866,7 +2928,8 @@ class TransferQueue {
           parity: parity,
           stagedPlaintext: stagedPlaintext,
           deferSnapshot: deferSnapshot,
-          expectExistingNode: job.stage == UploadStage.encryptedLocal,
+          expectExistingNode:
+              job.localNodeCommitted || job.stage == UploadStage.encryptedLocal,
         );
         if (deferSnapshot) {
           _snapshotFlushPending = true;

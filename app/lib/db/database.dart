@@ -2698,20 +2698,20 @@ class OrbitDatabase extends _$OrbitDatabase {
   /// and `staging` from each row's JSON payload when null.
   Future<void> batchSaveJobs(List<JobRow> rows) async {
     if (rows.isEmpty) return;
-    for (var start = 0; start < rows.length; start += _inClauseBatchSize) {
-      final end = start + _inClauseBatchSize < rows.length
-          ? start + _inClauseBatchSize
-          : rows.length;
-      final chunk = rows.sublist(start, end);
-      await transaction(() async {
+    await transaction(() async {
+      for (var start = 0; start < rows.length; start += _inClauseBatchSize) {
+        final end = start + _inClauseBatchSize < rows.length
+            ? start + _inClauseBatchSize
+            : rows.length;
+        final chunk = rows.sublist(start, end);
         await batch((b) {
           b.insertAllOnConflictUpdate(
             jobs,
             [for (final row in chunk) _normalizeJobRow(row)],
           );
         });
-      });
-    }
+      }
+    });
   }
 
   /// Claims up to [limit] queued, non-staging jobs ordered by `priority DESC`,

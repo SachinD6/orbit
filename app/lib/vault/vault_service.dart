@@ -786,6 +786,8 @@ class VaultService {
     bool deferSnapshot = false,
     void Function(int index, String dedupHash)? onMemberDedupHash,
     Set<String> expectExistingNodeIds = const {},
+    bool Function(int index)? isMemberCancelled,
+    void Function(List<int> committedIndices)? onMembersCommitted,
   }) async {
     if (members.isEmpty) return const <String>[];
     final names = [for (final member in members) _checkedName(member.name)];
@@ -1024,6 +1026,10 @@ class VaultService {
         }
         final activeBundleMembers = <BundleMember>[];
         for (var i = 0; i < members.length; i++) {
+          if (isMemberCancelled?.call(i) ?? false) {
+            skippedMember[i] = true;
+            continue;
+          }
           final existing = await _db.nodeById(memberNodeIds[i]);
           if (existing != null) {
             memberOpNames[i] = existing.name;
@@ -1056,6 +1062,18 @@ class VaultService {
           );
         }
       });
+
+      final committedIndices = [
+        for (var i = 0; i < members.length; i++)
+          if (!skippedMember[i]) i,
+      ];
+      if (committedIndices.isNotEmpty) {
+        await _withMetadataLock(() async {
+          _snapshotDirty = true;
+          await _db.setSetting(_pendingSnapshotSettingKey, '1');
+        });
+        onMembersCommitted?.call(committedIndices);
+      }
 
       final cache = _thumbnailCache;
       if (cache != null && thumbCandidates.isNotEmpty) {
@@ -1093,7 +1111,7 @@ class VaultService {
 
       final ops = [
         for (var i = 0; i < members.length; i++)
-          if (!skippedMember[i])
+          if (!skippedMember[i] && !(isMemberCancelled?.call(i) ?? false))
             _PendingOp(
               memberClocks[i],
               OpKind.putVersion,
@@ -1106,12 +1124,7 @@ class VaultService {
       if (ops.isNotEmpty) {
         await _emitOps(ops);
       }
-      if (deferSnapshot) {
-        await _withMetadataLock(() async {
-          _snapshotDirty = true;
-          await _db.setSetting(_pendingSnapshotSettingKey, '1');
-        });
-      } else {
+      if (!deferSnapshot && committedIndices.isNotEmpty) {
         await _saveSnapshot();
       }
       return memberNodeIds;

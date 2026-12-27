@@ -778,7 +778,15 @@ void main() {
       'wrappedFileKey': base64Encode(List<int>.filled(48, 0)),
     });
     expect(job.uploadStarted, isTrue);
+    expect(job.localNodeCommitted, isFalse);
     expect(job.toJson()['uploadStarted'], isTrue);
+    final committed = job.copyWith(
+      stage: UploadStage.encryptedLocal,
+      localNodeCommitted: true,
+    );
+    final uploading = committed.copyWith(stage: UploadStage.uploading);
+    final roundTripped = UploadJob.fromJson(uploading.toJson());
+    expect(roundTripped.localNodeCommitted, isTrue);
   });
 
   test('Stage-1 job requeued across freezeForMigration resumes after thaw',
