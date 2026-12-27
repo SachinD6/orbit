@@ -38,7 +38,7 @@
 </p>
 
 > [!NOTE]
-> **What's new in Orbit 0.32.0:** Calmer true-black OLED redesign inspired by Samsung One UI with a new M3-style Recent carousel, dedicated **Collections > Folders** view, new 3-slide Welcome onboarding and pure-black adaptive icon, floating pill toasts with 3-way swipe-to-dismiss, restored Android predictive back and smooth tab transitions, lazy list virtualization, and 48 dp / 200% text accessibility polish. See the [0.32.0 release notes](docs/RELEASE_NOTES_0.32.0.md).
+> **What's new in Orbit 0.33.0:** Scaled for 100,000+ files with schema v7 keyset pagination, instant local-first imports, 32 MiB parts and small-file bundling, streamed low-RAM parity, faster large video playback, unified Telegram rate-limit pacing with persisted cooldowns and manual Resume, guided personal Telegram API key sign-in (plus a safe switch in **Settings > Backup**), and homepage label / `99+` Transfers badge fixes. See the [0.33.0 release notes](docs/RELEASE_NOTES_0.33.0.md).
 
 ## Why Orbit
 
@@ -77,9 +77,9 @@ Screens are captured from Orbit 0.32.0 (video player from the unchanged Media3 A
 1. Open **[sachind6.github.io/orbit](https://sachind6.github.io/orbit/)** on your Android phone and tap **Download Orbit for Android**, or grab the APK directly from [Releases](https://github.com/SachinD6/orbit/releases/latest).
 2. Open the downloaded `Orbit.apk`.
 3. If Android asks, allow installs from your browser or file manager. If Play Protect warns about an unknown app, choose **More details**, then **Install anyway**.
-4. Open Orbit, tap **Sign in with Telegram**, and enter your phone number and code. Then create a new vault or restore an existing one with your 24-word recovery phrase.
+4. Open Orbit, tap **Sign in with Telegram**, set up your free personal Telegram API key with the guided steps (or paste it in one tap), and enter your phone number and code. Then create a new vault or restore an existing one with your 24-word recovery phrase.
 
-**Requirements:** Android 8.0 or newer, a 64-bit phone, and free space for the app and your encrypted cache. Orbit 0.32.0 is ~58 MB. Keep extra copies of anything you cannot afford to lose.
+**Requirements:** Android 8.0 or newer, a 64-bit phone, and free space for the app and your encrypted cache. Orbit 0.33.0 is ~59 MB. Keep extra copies of anything you cannot afford to lose.
 
 ## Before you rely on it
 
