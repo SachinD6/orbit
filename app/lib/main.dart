@@ -1387,9 +1387,6 @@ class _BootstrapState extends State<Bootstrap> {
         await rollback();
         throw StateError(openError);
       }
-      if (backedUp && backupDir.existsSync()) {
-        backupDir.deleteSync(recursive: true);
-      }
     } on Object {
       if (!swapped && !credentialsSaved) {
         if (mounted && generation == _generation) {
@@ -1399,6 +1396,15 @@ class _BootstrapState extends State<Bootstrap> {
         await rollback();
       }
       rethrow;
+    }
+    // Clean up the backup strictly after the replacement session is live so a
+    // cleanup failure never rolls back an already-open vault.
+    if (backedUp && backupDir.existsSync()) {
+      try {
+        backupDir.deleteSync(recursive: true);
+      } on Object {
+        // Best-effort cleanup; a leftover backup can be cleared later.
+      }
     }
   }
 

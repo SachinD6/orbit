@@ -387,6 +387,7 @@ class VaultService {
     ParityCollection? parity,
     File? stagedPlaintext,
     bool deferSnapshot = false,
+    bool expectExistingNode = false,
   }) async {
     final fileName = _checkedName(name);
     final nodeId = version.nodeId;
@@ -405,12 +406,17 @@ class VaultService {
     }
     var opName = fileName;
     var opParentId = parentId;
+    var skippedPurged = false;
     await _db.transaction(() async {
       final existing = await _db.nodeById(nodeId);
       if (existing != null) {
         opName = existing.name;
         opParentId = existing.parentId;
         await _db.saveVersion(version, parts);
+      } else if (expectExistingNode) {
+        // A Stage-1 node was permanently purged while upload was in flight;
+        // do not recreate it on completion.
+        skippedPurged = true;
       } else {
         final node = OrbitNode(
           id: nodeId,
@@ -423,6 +429,7 @@ class VaultService {
         await _db.saveNodeAndVersion(node, version, parts);
       }
     });
+    if (skippedPurged) return nodeId;
     final cache = _thumbnailCache;
     if (stagedPlaintext != null &&
         cache != null &&
@@ -778,6 +785,7 @@ class VaultService {
     TelegramGateway? gateway,
     bool deferSnapshot = false,
     void Function(int index, String dedupHash)? onMemberDedupHash,
+    Set<String> expectExistingNodeIds = const {},
   }) async {
     if (members.isEmpty) return const <String>[];
     final names = [for (final member in members) _checkedName(member.name)];
@@ -1004,6 +1012,7 @@ class VaultService {
 
       final memberOpNames = List<String>.from(names);
       final memberOpParentIds = [for (final member in members) member.parentId];
+      final skippedMember = List<bool>.filled(members.length, false);
       await _db.transaction(() async {
         for (final stale in stalePendingVersions) {
           await (_db.delete(_db.parts)
@@ -1013,16 +1022,17 @@ class VaultService {
                 ..where((row) => row.id.equals(stale.version.id)))
               .go();
         }
-        await _db.saveBundle(
-          bundleVersion: upload.version,
-          bundleParts: upload.parts,
-          members: bundleMembers,
-        );
+        final activeBundleMembers = <BundleMember>[];
         for (var i = 0; i < members.length; i++) {
           final existing = await _db.nodeById(memberNodeIds[i]);
           if (existing != null) {
             memberOpNames[i] = existing.name;
             memberOpParentIds[i] = existing.parentId;
+            activeBundleMembers.add(bundleMembers[i]);
+            continue;
+          }
+          if (expectExistingNodeIds.contains(memberNodeIds[i])) {
+            skippedMember[i] = true;
             continue;
           }
           final clock = memberClocks[i];
@@ -1036,12 +1046,25 @@ class VaultService {
               updatedClock: clock,
             ),
           );
+          activeBundleMembers.add(bundleMembers[i]);
+        }
+        if (activeBundleMembers.isNotEmpty) {
+          await _db.saveBundle(
+            bundleVersion: upload.version,
+            bundleParts: upload.parts,
+            members: activeBundleMembers,
+          );
         }
       });
 
       final cache = _thumbnailCache;
       if (cache != null && thumbCandidates.isNotEmpty) {
+        final skippedNodeIds = {
+          for (var i = 0; i < members.length; i++)
+            if (skippedMember[i]) memberNodeIds[i],
+        };
         for (final candidate in thumbCandidates) {
+          if (skippedNodeIds.contains(candidate.nodeId)) continue;
           try {
             final thumb = await _thumbnailGenerator.generateFromPlaintextFile(
               name: candidate.name,
@@ -1068,17 +1091,21 @@ class VaultService {
         }
       }
 
-      await _emitOps([
+      final ops = [
         for (var i = 0; i < members.length; i++)
-          _PendingOp(
-            memberClocks[i],
-            OpKind.putVersion,
-            nodeId: memberNodeIds[i],
-            name: memberOpNames[i],
-            parentId: memberOpParentIds[i],
-            versionId: memberVersionIds[i],
-          ),
-      ]);
+          if (!skippedMember[i])
+            _PendingOp(
+              memberClocks[i],
+              OpKind.putVersion,
+              nodeId: memberNodeIds[i],
+              name: memberOpNames[i],
+              parentId: memberOpParentIds[i],
+              versionId: memberVersionIds[i],
+            ),
+      ];
+      if (ops.isNotEmpty) {
+        await _emitOps(ops);
+      }
       if (deferSnapshot) {
         await _withMetadataLock(() async {
           _snapshotDirty = true;

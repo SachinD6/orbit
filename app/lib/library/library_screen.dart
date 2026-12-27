@@ -1121,6 +1121,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   void _scheduleLoadMore() {
     if (_loadScheduled ||
         _moreLoading ||
+        _beforeLoading ||
         _moreError ||
         _tailRevalidationInFlight ||
         !_hasMore ||
@@ -1136,6 +1137,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
 
   Future<void> _loadNextPage() async {
     if (_moreLoading ||
+        _beforeLoading ||
         _moreError ||
         _tailRevalidationInFlight ||
         !_hasMore ||

@@ -480,6 +480,7 @@ class TransferQueue {
   int _stage1ActiveCount = 0;
 
   final Map<String?, List<_PendingBundleMember>> _pendingBundles = {};
+  final List<List<_PendingBundleMember>> _deferredBundles = [];
   final Map<String?, Timer> _bundleIdleTimers = {};
   final Set<String> _bundledJobIds = {};
   final Set<String> _bundleInFlight = {};
@@ -541,7 +542,8 @@ class TransferQueue {
     final flushDeferredBundles = _bundlePausedForRateLimit;
     _bundlePausedForRateLimit = false;
     _kick();
-    if (flushDeferredBundles && _pendingBundles.isNotEmpty) {
+    if (flushDeferredBundles &&
+        (_deferredBundles.isNotEmpty || _pendingBundles.isNotEmpty)) {
       unawaited(flushBundles());
     }
   }
@@ -2043,6 +2045,7 @@ class TransferQueue {
 
   void _scheduleBundleIdleFlush(String? parentId) {
     _bundleIdleTimers.remove(parentId)?.cancel();
+    if (_disposed || _frozen || _scheduler.currentState.hardPaused) return;
     _bundleIdleTimers[parentId] = Timer(_bundleIdleDelay, () {
       _bundleIdleTimers.remove(parentId);
       _queueClaimedFlush(parentId);
@@ -2055,7 +2058,7 @@ class TransferQueue {
   }
 
   void _queueClaimedFlush(String? parentId) {
-    if (_frozen) return;
+    if (_frozen || _scheduler.currentState.hardPaused) return;
     final claimed = _claimPendingBundle(parentId);
     if (claimed.isEmpty) return;
     _chainBundleFlush(claimed);
@@ -2073,8 +2076,13 @@ class TransferQueue {
   /// already claimed by an earlier trigger finish first.
   Future<void> flushBundles() async {
     _ensureUsable();
-    for (final key in _pendingBundles.keys.toList()) {
-      _queueClaimedFlush(key);
+    if (!_frozen && !_scheduler.currentState.hardPaused) {
+      while (_deferredBundles.isNotEmpty) {
+        _chainBundleFlush(_deferredBundles.removeAt(0));
+      }
+      for (final key in _pendingBundles.keys.toList()) {
+        _queueClaimedFlush(key);
+      }
     }
     await _bundleChain;
   }
@@ -2094,6 +2102,15 @@ class TransferQueue {
       }
       return true;
     }
+    for (var i = 0; i < _deferredBundles.length; i++) {
+      final list = _deferredBundles[i];
+      final index = list.indexWhere((member) => member.jobId == jobId);
+      if (index < 0) continue;
+      list.removeAt(index);
+      _bundledJobIds.remove(jobId);
+      if (list.isEmpty) _deferredBundles.removeAt(i);
+      return true;
+    }
     return false;
   }
 
@@ -2108,6 +2125,9 @@ class TransferQueue {
     try {
       if (!await _waitWhileBundleGateOpen()) {
         deferred = true;
+        if (_scheduler.currentState.hardPaused) {
+          _bundlePausedForRateLimit = true;
+        }
       } else {
         final sources = <({
           String jobId,
@@ -2121,6 +2141,7 @@ class TransferQueue {
           int? totalBlocks,
           int size,
           String? dedupHash,
+          bool expectExistingNode,
         })>[];
         for (final member in members) {
           // A cancel during this flush drops the member before it is referenced.
@@ -2133,6 +2154,7 @@ class TransferQueue {
           }
           final payload = _tryDecodePayload(row.payload);
           if (payload == null) continue;
+          final expectExisting = payload.stage == UploadStage.encryptedLocal;
           final encFile = _encryptedFile(member.jobId);
           if (await encFile.exists() &&
               await encFile.length() == payload.bytesTotal) {
@@ -2152,6 +2174,7 @@ class TransferQueue {
               totalBlocks: payload.totalBlocks,
               size: member.size,
               dedupHash: payload.dedupHash,
+              expectExistingNode: expectExisting,
             ));
           } else {
             final pendingFile = _pendingFile(member.jobId);
@@ -2173,6 +2196,7 @@ class TransferQueue {
               totalBlocks: null,
               size: member.size,
               dedupHash: payload.dedupHash,
+              expectExistingNode: expectExisting,
             ));
           }
         }
@@ -2198,6 +2222,11 @@ class TransferQueue {
                 dedupHash: source.dedupHash,
               ),
           ];
+          final expectExistingNodeIds = <String>{
+            for (final source in activeSources)
+              if (source.expectExistingNode && source.nodeId != null)
+                source.nodeId!,
+          };
           final computedDedupHashes = <String, String>{};
           if (activeInputs.isNotEmpty) {
             await _vault.importFilesBundledFromSources(
@@ -2206,6 +2235,7 @@ class TransferQueue {
               onMemberDedupHash: (index, hash) {
                 computedDedupHashes[activeSources[index].jobId] = hash;
               },
+              expectExistingNodeIds: expectExistingNodeIds,
             );
             _snapshotFlushPending = false;
             _snapshotFlushRetries = 0;
@@ -2259,7 +2289,7 @@ class TransferQueue {
           !_frozen &&
           !_disposed &&
           !_scheduler.currentState.hardPaused &&
-          _pendingBundles.isNotEmpty) {
+          (_deferredBundles.isNotEmpty || _pendingBundles.isNotEmpty)) {
         _bundlePausedForRateLimit = false;
         unawaited(flushBundles());
       }
@@ -2270,17 +2300,38 @@ class TransferQueue {
     List<_PendingBundleMember> members,
     Set<String> cancelled,
   ) {
-    final restoredParents = <String?>{};
+    final byParent = <String?, List<_PendingBundleMember>>{};
     for (final member in members) {
       if (cancelled.contains(member.jobId)) continue;
-      _pendingBundles
+      byParent
           .putIfAbsent(member.parentId, () => <_PendingBundleMember>[])
           .add(member);
       _bundledJobIds.add(member.jobId);
-      restoredParents.add(member.parentId);
     }
-    for (final parentId in restoredParents) {
-      _scheduleBundleIdleFlush(parentId);
+    for (final entry in byParent.entries) {
+      final parentId = entry.key;
+      final restored = entry.value;
+      final existing = _pendingBundles[parentId];
+      if (existing == null || existing.isEmpty) {
+        _pendingBundles[parentId] = restored;
+      } else if (_pendingBundleBytes(existing) +
+              _pendingBundleBytes(restored) <=
+          _bundleMaxBytes) {
+        _pendingBundles[parentId] = [...restored, ...existing];
+      } else {
+        // Keep deferred and newer bundles within _bundleMaxBytes as separate
+        // FIFO chunks instead of merging them into an oversized bundle.
+        _deferredBundles.insert(0, restored);
+        _deferredBundles.insert(1, existing);
+        _pendingBundles.remove(parentId);
+        _bundleIdleTimers.remove(parentId)?.cancel();
+        continue;
+      }
+      if (!_scheduler.currentState.hardPaused) {
+        _scheduleBundleIdleFlush(parentId);
+      } else {
+        _bundleIdleTimers.remove(parentId)?.cancel();
+      }
     }
   }
 
@@ -2325,7 +2376,7 @@ class TransferQueue {
   /// persisted on the member jobs.
   Future<bool> _waitWhileBundleGateOpen() async {
     while (!_disposed) {
-      if (_frozen) return false;
+      if (_frozen || _scheduler.currentState.hardPaused) return false;
       final canRun = _canRunWorker;
       if (canRun == null) return true;
       bool allowed;
@@ -2815,6 +2866,7 @@ class TransferQueue {
           parity: parity,
           stagedPlaintext: stagedPlaintext,
           deferSnapshot: deferSnapshot,
+          expectExistingNode: job.stage == UploadStage.encryptedLocal,
         );
         if (deferSnapshot) {
           _snapshotFlushPending = true;

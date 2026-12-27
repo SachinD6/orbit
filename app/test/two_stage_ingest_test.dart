@@ -719,56 +719,47 @@ void main() {
   test('bundled upload persists computed dedupHash when job starts without one',
       () async {
     final harness = await _openHarness();
-    final queue = harness.queue(harness.gateway, localFirstIngest: false);
+    final spy = _SpyGateway(harness.gateway);
+    final queue = harness.queue(spy, localFirstIngest: false);
     addTearDown(queue.dispose);
 
-    final jobId = _hexId(0x9100);
-    final nodeId = _hexId(0x9200);
-    final uploadId = _hexId(0x9300);
     final data = _patternBytes(64 * 1024, 55);
-    const blockSize = 32 * 1024;
-    final totalBlocks = totalBlocksFor(data.length, blockSize);
-    final fileKey = Uint8List.fromList(List<int>.filled(32, 9));
-    final wrapped = wrapFileKey(harness.session.filewrapKey, fileKey);
-    File(p.join(harness.stagingRoot.path, '$jobId.pending'))
-      ..createSync(recursive: true)
+    final source = File(p.join(harness.root.path, 'no-hmac.bin'))
       ..writeAsBytesSync(data);
-    final payload = UploadJob(
-      id: jobId,
-      nodeId: nodeId,
-      uploadId: uploadId,
-      parentId: null,
+    // moveSource skips the staging copy and fused HMAC so dedupHash starts null.
+    final jobId = await queue.enqueueUpload(
       name: 'no-hmac.bin',
-      size: data.length,
-      blockSize: blockSize,
-      partBlockCount: 4,
-      totalBlocks: totalBlocks,
-      wrappedFileKey: base64Encode(wrapped),
-      dedupHash: null,
-      stage: UploadStage.localStaged,
-      uploadStarted: false,
+      source: source,
+      moveSource: true,
+      stageInBackground: false,
     );
-    await harness.db.saveJob(
-      JobRow(
-        id: jobId,
-        kind: uploadJobKind,
-        state: JobState.queued.index,
-        payload: jsonEncode(payload.toJson()),
-        attempts: 0,
-        nextRunAt: 0,
-        createdAt: 1000,
-        updatedAt: 1000,
-      ),
-    );
-    await queue.start();
+    final beforeFlush = await harness.db.jobById(jobId);
+    expect(beforeFlush, isNotNull);
+    final queuedPayload = _decodeJob(beforeFlush!);
+    expect(queuedPayload.dedupHash, isNull);
+    expect(spy.acceptedSends, 0);
+
     await queue.flushBundles();
     final doneRows = await _waitForAll(
       harness.db,
       [jobId],
       (row) => row.state == JobState.complete.index,
     );
+    final donePayload = _decodeJob(doneRows.single);
+    expect(spy.acceptedSends, 1);
+    expect(spy.listPartRefsCalls, 0);
+    // Confirm the upload used the bundle path (uploadId != job's uploadId).
+    expect(spy.sentParts, hasLength(1));
+    expect(spy.sentParts.single.$1, isNot(queuedPayload.uploadId));
+    final versionEntries =
+        await harness.db.versionsWithPartsForNodes({donePayload.nodeId});
+    expect(versionEntries, hasLength(1));
     expect(
-      _decodeJob(doneRows.single).dedupHash,
+      versionEntries.single.version.id,
+      isNot('version-${queuedPayload.uploadId}'),
+    );
+    expect(
+      donePayload.dedupHash,
       dedupHash(harness.session.dedupKey, data),
     );
   });
