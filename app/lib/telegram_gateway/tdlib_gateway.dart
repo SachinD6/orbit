@@ -493,79 +493,87 @@ class TdlibGateway
       throw const GatewayFailure('negative download range');
     }
     if (limit == 0) return Uint8List(0);
-    return _runRead(
-      () async {
-        var localId = await _resolveLocalId(remoteFileId);
-        try {
-          return await downloadTdlibRange(
-            router: _router,
-            localFileId: localId,
-            offset: offset,
-            limit: limit,
-            timeout: _downloadTimeout,
-            pollInterval: _pollInterval,
-            priority: options.priority,
-            readAheadBytes: options.readAheadBytes,
-            keepWarm: options.keepWarm,
-            expectedSize: options.partSize,
-            isCancelled: options.isCancelled,
-            coordinator: _downloadCoordinator,
-          );
-        } on FloodWaitException {
-          rethrow;
-        } on _TdlibDownloadCancelledException {
-          throw const GatewayFailure('download cancelled');
-        } on Object catch (error) {
-          final canRefresh = error is _TdlibDownloadAbortedException ||
-              error is GatewayFailure;
-          final chatId = options.chatId;
-          final messageId = options.messageId;
-          if (!canRefresh ||
-              options.isCancelled?.call() == true ||
-              chatId == null ||
-              messageId == null ||
-              messageId <= 0) {
-            if (error is _TdlibDownloadAbortedException) {
-              throw const GatewayFailure('download aborted by tdlib');
-            }
-            rethrow;
-          }
-          final refreshedId = await _refreshLocalIdFromMessage(
-            chatId: chatId,
-            messageId: messageId,
-            remoteFileId: remoteFileId,
-          );
-          if (refreshedId == null || refreshedId == 0) {
-            if (error is _TdlibDownloadAbortedException) {
-              throw const GatewayFailure('download aborted by tdlib');
-            }
-            rethrow;
-          }
-          localId = refreshedId;
-          try {
-            return await downloadTdlibRange(
-              router: _router,
-              localFileId: localId,
-              offset: offset,
-              limit: limit,
-              timeout: _downloadTimeout,
-              pollInterval: _pollInterval,
-              priority: options.priority,
-              readAheadBytes: options.readAheadBytes,
-              keepWarm: options.keepWarm,
-              expectedSize: options.partSize,
-              isCancelled: options.isCancelled,
-              coordinator: _downloadCoordinator,
-            );
-          } on _TdlibDownloadCancelledException {
-            throw const GatewayFailure('download cancelled');
-          } on _TdlibDownloadAbortedException {
-            throw const GatewayFailure('download aborted by tdlib');
-          }
-        }
-      },
+    Future<Map<String, dynamic>> sendDownload(Map<String, dynamic> request) =>
+        _runRead(
+          () => _router.sendRequest(request),
+          isCancelled: options.isCancelled,
+        );
+    var localId = await _runRead(
+      () => _resolveLocalId(remoteFileId),
       isCancelled: options.isCancelled,
     );
+    try {
+      return await downloadTdlibRange(
+        router: _router,
+        localFileId: localId,
+        offset: offset,
+        limit: limit,
+        timeout: _downloadTimeout,
+        pollInterval: _pollInterval,
+        priority: options.priority,
+        readAheadBytes: options.readAheadBytes,
+        keepWarm: options.keepWarm,
+        expectedSize: options.partSize,
+        isCancelled: options.isCancelled,
+        coordinator: _downloadCoordinator,
+        guardDownloadRequest: sendDownload,
+      );
+    } on FloodWaitException {
+      rethrow;
+    } on _TdlibDownloadCancelledException {
+      throw const GatewayFailure('download cancelled');
+    } on Object catch (error) {
+      final canRefresh =
+          error is _TdlibDownloadAbortedException || error is GatewayFailure;
+      final chatId = options.chatId;
+      final messageId = options.messageId;
+      if (!canRefresh ||
+          options.isCancelled?.call() == true ||
+          chatId == null ||
+          messageId == null ||
+          messageId <= 0) {
+        if (error is _TdlibDownloadAbortedException) {
+          throw const GatewayFailure('download aborted by tdlib');
+        }
+        rethrow;
+      }
+      final refreshedId = await _runRead(
+        () => _refreshLocalIdFromMessage(
+          chatId: chatId,
+          messageId: messageId,
+          remoteFileId: remoteFileId,
+        ),
+        isCancelled: options.isCancelled,
+      );
+      if (refreshedId == null || refreshedId == 0) {
+        if (error is _TdlibDownloadAbortedException) {
+          throw const GatewayFailure('download aborted by tdlib');
+        }
+        rethrow;
+      }
+      localId = refreshedId;
+      try {
+        return await downloadTdlibRange(
+          router: _router,
+          localFileId: localId,
+          offset: offset,
+          limit: limit,
+          timeout: _downloadTimeout,
+          pollInterval: _pollInterval,
+          priority: options.priority,
+          readAheadBytes: options.readAheadBytes,
+          keepWarm: options.keepWarm,
+          expectedSize: options.partSize,
+          isCancelled: options.isCancelled,
+          coordinator: _downloadCoordinator,
+          guardDownloadRequest: sendDownload,
+        );
+      } on _TdlibDownloadCancelledException {
+        throw const GatewayFailure('download cancelled');
+      } on _TdlibDownloadAbortedException {
+        throw const GatewayFailure('download aborted by tdlib');
+      }
+    }
   }
 
   @override
@@ -1102,7 +1110,13 @@ Future<Uint8List> downloadTdlibRange({
   bool Function()? isCancelled,
   Map<int, int>? activeDownloadsByLocalId,
   TdlibDownloadCoordinator? coordinator,
+  Future<Map<String, dynamic>> Function(Map<String, dynamic> request)?
+      guardDownloadRequest,
 }) async {
+  Future<Map<String, dynamic>> sendDownloadFile(Map<String, dynamic> request) =>
+      guardDownloadRequest != null
+          ? guardDownloadRequest(request)
+          : router.sendRequest(request);
   if (isCancelled?.call() == true) {
     throw const _TdlibDownloadCancelledException();
   }
@@ -1145,7 +1159,7 @@ Future<Uint8List> downloadTdlibRange({
           activeCoordinator._hasHigherPriorityActive(
               localFileId, clampedPriority);
       if (!deferredForHigherPriority) {
-        await router.sendRequest({
+        await sendDownloadFile({
           '@type': 'downloadFile',
           'file_id': localFileId,
           'priority': clampedPriority,
@@ -1178,6 +1192,7 @@ Future<Uint8List> downloadTdlibRange({
         isCancelled: isCancelled,
         issuedInitially: issuedDownload,
         initialIssuedGeneration: lastIssuedGeneration,
+        sendDownloadFile: sendDownloadFile,
       );
     }
     if (isCancelled?.call() == true) {
@@ -1242,7 +1257,10 @@ Future<void> _waitForPrefix(
   bool Function()? isCancelled,
   bool issuedInitially = true,
   int initialIssuedGeneration = -1,
+  Future<Map<String, dynamic>> Function(Map<String, dynamic> request)?
+      sendDownloadFile,
 }) async {
+  final issueDownload = sendDownloadFile ?? router.sendRequest;
   final start = DateTime.now();
   final maxTotal =
       timeout < const Duration(seconds: 5) ? timeout * 8 : timeout * 16;
@@ -1326,7 +1344,7 @@ Future<void> _waitForPrefix(
                       (cached.downloadOffset != offset || !issuedDownload) ||
                   (owner != null && priority > owner.priority));
           if (shouldIssue) {
-            await router.sendRequest({
+            await issueDownload({
               '@type': 'downloadFile',
               'file_id': localId,
               'priority': priority,
@@ -1354,7 +1372,7 @@ Future<void> _waitForPrefix(
             !cached.isDownloadingCompleted &&
             cached.downloadOffset != offset) {
           issuedDownload = true;
-          await router.sendRequest({
+          await issueDownload({
             '@type': 'downloadFile',
             'file_id': localId,
             'priority': priority,
@@ -1369,7 +1387,7 @@ Future<void> _waitForPrefix(
             !cached.isDownloadingCompleted &&
             cached.downloadOffset != offset) {
           lastIssuedGeneration = 1;
-          await router.sendRequest({
+          await issueDownload({
             '@type': 'downloadFile',
             'file_id': localId,
             'priority': priority,
@@ -1605,6 +1623,9 @@ Future<List<Map<String, dynamic>>> fetchTdlibChatHistory({
   int maxPages = 50,
   int maxMessages = 2000,
   bool Function(Map<String, dynamic> message)? stopWhen,
+  Future<Map<String, dynamic>> Function(
+    Future<Map<String, dynamic>> Function() request,
+  )? guardPageRequest,
 }) async {
   if (pageLimit <= 0) throw ArgumentError.value(pageLimit, 'pageLimit');
   if (maxPages <= 0) throw ArgumentError.value(maxPages, 'maxPages');
@@ -1617,14 +1638,17 @@ Future<List<Map<String, dynamic>>> fetchTdlibChatHistory({
     final remaining = maxMessages - all.length;
     if (remaining <= 0) return all;
     final limit = pageLimit < remaining ? pageLimit : remaining;
-    final response = await router.sendRequest({
-      '@type': 'getChatHistory',
-      'chat_id': chatId,
-      'from_message_id': fromMessageId,
-      'offset': 0,
-      'limit': limit,
-      'only_local': false,
-    });
+    Future<Map<String, dynamic>> fetchPage() => router.sendRequest({
+          '@type': 'getChatHistory',
+          'chat_id': chatId,
+          'from_message_id': fromMessageId,
+          'offset': 0,
+          'limit': limit,
+          'only_local': false,
+        });
+    final response = guardPageRequest != null
+        ? await guardPageRequest(fetchPage)
+        : await fetchPage();
     final page = _messagePage(response);
     if (page.isEmpty) return all;
     for (final message in page) {

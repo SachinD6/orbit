@@ -2172,8 +2172,10 @@ void main() {
         'size': 1,
         'blockCount': 0,
       };
+      final walGen = (jsonDecode(indexFile.readAsStringSync())
+          as Map<String, dynamic>)['walGen'] as int;
       walFile.writeAsStringSync(
-        '${jsonEncode({'u': 'wal-upload', 'p': validPartJson})}\n'
+        '${jsonEncode({'g': walGen, 'u': 'wal-upload', 'p': validPartJson})}\n'
         '{"u":"wal-upload","p":{"versionId":"trun',
         mode: FileMode.append,
         flush: true,
@@ -2206,6 +2208,47 @@ void main() {
         LocalGateway.open(root),
         throwsA(isA<GatewayFailure>()),
       );
+    });
+
+    test('retained stale-generation WAL never resurrects deleted parts',
+        () async {
+      final root = Directory.systemTemp.createTempSync('orbit-wal-gen-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final gateway = await LocalGateway.open(root);
+      final walFile = File(p.join(root.path, 'gateway', 'index.wal'));
+
+      final ref = await gateway.sendPart('del-upload', 1, 1, [1, 2, 3]);
+      final staleWal = walFile.readAsStringSync();
+      expect(staleWal, isNotEmpty);
+
+      await gateway.deleteStoredParts([ref.remoteFileId]);
+      // Simulate deleteQuietly failing to unlink the old WAL file.
+      walFile.writeAsStringSync(staleWal, flush: true);
+
+      final reopened = await LocalGateway.open(root);
+      expect(await reopened.listPartRefs('del-upload'), isEmpty);
+    });
+
+    test('failed tail repair blocks subsequent WAL appends', () async {
+      final root = Directory.systemTemp.createTempSync('orbit-wal-repair-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final gatewayDir = Directory(p.join(root.path, 'gateway'))
+        ..createSync(recursive: true);
+      final walFile = File(p.join(gatewayDir.path, 'index.wal'))
+        ..writeAsStringSync('{"u":"partial"', flush: true);
+      // Create a directory at index.json.tmp so atomic temp write fails.
+      final blockingTmp = Directory(p.join(gatewayDir.path, 'index.json.tmp'))
+        ..createSync();
+      addTearDown(() {
+        if (blockingTmp.existsSync()) blockingTmp.deleteSync(recursive: true);
+      });
+
+      final gateway = await LocalGateway.open(root);
+      await expectLater(
+        gateway.sendPart('blocked', 1, 1, [9]),
+        throwsA(isA<GatewayFailure>()),
+      );
+      expect(walFile.readAsStringSync(), '{"u":"partial"');
     });
   });
 

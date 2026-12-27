@@ -115,42 +115,43 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
 
   @override
   Future<List<StoredMetadataMessage>> loadStoredMessages() async {
-    return _runRead(() async {
-      final messages = await fetchTdlibChatHistory(
-        router: _router,
-        chatId: _requireChatId(),
-        maxPages: _historyMaxPages,
-        maxMessages: _historyMaxMessages,
+    final messages = await fetchTdlibChatHistory(
+      router: _router,
+      chatId: _requireChatId(),
+      maxPages: _historyMaxPages,
+      maxMessages: _historyMaxMessages,
+      guardPageRequest: _runRead,
+    );
+    final selected = <({Map<String, dynamic> message, int size})>[];
+    var plannedBytes = 0;
+    for (final message in messages) {
+      if (selected.length >= _maxDocumentCount) break;
+      if (!_isMetadataDocument(message)) continue;
+      final document = tdlibMessageDocument(message)!;
+      if (tdlibAsInt(document['id']) == 0) continue;
+      final size = _declaredDocumentSize(document);
+      if (size <= 0 || size > _maxDocumentBytes) continue;
+      if (plannedBytes + size > _maxTotalBytes) continue;
+      selected.add((message: message, size: size));
+      plannedBytes += size;
+    }
+    final loaded = <StoredMetadataMessage>[];
+    var loadedBytes = 0;
+    for (final entry in selected.reversed) {
+      final bytes = await _runRead(
+        () => _downloadDocument(entry.message, entry.size),
       );
-      final selected = <({Map<String, dynamic> message, int size})>[];
-      var plannedBytes = 0;
-      for (final message in messages) {
-        if (selected.length >= _maxDocumentCount) break;
-        if (!_isMetadataDocument(message)) continue;
-        final document = tdlibMessageDocument(message)!;
-        if (tdlibAsInt(document['id']) == 0) continue;
-        final size = _declaredDocumentSize(document);
-        if (size <= 0 || size > _maxDocumentBytes) continue;
-        if (plannedBytes + size > _maxTotalBytes) continue;
-        selected.add((message: message, size: size));
-        plannedBytes += size;
-      }
-      final loaded = <StoredMetadataMessage>[];
-      var loadedBytes = 0;
-      for (final entry in selected.reversed) {
-        final bytes = await _downloadDocument(entry.message, entry.size);
-        if (bytes.length > _maxDocumentBytes) continue;
-        if (loadedBytes + bytes.length > _maxTotalBytes) continue;
-        loaded.add(
-          StoredMetadataMessage(
-            id: '${tdlibAsInt(entry.message['id'])}',
-            bytes: bytes,
-          ),
-        );
-        loadedBytes += bytes.length;
-      }
-      return loaded;
-    });
+      if (bytes.length > _maxDocumentBytes) continue;
+      if (loadedBytes + bytes.length > _maxTotalBytes) continue;
+      loaded.add(
+        StoredMetadataMessage(
+          id: '${tdlibAsInt(entry.message['id'])}',
+          bytes: bytes,
+        ),
+      );
+      loadedBytes += bytes.length;
+    }
+    return loaded;
   }
 
   @override

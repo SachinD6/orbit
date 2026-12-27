@@ -99,7 +99,10 @@ class ThumbnailPipeline {
     }
 
     final existing = _entriesByNode[nodeId];
-    if (existing != null && !existing.invalidated && !existing.removed) {
+    if (existing != null &&
+        !existing.invalidated &&
+        !existing.removed &&
+        !existing.cancelled) {
       if (existing.fingerprint == fingerprint) {
         if (!existing.started) {
           _bumpToTop(existing);
@@ -157,8 +160,8 @@ class ThumbnailPipeline {
     if (!existing.started && !existing.removed) {
       existing.removed = true;
       _queue.remove(existing);
-      existing.completeAll(null);
     }
+    existing.completeAll(null);
   }
 
   /// Clears all queued requests and completes all waiting handles with `null`.

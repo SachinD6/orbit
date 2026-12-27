@@ -539,6 +539,8 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
   List<CategoryFileEntry> _entries = const [];
   Set<String> _firstPageIds = const {};
   List<TimelineMonthBucket> _monthBuckets = const [];
+  String? _afterCursorOverride;
+  String? _beforeCursorOverride;
   var _hasMoreAfter = false;
   var _hasMoreBefore = false;
   var _loadingAfter = false;
@@ -549,6 +551,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
   var _suppressBeforeUntilScroll = false;
   var _windowGeneration = 0;
   var _firstPageSubGeneration = 0;
+  var _revalidationGeneration = 0;
   var _pageLoadScheduled = false;
   Timer? _bucketsDebounce;
   var _bucketsRefreshInFlight = false;
@@ -557,6 +560,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
   double _lastViewportWidth = 390.0;
 
   final Set<String> _selected = {};
+  final Map<String, CategoryFileEntry> _selectedEntriesById = {};
   Key? _selectionBusyKey;
   var _selectionActionInFlight = false;
   var _actionMenuInFlight = false;
@@ -652,6 +656,8 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
       setState(() {
         _entries = page;
         _firstPageIds = pageIds;
+        _afterCursorOverride = null;
+        _beforeCursorOverride = null;
         _hasMoreAfter = hasMorePage;
         _hasMoreBefore = false;
         _jumped = false;
@@ -662,6 +668,15 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
       return;
     }
     if (_hasMoreBefore || _jumped) {
+      _refreshSelectedEntriesFrom(page);
+      if (_entries.isNotEmpty) {
+        _scheduleWindowRevalidation(
+          [for (final entry in _entries) entry.row.id],
+          dropMissingFromEntries: true,
+        );
+      } else if (_selected.isNotEmpty) {
+        _scheduleWindowRevalidation(_selected.toList(growable: false));
+      }
       _scheduleRefreshBuckets();
       return;
     }
@@ -687,16 +702,111 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
       hasMoreAfter = true;
     }
     final liveIds = {for (final entry in combined) entry.row.id};
+    _refreshSelectedEntriesFrom(combined);
     setState(() {
       _entries = combined;
       _firstPageIds = pageIds;
+      if (!hasMoreAfter) _afterCursorOverride = null;
       _hasMoreAfter = hasMoreAfter;
       _loadError = false;
       if (!_hasMoreAfter && _selected.isNotEmpty) {
         _selected.removeWhere((id) => !liveIds.contains(id));
+        _selectedEntriesById.removeWhere((id, _) => !_selected.contains(id));
       }
     });
+    if (preserved.isNotEmpty || _selected.isNotEmpty) {
+      final revalidateIds = <String>{
+        for (final entry in preserved) entry.row.id,
+        ..._selected,
+      };
+      _scheduleWindowRevalidation(
+        revalidateIds.toList(growable: false),
+        dropMissingFromEntries: preserved.isNotEmpty,
+      );
+    }
     _scheduleRefreshBuckets();
+  }
+
+  void _refreshSelectedEntriesFrom(Iterable<CategoryFileEntry> entries) {
+    if (_selected.isEmpty) return;
+    for (final entry in entries) {
+      if (_selected.contains(entry.row.id)) {
+        _selectedEntriesById[entry.row.id] = entry;
+      }
+    }
+  }
+
+  void _scheduleWindowRevalidation(
+    List<String> ids, {
+    bool dropMissingFromEntries = false,
+  }) {
+    if (ids.isEmpty) return;
+    final windowGen = _windowGeneration;
+    final revalGen = ++_revalidationGeneration;
+    final queriedSet = ids.toSet();
+    unawaited(
+      ref
+          .read(databaseProvider)
+          .categoryEntriesByIds(queriedSet, filter: widget.filter)
+          .then((fresh) {
+        if (!mounted ||
+            windowGen != _windowGeneration ||
+            revalGen != _revalidationGeneration) {
+          return;
+        }
+        final freshById = {for (final entry in fresh) entry.row.id: entry};
+        var changed = false;
+        final nextEntries = <CategoryFileEntry>[];
+        for (final entry in _entries) {
+          final id = entry.row.id;
+          if (!queriedSet.contains(id)) {
+            nextEntries.add(entry);
+            continue;
+          }
+          final updated = freshById[id];
+          if (updated == null) {
+            if (dropMissingFromEntries) {
+              changed = true;
+              continue;
+            }
+            nextEntries.add(entry);
+            continue;
+          }
+          if (updated.row.name != entry.row.name ||
+              updated.row.parentId != entry.row.parentId ||
+              updated.row.updatedPhysical != entry.row.updatedPhysical ||
+              updated.row.updatedCounter != entry.row.updatedCounter ||
+              updated.size != entry.size) {
+            changed = true;
+          }
+          nextEntries.add(updated);
+        }
+        var selectionChanged = false;
+        for (final id in queriedSet) {
+          if (!_selected.contains(id)) continue;
+          final updated = freshById[id];
+          if (updated == null) {
+            _selected.remove(id);
+            _selectedEntriesById.remove(id);
+            selectionChanged = true;
+          } else {
+            _selectedEntriesById[id] = updated;
+          }
+        }
+        if (changed) {
+          nextEntries.sort(_compareCategoryEntries);
+        }
+        if (changed || selectionChanged) {
+          setState(() {
+            if (changed) _entries = nextEntries;
+            if (selectionChanged && _selected.isEmpty) _selecting = false;
+          });
+          if (selectionChanged && _selected.isEmpty) {
+            widget.onSelectionChanged(false);
+          }
+        }
+      }).catchError((Object _) {}),
+    );
   }
 
   void _scheduleRefreshBuckets() {
@@ -779,21 +889,24 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
       return;
     }
     final gen = _windowGeneration;
-    final cursor = categoryPageCursorOf(_entries.last.row);
+    final cursor =
+        _afterCursorOverride ?? categoryPageCursorOf(_entries.last.row);
     setState(() => _loadingAfter = true);
     try {
-      final page = await ref.read(databaseProvider).categoryFilesPage(
+      final result = await ref.read(databaseProvider).categoryFilesPageResult(
             widget.filter,
             limit: _categoryPageSize,
             afterCursor: cursor,
             excludeIds: _hiddenIds,
           );
       if (!mounted || gen != _windowGeneration) return;
+      final page = result.entries;
       final existingIds = {for (final entry in _entries) entry.row.id};
       final unique = [
         for (final entry in page)
           if (existingIds.add(entry.row.id)) entry,
       ];
+      _refreshSelectedEntriesFrom(unique);
       var nextEntries = [..._entries, ...unique];
       var hasMoreBefore = _hasMoreBefore;
       var jumped = _jumped;
@@ -806,14 +919,24 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
         hasMoreBefore = true;
         jumped = true;
       }
+      final nextOverride =
+          unique.isEmpty && result.hasMore ? result.nextCursor : null;
       setState(() {
         _entries = nextEntries;
-        _hasMoreAfter = page.length >= _categoryPageSize;
+        _afterCursorOverride = nextOverride;
+        _hasMoreAfter = result.hasMore;
         _hasMoreBefore = hasMoreBefore;
         _jumped = jumped;
         _loadingAfter = false;
       });
-      if (evictedDelta > 0) {
+      if (unique.isEmpty &&
+          result.hasMore &&
+          nextOverride != null &&
+          nextOverride != cursor) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && gen == _windowGeneration) unawaited(_loadMoreAfter());
+        });
+      } else if (evictedDelta > 0) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || gen != _windowGeneration) return;
           if (!_scrollController.hasClients) return;
@@ -839,29 +962,41 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
       return;
     }
     final gen = _windowGeneration;
-    final cursor = categoryPageCursorOf(_entries.first.row);
+    final cursor =
+        _beforeCursorOverride ?? categoryPageCursorOf(_entries.first.row);
     setState(() => _loadingBefore = true);
     try {
-      final page = await ref.read(databaseProvider).categoryFilesPage(
+      final result = await ref.read(databaseProvider).categoryFilesPageResult(
             widget.filter,
             limit: _categoryPageSize,
             beforeCursor: cursor,
             excludeIds: _hiddenIds,
           );
       if (!mounted || gen != _windowGeneration) return;
+      final page = result.entries;
       final existingIds = {for (final entry in _entries) entry.row.id};
       final unique = [
         for (final entry in page)
           if (existingIds.add(entry.row.id)) entry,
       ];
       if (unique.isEmpty) {
+        final nextOverride = result.hasMore ? result.nextCursor : null;
         setState(() {
-          _hasMoreBefore = false;
-          _jumped = false;
+          _beforeCursorOverride = nextOverride;
+          _hasMoreBefore = result.hasMore;
+          _jumped = result.hasMore;
           _loadingBefore = false;
         });
+        if (result.hasMore && nextOverride != null && nextOverride != cursor) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && gen == _windowGeneration) {
+              unawaited(_loadMoreBefore());
+            }
+          });
+        }
         return;
       }
+      _refreshSelectedEntriesFrom(unique);
       final addedDelta = _estimateEntriesHeight(unique, _entries.first);
       var nextEntries = [...unique, ..._entries];
       var hasMoreAfter = _hasMoreAfter;
@@ -869,12 +1004,12 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
         nextEntries = nextEntries.sublist(0, _maxWindowItems);
         hasMoreAfter = true;
       }
-      final hasMoreBefore = page.length >= _categoryPageSize;
       setState(() {
         _entries = nextEntries;
-        _hasMoreBefore = hasMoreBefore;
+        _beforeCursorOverride = null;
+        _hasMoreBefore = result.hasMore;
         _hasMoreAfter = hasMoreAfter;
-        _jumped = hasMoreBefore;
+        _jumped = result.hasMore;
         _loadingBefore = false;
       });
       if (addedDelta > 0) {
@@ -900,20 +1035,23 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
     _loadingAfter = false;
     _loadingBefore = false;
     _pageLoadScheduled = false;
+    _afterCursorOverride = null;
+    _beforeCursorOverride = null;
     _jumped = true;
     _suppressBeforeUntilScroll = true;
     try {
-      final page = await ref.read(databaseProvider).categoryFilesPage(
+      final result = await ref.read(databaseProvider).categoryFilesPageResult(
             widget.filter,
             limit: _categoryPageSize,
             atOrBeforePhysicalMillis: bucket.maxUpdatedPhysical,
             excludeIds: _hiddenIds,
           );
       if (!mounted || gen != _windowGeneration) return;
+      _refreshSelectedEntriesFrom(result.entries);
       setState(() {
-        _entries = page;
+        _entries = result.entries;
         _hasMoreBefore = bucket.cumulativeOffset > 0;
-        _hasMoreAfter = page.length >= _categoryPageSize;
+        _hasMoreAfter = result.hasMore;
         _firstLoaded = true;
         _loadError = false;
       });
@@ -933,8 +1071,14 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
       final ids = [for (final entry in entries) entry.row.id];
       if (ids.every(_selected.contains)) {
         _selected.removeAll(ids);
+        for (final id in ids) {
+          _selectedEntriesById.remove(id);
+        }
       } else {
-        _selected.addAll(ids);
+        for (final entry in entries) {
+          _selected.add(entry.row.id);
+          _selectedEntriesById[entry.row.id] = entry;
+        }
       }
     });
     widget.onSelectionChanged(_selecting);
@@ -950,6 +1094,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
       setState(() {
         _hiddenIds = ids;
         _selected.removeWhere(ids.contains);
+        _selectedEntriesById.removeWhere((id, _) => ids.contains(id));
       });
       _scheduleRefreshBuckets();
     });
@@ -976,11 +1121,20 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
     super.dispose();
   }
 
+  CategoryFileEntry? _findEntry(String id) {
+    for (final entry in _entries) {
+      if (entry.row.id == id) return entry;
+    }
+    return _selectedEntriesById[id];
+  }
+
   void _enterSelection(NodeRow row) {
     HapticFeedback.mediumImpact();
+    final entry = _findEntry(row.id) ?? CategoryFileEntry(row: row);
     setState(() {
       _selecting = true;
       _selected.add(row.id);
+      _selectedEntriesById[row.id] = entry;
     });
     widget.onSelectionChanged(true);
   }
@@ -991,6 +1145,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
       setState(() {
         _selecting = false;
         _selected.clear();
+        _selectedEntriesById.clear();
         _selectionBusyKey = null;
         _selectionActionInFlight = false;
       });
@@ -1001,7 +1156,13 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
   void _toggleSelected(NodeRow row) {
     HapticFeedback.selectionClick();
     setState(() {
-      if (!_selected.add(row.id)) _selected.remove(row.id);
+      if (_selected.add(row.id)) {
+        _selectedEntriesById[row.id] =
+            _findEntry(row.id) ?? CategoryFileEntry(row: row);
+      } else {
+        _selected.remove(row.id);
+        _selectedEntriesById.remove(row.id);
+      }
     });
   }
 
@@ -1298,19 +1459,25 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
     setState(() {
       if (allSelected) {
         _selected.clear();
+        _selectedEntriesById.clear();
       } else {
-        _selected.addAll([for (final entry in visible) entry.row.id]);
+        for (final entry in visible) {
+          _selected.add(entry.row.id);
+          _selectedEntriesById[entry.row.id] = entry;
+        }
       }
     });
   }
 
   List<CategoryFileEntry> _selectedEntries() {
     if (!_firstLoaded) return const [];
+    final byId = <String, CategoryFileEntry>{
+      ..._selectedEntriesById,
+      for (final entry in _entries) entry.row.id: entry,
+    };
     return [
-      for (final entry in _entries)
-        if (_selected.contains(entry.row.id) &&
-            !_hiddenIds.contains(entry.row.id))
-          entry,
+      for (final id in _selected)
+        if (!_hiddenIds.contains(id) && byId.containsKey(id)) byId[id]!,
     ];
   }
 

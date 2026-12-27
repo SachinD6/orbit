@@ -403,15 +403,26 @@ class VaultService {
       await parity?.discard();
       rethrow;
     }
-    final node = OrbitNode(
-      id: nodeId,
-      parentId: parentId,
-      name: fileName,
-      kind: NodeKind.fileNode,
-      createdClock: clock,
-      updatedClock: clock,
-    );
-    await _db.saveNodeAndVersion(node, version, parts);
+    var opName = fileName;
+    var opParentId = parentId;
+    await _db.transaction(() async {
+      final existing = await _db.nodeById(nodeId);
+      if (existing != null) {
+        opName = existing.name;
+        opParentId = existing.parentId;
+        await _db.saveVersion(version, parts);
+      } else {
+        final node = OrbitNode(
+          id: nodeId,
+          parentId: parentId,
+          name: fileName,
+          kind: NodeKind.fileNode,
+          createdClock: clock,
+          updatedClock: clock,
+        );
+        await _db.saveNodeAndVersion(node, version, parts);
+      }
+    });
     final cache = _thumbnailCache;
     if (stagedPlaintext != null &&
         cache != null &&
@@ -424,8 +435,13 @@ class VaultService {
         );
         if (thumb != null &&
             (_thumbnailGenerations[nodeId] ?? 0) == thumbGeneration) {
+          final saved = await _db.nodeById(nodeId);
+          final thumbKind = saved?.kind ?? NodeKind.fileNode.index;
+          final thumbName = saved?.name ?? opName;
+          final thumbPhysical = saved?.updatedPhysical ?? clock.physicalMillis;
+          final thumbCounter = saved?.updatedCounter ?? clock.counter;
           final fingerprint =
-              '${node.kind.index}:${node.name}:${node.updatedClock.physicalMillis}:${node.updatedClock.counter}';
+              '$thumbKind:$thumbName:$thumbPhysical:$thumbCounter';
           await cache.put(
             nodeId,
             thumb.jpegBytes,
@@ -442,8 +458,8 @@ class VaultService {
       clock,
       OpKind.putVersion,
       nodeId: nodeId,
-      name: fileName,
-      parentId: parentId,
+      name: opName,
+      parentId: opParentId,
       versionId: version.id,
     );
     if (deferSnapshot) {
@@ -986,6 +1002,8 @@ class VaultService {
               .where((entry) => _isPendingUploadParts(entry.parts))
               .toList(growable: false);
 
+      final memberOpNames = List<String>.from(names);
+      final memberOpParentIds = [for (final member in members) member.parentId];
       await _db.transaction(() async {
         for (final stale in stalePendingVersions) {
           await (_db.delete(_db.parts)
@@ -1001,6 +1019,12 @@ class VaultService {
           members: bundleMembers,
         );
         for (var i = 0; i < members.length; i++) {
+          final existing = await _db.nodeById(memberNodeIds[i]);
+          if (existing != null) {
+            memberOpNames[i] = existing.name;
+            memberOpParentIds[i] = existing.parentId;
+            continue;
+          }
           final clock = memberClocks[i];
           await _db.saveNode(
             OrbitNode(
@@ -1050,8 +1074,8 @@ class VaultService {
             memberClocks[i],
             OpKind.putVersion,
             nodeId: memberNodeIds[i],
-            name: names[i],
-            parentId: members[i].parentId,
+            name: memberOpNames[i],
+            parentId: memberOpParentIds[i],
             versionId: memberVersionIds[i],
           ),
       ]);

@@ -1232,7 +1232,7 @@ class _BootstrapState extends State<Bootstrap> {
     }
   }
 
-  Future<void> _open(VaultSession session, int generation) async {
+  Future<bool> _open(VaultSession session, int generation) async {
     try {
       final opener = widget.openEnvironment;
       final environment = opener == null
@@ -1247,15 +1247,17 @@ class _BootstrapState extends State<Bootstrap> {
           : await opener(widget.supportDirectory, session, _openIntent);
       if (!mounted || generation != _generation) {
         await environment.close();
-        return;
+        return false;
       }
       final previous = _environment;
       _environment = environment;
       _setState(BootstrapReady(environment));
       if (previous != null) await previous.close();
+      return true;
     } on Object catch (error) {
-      if (!mounted || generation != _generation) return;
+      if (!mounted || generation != _generation) return false;
       _setState(BootstrapFailure(_failureMessage(error)));
+      return false;
     }
   }
 
@@ -1310,29 +1312,13 @@ class _BootstrapState extends State<Bootstrap> {
     final backupDir = Directory(
       p.join(widget.supportDirectory.path, 'orbit', 'telegram-tdlib.bak'),
     );
+    final previousCredentials = await _credentialStore.readCredentials();
+    final previousBackend = await _credentialStore.readBackend();
     var swapped = false;
     var backedUp = false;
-    try {
-      if (stagedTdlibDir != null && stagedTdlibDir.existsSync()) {
-        if (backupDir.existsSync()) backupDir.deleteSync(recursive: true);
-        if (liveDir.existsSync()) {
-          liveDir.renameSync(backupDir.path);
-          backedUp = true;
-        }
-        stagedTdlibDir.renameSync(liveDir.path);
-        swapped = true;
-      }
-      // Preserve chatId, parityChatId, and tdlibDatabaseKey so the existing
-      // Orbit Vault channel and files reconnect untouched.
-      await _credentialStore.saveCredentials(
-        apiId: result.apiId,
-        apiHash: result.apiHash,
-        backend: vaultBackendTelegram,
-      );
-      if (backedUp && backupDir.existsSync()) {
-        backupDir.deleteSync(recursive: true);
-      }
-    } on Object {
+    var credentialsSaved = false;
+
+    Future<void> rollback() async {
       if (swapped && liveDir.existsSync()) {
         try {
           liveDir.deleteSync(recursive: true);
@@ -1347,10 +1333,73 @@ class _BootstrapState extends State<Bootstrap> {
           // Best-effort rollback restore.
         }
       }
+      if (credentialsSaved) {
+        try {
+          if (previousCredentials != null) {
+            await _credentialStore.saveCredentials(
+              apiId: previousCredentials.apiId,
+              apiHash: previousCredentials.apiHash,
+              backend: previousBackend,
+            );
+          } else {
+            await _credentialStore.deleteValue(telegramApiIdStorageKey);
+            await _credentialStore.deleteValue(telegramApiHashStorageKey);
+            if (previousBackend != null) {
+              await _credentialStore.saveBackend(previousBackend);
+            }
+          }
+        } on Object {
+          // Best-effort credential rollback.
+        }
+      }
+      if (mounted && generation == _generation) {
+        await _open(session, generation);
+      }
+    }
+
+    try {
+      if (stagedTdlibDir != null && stagedTdlibDir.existsSync()) {
+        if (backupDir.existsSync()) backupDir.deleteSync(recursive: true);
+        if (liveDir.existsSync()) {
+          liveDir.renameSync(backupDir.path);
+          backedUp = true;
+        }
+        stagedTdlibDir.renameSync(liveDir.path);
+        swapped = true;
+      }
+      // Preserve chatId, parityChatId, and tdlibDatabaseKey so the existing
+      // Orbit Vault channel and files reconnect untouched.
+      credentialsSaved = true;
+      await _credentialStore.saveCredentials(
+        apiId: result.apiId,
+        apiHash: result.apiHash,
+        backend: vaultBackendTelegram,
+      );
+      if (!mounted || generation != _generation) {
+        await rollback();
+        return;
+      }
+      final opened = await _open(session, generation);
+      if (!opened) {
+        final openError = _state is BootstrapFailure
+            ? (_state as BootstrapFailure).message
+            : 'Could not open the existing vault with the new Telegram session.';
+        await rollback();
+        throw StateError(openError);
+      }
+      if (backedUp && backupDir.existsSync()) {
+        backupDir.deleteSync(recursive: true);
+      }
+    } on Object {
+      if (!swapped && !credentialsSaved) {
+        if (mounted && generation == _generation) {
+          await _open(session, generation);
+        }
+      } else {
+        await rollback();
+      }
       rethrow;
     }
-    if (!mounted || generation != _generation) return;
-    await _open(session, generation);
   }
 
   Future<void> _handleVaultCreated(

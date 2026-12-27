@@ -709,17 +709,78 @@ class OrbitDatabase extends _$OrbitDatabase {
   Future<List<ChildPageEntry>> childrenPageWithMeta(
     String? parentId, {
     required int limit,
-    required String? afterKindNameId,
+    String? afterKindNameId,
+    String? beforeKindNameId,
   }) async {
     _checkPageLimit(limit);
-    final cursor = await _resolveChildrenCursor(afterKindNameId);
-    final query = _childrenPageWithMetaQuery(parentId, limit, cursor);
+    if (afterKindNameId != null && beforeKindNameId != null) {
+      throw ArgumentError(
+        'cannot combine afterKindNameId and beforeKindNameId',
+      );
+    }
+    final reverse = beforeKindNameId != null;
+    final cursor = await _resolveChildrenCursor(
+      reverse ? beforeKindNameId : afterKindNameId,
+    );
+    final query = _childrenPageWithMetaQuery(
+      parentId,
+      limit,
+      cursor,
+      reverse: reverse,
+    );
     final rows = await customSelect(
       query.sql,
       variables: query.variables,
       readsFrom: {nodes, fileVersions},
     ).get();
-    return [for (final row in rows) _childEntryFromRow(row)];
+    final entries = [for (final row in rows) _childEntryFromRow(row)];
+    return reverse ? entries.reversed.toList(growable: false) : entries;
+  }
+
+  /// Revalidates live direct children of [parentId] for the given [ids],
+  /// returning child counts and file sizes in the same projection as
+  /// [childrenPageWithMeta].
+  Future<List<ChildPageEntry>> childrenEntriesByIds(
+    String? parentId,
+    Iterable<String> ids,
+  ) async {
+    final unique = ids.toSet().toList(growable: false);
+    if (unique.isEmpty) return const <ChildPageEntry>[];
+    final parentFilter =
+        parentId == null ? 'n.parent_id IS NULL' : 'n.parent_id = ?';
+    final out = <ChildPageEntry>[];
+    for (var i = 0; i < unique.length; i += _inClauseBatchSize) {
+      final end = i + _inClauseBatchSize > unique.length
+          ? unique.length
+          : i + _inClauseBatchSize;
+      final chunk = unique.sublist(i, end);
+      final placeholders = List<String>.filled(chunk.length, '?').join(',');
+      final variables = <Variable<Object>>[
+        if (parentId != null) Variable.withString(parentId),
+        for (final id in chunk) Variable.withString(id),
+      ];
+      final rows = await customSelect(
+        'SELECT n.*, '
+        'CASE WHEN n.kind = 0 THEN ('
+        'SELECT COUNT(*) FROM nodes c '
+        'WHERE c.parent_id = n.id AND c.deleted_physical IS NULL'
+        ') ELSE NULL END AS child_count, '
+        'CASE WHEN n.kind = 1 THEN ('
+        'SELECT fv.size FROM file_versions fv WHERE fv.node_id = n.id '
+        'ORDER BY fv.created_physical DESC, fv.created_counter DESC, '
+        'fv.created_device DESC LIMIT 1'
+        ') ELSE NULL END AS size '
+        'FROM nodes n '
+        'WHERE $parentFilter AND n.deleted_physical IS NULL '
+        'AND n.id IN ($placeholders)',
+        variables: variables,
+        readsFrom: {nodes, fileVersions},
+      ).get();
+      for (final row in rows) {
+        out.add(_childEntryFromRow(row));
+      }
+    }
+    return out;
   }
 
   /// [childrenPageWithMeta] as a stream, for the first page plus reloads when
@@ -748,8 +809,9 @@ class OrbitDatabase extends _$OrbitDatabase {
   ({String sql, List<Variable<Object>> variables}) _childrenPageWithMetaQuery(
     String? parentId,
     int limit,
-    ({int kind, String name, String id})? cursor,
-  ) {
+    ({int kind, String name, String id})? cursor, {
+    bool reverse = false,
+  }) {
     final parentFilter =
         parentId == null ? 'n.parent_id IS NULL' : 'n.parent_id = ?';
     final variables = <Variable<Object>>[
@@ -757,7 +819,9 @@ class OrbitDatabase extends _$OrbitDatabase {
     ];
     var where = '$parentFilter AND n.deleted_physical IS NULL';
     if (cursor != null) {
-      where += ' AND (n.kind, n.name, n.id) > (?, ?, ?)';
+      where += reverse
+          ? ' AND (n.kind, n.name, n.id) < (?, ?, ?)'
+          : ' AND (n.kind, n.name, n.id) > (?, ?, ?)';
       variables.addAll([
         Variable.withInt(cursor.kind),
         Variable.withString(cursor.name),
@@ -765,6 +829,9 @@ class OrbitDatabase extends _$OrbitDatabase {
       ]);
     }
     variables.add(Variable.withInt(limit));
+    final orderBy = reverse
+        ? 'n.kind DESC, n.name DESC, n.id DESC'
+        : 'n.kind ASC, n.name ASC, n.id ASC';
     return (
       sql: 'SELECT n.*, '
           'CASE WHEN n.kind = 0 THEN ('
@@ -777,7 +844,7 @@ class OrbitDatabase extends _$OrbitDatabase {
           'fv.created_device DESC LIMIT 1'
           ') ELSE NULL END AS size '
           'FROM nodes n WHERE $where '
-          'ORDER BY n.kind ASC, n.name ASC, n.id ASC LIMIT ?',
+          'ORDER BY $orderBy LIMIT ?',
       variables: variables,
     );
   }
@@ -908,6 +975,7 @@ class OrbitDatabase extends _$OrbitDatabase {
         if (visible.length >= _recentVisibleLimit) return visible;
         visible.add(row);
       }
+      if (visible.length >= _recentVisibleLimit) return visible;
       if (candidates.length < expectedLimit || scanned >= _recentMaxScan) {
         break;
       }
@@ -1055,6 +1123,28 @@ class OrbitDatabase extends _$OrbitDatabase {
     String? beforeCursor,
     int? atOrBeforePhysicalMillis,
     Set<String> excludeIds = const {},
+  }) async =>
+      (await categoryFilesPageResult(
+        filter,
+        limit: limit,
+        afterCursor: afterCursor,
+        beforeCursor: beforeCursor,
+        atOrBeforePhysicalMillis: atOrBeforePhysicalMillis,
+        excludeIds: excludeIds,
+      ))
+          .entries;
+
+  /// Keyset-paged slice of live files in [filter] together with explicit
+  /// continuation state so exhausting the bounded candidate scan never masquerades
+  /// as end-of-data.
+  Future<({List<CategoryFileEntry> entries, String? nextCursor, bool hasMore})>
+      categoryFilesPageResult(
+    FileFilter? filter, {
+    required int limit,
+    String? afterCursor,
+    String? beforeCursor,
+    int? atOrBeforePhysicalMillis,
+    Set<String> excludeIds = const {},
   }) async {
     _checkPageLimit(limit);
     if (afterCursor != null && beforeCursor != null) {
@@ -1070,6 +1160,8 @@ class OrbitDatabase extends _$OrbitDatabase {
     var currentAfter = after;
     var currentBefore = before;
     var scanned = 0;
+    var exhausted = false;
+    String? scanCursor;
 
     while (visible.length < limit && scanned < maxScan) {
       final remaining = limit - visible.length;
@@ -1091,21 +1183,33 @@ class OrbitDatabase extends _$OrbitDatabase {
         variables: query.variables,
         readsFrom: {nodes, fileVersions},
       ).get();
-      if (rawRows.isEmpty) break;
+      if (rawRows.isEmpty) {
+        exhausted = true;
+        break;
+      }
       final page = [for (final row in rawRows) _categoryEntryFromRow(row)];
       scanned += page.length;
 
       final alive = await _visibleBatch([for (final e in page) e.row]);
       final aliveIds = {for (final row in alive) row.id};
-      for (final entry in page) {
+      var consumedAll = true;
+      for (var i = 0; i < page.length; i++) {
+        final entry = page[i];
         if (!aliveIds.contains(entry.row.id)) continue;
         if (excludeIds.contains(entry.row.id)) continue;
         visible.add(entry);
-        if (visible.length >= limit) break;
+        if (visible.length >= limit) {
+          consumedAll = i == page.length - 1;
+          break;
+        }
       }
 
-      if (page.length < batchLimit) break;
+      if (page.length < batchLimit) {
+        if (consumedAll) exhausted = true;
+        break;
+      }
       final last = page.last.row;
+      scanCursor = categoryPageCursorOf(last);
       final nextCursor = (
         updatedPhysical: last.updatedPhysical,
         updatedCounter: last.updatedCounter,
@@ -1119,10 +1223,63 @@ class OrbitDatabase extends _$OrbitDatabase {
       }
     }
 
-    if (reverse) {
-      return visible.reversed.toList(growable: false);
+    final entries =
+        reverse ? visible.reversed.toList(growable: false) : visible;
+    final hasMore = !exhausted;
+    final nextCursor = hasMore
+        ? (entries.isNotEmpty
+            ? categoryPageCursorOf(
+                reverse ? entries.first.row : entries.last.row)
+            : scanCursor)
+        : null;
+    return (entries: entries, nextCursor: nextCursor, hasMore: hasMore);
+  }
+
+  /// Looks up live, non-trashed category entries for [ids] (optionally filtered
+  /// by [filter]) in batched queries with latest file sizes included.
+  Future<List<CategoryFileEntry>> categoryEntriesByIds(
+    Iterable<String> ids, {
+    FileFilter? filter,
+  }) async {
+    final unique = ids.toSet().toList(growable: false);
+    if (unique.isEmpty) return const <CategoryFileEntry>[];
+    final categoryIndex = _categoryIndexForFilter(filter);
+    final raw = <CategoryFileEntry>[];
+    for (var i = 0; i < unique.length; i += _inClauseBatchSize) {
+      final end = i + _inClauseBatchSize > unique.length
+          ? unique.length
+          : i + _inClauseBatchSize;
+      final chunk = unique.sublist(i, end);
+      final placeholders = List<String>.filled(chunk.length, '?').join(',');
+      final variables = <Variable<Object>>[
+        Variable.withInt(NodeKind.fileNode.index),
+        if (categoryIndex != null) Variable.withInt(categoryIndex),
+        for (final id in chunk) Variable.withString(id),
+      ];
+      final categorySql = categoryIndex == null ? '' : ' AND n.category = ?';
+      final rows = await customSelect(
+        'SELECT n.*, ('
+        'SELECT fv.size FROM file_versions fv WHERE fv.node_id = n.id '
+        'ORDER BY fv.created_physical DESC, fv.created_counter DESC, '
+        'fv.created_device DESC LIMIT 1'
+        ') AS size '
+        'FROM nodes n '
+        'WHERE n.kind = ? AND n.deleted_physical IS NULL$categorySql '
+        'AND n.id IN ($placeholders)',
+        variables: variables,
+        readsFrom: {nodes, fileVersions},
+      ).get();
+      for (final row in rows) {
+        raw.add(_categoryEntryFromRow(row));
+      }
     }
-    return visible;
+    if (raw.isEmpty) return const <CategoryFileEntry>[];
+    final alive = await _visibleBatch([for (final entry in raw) entry.row]);
+    final aliveIds = {for (final row in alive) row.id};
+    return [
+      for (final entry in raw)
+        if (aliveIds.contains(entry.row.id)) entry,
+    ];
   }
 
   /// Monthly file counts for [filter], ordered newest-first, with
@@ -1290,6 +1447,7 @@ class OrbitDatabase extends _$OrbitDatabase {
         if (visible.length >= limit) return visible;
         visible.add(entry);
       }
+      if (visible.length >= limit) return visible;
       if (page.length < expectedLimit || scanned >= maxScan) {
         break;
       }

@@ -380,5 +380,38 @@ void main() {
 
       gate.complete(_entry(9));
     });
+
+    test(
+        're-requesting after cancelling active load starts a fresh load and '
+        'invalidate completes active waiters', () async {
+      final gates = <Completer<ThumbnailEntry?>>[];
+      final pipeline = ThumbnailPipeline(
+        maxConcurrent: 2,
+        maxQueued: 10,
+        load: (nodeId, {fingerprint, isCancelled}) {
+          final gate = Completer<ThumbnailEntry?>();
+          gates.add(gate);
+          return gate.future;
+        },
+      );
+      addTearDown(pipeline.dispose);
+
+      final first = pipeline.request('x');
+      first.cancel();
+      expect(gates, hasLength(1));
+
+      final second = pipeline.request('x');
+      expect(gates, hasLength(2));
+      gates[0].complete(_entry(1));
+      gates[1].complete(_entry(2));
+      expect(await first.future, isNull);
+      expect((await second.future)?.color, _entry(2).color);
+
+      final third = pipeline.request('y');
+      expect(gates, hasLength(3));
+      pipeline.invalidate('y');
+      expect(await third.future, isNull);
+      gates[2].complete(_entry(3));
+    });
   });
 }

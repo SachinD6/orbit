@@ -301,10 +301,13 @@ void main() {
     );
 
     for (final job in stagedJobs) {
-      expect(
-          File(p.join(harness.stagingRoot.path, '${job.id}.pending'))
-              .existsSync(),
-          isFalse);
+      final pending =
+          File(p.join(harness.stagingRoot.path, '${job.id}.pending'));
+      final cleanupDeadline = DateTime.now().add(const Duration(seconds: 2));
+      while (pending.existsSync() && DateTime.now().isBefore(cleanupDeadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(pending.existsSync(), isFalse);
       expect(
           File(p.join(harness.stagingRoot.path, '${job.id}.enc')).existsSync(),
           isTrue);
@@ -768,5 +771,22 @@ void main() {
       _decodeJob(doneRows.single).dedupHash,
       dedupHash(harness.session.dedupKey, data),
     );
+  });
+
+  test('legacy UploadJob JSON without uploadStarted defaults to true', () {
+    final job = UploadJob.fromJson({
+      'id': _hexId(1),
+      'nodeId': _hexId(2),
+      'uploadId': _hexId(3),
+      'parentId': null,
+      'name': 'legacy.bin',
+      'size': 1024,
+      'blockSize': 4096,
+      'partBlockCount': 2,
+      'totalBlocks': 1,
+      'wrappedFileKey': base64Encode(List<int>.filled(48, 0)),
+    });
+    expect(job.uploadStarted, isTrue);
+    expect(job.toJson()['uploadStarted'], isTrue);
   });
 }

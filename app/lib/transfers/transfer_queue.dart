@@ -132,7 +132,7 @@ class UploadJob {
       sourcePath: _jsonOptionalString(json, 'sourcePath'),
       sourceUri: _jsonOptionalString(json, 'sourceUri'),
       stage: _parseUploadStage(json['stage']),
-      uploadStarted: _jsonOptionalBool(json, 'uploadStarted') ?? false,
+      uploadStarted: _jsonOptionalBool(json, 'uploadStarted') ?? true,
     );
   }
 
@@ -243,7 +243,7 @@ class UploadJob {
         if (sourcePath != null) 'sourcePath': sourcePath,
         if (sourceUri != null) 'sourceUri': sourceUri,
         if (stage != UploadStage.localStaged) 'stage': stage.name,
-        if (uploadStarted) 'uploadStarted': true,
+        'uploadStarted': uploadStarted,
       };
 }
 
@@ -508,6 +508,8 @@ class TransferQueue {
   final Set<String> _stagingCancelled = {};
   final Set<String> _freezePausedJobIds = {};
   final Set<String> _rateLimitPausedJobIds = {};
+  int _hardPauseResumeGeneration = 0;
+  bool _bundlePausedForRateLimit = false;
   int _lastCreatedAt = 0;
 
   late final _FloodWaitGateway _bundleFloodGateway = _FloodWaitGateway(
@@ -529,13 +531,19 @@ class TransferQueue {
   /// and restarts claiming queued work.
   Future<void> resumeFromRateLimitPause() async {
     if (_disposed) return;
+    _hardPauseResumeGeneration++;
     _scheduler.resumeFromHardPause();
     final paused = [..._rateLimitPausedJobIds];
     _rateLimitPausedJobIds.clear();
     if (paused.isNotEmpty) {
       await _resumeAfterFreeze(paused);
     }
+    final flushDeferredBundles = _bundlePausedForRateLimit;
+    _bundlePausedForRateLimit = false;
     _kick();
+    if (flushDeferredBundles && _pendingBundles.isNotEmpty) {
+      unawaited(flushBundles());
+    }
   }
 
   /// Jobs ordered by createdAt then id.
@@ -737,6 +745,7 @@ class TransferQueue {
           continue;
         }
         await _releaseUri(sourceUri);
+        await _vault.removeLocalStagedNode(payload.nodeId);
         await _db.deleteJob(row.id);
         await _deleteStagingFiles(row.id);
         continue;
@@ -1641,7 +1650,11 @@ class TransferQueue {
       late final Future<void> tracked;
       tracked = _runStage1Item(item.jobId, item.payload).catchError(
         (Object error, StackTrace stack) async {
-          await _markStagingFailed(item.jobId, error);
+          await _markStagingFailed(
+            item.jobId,
+            error,
+            preserveRecoverableInput: true,
+          );
         },
       ).whenComplete(() {
         _stage1ActiveCount--;
@@ -1656,14 +1669,26 @@ class TransferQueue {
 
   Future<void> _runStage1Direct(String jobId, UploadJob payload) async {
     await _releaseUri(payload.sourceUri);
-    await _runStage1Item(jobId, payload);
+    _stage1ActiveCount++;
+    _stage1ActiveIds.add(jobId);
+    late final Future<void> tracked;
+    tracked = _runStage1Item(jobId, payload).whenComplete(() {
+      _stage1ActiveCount--;
+      _stage1ActiveIds.remove(jobId);
+      _stage1Futures.remove(tracked);
+      _stagingCancelled.remove(jobId);
+      if (!_disposed && !_frozen) _pumpStage1();
+    });
+    _stage1Futures.add(tracked);
+    await tracked;
   }
 
   Future<void> _runStage1Item(String jobId, UploadJob payload) async {
-    if (_disposed || _stagingCancelled.contains(jobId)) {
+    if (_stagingCancelled.contains(jobId)) {
       await _deleteStagingFiles(jobId);
       return;
     }
+    if (_disposed) return;
     if (_frozen) {
       if (_stage1QueuedIds.add(jobId)) {
         _stage1Queue.addFirst(_Stage1Item(jobId: jobId, payload: payload));
@@ -1680,10 +1705,11 @@ class TransferQueue {
         throw const VaultServiceException('Staged upload file is missing.');
       }
       dedup ??= await _computeFileDedupHash(pendingFile);
-      if (_disposed || _stagingCancelled.contains(jobId)) {
+      if (_stagingCancelled.contains(jobId)) {
         await _deleteStagingFiles(jobId);
         return;
       }
+      if (_disposed || _frozen) return;
       final fileKey = unwrapFileKey(
         _session.filewrapKey,
         base64Decode(payload.wrappedFileKey),
@@ -1698,10 +1724,11 @@ class TransferQueue {
     } else {
       dedup ??= await _computeCipherDedupHash(encFile, payload);
     }
-    if (_disposed || _stagingCancelled.contains(jobId)) {
+    if (_stagingCancelled.contains(jobId)) {
       await _deleteStagingFiles(jobId);
       return;
     }
+    if (_disposed || _frozen) return;
     final hasPlain = await pendingFile.exists();
     await _commitLocalEncryptedNode(
       jobId,
@@ -1709,13 +1736,12 @@ class TransferQueue {
       dedup,
       plaintextForThumb: hasPlain ? pendingFile : null,
     );
-    if (_disposed || _stagingCancelled.contains(jobId)) {
+    if (_stagingCancelled.contains(jobId)) {
       await _vault.removeLocalStagedNode(payload.nodeId);
       await _deleteStagingFiles(jobId);
       return;
     }
-    await _deleteFileQuietly(pendingFile);
-    await _deleteFileQuietly(File('${pendingFile.path}.tmp'));
+    if (_disposed) return;
     final ready = payload.copyWith(
       staging: false,
       stage: UploadStage.encryptedLocal,
@@ -1725,6 +1751,17 @@ class TransferQueue {
       bytesDone: 0,
       partsDone: 0,
     );
+    final bundleEligible = _eligibleForBundle(
+      ready.size,
+      ready.blockSize,
+      ready.partBlockCount,
+    );
+    // Reserve bundle membership before publishing staging=false so a
+    // concurrent _pump() cannot claim the job as a single-file upload while
+    // plaintext staging files are being deleted.
+    if (bundleEligible) {
+      _bundledJobIds.add(jobId);
+    }
     var queued = false;
     await _synchronized(() async {
       final row = await _db.jobById(jobId);
@@ -1736,15 +1773,17 @@ class TransferQueue {
       queued = true;
     });
     if (!queued) {
+      if (bundleEligible) _bundledJobIds.remove(jobId);
       await _vault.removeLocalStagedNode(payload.nodeId);
       await _deleteStaged(jobId);
       return;
     }
-    if (_eligibleForBundle(
-      ready.size,
-      ready.blockSize,
-      ready.partBlockCount,
-    )) {
+    // Delete plaintext only after the encryptedLocal job row + dedupHash are
+    // durable in SQLCipher so a crash cannot strand the local node without a
+    // recoverable copy.
+    await _deleteFileQuietly(pendingFile);
+    await _deleteFileQuietly(File('${pendingFile.path}.tmp'));
+    if (bundleEligible) {
       _addToPendingBundle(
         _PendingBundleMember(
           jobId: jobId,
@@ -1899,8 +1938,17 @@ class TransferQueue {
     });
   }
 
-  Future<void> _markStagingFailed(String jobId, Object error) async {
-    await _deleteStagingFiles(jobId);
+  Future<void> _markStagingFailed(
+    String jobId,
+    Object error, {
+    bool preserveRecoverableInput = false,
+  }) async {
+    if (preserveRecoverableInput) {
+      await _deleteFileQuietly(_encryptedFile(jobId));
+      await _deleteFileQuietly(File('${_encryptedFile(jobId).path}.tmp'));
+    } else {
+      await _deleteStagingFiles(jobId);
+    }
     await _synchronized(() async {
       final row = await _db.jobById(jobId);
       if (row == null) return;
@@ -1908,11 +1956,17 @@ class TransferQueue {
       if (state == JobState.cancelled || state == JobState.complete) return;
       final payload = _tryDecodePayload(row.payload);
       if (payload == null) return;
-      await _releaseUri(payload.sourceUri);
+      final pending = _pendingFile(jobId);
+      final keepInput = preserveRecoverableInput &&
+          await pending.exists() &&
+          await pending.length() == payload.size;
+      if (!keepInput) {
+        await _releaseUri(payload.sourceUri);
+      }
       final failed = payload.copyWith(
         staging: false,
-        sourcePath: null,
-        sourceUri: null,
+        sourcePath: keepInput ? payload.sourcePath : null,
+        sourceUri: keepInput ? payload.sourceUri : null,
         bytesDone: 0,
         partsDone: 0,
         error: _shortError(error),
@@ -2158,6 +2212,11 @@ class TransferQueue {
           await _pruneCompleteJobs();
         }
       }
+    } on TransferPaused {
+      deferred = true;
+      if (_scheduler.currentState.hardPaused) {
+        _bundlePausedForRateLimit = true;
+      }
     } on Object catch (error) {
       await _synchronized(() async {
         final updates = <JobRow>[];
@@ -2302,17 +2361,31 @@ class TransferQueue {
   /// Requeues a failed job so its existing gateway parts are reused.
   Future<void> retry(String jobId) async {
     _ensureUsable();
+    UploadJob? stage1Payload;
     await _synchronized(() async {
       final row = await _db.jobById(jobId);
       if (row == null) throw StateError('Unknown job $jobId');
       if (row.state != JobState.failed.index) {
         throw StateError('Only a failed job can be retried.');
       }
-      final payload = _decodePayload(row.payload).copyWith(error: null);
+      final existing = _decodePayload(row.payload);
+      final needsStage1 = _localFirstIngest &&
+          existing.stage == UploadStage.localStaged &&
+          await _pendingFile(jobId).exists();
+      final payload = existing.copyWith(
+        error: null,
+        staging: needsStage1 ? true : existing.staging,
+      );
       await _db.updateJob(
         _withPayload(row, payload, state: JobState.queued.index),
       );
+      if (needsStage1) stage1Payload = payload;
     });
+    final pendingStage1 = stage1Payload;
+    if (pendingStage1 != null) {
+      _enqueueStage1(jobId, pendingStage1);
+      return;
+    }
     _kick();
   }
 
@@ -2502,8 +2575,6 @@ class TransferQueue {
       await Future.wait(workers.map((future) => future.catchError((_) {})));
     }
     _stagingCancelled.addAll(_stagingTasks.keys);
-    _stagingCancelled.addAll(_stage1QueuedIds);
-    _stagingCancelled.addAll(_stage1ActiveIds);
     _stage1Queue.clear();
     _stage1QueuedIds.clear();
     final cancelUri = _uriCancel;
@@ -2741,6 +2812,7 @@ class TransferQueue {
       });
       await _pruneCompleteJobs();
     } on TransferPaused {
+      final resumeGen = _hardPauseResumeGeneration;
       final hardPaused =
           _scheduler.currentState.hardPaused && !running.pauseRequested;
       final frozenPause = _frozen && !running.pauseRequested;
@@ -2756,7 +2828,13 @@ class TransferQueue {
         await _db.updateJob(paused);
       });
       if (hardPaused) {
-        _rateLimitPausedJobIds.add(job.id);
+        if (_hardPauseResumeGeneration != resumeGen ||
+            !_scheduler.currentState.hardPaused) {
+          await _resumeAfterFreeze([job.id]);
+          _kick();
+        } else {
+          _rateLimitPausedJobIds.add(job.id);
+        }
       } else if (frozenPause) {
         _freezePausedJobIds.add(job.id);
       }

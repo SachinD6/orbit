@@ -293,4 +293,83 @@ void main() {
     blocker.cancel();
     completers['blocker']?.complete(null);
   });
+
+  test(
+      'categoryFilesPageResult preserves continuation when candidate scan hits cap',
+      () async {
+    final db = OrbitDatabase.memory();
+    addTearDown(db.close);
+    await db.saveNode(
+      OrbitNode(
+        id: 'trashed-folder',
+        parentId: null,
+        name: 'Old Trash',
+        kind: NodeKind.folder,
+        createdClock:
+            const HybridClock(physicalMillis: 10000, counter: 0, deviceId: 'd'),
+        updatedClock:
+            const HybridClock(physicalMillis: 10000, counter: 0, deviceId: 'd'),
+        deletedClock:
+            const HybridClock(physicalMillis: 10001, counter: 0, deviceId: 'd'),
+      ),
+    );
+    await db.saveNode(
+      OrbitNode(
+        id: 'newest-visible',
+        parentId: null,
+        name: 'top.png',
+        kind: NodeKind.fileNode,
+        createdClock:
+            const HybridClock(physicalMillis: 9000, counter: 0, deviceId: 'd'),
+        updatedClock:
+            const HybridClock(physicalMillis: 9000, counter: 0, deviceId: 'd'),
+      ),
+    );
+    for (var i = 0; i < 2050; i++) {
+      await db.saveNode(
+        OrbitNode(
+          id: 'hidden-$i',
+          parentId: 'trashed-folder',
+          name: 'h-$i.png',
+          kind: NodeKind.fileNode,
+          createdClock:
+              HybridClock(physicalMillis: 8000 - i, counter: 0, deviceId: 'd'),
+          updatedClock:
+              HybridClock(physicalMillis: 8000 - i, counter: 0, deviceId: 'd'),
+        ),
+      );
+    }
+    await db.saveNode(
+      OrbitNode(
+        id: 'older-visible',
+        parentId: null,
+        name: 'bottom.png',
+        kind: NodeKind.fileNode,
+        createdClock:
+            const HybridClock(physicalMillis: 1000, counter: 0, deviceId: 'd'),
+        updatedClock:
+            const HybridClock(physicalMillis: 1000, counter: 0, deviceId: 'd'),
+      ),
+    );
+
+    final first = await db.categoryFilesPageResult(FileFilter.images, limit: 1);
+    expect(first.entries.map((e) => e.row.id), ['newest-visible']);
+    expect(first.hasMore, isTrue);
+
+    final scanHit = await db.categoryFilesPageResult(
+      FileFilter.images,
+      limit: 1,
+      afterCursor: first.nextCursor,
+    );
+    expect(scanHit.entries, isEmpty);
+    expect(scanHit.hasMore, isTrue);
+    expect(scanHit.nextCursor, isNotNull);
+
+    final continued = await db.categoryFilesPageResult(
+      FileFilter.images,
+      limit: 1,
+      afterCursor: scanHit.nextCursor,
+    );
+    expect(continued.entries.map((e) => e.row.id), ['older-visible']);
+  });
 }

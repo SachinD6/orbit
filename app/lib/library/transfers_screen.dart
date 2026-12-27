@@ -115,6 +115,73 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     final hasError = jobsAsync.hasError;
     final loading = rows == null;
     final empty = !hasError && !loading && active.isEmpty && completed.isEmpty;
+    Widget buildRateLimitBanner(double inset) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            OrbitSpacing.page + inset,
+            4,
+            OrbitSpacing.page + inset,
+            10,
+          ),
+          child: CleanGroupCard(
+            key: const ValueKey('transfer-rate-limit-banner'),
+            dividers: false,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: CleanMetrics.rowHorizontalPadding,
+                  vertical: 14,
+                ),
+                child: Row(
+                  children: [
+                    OrbitIcon(
+                      OrbitGlyph.pause,
+                      size: 18,
+                      color: OrbitColors.accent,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        showHardPause
+                            ? l10n.transfersRateLimitHardPaused
+                            : l10n.transfersRateLimitCooldown(
+                                rateLimit.remainingSeconds,
+                              ),
+                        style: orbitTabularStyle(
+                          Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w500,
+                                color: OrbitColors.textSecondary,
+                              ),
+                        ),
+                      ),
+                    ),
+                    if (showHardPause) ...[
+                      const SizedBox(width: 8),
+                      TextButton(
+                        key: const ValueKey(
+                          'transfer-rate-limit-resume',
+                        ),
+                        onPressed: () => _act(
+                          _queue.resumeFromRateLimitPause,
+                        ),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          foregroundColor: OrbitColors.accent,
+                        ),
+                        child: Text(
+                          l10n.transfersRateLimitResume,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
     return LayoutBuilder(
       builder: (context, constraints) {
         final inset = cleanContentInset(constraints.maxWidth);
@@ -122,6 +189,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
           return Column(
             children: [
               _header(l10n, inset),
+              if (showCooldown) buildRateLimitBanner(inset),
               Expanded(
                 child: hasError
                     ? Padding(
@@ -199,78 +267,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
               child: CustomScrollView(
                 slivers: [
                   if (showCooldown)
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(
-                        OrbitSpacing.page + inset,
-                        4,
-                        OrbitSpacing.page + inset,
-                        10,
-                      ),
-                      sliver: SliverToBoxAdapter(
-                        child: CleanGroupCard(
-                          key: const ValueKey('transfer-rate-limit-banner'),
-                          dividers: false,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: CleanMetrics.rowHorizontalPadding,
-                                vertical: 14,
-                              ),
-                              child: Row(
-                                children: [
-                                  OrbitIcon(
-                                    OrbitGlyph.pause,
-                                    size: 18,
-                                    color: OrbitColors.accent,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Text(
-                                      showHardPause
-                                          ? l10n.transfersRateLimitHardPaused
-                                          : l10n.transfersRateLimitCooldown(
-                                              rateLimit.remainingSeconds,
-                                            ),
-                                      style: orbitTabularStyle(
-                                        Theme.of(context)
-                                            .textTheme
-                                            .bodyMedium
-                                            ?.copyWith(
-                                              fontSize: 13.5,
-                                              fontWeight: FontWeight.w500,
-                                              color: OrbitColors.textSecondary,
-                                            ),
-                                      ),
-                                    ),
-                                  ),
-                                  if (showHardPause) ...[
-                                    const SizedBox(width: 8),
-                                    TextButton(
-                                      key: const ValueKey(
-                                        'transfer-rate-limit-resume',
-                                      ),
-                                      onPressed: () => _act(
-                                        _queue.resumeFromRateLimitPause,
-                                      ),
-                                      style: TextButton.styleFrom(
-                                        minimumSize: const Size(48, 48),
-                                        foregroundColor: OrbitColors.accent,
-                                      ),
-                                      child: Text(
-                                        l10n.transfersRateLimitResume,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                    SliverToBoxAdapter(child: buildRateLimitBanner(inset)),
                   SliverPadding(
                     padding: EdgeInsets.fromLTRB(
                       OrbitSpacing.page + inset,

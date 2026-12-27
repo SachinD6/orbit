@@ -34,8 +34,11 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
   final Random _random = Random.secure();
 
   final Map<String, Map<int, PartRef>> _uploads = {};
+  final Map<String, Map<int, PartRef>> _committedUploads = {};
   int _nextMessageId = 1;
+  int _walGeneration = 0;
   int _walEntries = 0;
+  bool _walRepairRequired = false;
   Future<void> _indexWriteChain = Future<void>.value();
 
   static Future<LocalGateway> open(Directory root) async {
@@ -101,6 +104,7 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
       _deleteQuietly(partFile);
       throw GatewayFailure('local index write failed for upload $uploadId');
     }
+    _committedUploads.putIfAbsent(uploadId, () => {})[partNumber] = ref;
     _walEntries++;
     if (_walEntries >= localGatewayWalCompactionThreshold) {
       try {
@@ -264,8 +268,14 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
       upload.removeWhere((_, ref) => ids.contains(ref.remoteFileId));
       indexChanged |= upload.length != before;
     }
+    for (final upload in _committedUploads.values) {
+      final before = upload.length;
+      upload.removeWhere((_, ref) => ids.contains(ref.remoteFileId));
+      indexChanged |= upload.length != before;
+    }
     if (indexChanged) {
       _uploads.removeWhere((_, upload) => upload.isEmpty);
+      _committedUploads.removeWhere((_, upload) => upload.isEmpty);
       if (Platform.isAndroid) {
         await _writeIndexAsync();
       } else {
@@ -298,11 +308,16 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
         throw const GatewayFailure('unsupported local gateway index format');
       }
       final nextMessageId = decoded['nextMessageId'];
+      final walGen = decoded['walGen'];
       final uploads = decoded['uploads'];
       if (nextMessageId is! int || uploads is! Map<String, dynamic>) {
         throw const GatewayFailure('local gateway index is malformed');
       }
+      if (walGen != null && (walGen is! int || walGen < 0)) {
+        throw const GatewayFailure('local gateway index walGen is malformed');
+      }
       _nextMessageId = nextMessageId;
+      _walGeneration = (walGen as int?) ?? 0;
       for (final upload in uploads.entries) {
         final parts = upload.value;
         if (parts is! Map<String, dynamic>) {
@@ -318,6 +333,7 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
           parsed[ref.partNumber] = ref;
         }
         _uploads[upload.key] = parsed;
+        _committedUploads[upload.key] = Map<int, PartRef>.of(parsed);
       }
     }
     _loadWal();
@@ -362,9 +378,11 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
       }
       final uploadId = decoded['u'];
       final partJson = decoded['p'];
+      final entryGen = decoded['g'];
       if (uploadId is! String ||
           uploadId.isEmpty ||
-          partJson is! Map<String, dynamic>) {
+          partJson is! Map<String, dynamic> ||
+          (entryGen != null && (entryGen is! int || entryGen < 0))) {
         if (isFinalLine) {
           recoveredTail = true;
           break;
@@ -381,7 +399,13 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
         }
         rethrow;
       }
+      // Ignore entries superseded by a newer checkpoint generation so a
+      // retained WAL file after a failed unlink never resurrects deletions.
+      if (((entryGen as int?) ?? 0) < _walGeneration) {
+        continue;
+      }
       _uploads.putIfAbsent(uploadId, () => {})[ref.partNumber] = ref;
+      _committedUploads.putIfAbsent(uploadId, () => {})[ref.partNumber] = ref;
       if (ref.messageId + 1 > _nextMessageId) {
         _nextMessageId = ref.messageId + 1;
       }
@@ -394,7 +418,9 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
       try {
         _writeIndex();
       } on GatewayFailure {
-        // Leave in-memory state intact if the directory is read-only.
+        // Block further appends until repair succeeds so new records cannot
+        // join onto the un-repaired partial final line.
+        _walRepairRequired = true;
       }
     }
   }
@@ -423,24 +449,75 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
     throw GatewayFailure('local gateway index "$key" is not an int');
   }
 
-  String _encodeWalLine(String uploadId, PartRef ref) =>
-      '${jsonEncode({'u': uploadId, 'p': _partJson(ref)})}\n';
+  String _encodeWalLine(String uploadId, PartRef ref, int generation) =>
+      '${jsonEncode({'g': generation, 'u': uploadId, 'p': _partJson(ref)})}\n';
 
   void _appendWalLine(String uploadId, PartRef ref) {
+    if (_walRepairRequired) {
+      _writeIndex();
+      _walRepairRequired = false;
+    }
+    final preLength = _walFile.existsSync() ? _walFile.lengthSync() : 0;
     try {
       _walFile.writeAsStringSync(
-        _encodeWalLine(uploadId, ref),
+        _encodeWalLine(uploadId, ref, _walGeneration),
         mode: FileMode.append,
         flush: true,
       );
     } on FileSystemException catch (error) {
+      _restoreWalLengthSync(preLength);
       throw GatewayFailure('local wal write failed: ${error.message}');
     }
   }
 
+  void _restoreWalLengthSync(int preLength) {
+    try {
+      if (!_walFile.existsSync()) return;
+      if (preLength == 0) {
+        _walFile.deleteSync();
+        return;
+      }
+      if (_walFile.lengthSync() <= preLength) return;
+      final raf = _walFile.openSync(mode: FileMode.append);
+      try {
+        raf.truncateSync(preLength);
+        raf.flushSync();
+      } finally {
+        raf.closeSync();
+      }
+    } on FileSystemException {
+      _walRepairRequired = true;
+    }
+  }
+
+  Future<void> _restoreWalLengthAsync(int preLength) async {
+    try {
+      if (!await _walFile.exists()) return;
+      if (preLength == 0) {
+        await _walFile.delete();
+        return;
+      }
+      if (await _walFile.length() <= preLength) return;
+      final raf = await _walFile.open(mode: FileMode.append);
+      try {
+        await raf.truncate(preLength);
+        await raf.flush();
+      } finally {
+        await raf.close();
+      }
+    } on FileSystemException {
+      _walRepairRequired = true;
+    }
+  }
+
   Future<void> _recordPartWalAsync(String uploadId, PartRef ref) {
-    final line = _encodeWalLine(uploadId, ref);
     final write = _indexWriteChain.then((_) async {
+      if (_walRepairRequired) {
+        await _writeIndexFileAsync();
+        _walRepairRequired = false;
+      }
+      final preLength = await _walFile.exists() ? await _walFile.length() : 0;
+      final line = _encodeWalLine(uploadId, ref, _walGeneration);
       try {
         await _walFile.writeAsString(
           line,
@@ -448,8 +525,10 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
           flush: true,
         );
       } on FileSystemException catch (error) {
+        await _restoreWalLengthAsync(preLength);
         throw GatewayFailure('local wal write failed: ${error.message}');
       }
+      _committedUploads.putIfAbsent(uploadId, () => {})[ref.partNumber] = ref;
       _walEntries++;
       if (_walEntries >= localGatewayWalCompactionThreshold) {
         try {
@@ -464,14 +543,20 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
   }
 
   void _writeIndex() {
+    final nextGeneration = _walGeneration + 1;
     final temp = File('${_indexFile.path}.tmp');
     try {
-      temp.writeAsStringSync(jsonEncode(_indexJson()), flush: true);
+      temp.writeAsStringSync(
+        jsonEncode(_indexJson(walGeneration: nextGeneration)),
+        flush: true,
+      );
       temp.renameSync(_indexFile.path);
     } on FileSystemException catch (error) {
       _deleteQuietly(temp);
       throw GatewayFailure('local index write failed: ${error.message}');
     }
+    _walGeneration = nextGeneration;
+    _walRepairRequired = false;
     _deleteQuietly(_walFile);
     _walEntries = 0;
   }
@@ -483,23 +568,30 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
   }
 
   Future<void> _writeIndexFileAsync() async {
+    final nextGeneration = _walGeneration + 1;
     final temp = File('${_indexFile.path}.tmp');
     try {
-      await temp.writeAsString(jsonEncode(_indexJson()), flush: true);
+      await temp.writeAsString(
+        jsonEncode(_indexJson(walGeneration: nextGeneration)),
+        flush: true,
+      );
       await temp.rename(_indexFile.path);
     } on FileSystemException catch (error) {
       await _deleteQuietlyAsync(temp);
       throw GatewayFailure('local index write failed: ${error.message}');
     }
+    _walGeneration = nextGeneration;
+    _walRepairRequired = false;
     await _deleteQuietlyAsync(_walFile);
     _walEntries = 0;
   }
 
-  Map<String, Object?> _indexJson() => {
+  Map<String, Object?> _indexJson({required int walGeneration}) => {
         'format': _indexFormat,
         'nextMessageId': _nextMessageId,
+        'walGen': walGeneration,
         'uploads': {
-          for (final upload in _uploads.entries)
+          for (final upload in _committedUploads.entries)
             upload.key: {
               for (final part in upload.value.entries)
                 '${part.key}': _partJson(part.value),
