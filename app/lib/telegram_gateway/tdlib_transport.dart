@@ -192,6 +192,9 @@ class TdlibFileProgress {
     required this.isDownloadingCompleted,
     required this.isDownloadingActive,
     required this.isUploadingCompleted,
+    this.canBeDeleted = true,
+    this.canBeDownloaded = true,
+    this.localPath = '',
   });
 
   factory TdlibFileProgress.fromFileJson(Map<String, dynamic> file) {
@@ -211,6 +214,13 @@ class TdlibFileProgress {
           _asBool(remote['is_downloading_completed']),
       isDownloadingActive: _asBool(local['is_downloading_active']),
       isUploadingCompleted: _asBool(remote['is_uploading_completed']),
+      canBeDeleted: local.containsKey('can_be_deleted')
+          ? _asBool(local['can_be_deleted'])
+          : true,
+      canBeDownloaded: local.containsKey('can_be_downloaded')
+          ? _asBool(local['can_be_downloaded'])
+          : true,
+      localPath: _asString(local['path']),
     );
   }
 
@@ -230,6 +240,13 @@ class TdlibFileProgress {
   final bool isDownloadingCompleted;
   final bool isDownloadingActive;
   final bool isUploadingCompleted;
+  final bool canBeDeleted;
+  final bool canBeDownloaded;
+  final String localPath;
+
+  /// True when the local file resides inside TDLib's managed cache and can be
+  /// read via `readFilePart`.
+  bool get isInCache => canBeDeleted;
 }
 
 /// Routes decoded TDLib JSON between request futures and update listeners.
@@ -387,9 +404,11 @@ class UpdateRouter {
     required int oldMessageId,
     required int localFileId,
     required Duration timeout,
+    void Function(int failedMessageId)? onFailedMessageId,
   }) async {
     final buffered = _sendOutcomes.remove(oldMessageId);
     if (buffered != null) {
+      _notifyFailedMessageId(buffered, onFailedMessageId);
       return resolveMessageSendOutcome(buffered);
     }
     if (_closed) {
@@ -450,6 +469,7 @@ class UpdateRouter {
 
     try {
       final event = await completer.future;
+      _notifyFailedMessageId(event, onFailedMessageId);
       return resolveMessageSendOutcome(event);
     } finally {
       inactivityTimer?.cancel();
@@ -657,6 +677,18 @@ Map<String, dynamic> resolveMessageSendOutcome(Map<String, dynamic> event) {
     throw tdlibExceptionForError(extractTdlibError(event));
   }
   throw const GatewayFailure('unexpected message send outcome');
+}
+
+void _notifyFailedMessageId(
+  Map<String, dynamic> event,
+  void Function(int failedMessageId)? onFailedMessageId,
+) {
+  if (onFailedMessageId == null ||
+      event['@type'] != 'updateMessageSendFailed') {
+    return;
+  }
+  final failedId = _asInt(_asMap(event['message'])?['id']);
+  if (failedId != 0) onFailedMessageId(failedId);
 }
 
 /// Maps one TDLib error object to the exception callers branch on.

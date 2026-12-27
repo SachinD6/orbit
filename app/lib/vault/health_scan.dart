@@ -10,6 +10,7 @@ import '../telegram_gateway/gateway.dart';
 import '../telegram_gateway/local_gateway.dart';
 import 'parity.dart';
 import 'resilient_channel.dart';
+import 'vault_service.dart' show pendingUploadChatId;
 
 /// One scanned part and what the gateway returned for it.
 class PartHealth {
@@ -101,6 +102,7 @@ class HealthScanner {
     final results = <PartHealth>[];
     for (final entry in entries) {
       for (final part in entry.parts) {
+        if (part.chatId == pendingUploadChatId) continue;
         if (shouldStop != null && !await shouldStop()) {
           return HealthReport(
             parts: results,
@@ -133,6 +135,7 @@ class HealthScanner {
     final missing = <int>{};
     final unreadable = <int>{};
     for (final part in entry.parts) {
+      if (part.chatId == pendingUploadChatId) continue;
       final health = await _checkPart(entry.version, part);
       if (health.status == PartHealthStatus.missing) {
         missing.add(part.partNumber);

@@ -15,6 +15,7 @@ import 'package:orbit/telegram_gateway/metadata_gateway_tdlib.dart';
 import 'package:orbit/telegram_gateway/part_envelope.dart';
 import 'package:orbit/telegram_gateway/tdlib_auth.dart';
 import 'package:orbit/telegram_gateway/tdlib_gateway.dart';
+import 'package:orbit/telegram_gateway/tdlib_isolate_transport.dart';
 import 'package:orbit/telegram_gateway/tdlib_transport.dart';
 import 'package:orbit/transfers/adaptive_scheduler.dart';
 
@@ -80,6 +81,7 @@ Map<String, dynamic> _file({
   bool uploadingDone = false,
   bool downloadingDone = false,
   bool downloadingActive = false,
+  bool? canBeDeleted,
 }) {
   return {
     '@type': 'file',
@@ -93,6 +95,7 @@ Map<String, dynamic> _file({
       'downloaded_prefix_size': prefix,
       'is_downloading_completed': downloadingDone,
       'is_downloading_active': downloadingActive,
+      if (canBeDeleted != null) 'can_be_deleted': canBeDeleted,
     },
     'remote': {
       '@type': 'remoteFile',
@@ -2354,16 +2357,20 @@ void main() {
         rateLimiter: scheduler,
       );
 
-      await expectLater(
-        metadata.postMessage([1, 2, 3]),
-        throwsA(isA<FloodWaitException>()),
-      );
-      expect(scheduler.currentState.isPaused, isTrue);
-      final cooldownUntil = scheduler.currentState.cooldownUntil!;
-
-      // Gateway write waits out the metadata-triggered cooldown.
-      await gateway.sendPart(_uploadId, 1, 3, [4, 5, 6, 7]);
+      await metadata.postMessage([1, 2, 3]);
       expect(sleeps, isNotEmpty);
+      final metaFloodTime = sendTimestamps['meta-flood']!;
+      expect(
+        sendTimestamps[orbitMetadataCaption]!
+            .isBefore(metaFloodTime.add(const Duration(seconds: 5))),
+        isFalse,
+      );
+
+      // Gateway write waits out a cooldown triggered on the shared limiter.
+      scheduler.notifyFloodWait(5);
+      final cooldownUntil = scheduler.currentState.cooldownUntil!;
+      await gateway.sendPart(_uploadId, 1, 3, [4, 5, 6, 7]);
+      expect(sleeps.length, greaterThanOrEqualTo(2));
       expect(now.isBefore(cooldownUntil), isFalse);
       expect(
         sendTimestamps[_captionFor(1)]!.isBefore(cooldownUntil),
@@ -3011,6 +3018,597 @@ void main() {
       sw.stop();
       expect(sw.elapsed, lessThan(const Duration(milliseconds: 500)));
       expect(transport.sent, isEmpty);
+    });
+
+    test('non-cache file skips fast path and waits for can_be_deleted',
+        () async {
+      final stored = [5, 6, 7, 8];
+      final callOrder = <String>[];
+      var readCount = 0;
+      final transport = _FakeTransport();
+      final router = UpdateRouter(
+        const Stream<Map<String, dynamic>>.empty(),
+        sender: (request) => transport.send(jsonEncode(request)),
+      );
+      transport.router = router;
+      transport.responder = (request) {
+        final type = request['@type'] as String;
+        callOrder.add(type);
+        switch (type) {
+          case 'getRemoteFile':
+            return [
+              _file(
+                id: 801,
+                remoteId: 'non-cache-file',
+                size: 4,
+                prefix: 4,
+                downloadingDone: true,
+                canBeDeleted: false,
+              ),
+            ];
+          case 'downloadFile':
+            Timer(const Duration(milliseconds: 20), () {
+              router.handleDecoded(
+                _updateFile(
+                  _file(
+                    id: 801,
+                    remoteId: 'non-cache-file',
+                    size: 4,
+                    prefix: 4,
+                    downloadingDone: true,
+                    canBeDeleted: true,
+                  ),
+                ),
+              );
+            });
+            return [
+              _file(
+                id: 801,
+                remoteId: 'non-cache-file',
+                size: 4,
+                prefix: 4,
+                downloadingDone: true,
+                canBeDeleted: false,
+              ),
+            ];
+          case 'getFileDownloadedPrefixSize':
+            // Deliberately lies and reports full size while outside cache.
+            return [
+              {'@type': 'fileDownloadedPrefixSize', 'size': 4},
+            ];
+          case 'readFilePart':
+            readCount++;
+            return [_filePart(stored)];
+          default:
+            return const [];
+        }
+      };
+      final tempDir = Directory.systemTemp.createTempSync('orbit-tdlib-cache-');
+      addTearDown(() async {
+        await router.close();
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+      final gateway = TdlibGateway(
+        router: router,
+        vaultId: _vaultId,
+        metadataKey: _key,
+        tempDirectory: tempDir,
+        blockInfoFor: _blockInfo,
+        vaultChatId: '$_chatId',
+        pollInterval: const Duration(milliseconds: 10),
+        downloadTimeout: const Duration(seconds: 2),
+      );
+
+      final bytes = await gateway.downloadRange('non-cache-file', 0, 4);
+      expect(bytes, stored);
+      expect(readCount, 1);
+      expect(
+        callOrder.indexOf('downloadFile'),
+        lessThan(callOrder.indexOf('readFilePart')),
+      );
+      expect(
+        transport.requestsOfType('getFileDownloadedPrefixSize'),
+        isEmpty,
+      );
+    });
+
+    test('fastPathHit falls back to downloadFile once on cache read error',
+        () async {
+      final stored = [9, 8, 7, 6];
+      final cases = <String>[
+        'File is not inside the cache',
+        'Failed to read the file',
+      ];
+      for (final errorMessage in cases) {
+        var readAttempts = 0;
+        final harness = _Harness.make((request) {
+          switch (request['@type']) {
+            case 'getRemoteFile':
+              return [
+                _file(
+                  id: 802,
+                  remoteId: 'evicted-$errorMessage',
+                  size: 4,
+                  prefix: 4,
+                  downloadingDone: true,
+                  canBeDeleted: true,
+                ),
+              ];
+            case 'readFilePart':
+              readAttempts++;
+              if (readAttempts == 1) {
+                return [_error(400, errorMessage)];
+              }
+              return [_filePart(stored)];
+            case 'downloadFile':
+              return [
+                _file(
+                  id: 802,
+                  remoteId: 'evicted-$errorMessage',
+                  size: 4,
+                  prefix: 4,
+                  downloadingDone: true,
+                  canBeDeleted: true,
+                ),
+              ];
+            default:
+              return const [];
+          }
+        });
+        addTearDown(harness.dispose);
+
+        final bytes = await harness.gateway.downloadRange(
+          'evicted-$errorMessage',
+          0,
+          4,
+        );
+        expect(bytes, stored, reason: errorMessage);
+        expect(readAttempts, 2, reason: errorMessage);
+        expect(
+          harness.transport.requestsOfType('downloadFile'),
+          hasLength(1),
+          reason: errorMessage,
+        );
+      }
+    });
+
+    test('upload timeout deletes pending message instead of cancelUploadFile',
+        () async {
+      final harness = _Harness.make(
+        (request) {
+          switch (request['@type']) {
+            case 'getOption':
+              return [_option(1024)];
+            case 'sendMessage':
+              return [
+                _documentMessage(
+                  id: 9401,
+                  localId: 841,
+                  caption: _requestCaption(request),
+                  remoteId: '',
+                  uniqueId: '',
+                  uploadingDone: false,
+                ),
+              ];
+            case 'deleteMessages':
+              return [
+                {'@type': 'ok'},
+              ];
+            default:
+              return const [];
+          }
+        },
+      );
+      addTearDown(harness.dispose);
+
+      final tempFile = File(p.join(harness.tempDir.path, 'part.bin'))
+        ..writeAsBytesSync([1, 2, 3]);
+      await expectLater(
+        sendTdlibDocument(
+          router: harness.router,
+          chatId: _chatId,
+          path: tempFile.path,
+          caption: _captionFor(1),
+          timeout: const Duration(milliseconds: 50),
+        ),
+        throwsA(isA<GatewayFailure>()),
+      );
+      await pumpEventQueue();
+
+      final sendReq = harness.transport.requestsOfType('sendMessage').single;
+      final content = sendReq['input_message_content'] as Map<String, dynamic>;
+      final document = content['document'] as Map<String, dynamic>;
+      expect(document['disable_content_type_detection'], isTrue);
+      expect(harness.transport.requestsOfType('cancelUploadFile'), isEmpty);
+      final deleteReq =
+          harness.transport.requestsOfType('deleteMessages').single;
+      expect(deleteReq['chat_id'], _chatId);
+      expect(deleteReq['message_ids'], [9401]);
+      expect(deleteReq['revoke'], isTrue);
+    });
+
+    test('failed local message delete uses updateMessageSendFailed id',
+        () async {
+      final harness = _Harness.make((request) {
+        switch (request['@type']) {
+          case 'sendMessage':
+            return [
+              {
+                ..._documentMessage(
+                  id: 9402,
+                  localId: 842,
+                  caption: _requestCaption(request),
+                  remoteId: '',
+                  uniqueId: '',
+                  uploadingDone: false,
+                ),
+                'sending_state': {'@type': 'messageSendingStatePending'},
+              },
+              {
+                '@type': 'updateMessageSendFailed',
+                'old_message_id': 9402,
+                'message': _documentMessage(
+                  id: 9499,
+                  localId: 842,
+                  caption: _requestCaption(request),
+                  remoteId: '',
+                  uniqueId: '',
+                  uploadingDone: false,
+                ),
+                'error': {'@type': 'error', 'code': 500, 'message': 'boom'},
+              },
+            ];
+          case 'deleteMessages':
+            return [
+              {'@type': 'ok'},
+            ];
+          default:
+            return const [];
+        }
+      });
+      addTearDown(harness.dispose);
+
+      final tempFile = File(p.join(harness.tempDir.path, 'part.bin'))
+        ..writeAsBytesSync([1, 2, 3]);
+      await expectLater(
+        sendTdlibDocument(
+          router: harness.router,
+          chatId: _chatId,
+          path: tempFile.path,
+          caption: _captionFor(1),
+          timeout: const Duration(seconds: 2),
+        ),
+        throwsA(isA<GatewayFailure>()),
+      );
+      await pumpEventQueue();
+
+      final deleteReq =
+          harness.transport.requestsOfType('deleteMessages').single;
+      expect(deleteReq['message_ids'], [9499]);
+      expect(deleteReq['revoke'], isTrue);
+    });
+
+    test('loadStoredMessages ignores unsent and empty-remote messages',
+        () async {
+      final downloads = <int>[];
+      final history = [
+        {
+          ..._documentMessage(
+            id: 750,
+            localId: 50,
+            caption: orbitMetadataCaption,
+            remoteId: 'remote-pending',
+            size: 2,
+          ),
+          'sending_state': {'@type': 'messageSendingStatePending'},
+        },
+        _documentMessage(
+          id: 751,
+          localId: 51,
+          caption: orbitMetadataCaption,
+          remoteId: '',
+          size: 2,
+        ),
+        _documentMessage(
+          id: 752,
+          localId: 52,
+          caption: orbitMetadataCaption,
+          remoteId: 'remote-ok',
+          size: 2,
+        ),
+      ];
+      final harness = _Harness.make((request) {
+        switch (request['@type']) {
+          case 'getChatHistory':
+            return [
+              {'@type': 'messages', 'messages': history},
+            ];
+          case 'downloadFile':
+            final localId = request['file_id'] as int;
+            downloads.add(localId);
+            return [
+              _file(
+                id: localId,
+                size: 2,
+                prefix: 2,
+                downloadingDone: true,
+              ),
+            ];
+          case 'readFilePart':
+            return [
+              _filePart([4, 5]),
+            ];
+          default:
+            return const [];
+        }
+      });
+      addTearDown(harness.dispose);
+      final metadata = TdlibMetadataGateway(
+        router: harness.router,
+        vaultChatId: '$_chatId',
+        tempDirectory: harness.tempDir,
+      );
+
+      final loaded = await metadata.loadStoredMessages();
+      expect(loaded.map((message) => message.id), ['752']);
+      expect(downloads, [52]);
+    });
+
+    test('listPartRefs ignores unsent messages and uses read rate limiter',
+        () async {
+      var now = DateTime.utc(2026, 1, 1);
+      final scheduler = AdaptiveUploadScheduler(
+        now: () => now,
+        sleep: (duration) async {
+          now = now.add(duration);
+          return true;
+        },
+        random: Random(8),
+        enableCountdownTicker: false,
+      );
+      addTearDown(scheduler.dispose);
+
+      DateTime? historySentAt;
+      final transport = _FakeTransport(responder: (request) {
+        if (request['@type'] != 'getChatHistory') return const [];
+        historySentAt = now;
+        return [
+          {
+            '@type': 'messages',
+            'messages': [
+              {
+                ..._documentMessage(
+                  id: 301,
+                  localId: 9301,
+                  caption: _captionFor(1),
+                  remoteId: 'remote-unsent',
+                ),
+                'sending_state': {'@type': 'messageSendingStateFailed'},
+              },
+              _documentMessage(
+                id: 300,
+                localId: 9300,
+                caption: _captionFor(1),
+                remoteId: 'remote-sent',
+              ),
+            ],
+          },
+        ];
+      });
+      final router = UpdateRouter(
+        const Stream<Map<String, dynamic>>.empty(),
+        sender: (request) => transport.send(jsonEncode(request)),
+      );
+      transport.router = router;
+      final tempDir = Directory.systemTemp.createTempSync('orbit-tdlib-lpr-');
+      addTearDown(() async {
+        await router.close();
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+      final gateway = TdlibGateway(
+        router: router,
+        vaultId: _vaultId,
+        metadataKey: _key,
+        tempDirectory: tempDir,
+        blockInfoFor: _blockInfo,
+        vaultChatId: '$_chatId',
+        rateLimiter: scheduler,
+      );
+
+      scheduler.notifyFloodWait(4);
+      final cooldownUntil = scheduler.currentState.cooldownUntil!;
+      final refs = await gateway.listPartRefs(_uploadId);
+      expect(historySentAt!.isBefore(cooldownUntil), isFalse);
+      expect(refs.map((r) => r.remoteFileId), ['remote-sent']);
+
+      scheduler.notifyFloodWait(3600);
+      await expectLater(
+        gateway.listPartRefs(_uploadId),
+        throwsA(
+          isA<AdaptiveSchedulerAborted>()
+              .having((e) => e.hardPaused, 'hardPaused', true),
+        ),
+      );
+    });
+
+    test(
+        'metadata postMessage retries transient flood wait and stops on hard pause',
+        () async {
+      var now = DateTime.utc(2026, 1, 1);
+      final scheduler = AdaptiveUploadScheduler(
+        now: () => now,
+        sleep: (duration) async {
+          now = now.add(duration);
+          return true;
+        },
+        random: Random(9),
+        enableCountdownTicker: false,
+      );
+      addTearDown(scheduler.dispose);
+
+      var attempts = 0;
+      var floodHard = false;
+      final transport = _FakeTransport(responder: (request) {
+        if (request['@type'] != 'sendMessage') return const [];
+        attempts++;
+        if (floodHard) {
+          return [_error(420, 'FLOOD_WAIT_3600')];
+        }
+        if (attempts <= 2) {
+          return [_error(420, 'FLOOD_WAIT_3')];
+        }
+        return [
+          _documentMessage(
+            id: 9600,
+            localId: 600,
+            caption: _requestCaption(request),
+            uploadingDone: true,
+          ),
+        ];
+      });
+      final router = UpdateRouter(
+        const Stream<Map<String, dynamic>>.empty(),
+        sender: (request) => transport.send(jsonEncode(request)),
+      );
+      transport.router = router;
+      final tempDir = Directory.systemTemp.createTempSync('orbit-tdlib-mr-');
+      addTearDown(() async {
+        await router.close();
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+      final metadata = TdlibMetadataGateway(
+        router: router,
+        vaultChatId: '$_chatId',
+        tempDirectory: tempDir,
+        rateLimiter: scheduler,
+      );
+
+      await metadata.postMessage([1, 2, 3]);
+      expect(attempts, 3);
+
+      attempts = 0;
+      floodHard = true;
+      await expectLater(
+        metadata.postMessage([1, 2, 3]),
+        throwsA(isA<FloodWaitException>()),
+      );
+      expect(attempts, 1);
+      expect(scheduler.currentState.hardPaused, isTrue);
+    });
+
+    test('captionLengthMax parses int64 string value and caches it', () async {
+      final harness = _Harness.make((request) {
+        if (request['@type'] == 'getOption') {
+          return [
+            {'@type': 'optionValueInteger', 'value': '1024'},
+          ];
+        }
+        return const [];
+      });
+      addTearDown(harness.dispose);
+
+      expect(await harness.gateway.captionLengthMax(), 1024);
+      expect(await harness.gateway.captionLengthMax(), 1024);
+      expect(harness.transport.requestsOfType('getOption'), hasLength(1));
+    });
+
+    test('prepareTdlibMessageForTransfer decodes TDLib data payload', () {
+      final raw = Uint8List.fromList([10, 20, 30, 40, 50]);
+      final prepared = prepareTdlibMessageForTransfer({
+        '@type': 'data',
+        'data': base64Encode(raw),
+      });
+      final data = prepared['data'];
+      expect(data, isA<TransferableTypedData>());
+      expect((data as TransferableTypedData).materialize().asUint8List(), raw);
+    });
+
+    test(
+        'stopped download with can_be_deleted false aborts and refreshes message',
+        () async {
+      final expected = Uint8List.fromList([9, 8, 7, 6]);
+      var refreshed = false;
+      final harness = _Harness.make((request) {
+        switch (request['@type']) {
+          case 'getRemoteFile':
+            return [
+              _file(
+                id: 71,
+                remoteId: 'remote-stop',
+                size: 4,
+                prefix: 0,
+                downloadingDone: false,
+                downloadingActive: true,
+                canBeDeleted: false,
+              ),
+            ];
+          case 'downloadFile':
+            final localId = request['file_id'] as int;
+            if (localId == 71) {
+              return [
+                _updateFile(
+                  _file(
+                    id: 71,
+                    remoteId: 'remote-stop',
+                    size: 4,
+                    prefix: 0,
+                    downloadingDone: false,
+                    downloadingActive: false,
+                    canBeDeleted: false,
+                  ),
+                ),
+                _file(
+                  id: 71,
+                  remoteId: 'remote-stop',
+                  size: 4,
+                  prefix: 0,
+                  downloadingDone: false,
+                  downloadingActive: false,
+                  canBeDeleted: false,
+                ),
+              ];
+            }
+            return [
+              _file(
+                id: localId,
+                remoteId: 'remote-stop',
+                size: 4,
+                prefix: 4,
+                downloadingDone: true,
+                canBeDeleted: true,
+              ),
+            ];
+          case 'getMessage':
+            refreshed = true;
+            return [
+              _documentMessage(
+                id: 8801,
+                localId: 72,
+                caption: _captionFor(1),
+                remoteId: 'remote-stop',
+                size: 4,
+              ),
+            ];
+          case 'readFilePart':
+            return [_filePart(expected)];
+          default:
+            return const [];
+        }
+      });
+      addTearDown(harness.dispose);
+
+      final bytes = await harness.gateway.downloadRangeWithOptions(
+        'remote-stop',
+        0,
+        4,
+        options: const DownloadRangeOptions(
+          chatId: '$_chatId',
+          messageId: 8801,
+          partSize: 4,
+        ),
+      );
+      expect(bytes, expected);
+      expect(refreshed, isTrue);
     });
   });
 }

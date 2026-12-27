@@ -2315,6 +2315,32 @@ class OrbitDatabase extends _$OrbitDatabase {
     return rows.isNotEmpty;
   }
 
+  /// Returns true when the vault contains at least one node that is not solely
+  /// backed by Stage-1 `pending_upload` parts.
+  Future<bool> hasAnySyncedNodes() async {
+    final rows = await customSelect(
+      'SELECT 1 FROM nodes n '
+      'WHERE n.kind = ? '
+      'OR EXISTS ('
+      '  SELECT 1 FROM file_versions fv '
+      '  JOIN bundle_entries be ON be.version_id = fv.id '
+      '  WHERE fv.node_id = n.id'
+      ') '
+      'OR EXISTS ('
+      '  SELECT 1 FROM file_versions fv '
+      '  JOIN parts p ON p.version_id = fv.id '
+      '  WHERE fv.node_id = n.id AND p.chat_id != ?'
+      ') '
+      'LIMIT 1',
+      variables: [
+        Variable.withInt(NodeKind.folder.index),
+        Variable.withString('pending_upload'),
+      ],
+      readsFrom: {nodes, fileVersions, parts, bundleEntries},
+    ).get();
+    return rows.isNotEmpty;
+  }
+
   Future<NodeRow?> nodeById(String id) =>
       (select(nodes)..where((table) => table.id.equals(id))).getSingleOrNull();
 

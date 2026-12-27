@@ -8,6 +8,8 @@ import '../core_models/models.dart';
 /// large multi-part uploads use [heavy].
 enum UploadLane { fast, heavy }
 
+enum _WaitOutcome { ok, hardPaused, cancelled, disposed }
+
 /// Thrown when an upload waiting in [AdaptiveUploadScheduler] is cancelled,
 /// frozen, hard-paused, or the scheduler has been disposed.
 class AdaptiveSchedulerAborted implements Exception {
@@ -196,11 +198,14 @@ class AdaptiveUploadScheduler {
   final bool _enableCountdownTicker;
 
   final Object _commitZoneKey = Object();
+  final Object _readZoneKey = Object();
   final StreamController<UploadRateLimitState> _stateController =
       StreamController<UploadRateLimitState>.broadcast();
-  final Queue<Completer<bool>> _fastWaiters = Queue<Completer<bool>>();
-  final Queue<Completer<bool>> _heavyWaiters = Queue<Completer<bool>>();
-  final Set<Completer<bool>> _sleepWaiters = {};
+  final Queue<Completer<_WaitOutcome>> _fastWaiters =
+      Queue<Completer<_WaitOutcome>>();
+  final Queue<Completer<_WaitOutcome>> _heavyWaiters =
+      Queue<Completer<_WaitOutcome>>();
+  final Set<Completer<_WaitOutcome>> _sleepWaiters = {};
 
   int _fastConcurrency;
   int _heavyConcurrency;
@@ -342,7 +347,7 @@ class AdaptiveUploadScheduler {
     _startCountdownTicker();
     _emitState();
     if (_hardPaused) {
-      cancelWaits();
+      cancelWaits(hardPaused: true);
     }
     return wait;
   }
@@ -359,10 +364,13 @@ class AdaptiveUploadScheduler {
       final currentTime = _now();
       final nextSlot = _nextCommitSlot;
       if (nextSlot != null && currentTime.isBefore(nextSlot)) {
-        final ok = await _sleep(nextSlot.difference(currentTime));
-        if (!ok) {
-          _throwIfAborted(isCancelled: isCancelled, isFrozen: isFrozen);
-          throw const AdaptiveSchedulerAborted();
+        final outcome = await _sleep(nextSlot.difference(currentTime));
+        if (outcome != _WaitOutcome.ok) {
+          _throwForOutcome(
+            outcome,
+            isCancelled: isCancelled,
+            isFrozen: isFrozen,
+          );
         }
         continue;
       }
@@ -464,6 +472,10 @@ class AdaptiveUploadScheduler {
     bool Function()? isCancelled,
     bool Function()? isFrozen,
   }) async {
+    if (Zone.current[_readZoneKey] == true) {
+      _throwIfAborted(isCancelled: isCancelled, isFrozen: isFrozen);
+      return action();
+    }
     await _awaitCooldownGate(
       isCancelled: isCancelled,
       isFrozen: isFrozen,
@@ -471,7 +483,10 @@ class AdaptiveUploadScheduler {
     );
     _throwIfAborted(isCancelled: isCancelled, isFrozen: isFrozen);
     try {
-      return await action();
+      return await runZoned<Future<T>>(
+        action,
+        zoneValues: {_readZoneKey: true},
+      );
     } on FloodWaitException catch (error) {
       notifyFloodWait(error.waitSeconds);
       rethrow;
@@ -479,15 +494,22 @@ class AdaptiveUploadScheduler {
   }
 
   /// Interrupts all pending real-clock sleeps and wakes lane waiters so
-  /// cancelled, frozen, or shutting-down tasks exit promptly.
-  void cancelWaits() {
+  /// cancelled, frozen, hard-paused, or shutting-down tasks exit promptly.
+  void cancelWaits({bool hardPaused = false}) {
+    final outcome = _disposed
+        ? _WaitOutcome.disposed
+        : (hardPaused ? _WaitOutcome.hardPaused : _WaitOutcome.cancelled);
+    _completeWaits(outcome);
+  }
+
+  void _completeWaits(_WaitOutcome outcome) {
     final sleeps = _sleepWaiters.toList(growable: false);
     _sleepWaiters.clear();
     for (final completer in sleeps) {
-      if (!completer.isCompleted) completer.complete(false);
+      if (!completer.isCompleted) completer.complete(outcome);
     }
-    _completeAllWaiters(_fastWaiters);
-    _completeAllWaiters(_heavyWaiters);
+    _completeAllWaiters(_fastWaiters, outcome);
+    _completeAllWaiters(_heavyWaiters, outcome);
   }
 
   /// Releases timers and stream resources. Idempotent.
@@ -495,7 +517,7 @@ class AdaptiveUploadScheduler {
     if (_disposed) return;
     _disposed = true;
     _stopCountdownTicker();
-    cancelWaits();
+    _completeWaits(_WaitOutcome.disposed);
     unawaited(_stateController.close());
   }
 
@@ -510,13 +532,16 @@ class AdaptiveUploadScheduler {
       _incrementActive(lane);
       return;
     }
-    final waiter = Completer<bool>();
+    final waiter = Completer<_WaitOutcome>();
     queue.addLast(waiter);
     try {
-      final granted = await waiter.future;
-      if (!granted) {
-        _throwIfAborted(isCancelled: shouldCancel, isFrozen: isFrozen);
-        throw const AdaptiveSchedulerAborted();
+      final outcome = await waiter.future;
+      if (outcome != _WaitOutcome.ok) {
+        _throwForOutcome(
+          outcome,
+          isCancelled: shouldCancel,
+          isFrozen: isFrozen,
+        );
       }
       // Slot ownership was reserved on wake; release it if aborted before
       // resuming from the microtask queue.
@@ -546,15 +571,18 @@ class AdaptiveUploadScheduler {
       final waiter = queue.removeFirst();
       if (!waiter.isCompleted) {
         _incrementActive(lane);
-        waiter.complete(true);
+        waiter.complete(_WaitOutcome.ok);
       }
     }
   }
 
-  void _completeAllWaiters(Queue<Completer<bool>> queue) {
+  void _completeAllWaiters(
+    Queue<Completer<_WaitOutcome>> queue,
+    _WaitOutcome outcome,
+  ) {
     while (queue.isNotEmpty) {
       final waiter = queue.removeFirst();
-      if (!waiter.isCompleted) waiter.complete(false);
+      if (!waiter.isCompleted) waiter.complete(outcome);
     }
   }
 
@@ -564,7 +592,7 @@ class AdaptiveUploadScheduler {
   int _limitFor(UploadLane lane) =>
       lane == UploadLane.fast ? _fastConcurrency : _heavyConcurrency;
 
-  Queue<Completer<bool>> _waitersFor(UploadLane lane) =>
+  Queue<Completer<_WaitOutcome>> _waitersFor(UploadLane lane) =>
       lane == UploadLane.fast ? _fastWaiters : _heavyWaiters;
 
   void _incrementActive(UploadLane lane) {
@@ -581,16 +609,18 @@ class AdaptiveUploadScheduler {
     }
   }
 
-  Future<bool> _sleep(Duration duration) {
+  Future<_WaitOutcome> _sleep(Duration duration) {
     final custom = _customSleep;
     if (custom == null) return _defaultSleep(duration);
-    if (_disposed) return Future<bool>.value(false);
-    final completer = Completer<bool>();
+    if (_disposed) return Future<_WaitOutcome>.value(_WaitOutcome.disposed);
+    final completer = Completer<_WaitOutcome>();
     _sleepWaiters.add(completer);
     custom(duration).then(
       (ok) {
         _sleepWaiters.remove(completer);
-        if (!completer.isCompleted) completer.complete(ok);
+        if (!completer.isCompleted) {
+          completer.complete(ok ? _WaitOutcome.ok : _WaitOutcome.cancelled);
+        }
       },
       onError: (Object error, StackTrace stackTrace) {
         _sleepWaiters.remove(completer);
@@ -600,14 +630,16 @@ class AdaptiveUploadScheduler {
     return completer.future;
   }
 
-  Future<bool> _defaultSleep(Duration duration) {
-    if (_disposed) return Future<bool>.value(false);
-    if (duration <= Duration.zero) return Future<bool>.value(true);
-    final completer = Completer<bool>();
+  Future<_WaitOutcome> _defaultSleep(Duration duration) {
+    if (_disposed) return Future<_WaitOutcome>.value(_WaitOutcome.disposed);
+    if (duration <= Duration.zero) {
+      return Future<_WaitOutcome>.value(_WaitOutcome.ok);
+    }
+    final completer = Completer<_WaitOutcome>();
     _sleepWaiters.add(completer);
     final timer = Timer(duration, () {
       _sleepWaiters.remove(completer);
-      if (!completer.isCompleted) completer.complete(true);
+      if (!completer.isCompleted) completer.complete(_WaitOutcome.ok);
     });
     return completer.future.whenComplete(() {
       timer.cancel();
@@ -633,10 +665,13 @@ class AdaptiveUploadScheduler {
             pollCancellation && remaining > _cancelledCooldownPollInterval
                 ? _cancelledCooldownPollInterval
                 : remaining;
-        final ok = await _sleep(wait);
-        if (!ok) {
-          _throwIfAborted(isCancelled: isCancelled, isFrozen: isFrozen);
-          throw const AdaptiveSchedulerAborted();
+        final outcome = await _sleep(wait);
+        if (outcome != _WaitOutcome.ok) {
+          _throwForOutcome(
+            outcome,
+            isCancelled: isCancelled,
+            isFrozen: isFrozen,
+          );
         }
         continue;
       }
@@ -658,6 +693,23 @@ class AdaptiveUploadScheduler {
     } on Object {
       // Never block or break rate-limit enforcement on persistence errors.
     }
+  }
+
+  Never _throwForOutcome(
+    _WaitOutcome outcome, {
+    bool Function()? isCancelled,
+    bool Function()? isFrozen,
+  }) {
+    if (outcome == _WaitOutcome.disposed || _disposed) {
+      throw const AdaptiveSchedulerAborted(disposed: true);
+    }
+    if (outcome == _WaitOutcome.hardPaused || _hardPaused) {
+      throw const AdaptiveSchedulerAborted(hardPaused: true);
+    }
+    if (isFrozen?.call() ?? false) {
+      throw const AdaptiveSchedulerAborted(frozen: true);
+    }
+    throw const AdaptiveSchedulerAborted();
   }
 
   void _throwIfAborted({

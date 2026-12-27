@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -49,15 +50,14 @@ class DocumentPickerBridge(
     }
 
     fun dispose() {
-        channel.setMethodCallHandler(null)
         host = null
         pendingPick?.let { result ->
             pendingPick = null
             result.error("closed", "Picker closed", null)
         }
-        // Keep the shared companion workerExecutor alive across Activity
-        // destruction because shouldDestroyEngineWithHost() == false keeps
-        // TransferQueue and active staging jobs running.
+        // Keep the method call handler and shared companion workerExecutor alive
+        // across Activity destruction because shouldDestroyEngineWithHost() == false
+        // keeps TransferQueue and active staging jobs running.
     }
 
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
@@ -123,6 +123,7 @@ class DocumentPickerBridge(
                             )
                         } catch (_: Exception) {
                             dest.delete()
+                        } finally {
                             releasePermission(uri.toString())
                         }
                     }
@@ -193,8 +194,10 @@ class DocumentPickerBridge(
         val cancel = AtomicBoolean(false)
         cancelFlags[jobId] = cancel
         jobUris[jobId] = uriText
+        acquireStageUri(uriText)
         try {
             workerExecutor.execute {
+                var stageSucceeded = false
                 try {
                     destination.parentFile?.mkdirs()
                     if (!isAllowedDestination(destination)) {
@@ -247,6 +250,7 @@ class DocumentPickerBridge(
                         }
                     }
                     val payload = mapOf("bytes" to copied, "hash" to hash)
+                    stageSucceeded = true
                     mainHandler.post { result.success(payload) }
                 } catch (error: Exception) {
                     destination.delete()
@@ -254,13 +258,13 @@ class DocumentPickerBridge(
                         result.error("stage_failed", error.message ?: "Copy failed.", null)
                     }
                 } finally {
-                    releasePermission(uriText)
+                    releaseStageUri(uriText, revokeIfUnused = stageSucceeded)
                     cancelFlags.remove(jobId)
                     jobUris.remove(jobId)
                 }
             }
         } catch (_: RejectedExecutionException) {
-            releasePermission(uriText)
+            releaseStageUri(uriText, revokeIfUnused = false)
             cancelFlags.remove(jobId)
             jobUris.remove(jobId)
             result.error("closed", "Picker closed", null)
@@ -301,7 +305,40 @@ class DocumentPickerBridge(
         return file.path.startsWith(canonicalRoot.path + File.separator)
     }
 
+    private fun acquireStageUri(uriText: String) {
+        synchronized(stageUriLock) {
+            pendingReleaseUris.remove(uriText)
+            activeStageUris[uriText] = (activeStageUris[uriText] ?: 0) + 1
+        }
+    }
+
+    private fun releaseStageUri(uriText: String, revokeIfUnused: Boolean) {
+        synchronized(stageUriLock) {
+            val remaining = (activeStageUris[uriText] ?: 0) - 1
+            if (remaining <= 0) {
+                activeStageUris.remove(uriText)
+                val deferred = pendingReleaseUris.remove(uriText)
+                if (revokeIfUnused || deferred) {
+                    revokePersistablePermission(uriText)
+                }
+            } else {
+                activeStageUris[uriText] = remaining
+            }
+        }
+    }
+
     private fun releasePermission(uriText: String) {
+        synchronized(stageUriLock) {
+            if ((activeStageUris[uriText] ?: 0) > 0) {
+                pendingReleaseUris.add(uriText)
+                return
+            }
+            pendingReleaseUris.remove(uriText)
+            revokePersistablePermission(uriText)
+        }
+    }
+
+    private fun revokePersistablePermission(uriText: String) {
         try {
             appContext.contentResolver.releasePersistableUriPermission(
                 Uri.parse(uriText),
@@ -366,9 +403,32 @@ class DocumentPickerBridge(
         val candidate = rawName?.trim()?.takeIf { it.isNotEmpty() }
             ?: uri.lastPathSegment?.trim()?.takeIf { it.isNotEmpty() }
             ?: "shared-file"
-        return candidate.replace('\\', '/').substringAfterLast('/').ifBlank {
+        val base = candidate.replace('\\', '/').substringAfterLast('/').ifBlank {
             "shared-file"
         }
+        return appendMissingExtension(base, uri)
+    }
+
+    private fun appendMissingExtension(name: String, uri: Uri): String {
+        val dot = name.lastIndexOf('.')
+        if (dot > 0 && dot < name.length - 1) return name
+        val mime = try {
+            appContext.contentResolver.getType(uri)
+        } catch (_: Exception) {
+            null
+        }?.substringBefore(';')?.trim()?.lowercase()
+        if (mime.isNullOrEmpty() || mime.contains('*')) return name
+        val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+            ?.lowercase()
+            ?.takeIf { it.isNotBlank() }
+            ?: FALLBACK_MIME_EXTENSIONS[mime]
+            ?: return name
+        val stem = if (dot == name.length - 1 && dot > 0) {
+            name.substring(0, dot)
+        } else {
+            name
+        }
+        return "$stem.$ext"
     }
 
     private fun sanitize(name: String): String {
@@ -395,5 +455,21 @@ class DocumentPickerBridge(
         }
         private val cancelFlags = ConcurrentHashMap<String, AtomicBoolean>()
         private val jobUris = ConcurrentHashMap<String, String>()
+        private val stageUriLock = Any()
+        private val activeStageUris = HashMap<String, Int>()
+        private val pendingReleaseUris = HashSet<String>()
+        private val FALLBACK_MIME_EXTENSIONS = mapOf(
+            "video/x-matroska" to "mkv",
+            "video/webm" to "webm",
+            "video/quicktime" to "mov",
+            "audio/flac" to "flac",
+            "audio/opus" to "opus",
+            "audio/mp4" to "m4a",
+            "audio/ogg" to "ogg",
+            "image/heic" to "heic",
+            "image/heif" to "heif",
+            "image/webp" to "webp",
+            "application/pdf" to "pdf",
+        )
     }
 }

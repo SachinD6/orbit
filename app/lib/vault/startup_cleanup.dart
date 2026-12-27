@@ -29,6 +29,7 @@ void sweepStalePlaintextTemp(
       if (entity is! Directory) continue;
       if (p.basename(entity.path) == 'telegram-tdlib') continue;
       _sweepBundleTemps(entity);
+      _clearDirectory(Directory(p.join(entity.path, 'telegram-tmp')));
     }
   } on FileSystemException {
     // Startup cleanup is best effort.

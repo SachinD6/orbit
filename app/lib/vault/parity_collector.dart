@@ -345,6 +345,7 @@ class ParityCollection {
     required List<PartRef> sortedParts,
     void Function()? checkStop,
     void Function(int partNumber, Uint8List bytes)? onPartDownloaded,
+    File? stagedEncryptedFile,
   }) async {
     await _chain;
     final backgroundError = _error;
@@ -353,12 +354,31 @@ class ParityCollection {
       throw StateError('part count changed during upload');
     }
     checkStop?.call();
+    final partOffsets = <int>[];
+    var runningOffset = 0;
+    for (final ref in sortedParts) {
+      partOffsets.add(runningOffset);
+      runningOffset += ref.size;
+    }
+    int? stagedLength;
+    if (stagedEncryptedFile != null) {
+      try {
+        if (await stagedEncryptedFile.exists()) {
+          stagedLength = await stagedEncryptedFile.length();
+        }
+      } on FileSystemException {
+        stagedLength = null;
+      }
+    }
     if (_streamed) {
       await _finishStreamed(
         gateway: gateway,
         sortedParts: sortedParts,
         checkStop: checkStop,
         onPartDownloaded: onPartDownloaded,
+        stagedEncryptedFile: stagedEncryptedFile,
+        stagedLength: stagedLength,
+        partOffsets: partOffsets,
       );
     } else {
       while (_nextPart <= partCount) {
@@ -369,13 +389,17 @@ class ParityCollection {
           var bytes = _pending.remove(part);
           if (bytes == null) {
             final ref = sortedParts[part - 1];
-            bytes = await gateway.downloadRange(
-              ref.remoteFileId,
-              0,
+            bytes = await _readStagedPartBytes(
+              stagedEncryptedFile,
+              stagedLength,
+              partOffsets[part - 1],
               ref.size,
             );
-            if (bytes.length != ref.size) {
-              throw StateError('short part read');
+            if (bytes == null) {
+              bytes = await _downloadPartRange(gateway, ref, 0, ref.size);
+              if (bytes.length != ref.size) {
+                throw StateError('short part read');
+              }
             }
             onPartDownloaded?.call(part, bytes);
           }
@@ -405,6 +429,9 @@ class ParityCollection {
     required List<PartRef> sortedParts,
     void Function()? checkStop,
     void Function(int partNumber, Uint8List bytes)? onPartDownloaded,
+    File? stagedEncryptedFile,
+    int? stagedLength,
+    required List<int> partOffsets,
   }) async {
     while (_nextPart <= partCount) {
       final end = min(_nextPart + parityGroupSize - 1, partCount);
@@ -424,14 +451,45 @@ class ParityCollection {
             }
             final tempFile = _tempPartFile(part);
             entry = _SpilledPart(file: tempFile, length: ref.size);
-            await _downloadPartToFile(
-              gateway: gateway,
-              ref: ref,
-              partNumber: part,
-              file: tempFile,
-              checkStop: checkStop,
-              onPartDownloaded: onPartDownloaded,
-            );
+            final offset = partOffsets[part - 1];
+            var loadedLocally = false;
+            if (onPartDownloaded != null) {
+              final stagedBytes = await _readStagedPartBytes(
+                stagedEncryptedFile,
+                stagedLength,
+                offset,
+                ref.size,
+              );
+              if (stagedBytes != null) {
+                onPartDownloaded(part, stagedBytes);
+                await _directory.create(recursive: true);
+                try {
+                  await tempFile.writeAsBytes(stagedBytes, flush: false);
+                  loadedLocally = true;
+                } on FileSystemException {
+                  await _deleteFileQuietly(tempFile);
+                }
+              }
+            } else {
+              loadedLocally = await _copyStagedPartToFile(
+                stagedEncryptedFile: stagedEncryptedFile,
+                stagedLength: stagedLength,
+                offset: offset,
+                length: ref.size,
+                target: tempFile,
+                checkStop: checkStop,
+              );
+            }
+            if (!loadedLocally) {
+              await _downloadPartToFile(
+                gateway: gateway,
+                ref: ref,
+                partNumber: part,
+                file: tempFile,
+                checkStop: checkStop,
+                onPartDownloaded: onPartDownloaded,
+              );
+            }
           }
           entries.add(entry);
         }
@@ -446,6 +504,111 @@ class ParityCollection {
     }
   }
 
+  Future<Uint8List?> _readStagedPartBytes(
+    File? stagedEncryptedFile,
+    int? stagedLength,
+    int offset,
+    int length,
+  ) async {
+    if (stagedEncryptedFile == null ||
+        stagedLength == null ||
+        offset < 0 ||
+        length < 0 ||
+        stagedLength < offset + length) {
+      return null;
+    }
+    if (length == 0) return Uint8List(0);
+    RandomAccessFile? input;
+    try {
+      input = await stagedEncryptedFile.open(mode: FileMode.read);
+      await input.setPosition(offset);
+      final out = Uint8List(length);
+      var filled = 0;
+      while (filled < length) {
+        final read = await input.readInto(out, filled, length);
+        if (read <= 0) return null;
+        filled += read;
+      }
+      return out;
+    } on FileSystemException {
+      return null;
+    } finally {
+      if (input != null) await _closeQuietly(input);
+    }
+  }
+
+  Future<bool> _copyStagedPartToFile({
+    required File? stagedEncryptedFile,
+    required int? stagedLength,
+    required int offset,
+    required int length,
+    required File target,
+    void Function()? checkStop,
+  }) async {
+    if (stagedEncryptedFile == null ||
+        stagedLength == null ||
+        offset < 0 ||
+        length < 0 ||
+        stagedLength < offset + length) {
+      return false;
+    }
+    await _directory.create(recursive: true);
+    RandomAccessFile? input;
+    RandomAccessFile? output;
+    var completed = false;
+    try {
+      input = await stagedEncryptedFile.open(mode: FileMode.read);
+      await input.setPosition(offset);
+      output = await target.open(mode: FileMode.writeOnly);
+      var copied = 0;
+      while (copied < length) {
+        checkStop?.call();
+        final chunkLength = min(streamedSliceBytes, length - copied);
+        final buffer = Uint8List(chunkLength);
+        var filled = 0;
+        while (filled < chunkLength) {
+          final read = await input.readInto(buffer, filled, chunkLength);
+          if (read <= 0) return false;
+          filled += read;
+        }
+        await output.writeFrom(buffer);
+        copied += chunkLength;
+      }
+      await output.flush();
+      completed = true;
+      return true;
+    } on FileSystemException {
+      return false;
+    } finally {
+      if (input != null) await _closeQuietly(input);
+      if (output != null) await _closeQuietly(output);
+      if (!completed) {
+        await _deleteFileQuietly(target);
+      }
+    }
+  }
+
+  Future<Uint8List> _downloadPartRange(
+    TelegramGateway gateway,
+    PartRef ref,
+    int offset,
+    int length,
+  ) {
+    if (gateway is StreamingDownloadGateway) {
+      return (gateway as StreamingDownloadGateway).downloadRangeWithOptions(
+        ref.remoteFileId,
+        offset,
+        length,
+        options: DownloadRangeOptions(
+          chatId: ref.chatId,
+          messageId: ref.messageId,
+          partSize: ref.size,
+        ),
+      );
+    }
+    return gateway.downloadRange(ref.remoteFileId, offset, length);
+  }
+
   Future<void> _downloadPartToFile({
     required TelegramGateway gateway,
     required PartRef ref,
@@ -456,7 +619,7 @@ class ParityCollection {
   }) async {
     await _directory.create(recursive: true);
     if (onPartDownloaded != null) {
-      final bytes = await gateway.downloadRange(ref.remoteFileId, 0, ref.size);
+      final bytes = await _downloadPartRange(gateway, ref, 0, ref.size);
       if (bytes.length != ref.size) {
         throw StateError('short part read');
       }
@@ -476,8 +639,9 @@ class ParityCollection {
       while (written < ref.size) {
         checkStop?.call();
         final chunkLength = min(streamedSliceBytes, ref.size - written);
-        final chunk = await gateway.downloadRange(
-          ref.remoteFileId,
+        final chunk = await _downloadPartRange(
+          gateway,
+          ref,
           written,
           chunkLength,
         );
