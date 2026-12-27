@@ -205,7 +205,9 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
             isCancelled: isCancelled,
           ),
         );
-        _warmRemoteFileId = useWarm ? part.remoteFileId : null;
+        if (useWarm) {
+          _warmRemoteFileId = part.remoteFileId;
+        }
       } else {
         chunk = await _gateway.downloadRange(
           part.remoteFileId,

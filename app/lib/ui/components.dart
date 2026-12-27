@@ -277,7 +277,7 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
       final current = _syncEntry;
       if (current == null || current.isFallback) {
         _droppedRetries = 0;
-        _load();
+        _load(forceSetState: true);
       }
     });
   }
@@ -293,7 +293,7 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
     super.dispose();
   }
 
-  void _load() {
+  void _load({bool forceSetState = false}) {
     _droppedRetryTimer?.cancel();
     _droppedRetryTimer = null;
     _activeHandle?.cancel();
@@ -311,7 +311,11 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
           fingerprint: widget.thumbnailFingerprint,
         );
       } on Object {
-        _failed = true;
+        if (forceSetState) {
+          setState(() => _failed = true);
+        } else {
+          _failed = true;
+        }
         return;
       }
       _activeHandle = handle;
@@ -323,7 +327,11 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
       try {
         future = loader(widget.nodeId);
       } on Object {
-        _failed = true;
+        if (forceSetState) {
+          setState(() => _failed = true);
+        } else {
+          _failed = true;
+        }
         return;
       }
     }
@@ -339,7 +347,7 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
           handle != null &&
           handle.wasDropped &&
           _droppedRetries < _maxDroppedRetries;
-      if (async) {
+      if (async || forceSetState) {
         setState(() {
           _syncEntry = entry;
           _failed = failed;
@@ -352,7 +360,7 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
         _droppedRetries++;
         _droppedRetryTimer = Timer(_droppedRetryDelay, () {
           if (!mounted || generation != _generation) return;
-          _load();
+          _load(forceSetState: true);
         });
       }
     }

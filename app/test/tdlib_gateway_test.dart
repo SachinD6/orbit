@@ -2783,6 +2783,174 @@ void main() {
       expect(sw.elapsed, lessThan(const Duration(milliseconds: 500)));
       expect(transport.requestsOfType('cancelDownloadFile'), hasLength(1));
     });
+
+    test('two equal-priority same-offset readers elect one abort owner',
+        () async {
+      final stored = [71, 72, 73, 74];
+      var getMessageCalls = 0;
+      final transport = _FakeTransport();
+      final router = UpdateRouter(
+        const Stream<Map<String, dynamic>>.empty(),
+        sender: (request) => transport.send(jsonEncode(request)),
+      );
+      transport.router = router;
+      transport.responder = (request) {
+        switch (request['@type']) {
+          case 'getRemoteFile':
+            return [_file(id: 701, remoteId: 'same-offset-abort', size: 4)];
+          case 'downloadFile':
+            final fileId = request['file_id'] as int;
+            if (fileId == 701) {
+              Timer(const Duration(milliseconds: 15), () {
+                router.handleDecoded(
+                  _updateFile(
+                    _file(
+                      id: 701,
+                      size: 4,
+                      downloadOffset: 0,
+                      prefix: 0,
+                      downloadingActive: false,
+                    ),
+                  ),
+                );
+              });
+              return [
+                _file(
+                  id: 701,
+                  size: 4,
+                  downloadOffset: 0,
+                  prefix: 0,
+                  downloadingActive: true,
+                ),
+              ];
+            }
+            return [
+              _file(
+                id: 702,
+                size: 4,
+                downloadOffset: 0,
+                prefix: 4,
+                downloadingActive: true,
+              ),
+            ];
+          case 'getFileDownloadedPrefixSize':
+            final fileId = request['file_id'] as int;
+            return [
+              {
+                '@type': 'fileDownloadedPrefixSize',
+                'size': fileId == 702 ? 4 : 0,
+              },
+            ];
+          case 'getMessage':
+            getMessageCalls++;
+            return [
+              _documentMessage(
+                id: 901,
+                localId: 702,
+                caption: '',
+                remoteId: 'same-offset-abort',
+                size: 4,
+              ),
+            ];
+          case 'readFilePart':
+            return [_filePart(stored)];
+          case 'cancelDownloadFile':
+            return [
+              {'@type': 'ok'},
+            ];
+          default:
+            return const [];
+        }
+      };
+      final tempDir = Directory.systemTemp.createTempSync('orbit-tdlib-owner-');
+      addTearDown(() async {
+        await router.close();
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+      final gateway = TdlibGateway(
+        router: router,
+        vaultId: _vaultId,
+        metadataKey: _key,
+        tempDirectory: tempDir,
+        blockInfoFor: _blockInfo,
+        vaultChatId: '$_chatId',
+        pollInterval: const Duration(milliseconds: 15),
+        downloadTimeout: const Duration(seconds: 10),
+      );
+
+      final sw = Stopwatch()..start();
+      const opts = DownloadRangeOptions(
+        chatId: '$_chatId',
+        messageId: 901,
+        priority: 4,
+      );
+      final results = await Future.wait([
+        gateway.downloadRangeWithOptions(
+          'same-offset-abort',
+          0,
+          4,
+          options: opts,
+        ),
+        gateway.downloadRangeWithOptions(
+          'same-offset-abort',
+          0,
+          4,
+          options: opts,
+        ),
+      ]).timeout(const Duration(seconds: 2));
+      sw.stop();
+
+      expect(results, [stored, stored]);
+      expect(getMessageCalls, greaterThanOrEqualTo(1));
+      expect(sw.elapsed, lessThan(const Duration(seconds: 1)));
+    });
+
+    test('downloadRangeWithOptions cancels promptly while awaiting cooldown',
+        () async {
+      final scheduler = AdaptiveUploadScheduler(
+        maxFastConcurrency: 2,
+        maxHeavyConcurrency: 1,
+        enableCountdownTicker: false,
+      );
+      addTearDown(scheduler.dispose);
+      scheduler.notifyFloodWait(30);
+
+      final transport = _FakeTransport();
+      final router = UpdateRouter(
+        const Stream<Map<String, dynamic>>.empty(),
+        sender: (request) => transport.send(jsonEncode(request)),
+      );
+      final tempDir = Directory.systemTemp.createTempSync('orbit-tdlib-cool-');
+      addTearDown(() async {
+        await router.close();
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+      final gateway = TdlibGateway(
+        router: router,
+        vaultId: _vaultId,
+        metadataKey: _key,
+        tempDirectory: tempDir,
+        blockInfoFor: _blockInfo,
+        vaultChatId: '$_chatId',
+        rateLimiter: scheduler,
+      );
+
+      var cancelled = false;
+      Timer(const Duration(milliseconds: 40), () => cancelled = true);
+      final sw = Stopwatch()..start();
+      await expectLater(
+        gateway.downloadRangeWithOptions(
+          'cool-remote',
+          0,
+          4,
+          options: DownloadRangeOptions(isCancelled: () => cancelled),
+        ),
+        throwsA(isA<AdaptiveSchedulerAborted>()),
+      );
+      sw.stop();
+      expect(sw.elapsed, lessThan(const Duration(milliseconds: 500)));
+      expect(transport.sent, isEmpty);
+    });
   });
 }
 

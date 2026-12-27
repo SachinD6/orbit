@@ -776,6 +776,54 @@ void main() {
     }
   });
 
+  test(
+      'GatewayBlockSource keeps warm remoteFileId across keepWarm:false seek probe',
+      () async {
+    final inner = FakeGateway();
+    final plain = Uint8List.fromList(List<int>.generate(64, (i) => i));
+    final upload = await uploadFile(
+      plaintext: plain,
+      fileKey: _fileKey,
+      wrappingKey: _wrappingKey,
+      dedupSecret: _dedupSecret,
+      blockSize: 16,
+      partBlockCount: 2,
+      uploadId: 'up-keep-warm-probe',
+      nodeId: 'node-kw',
+      gateway: inner,
+      clockFactory: _clock,
+    );
+    expect(upload.parts.length, greaterThanOrEqualTo(2));
+    final tracking = _TrackingStreamingGateway(inner);
+    final source = GatewayBlockSource(
+      parts: upload.parts,
+      version: upload.version,
+      fileKey: _fileKey,
+      gateway: tracking,
+      downloadPriority: 32,
+      enableStreamingReadAhead: true,
+    );
+
+    // Warm part A.
+    await source.readPlaintextRangeStreaming(
+      0,
+      16,
+      readAheadBytes: 32,
+      keepWarm: true,
+    );
+    // Probe part B with keepWarm: false (must NOT drop part A's warm id).
+    await source.readPlaintextRangeStreaming(
+      32,
+      16,
+      readAheadBytes: 0,
+      keepWarm: false,
+    );
+    expect(tracking.cancelled, isEmpty);
+
+    await source.releaseResources();
+    expect(tracking.cancelled, [upload.parts.first.remoteFileId]);
+  });
+
   test('prefetchRange swallows errors and clears in-flight state', () async {
     final inner = FakeGateway();
     final plain = _plain();
@@ -1062,6 +1110,55 @@ class _RecordingStreamingBlockSource
 
   @override
   Future<void> releaseResources() async {}
+}
+
+class _TrackingStreamingGateway
+    implements TelegramGateway, StreamingDownloadGateway {
+  _TrackingStreamingGateway(this._inner);
+
+  final FakeGateway _inner;
+  final List<String> cancelled = <String>[];
+
+  @override
+  Future<String> createVaultChannel() => _inner.createVaultChannel();
+
+  @override
+  Future<PartRef> sendPart(
+    String uploadId,
+    int partNumber,
+    int partCount,
+    List<int> bytes,
+  ) =>
+      _inner.sendPart(uploadId, partNumber, partCount, bytes);
+
+  @override
+  Future<Uint8List> downloadRange(
+    String remoteFileId,
+    int offset,
+    int limit,
+  ) =>
+      _inner.downloadRange(remoteFileId, offset, limit);
+
+  @override
+  Future<Uint8List> downloadRangeWithOptions(
+    String remoteFileId,
+    int offset,
+    int limit, {
+    DownloadRangeOptions options = const DownloadRangeOptions(),
+  }) =>
+      _inner.downloadRange(remoteFileId, offset, limit);
+
+  @override
+  Future<void> cancelDownload(String remoteFileId) async {
+    cancelled.add(remoteFileId);
+  }
+
+  @override
+  Future<int> captionLengthMax() => _inner.captionLengthMax();
+
+  @override
+  Future<List<PartRef>> listPartRefs(String uploadId) =>
+      _inner.listPartRefs(uploadId);
 }
 
 class _BlockingGateway extends FakeGateway {

@@ -337,37 +337,88 @@ void main() {
     await tester.pump();
     expect(calls, 2);
 
-    // Part 2: update event replaces a fallback entry with a real thumbnail.
-    var fallbackPhase = true;
+    // Part 2: synchronous cache-hit handle on update replaces rendered fallback.
+    final fallbackEntry = ThumbnailEntry(
+      color: const [10, 10, 10],
+      jpegBytes: _solidJpeg(10),
+      isFallback: true,
+    );
+    final realEntry = _realEntry(200);
+    ThumbnailEntry? warmedEntry;
     var updateLoads = 0;
+    final refreshPipeline = ThumbnailPipeline(
+      peek: (nodeId, {fingerprint}) =>
+          nodeId == 'video-node' ? warmedEntry : null,
+      load: (nodeId, {fingerprint, isCancelled}) async {
+        updateLoads++;
+        return fallbackEntry;
+      },
+    );
+    addTearDown(refreshPipeline.dispose);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: ThumbnailImage(
             nodeId: 'video-node',
             name: 'clip.mp4',
-            loadThumbnail: (_) async {
-              updateLoads++;
-              return fallbackPhase
-                  ? ThumbnailEntry(
-                      color: const [10, 10, 10],
-                      jpegBytes: _solidJpeg(10),
-                      isFallback: true,
-                    )
-                  : _realEntry(200);
-            },
+            loadThumbnailHandle: refreshPipeline.request,
             thumbnailUpdates: updates.stream,
           ),
         ),
       ),
     );
+    Uint8List renderedBytes() {
+      final image = tester.widget<Image>(find.byType(Image));
+      final provider = image.image;
+      final inner = provider is ResizeImage ? provider.imageProvider : provider;
+      return (inner as MemoryImage).bytes;
+    }
+
     await tester.pump();
     expect(updateLoads, 1);
+    expect(renderedBytes(), fallbackEntry.jpegBytes);
 
-    fallbackPhase = false;
+    warmedEntry = realEntry;
     updates.add('video-node');
     await tester.pump();
     await tester.pump();
-    expect(updateLoads, 2);
+    expect(updateLoads, 1);
+    expect(renderedBytes(), realEntry.jpegBytes);
+  });
+
+  test(
+      'ThumbnailGenerator keeps shared flight alive when only one waiter cancels',
+      () async {
+    var firstCancelled = false;
+    final gate = Completer<Uint8List>();
+    var reads = 0;
+    final generator = ThumbnailGenerator(
+      taskRunner: runThumbnailTaskInline,
+      imageDecoder: (bytes) async => _realEntry(88),
+    );
+    ThumbnailRequest req(bool Function()? isCancelled) => ThumbnailRequest(
+          nodeId: 'shared-cancel',
+          name: 'photo.png',
+          versionId: 'v1',
+          size: 4,
+          isCancelled: isCancelled,
+          readBytes: () async {
+            reads++;
+            return gate.future;
+          },
+          openStream: () async => ThumbnailMediaStream(
+            url: 'http://127.0.0.1:1/x',
+            stop: () async {},
+          ),
+        );
+
+    final first = generator.generate(req(() => firstCancelled));
+    final second = generator.generate(req(null));
+    firstCancelled = true;
+    gate.complete(Uint8List.fromList([1, 2, 3, 4]));
+    final results = await Future.wait([first, second]);
+    expect(reads, 1);
+    expect(results[1], isNotNull);
+    expect(results[1]!.color, [88, 88, 88]);
   });
 }

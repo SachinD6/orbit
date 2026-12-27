@@ -131,10 +131,13 @@ class TdlibGateway
     return limiter.runGuardedWrite(action);
   }
 
-  Future<T> _runRead<T>(Future<T> Function() action) {
+  Future<T> _runRead<T>(
+    Future<T> Function() action, {
+    bool Function()? isCancelled,
+  }) {
     final limiter = _rateLimiter;
     if (limiter == null) return action();
-    return limiter.runGuardedRead(action);
+    return limiter.runGuardedRead(action, isCancelled: isCancelled);
   }
 
   @override
@@ -490,54 +493,9 @@ class TdlibGateway
       throw const GatewayFailure('negative download range');
     }
     if (limit == 0) return Uint8List(0);
-    return _runRead(() async {
-      var localId = await _resolveLocalId(remoteFileId);
-      try {
-        return await downloadTdlibRange(
-          router: _router,
-          localFileId: localId,
-          offset: offset,
-          limit: limit,
-          timeout: _downloadTimeout,
-          pollInterval: _pollInterval,
-          priority: options.priority,
-          readAheadBytes: options.readAheadBytes,
-          keepWarm: options.keepWarm,
-          expectedSize: options.partSize,
-          isCancelled: options.isCancelled,
-          coordinator: _downloadCoordinator,
-        );
-      } on FloodWaitException {
-        rethrow;
-      } on _TdlibDownloadCancelledException {
-        throw const GatewayFailure('download cancelled');
-      } on Object catch (error) {
-        final canRefresh =
-            error is _TdlibDownloadAbortedException || error is GatewayFailure;
-        final chatId = options.chatId;
-        final messageId = options.messageId;
-        if (!canRefresh ||
-            options.isCancelled?.call() == true ||
-            chatId == null ||
-            messageId == null ||
-            messageId <= 0) {
-          if (error is _TdlibDownloadAbortedException) {
-            throw const GatewayFailure('download aborted by tdlib');
-          }
-          rethrow;
-        }
-        final refreshedId = await _refreshLocalIdFromMessage(
-          chatId: chatId,
-          messageId: messageId,
-          remoteFileId: remoteFileId,
-        );
-        if (refreshedId == null || refreshedId == 0) {
-          if (error is _TdlibDownloadAbortedException) {
-            throw const GatewayFailure('download aborted by tdlib');
-          }
-          rethrow;
-        }
-        localId = refreshedId;
+    return _runRead(
+      () async {
+        var localId = await _resolveLocalId(remoteFileId);
         try {
           return await downloadTdlibRange(
             router: _router,
@@ -553,13 +511,61 @@ class TdlibGateway
             isCancelled: options.isCancelled,
             coordinator: _downloadCoordinator,
           );
+        } on FloodWaitException {
+          rethrow;
         } on _TdlibDownloadCancelledException {
           throw const GatewayFailure('download cancelled');
-        } on _TdlibDownloadAbortedException {
-          throw const GatewayFailure('download aborted by tdlib');
+        } on Object catch (error) {
+          final canRefresh = error is _TdlibDownloadAbortedException ||
+              error is GatewayFailure;
+          final chatId = options.chatId;
+          final messageId = options.messageId;
+          if (!canRefresh ||
+              options.isCancelled?.call() == true ||
+              chatId == null ||
+              messageId == null ||
+              messageId <= 0) {
+            if (error is _TdlibDownloadAbortedException) {
+              throw const GatewayFailure('download aborted by tdlib');
+            }
+            rethrow;
+          }
+          final refreshedId = await _refreshLocalIdFromMessage(
+            chatId: chatId,
+            messageId: messageId,
+            remoteFileId: remoteFileId,
+          );
+          if (refreshedId == null || refreshedId == 0) {
+            if (error is _TdlibDownloadAbortedException) {
+              throw const GatewayFailure('download aborted by tdlib');
+            }
+            rethrow;
+          }
+          localId = refreshedId;
+          try {
+            return await downloadTdlibRange(
+              router: _router,
+              localFileId: localId,
+              offset: offset,
+              limit: limit,
+              timeout: _downloadTimeout,
+              pollInterval: _pollInterval,
+              priority: options.priority,
+              readAheadBytes: options.readAheadBytes,
+              keepWarm: options.keepWarm,
+              expectedSize: options.partSize,
+              isCancelled: options.isCancelled,
+              coordinator: _downloadCoordinator,
+            );
+          } on _TdlibDownloadCancelledException {
+            throw const GatewayFailure('download cancelled');
+          } on _TdlibDownloadAbortedException {
+            throw const GatewayFailure('download aborted by tdlib');
+          }
         }
-      }
-    });
+      },
+      isCancelled: options.isCancelled,
+    );
   }
 
   @override
@@ -1388,12 +1394,10 @@ Future<void> _waitForPrefix(
         ? !sawConcurrent
         : afterCheck != null &&
             afterCheck.downloadOffset == offset &&
-            coordinator._cursorOwner(
-                  localId,
-                  afterCheck.downloadOffset,
-                  exclude: self,
-                ) ==
-                null;
+            identical(
+              coordinator._cursorOwner(localId, afterCheck.downloadOffset),
+              self,
+            );
     if (issuedDownload &&
         sawDownloadingActive &&
         isCursorOwner &&

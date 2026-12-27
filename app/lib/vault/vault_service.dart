@@ -2175,7 +2175,10 @@ class VaultService {
           (_thumbnailGenerations[nodeId] ?? 0) != generation) {
         return null;
       }
-      if (_activePlaybackStreams > 0 && _gateway is StreamingDownloadGateway) {
+      final needsRemote = !_isPendingUploadParts(current.parts);
+      if (needsRemote &&
+          _activePlaybackStreams > 0 &&
+          _gateway is StreamingDownloadGateway) {
         await _waitForPlaybackIdle(isCancelled);
         if (isCancelled?.call() == true ||
             (_thumbnailGenerations[nodeId] ?? 0) != generation) {
@@ -2188,13 +2191,11 @@ class VaultService {
         versionId: current.version.id,
         size: current.version.size,
         isCancelled: isCancelled,
-        readBytes: () => current.parts.isEmpty
-            ? readFileBytes(nodeId)
-            : _readVersionBytes(
-                current,
-                downloadPriority: 4,
-                isCancelled: isCancelled,
-              ),
+        readBytes: () => _readVersionBytes(
+          current,
+          downloadPriority: 4,
+          isCancelled: isCancelled,
+        ),
         openStream: () async {
           final handle = await _openThumbnailStream(nodeId);
           return ThumbnailMediaStream(url: handle.url, stop: handle.stop);

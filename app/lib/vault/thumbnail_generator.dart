@@ -268,7 +268,7 @@ class ThumbnailGenerator {
   final int _maxConcurrency;
   final Duration _failureRetryAfter;
   final DateTime Function() _now;
-  final Map<String, Future<ThumbnailEntry?>> _inFlight = {};
+  final Map<String, _InFlightThumbnail> _inFlight = {};
   final Map<String, DateTime> _failures = {};
   final Queue<Completer<void>> _waiters = Queue<Completer<void>>();
   int _active = 0;
@@ -335,7 +335,13 @@ class ThumbnailGenerator {
 
   Future<ThumbnailEntry?> generate(ThumbnailRequest request) {
     final existing = _inFlight[request.nodeId];
-    if (existing != null) return existing;
+    if (existing != null && !existing.allCancelled) {
+      existing.waiters.add(request.isCancelled);
+      return existing.future;
+    }
+    if (request.isCancelled?.call() == true) {
+      return Future<ThumbnailEntry?>.value(null);
+    }
     final failureKey = '${request.nodeId}:${request.versionId}';
     final failedAt = _failures[failureKey];
     if (failedAt != null) {
@@ -344,20 +350,30 @@ class ThumbnailGenerator {
       }
       _failures.remove(failureKey);
     }
+    final flight = _InFlightThumbnail(request.isCancelled);
+    final effectiveRequest = ThumbnailRequest(
+      nodeId: request.nodeId,
+      name: request.name,
+      versionId: request.versionId,
+      size: request.size,
+      readBytes: request.readBytes,
+      openStream: request.openStream,
+      isCancelled: () => flight.allCancelled,
+    );
     var cancelled = false;
     late final Future<ThumbnailEntry?> future;
     future = _schedule(() async {
-      if (request.isCancelled?.call() == true) {
+      if (flight.allCancelled) {
         cancelled = true;
         return null;
       }
       try {
-        return await _generate(request);
+        return await _generate(effectiveRequest);
       } on Object {
         return null;
       }
     }).then((entry) {
-      if (cancelled || request.isCancelled?.call() == true) {
+      if (cancelled || flight.allCancelled) {
         return null;
       }
       if (entry == null) {
@@ -367,11 +383,12 @@ class ThumbnailGenerator {
       }
       return entry;
     }).whenComplete(() {
-      if (identical(_inFlight[request.nodeId], future)) {
+      if (identical(_inFlight[request.nodeId], flight)) {
         _inFlight.remove(request.nodeId);
       }
     });
-    _inFlight[request.nodeId] = future;
+    flight.future = future;
+    _inFlight[request.nodeId] = flight;
     return future;
   }
 
@@ -579,6 +596,17 @@ class ThumbnailGenerator {
       _failures.remove(_failures.keys.first);
     }
   }
+}
+
+class _InFlightThumbnail {
+  _InFlightThumbnail(bool Function()? initialWaiter)
+      : waiters = <bool Function()?>[initialWaiter];
+
+  final List<bool Function()?> waiters;
+  late final Future<ThumbnailEntry?> future;
+
+  bool get allCancelled =>
+      waiters.isNotEmpty && waiters.every((check) => check?.call() == true);
 }
 
 // Generated covers live below as pure top-level functions so Isolate.run can

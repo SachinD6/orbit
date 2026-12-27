@@ -409,6 +409,7 @@ class AdaptiveUploadScheduler {
       () async {
         final cancelled = shouldCancel ?? () => false;
         await awaitCommitGate(isCancelled: cancelled, isFrozen: isFrozen);
+        _throwIfAborted(isCancelled: shouldCancel, isFrozen: isFrozen);
         try {
           final result = await runZoned<Future<T>>(
             action,
@@ -442,6 +443,7 @@ class AdaptiveUploadScheduler {
       isCancelled: isCancelled ?? () => false,
       isFrozen: isFrozen,
     );
+    _throwIfAborted(isCancelled: isCancelled, isFrozen: isFrozen);
     try {
       final result = await runZoned<Future<T>>(
         action,
@@ -463,9 +465,10 @@ class AdaptiveUploadScheduler {
     bool Function()? isFrozen,
   }) async {
     await _awaitCooldownGate(
-      isCancelled: isCancelled ?? () => false,
+      isCancelled: isCancelled,
       isFrozen: isFrozen,
     );
+    _throwIfAborted(isCancelled: isCancelled, isFrozen: isFrozen);
     try {
       return await action();
     } on FloodWaitException catch (error) {
@@ -611,8 +614,11 @@ class AdaptiveUploadScheduler {
     });
   }
 
+  static const Duration _cancelledCooldownPollInterval =
+      Duration(milliseconds: 50);
+
   Future<void> _awaitCooldownGate({
-    required bool Function() isCancelled,
+    bool Function()? isCancelled,
     bool Function()? isFrozen,
   }) async {
     while (true) {
@@ -620,7 +626,12 @@ class AdaptiveUploadScheduler {
       final currentTime = _now();
       final cooldown = _cooldownUntil;
       if (cooldown != null && currentTime.isBefore(cooldown)) {
-        final ok = await _sleep(cooldown.difference(currentTime));
+        final remaining = cooldown.difference(currentTime);
+        final wait = (isCancelled != null || isFrozen != null) &&
+                remaining > _cancelledCooldownPollInterval
+            ? _cancelledCooldownPollInterval
+            : remaining;
+        final ok = await _sleep(wait);
         if (!ok) {
           _throwIfAborted(isCancelled: isCancelled, isFrozen: isFrozen);
           throw const AdaptiveSchedulerAborted();
