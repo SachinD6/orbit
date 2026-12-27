@@ -297,7 +297,7 @@ void main() {
     );
     expect(params.deviceModel, isNotEmpty);
     expect(params.systemVersion, isNotEmpty);
-    expect(params.applicationVersion, '0.32.0');
+    expect(params.applicationVersion, '0.33.0');
     expect(params.systemLanguageCode, matches(RegExp(r'^[a-z]{2}$')));
     expect(
       params.databaseDirectory,
