@@ -1688,11 +1688,15 @@ class TransferQueue {
       await _deleteStagingFiles(jobId);
       return;
     }
-    if (_disposed) return;
-    if (_frozen) {
+    void requeueForThaw() {
       if (_stage1QueuedIds.add(jobId)) {
         _stage1Queue.addFirst(_Stage1Item(jobId: jobId, payload: payload));
       }
+    }
+
+    if (_disposed) return;
+    if (_frozen) {
+      requeueForThaw();
       return;
     }
     final pendingFile = _pendingFile(jobId);
@@ -1709,7 +1713,11 @@ class TransferQueue {
         await _deleteStagingFiles(jobId);
         return;
       }
-      if (_disposed || _frozen) return;
+      if (_disposed) return;
+      if (_frozen) {
+        requeueForThaw();
+        return;
+      }
       final fileKey = unwrapFileKey(
         _session.filewrapKey,
         base64Decode(payload.wrappedFileKey),
@@ -1728,7 +1736,11 @@ class TransferQueue {
       await _deleteStagingFiles(jobId);
       return;
     }
-    if (_disposed || _frozen) return;
+    if (_disposed) return;
+    if (_frozen) {
+      requeueForThaw();
+      return;
+    }
     final hasPlain = await pendingFile.exists();
     await _commitLocalEncryptedNode(
       jobId,
@@ -1778,11 +1790,9 @@ class TransferQueue {
       await _deleteStaged(jobId);
       return;
     }
-    // Delete plaintext only after the encryptedLocal job row + dedupHash are
-    // durable in SQLCipher so a crash cannot strand the local node without a
-    // recoverable copy.
-    await _deleteFileQuietly(pendingFile);
-    await _deleteFileQuietly(File('${pendingFile.path}.tmp'));
+    // Enqueue into the pending bundle (or kick Stage 2) synchronously before
+    // yielding to delete plaintext so a caller calling flushBundles() right
+    // after observing encryptedLocal cannot miss this member.
     if (bundleEligible) {
       _addToPendingBundle(
         _PendingBundleMember(
@@ -1792,8 +1802,15 @@ class TransferQueue {
           size: ready.size,
         ),
       );
+      await _deleteFileQuietly(pendingFile);
+      await _deleteFileQuietly(File('${pendingFile.path}.tmp'));
       return;
     }
+    // Delete plaintext only after the encryptedLocal job row + dedupHash are
+    // durable in SQLCipher so a crash cannot strand the local node without a
+    // recoverable copy.
+    await _deleteFileQuietly(pendingFile);
+    await _deleteFileQuietly(File('${pendingFile.path}.tmp'));
     _kick();
   }
 
@@ -2085,6 +2102,8 @@ class TransferQueue {
   ) async {
     final jobIds = [for (final member in members) member.jobId];
     _bundleInFlight.addAll(jobIds);
+    final bundleResumeGen = _hardPauseResumeGeneration;
+    var resumedDuringUnwind = false;
     var deferred = false;
     try {
       if (!await _waitWhileBundleGateOpen()) {
@@ -2214,6 +2233,7 @@ class TransferQueue {
       }
     } on TransferPaused {
       deferred = true;
+      resumedDuringUnwind = _hardPauseResumeGeneration != bundleResumeGen;
       if (_scheduler.currentState.hardPaused) {
         _bundlePausedForRateLimit = true;
       }
@@ -2235,6 +2255,14 @@ class TransferQueue {
       _bundledJobIds.removeAll(jobIds);
       _cancelledBundleJobIds.removeAll(jobIds);
       if (deferred) _restoreDeferredBundle(members, cancelled);
+      if (resumedDuringUnwind &&
+          !_frozen &&
+          !_disposed &&
+          !_scheduler.currentState.hardPaused &&
+          _pendingBundles.isNotEmpty) {
+        _bundlePausedForRateLimit = false;
+        unawaited(flushBundles());
+      }
     }
   }
 
@@ -2242,12 +2270,17 @@ class TransferQueue {
     List<_PendingBundleMember> members,
     Set<String> cancelled,
   ) {
+    final restoredParents = <String?>{};
     for (final member in members) {
       if (cancelled.contains(member.jobId)) continue;
       _pendingBundles
           .putIfAbsent(member.parentId, () => <_PendingBundleMember>[])
           .add(member);
       _bundledJobIds.add(member.jobId);
+      restoredParents.add(member.parentId);
+    }
+    for (final parentId in restoredParents) {
+      _scheduleBundleIdleFlush(parentId);
     }
   }
 

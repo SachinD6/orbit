@@ -2250,6 +2250,24 @@ void main() {
       );
       expect(walFile.readAsStringSync(), '{"u":"partial"');
     });
+
+    test('successful checkpoint with failed WAL deletion keeps appends blocked',
+        () async {
+      final root = Directory.systemTemp.createTempSync('orbit-wal-unlink-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final gateway = await LocalGateway.open(root);
+      final ref = await gateway.sendPart('u1', 1, 1, [1, 2, 3]);
+      final walPath = p.join(root.path, 'gateway', 'index.wal');
+      File(walPath).deleteSync();
+      // Non-empty directory causes deleteQuietly to fail after index.json rename.
+      Directory(p.join(walPath, 'keep')).createSync(recursive: true);
+
+      await gateway.deleteStoredParts([ref.remoteFileId]);
+      await expectLater(
+        gateway.sendPart('u2', 1, 1, [4, 5, 6]),
+        throwsA(isA<GatewayFailure>()),
+      );
+    });
   });
 
   group('Shared rate limiter', () {

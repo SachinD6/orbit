@@ -556,8 +556,9 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
       throw GatewayFailure('local index write failed: ${error.message}');
     }
     _walGeneration = nextGeneration;
-    _walRepairRequired = false;
     _deleteQuietly(_walFile);
+    _walRepairRequired = FileSystemEntity.typeSync(_walFile.path) !=
+        FileSystemEntityType.notFound;
     _walEntries = 0;
   }
 
@@ -581,8 +582,9 @@ class LocalGateway implements TelegramGateway, PartDeletionGateway {
       throw GatewayFailure('local index write failed: ${error.message}');
     }
     _walGeneration = nextGeneration;
-    _walRepairRequired = false;
     await _deleteQuietlyAsync(_walFile);
+    _walRepairRequired = await FileSystemEntity.type(_walFile.path) !=
+        FileSystemEntityType.notFound;
     _walEntries = 0;
   }
 

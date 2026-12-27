@@ -789,4 +789,42 @@ void main() {
     expect(job.uploadStarted, isTrue);
     expect(job.toJson()['uploadStarted'], isTrue);
   });
+
+  test('Stage-1 job requeued across freezeForMigration resumes after thaw',
+      () async {
+    final harness = await _openHarness();
+    final queue = harness.queue(harness.gateway, localFirstIngest: true);
+    addTearDown(queue.dispose);
+
+    final bytes = _patternBytes(64 * 1024, 91);
+    final src = File(p.join(harness.root.path, 'freeze-stage1.bin'))
+      ..writeAsBytesSync(bytes);
+    await queue.start();
+    await queue.freezeForMigration();
+    final jobId = await queue.enqueueUpload(
+      name: 'freeze-stage1.bin',
+      source: src,
+      stageInBackground: true,
+    );
+    queue.thaw();
+    await _waitForAll(
+      harness.db,
+      [jobId],
+      (row) =>
+          !_decodeJob(row).staging &&
+          (_decodeJob(row).stage == UploadStage.encryptedLocal ||
+              _decodeJob(row).stage == UploadStage.synced),
+    );
+    await queue.flushBundles();
+    final done = await _waitForAll(
+      harness.db,
+      [jobId],
+      (row) => row.state == JobState.complete.index,
+    );
+    expect(_decodeJob(done.single).stage, UploadStage.synced);
+    expect(
+      await harness.vault.readFileBytes(_decodeJob(done.single).nodeId),
+      bytes,
+    );
+  });
 }
