@@ -7,12 +7,12 @@ hardens background transfers, vault reopening, and Android file imports.
 ## What changed
 
 - **Fixed Telegram uploads failing at 100%:** Uploads, small-file bundles,
-  metadata sync, and fresh playback or thumbnails no longer hit TDLib's
+  metadata sync, and fresh playback or thumbnails no longer hit the
   `File is not inside the cache` error after sending encrypted parts. Orbit now
-  verifies that a file is actually in TDLib's cache before reading directly,
-  falls back cleanly to downloading when needed, cancels timed-out uploads with
-  real message deletion, ignores unsent failed messages in channel history, and
-  retries transient rate limits cleanly.
+  verifies that a file is actually inside the local cache before reading
+  directly, falls back cleanly to downloading when needed, cancels timed-out
+  uploads with real message deletion, ignores unsent failed messages in channel
+  history, and retries transient rate limits cleanly.
 - **Fixed media playback and rename errors:** Missing items now report a clear
   "item no longer exists" error instead of claiming the file type cannot be
   played. Playing a newly imported file stays smooth even if its background
