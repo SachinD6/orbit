@@ -29,6 +29,7 @@ import java.util.UUID
 import java.util.WeakHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : FlutterActivity() {
     private var shareChannel: MethodChannel? = null
@@ -40,8 +41,7 @@ class MainActivity : FlutterActivity() {
     private var media3Bridge: OrbitMedia3Bridge? = null
     private var outboundChannel: MethodChannel? = null
     private var dynamicColorChannel: MethodChannel? = null
-    private var shareChannelReady = false
-    private val pendingShares = mutableListOf<Map<String, String>>()
+    private var shareChannelToken = 0L
     private val handledIntents: MutableSet<Intent> =
         Collections.newSetFromMap(WeakHashMap<Intent, Boolean>())
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -59,6 +59,10 @@ class MainActivity : FlutterActivity() {
         val cache = FlutterEngineCache.getInstance()
         val cached = cache.get(ENGINE_ID)
         if (cached != null) return cached
+        shareChannelReady = false
+        synchronized(pendingShares) {
+            pendingShares.clear()
+        }
         val engine = FlutterEngine(context.applicationContext)
         engine.dartExecutor.executeDartEntrypoint(
             DartExecutor.DartEntrypoint.createDefault(),
@@ -110,6 +114,10 @@ class MainActivity : FlutterActivity() {
         outboundChannel = null
         dynamicColorChannel?.setMethodCallHandler(null)
         dynamicColorChannel = null
+        if (shareChannelToken == activeShareChannelToken) {
+            shareChannel?.setMethodCallHandler(null)
+        }
+        shareChannel = null
         shareExecutor.shutdownNow()
         super.onDestroy()
     }
@@ -191,6 +199,8 @@ class MainActivity : FlutterActivity() {
                 result.notImplemented()
             }
         }
+        val token = ++activeShareChannelToken
+        shareChannelToken = token
         val channel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             CHANNEL_NAME,
@@ -199,9 +209,7 @@ class MainActivity : FlutterActivity() {
         channel.setMethodCallHandler { call, result ->
             if (call.method == "getPendingShares") {
                 shareChannelReady = true
-                val drained = pendingShares.toList()
-                pendingShares.clear()
-                result.success(drained)
+                result.success(drainPendingShares())
             } else if (call.method == "openUrl") {
                 val url = call.argument<String>("url")
                 if (url.isNullOrBlank()) {
@@ -211,6 +219,12 @@ class MainActivity : FlutterActivity() {
                 }
             } else {
                 result.notImplemented()
+            }
+        }
+        if (shareChannelReady) {
+            val queued = drainPendingShares()
+            if (queued.isNotEmpty()) {
+                mainHandler.post { deliver(queued) }
             }
         }
     }
@@ -319,8 +333,9 @@ class MainActivity : FlutterActivity() {
                 "${applicationContext.packageName}.outbound",
                 file,
             )
+            val mimeType = call.argument<String>("mimeType")
             val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, resolveMimeType(file, null))
+                setDataAndType(uri, resolveMimeType(file, mimeType))
                 clipData = ClipData.newUri(contentResolver, "Orbit file", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
@@ -478,8 +493,10 @@ class MainActivity : FlutterActivity() {
     private fun cleanupStaleCache() {
         try {
             val cutoff = System.currentTimeMillis() - STALE_CACHE_MILLIS
-            for (name in IMMEDIATE_SWEEP_CACHE_DIRS) {
-                clearDirectoryNoFollow(File(cacheDir, name))
+            if (coldStartCacheCleaned.compareAndSet(false, true)) {
+                for (name in IMMEDIATE_SWEEP_CACHE_DIRS) {
+                    clearDirectoryNoFollow(File(cacheDir, name))
+                }
             }
             for (name in STALE_CACHE_DIRS) {
                 clearStaleEntriesNoFollow(File(cacheDir, name), cutoff)
@@ -507,9 +524,28 @@ class MainActivity : FlutterActivity() {
         if (!handledIntents.add(intent)) return
         val uris = streamUris(intent).take(MAX_SHARE_IN_FILES)
         if (uris.isEmpty()) return
+        val intentType = intent.type
         submitBackground {
-            val payload = copySharedFiles(uris)
+            val payload = copySharedFiles(uris, intentType)
             mainHandler.post { deliver(payload) }
+        }
+    }
+
+    private fun drainPendingShares(): List<Map<String, String>> {
+        return synchronized(pendingShares) {
+            if (pendingShares.isEmpty()) {
+                emptyList()
+            } else {
+                val copy = pendingShares.toList()
+                pendingShares.clear()
+                copy
+            }
+        }
+    }
+
+    private fun enqueuePendingShares(payload: List<Map<String, String>>) {
+        synchronized(pendingShares) {
+            pendingShares.addAll(payload)
         }
     }
 
@@ -517,7 +553,7 @@ class MainActivity : FlutterActivity() {
         if (payload.isEmpty()) return
         val channel = shareChannel
         if (channel == null || !shareChannelReady) {
-            pendingShares.addAll(payload)
+            enqueuePendingShares(payload)
             return
         }
         channel.invokeMethod(
@@ -531,11 +567,11 @@ class MainActivity : FlutterActivity() {
                     errorMessage: String?,
                     errorDetails: Any?,
                 ) {
-                    pendingShares.addAll(payload)
+                    enqueuePendingShares(payload)
                 }
 
                 override fun notImplemented() {
-                    pendingShares.addAll(payload)
+                    enqueuePendingShares(payload)
                 }
             },
         )
@@ -581,7 +617,10 @@ class MainActivity : FlutterActivity() {
         return true
     }
 
-    private fun copySharedFiles(uris: List<Uri>): List<Map<String, String>> {
+    private fun copySharedFiles(
+        uris: List<Uri>,
+        intentType: String? = null,
+    ): List<Map<String, String>> {
         val dir = File(cacheDir, "shared")
         if (!dir.exists()) dir.mkdirs()
         var acceptedBytes = 0L
@@ -596,7 +635,7 @@ class MainActivity : FlutterActivity() {
             ) {
                 continue
             }
-            val name = displayNameFor(displayName, uri)
+            val name = displayNameFor(displayName, uri, intentType)
             val dest = File(dir, "${UUID.randomUUID()}-${sanitize(name)}")
             var copied = 0L
             var failed = false
@@ -662,13 +701,51 @@ class MainActivity : FlutterActivity() {
         return Pair(name, size)
     }
 
-    private fun displayNameFor(displayName: String?, uri: Uri): String {
+    private fun displayNameFor(
+        displayName: String?,
+        uri: Uri,
+        intentType: String? = null,
+    ): String {
         val candidate = displayName?.trim()?.takeIf { it.isNotEmpty() }
             ?: uri.lastPathSegment?.trim()?.takeIf { it.isNotEmpty() }
             ?: "shared-file"
-        return candidate.replace('\\', '/').substringAfterLast('/').ifBlank {
+        val base = candidate.replace('\\', '/').substringAfterLast('/').ifBlank {
             "shared-file"
         }
+        return appendMissingExtension(base, uri, intentType)
+    }
+
+    private fun appendMissingExtension(
+        name: String,
+        uri: Uri,
+        intentType: String?,
+    ): String {
+        val dot = name.lastIndexOf('.')
+        if (dot > 0 && dot < name.length - 1) return name
+        val resolvedMime = try {
+            contentResolver.getType(uri)
+        } catch (_: Exception) {
+            null
+        }?.substringBefore(';')?.trim()?.lowercase()
+        val fallbackMime = intentType
+            ?.substringBefore(';')
+            ?.trim()
+            ?.lowercase()
+            ?.takeIf { it.isNotEmpty() && !it.contains('*') }
+        val mime = resolvedMime?.takeIf { it.isNotEmpty() && !it.contains('*') }
+            ?: fallbackMime
+            ?: return name
+        val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+            ?.lowercase()
+            ?.takeIf { it.isNotBlank() }
+            ?: FALLBACK_MIME_EXTENSIONS[mime]
+            ?: return name
+        val stem = if (dot == name.length - 1 && dot > 0) {
+            name.substring(0, dot)
+        } else {
+            name
+        }
+        return "$stem.$ext"
     }
 
     private fun sanitize(name: String): String {
@@ -695,5 +772,23 @@ class MainActivity : FlutterActivity() {
         private val IMMEDIATE_SWEEP_CACHE_DIRS = listOf("orbit-ocr", "orbit-pdf")
         private val STALE_CACHE_DIRS = listOf("shared", "picked", "updates")
         private val ALLOWED_OPEN_URL_HOSTS = setOf("my.telegram.org")
+        private val coldStartCacheCleaned = AtomicBoolean(false)
+        @Volatile
+        private var shareChannelReady = false
+        private val pendingShares = mutableListOf<Map<String, String>>()
+        private var activeShareChannelToken = 0L
+        private val FALLBACK_MIME_EXTENSIONS = mapOf(
+            "video/x-matroska" to "mkv",
+            "video/webm" to "webm",
+            "video/quicktime" to "mov",
+            "audio/flac" to "flac",
+            "audio/opus" to "opus",
+            "audio/mp4" to "m4a",
+            "audio/ogg" to "ogg",
+            "image/heic" to "heic",
+            "image/heif" to "heif",
+            "image/webp" to "webp",
+            "application/pdf" to "pdf",
+        )
     }
 }

@@ -699,4 +699,34 @@ void main() {
     expect(readTimes[1], cooldownEnd);
     expect(scheduler.currentState.consecutiveCleanCommits, 0);
   });
+
+  test(
+      'hard-paused waiter still throws hardPaused even if resumed before microtask wakes',
+      () async {
+    final clock = _FakeClock();
+    final scheduler = AdaptiveUploadScheduler(
+      hardPauseFloodSeconds: 3600,
+      now: () => clock.now,
+      sleep: clock.sleep,
+      random: Random(29),
+      enableCountdownTicker: false,
+    );
+    addTearDown(scheduler.dispose);
+
+    scheduler.notifyFloodWait(10);
+    final pendingGate = scheduler.awaitCommitGate(isCancelled: () => false);
+    final expectation = expectLater(
+      pendingGate,
+      throwsA(
+        isA<AdaptiveSchedulerAborted>()
+            .having((e) => e.hardPaused, 'hardPaused', true),
+      ),
+    );
+    await pumpEventQueue();
+
+    // Trip hard pause and immediately resume before the waiter microtask runs.
+    scheduler.notifyFloodWait(3600);
+    scheduler.resumeFromHardPause();
+    await expectation;
+  });
 }

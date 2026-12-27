@@ -3785,7 +3785,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
             parentId: parentId,
             name: file.name,
             source: File(file.path!),
-            moveSource: true,
+            moveSource: Platform.isAndroid,
           ),
       ],
       l10n,

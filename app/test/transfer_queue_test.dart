@@ -11,6 +11,7 @@ import 'package:orbit/core_transfer/transfer.dart';
 import 'package:orbit/db/database.dart';
 import 'package:orbit/telegram_gateway/gateway.dart';
 import 'package:orbit/telegram_gateway/local_gateway.dart';
+import 'package:orbit/transfers/adaptive_scheduler.dart';
 import 'package:orbit/transfers/transfer_queue.dart';
 import 'package:orbit/vault/local_metadata_gateway.dart';
 import 'package:orbit/vault/metadata_sync.dart';
@@ -1111,7 +1112,9 @@ void main() {
     expect(payload.sourceUri, isNull);
     expect(payload.dedupHash, expectedHash);
     expect(progress, [1024 * 1024, bytes.length]);
-    expect(gateway.downloadCalls, 0);
+    // With 32 MiB parts, this ~5 MiB file is a single part; finalizeImport
+    // reads it back once through verifyGateway for single-part verification.
+    expect(gateway.downloadCalls, 1);
     expect(await harness.vault.readFileBytes(payload.nodeId), bytes);
   });
 
@@ -1288,7 +1291,11 @@ void main() {
       jobId,
       (row) => row.state == JobState.failed.index,
     );
-    expect(_payload(failed).staging, isFalse);
+    expect(_payload(failed).staging, isTrue);
+    expect(_payload(failed).sourceUri, 'content://docs/fail');
+    expect(released, ['content://docs/too-big']);
+
+    await queue.cancel(jobId);
     expect(released, ['content://docs/too-big', 'content://docs/fail']);
   });
 
@@ -1821,6 +1828,403 @@ void main() {
     expect(snapshot, isNotNull);
     expect(snapshot!.nodes.map((node) => node.id), contains(nodeId));
   });
+
+  test(
+      'spurious AdaptiveSchedulerAborted never deletes Stage-1 node or staged files',
+      () async {
+    final harness = await _openHarness();
+    final bytes = _patternBytes(4096, 3);
+    final source = _writeSource(harness, 'keep-stage1.bin', bytes);
+    final gateway = _ControlGateway(harness.gateway);
+    final sendEntered = Completer<void>();
+    gateway.beforeSend = (attempt) async {
+      if (attempt == 1 && !sendEntered.isCompleted) {
+        sendEntered.complete();
+        throw const AdaptiveSchedulerAborted();
+      }
+    };
+    final queue = TransferQueue(
+      db: harness.db,
+      vault: harness.vault,
+      gateway: gateway,
+      stagingRoot: harness.stagingRoot,
+      session: harness.session,
+      clockFactory: harness.clock,
+      bundleThresholdBytes: null,
+      maxConcurrentJobs: 1,
+      partConcurrency: 1,
+      localFirstIngest: true,
+    );
+    addTearDown(queue.dispose);
+
+    final jobId = await queue.enqueueUpload(
+      name: 'keep-stage1.bin',
+      source: source,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    await sendEntered.future;
+    final paused = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.paused.index,
+    );
+    final payload = _payload(paused);
+    expect(paused.state, JobState.paused.index);
+    expect(await harness.db.nodeById(payload.nodeId), isNotNull);
+    expect(
+      File(p.join(harness.stagingRoot.path, '$jobId.enc')).existsSync(),
+      isTrue,
+    );
+    expect(await harness.vault.readFileBytes(payload.nodeId), bytes);
+  });
+
+  test('cancelling a paused-while-blocked job marks it cancelled, not paused',
+      () async {
+    final harness = await _openHarness();
+    final source =
+        _writeSource(harness, 'cancel-paused.bin', _patternBytes(4096, 5));
+    final gateway = _ControlGateway(harness.gateway);
+    final sendStarted = Completer<void>();
+    final releaseSend = Completer<void>();
+    gateway.beforeSend = (attempt) async {
+      if (attempt == 1) {
+        sendStarted.complete();
+        await releaseSend.future;
+      }
+    };
+    final queue = harness.queue(gateway);
+    addTearDown(queue.dispose);
+
+    final jobId = await queue.enqueueUpload(
+      name: 'cancel-paused.bin',
+      source: source,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    await sendStarted.future;
+    final pauseFuture = queue.pause(jobId);
+    await pauseFuture;
+    final cancelFuture = queue.cancel(jobId);
+    releaseSend.complete();
+    await cancelFuture;
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    final row = await harness.db.jobById(jobId);
+    expect(row?.state, JobState.cancelled.index);
+    expect(_stagedFiles(harness), isEmpty);
+  });
+
+  test('backup gate does not double-claim the same queued job on prioritize',
+      () async {
+    final harness = await _openHarness();
+    final source = _writeSource(harness, 'gated.bin', _patternBytes(4096, 7));
+    var allow = false;
+    final gateway = _ControlGateway(harness.gateway);
+    final queue = TransferQueue(
+      db: harness.db,
+      vault: harness.vault,
+      gateway: gateway,
+      stagingRoot: harness.stagingRoot,
+      session: harness.session,
+      clockFactory: harness.clock,
+      canRunWorker: () async => allow,
+      waitReason: () => 'Waiting for Wi-Fi.',
+      bundleThresholdBytes: null,
+      maxConcurrentJobs: 2,
+      partConcurrency: 1,
+      sleep: (duration) async {
+        harness.sleeps.add(duration);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      },
+    );
+    addTearDown(queue.dispose);
+
+    final jobId = await queue.enqueueUpload(
+      name: 'gated.bin',
+      source: source,
+      blockSize: 4096,
+      partBlockCount: 2,
+    );
+    await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => _payload(row).waitReason == 'Waiting for Wi-Fi.',
+    );
+
+    await queue.prioritize(jobId);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    allow = true;
+
+    await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.complete.index,
+    );
+    expect(gateway.storedSends, 1);
+  });
+
+  test('cancelling one member of an in-flight bundle preserves other members',
+      () async {
+    final harness = await _openHarness();
+    final bytesA = _patternBytes(1024, 1);
+    final bytesB = _patternBytes(1024, 2);
+    final sourceA = _writeSource(harness, 'a.txt', bytesA);
+    final sourceB = _writeSource(harness, 'b.txt', bytesB);
+    final gateway = _ControlGateway(harness.gateway);
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    final vault = _InterceptBundleVault(
+      db: harness.db,
+      gateway: harness.gateway,
+      metadataGateway: harness.metadataGateway,
+      session: harness.session,
+      clockFactory: harness.clock,
+      onBeforeBundle: () async {
+        if (!entered.isCompleted) entered.complete();
+        await release.future;
+      },
+    );
+    final queue = TransferQueue(
+      db: harness.db,
+      vault: vault,
+      gateway: gateway,
+      stagingRoot: harness.stagingRoot,
+      session: harness.session,
+      clockFactory: harness.clock,
+      bundleThresholdBytes: 4 * 1024 * 1024,
+      bundleIdleDelay: const Duration(hours: 1),
+      maxConcurrentJobs: 1,
+      partConcurrency: 1,
+    );
+    addTearDown(queue.dispose);
+
+    final idA = await queue.enqueueUpload(name: 'a.txt', source: sourceA);
+    final idB = await queue.enqueueUpload(name: 'b.txt', source: sourceB);
+    final flushFuture = queue.flushBundles();
+    await entered.future;
+
+    await queue.cancel(idA);
+    release.complete();
+    await flushFuture;
+
+    final rowA = await harness.db.jobById(idA);
+    final rowB = await harness.db.jobById(idB);
+    expect(rowA?.state, JobState.cancelled.index);
+    expect(rowB?.state, JobState.complete.index);
+    expect(await vault.readFileBytes(_payload(rowB!).nodeId), bytesB);
+    expect(_stagedFiles(harness), isEmpty);
+  });
+
+  test(
+      'start recovers a complete .enc staging file even when dedupHash is null',
+      () async {
+    final harness = await _openHarness();
+    const jobId = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    const nodeId = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    final plain = _patternBytes(4096, 13);
+    final fileKey = Uint8List.fromList(List<int>.generate(32, (i) => i + 21));
+    final wrappedFileKey =
+        base64Encode(wrapFileKey(harness.session.filewrapKey, fileKey));
+    final totalBlocks = totalBlocksFor(plain.length, importBlockSize);
+    harness.stagingRoot.createSync(recursive: true);
+    final encFile = File(p.join(harness.stagingRoot.path, '$jobId.enc'));
+    final cipher = encryptBlock(fileKey, 0, totalBlocks, plain);
+    await encFile.writeAsBytes(cipher, flush: true);
+
+    final payload = UploadJob(
+      id: jobId,
+      nodeId: nodeId,
+      uploadId: 'cccccccccccccccccccccccccccccccc',
+      parentId: null,
+      name: 'recover-no-hash.bin',
+      size: plain.length,
+      blockSize: importBlockSize,
+      partBlockCount: importPartBlockCount,
+      totalBlocks: totalBlocks,
+      wrappedFileKey: wrappedFileKey,
+      dedupHash: null,
+      staging: true,
+    );
+    await harness.db.saveJob(
+      JobRow(
+        id: jobId,
+        kind: uploadJobKind,
+        state: JobState.queued.index,
+        payload: jsonEncode(payload.toJson()),
+        attempts: 0,
+        nextRunAt: 0,
+        createdAt: 1,
+        updatedAt: 1,
+        priority: 0,
+        staging: 1,
+      ),
+    );
+
+    final queue = TransferQueue(
+      db: harness.db,
+      vault: harness.vault,
+      gateway: _ControlGateway(harness.gateway),
+      stagingRoot: harness.stagingRoot,
+      session: harness.session,
+      clockFactory: harness.clock,
+      bundleThresholdBytes: null,
+      localFirstIngest: true,
+    );
+    addTearDown(queue.dispose);
+
+    await queue.start();
+    final completed = await _waitForJob(
+      harness.db,
+      jobId,
+      (row) => row.state == JobState.complete.index,
+    );
+    expect(_payload(completed).dedupHash, isNotNull);
+    expect(await harness.vault.readFileBytes(nodeId), plain);
+  });
+
+  test('dispose awaits an in-flight bundle flush before returning', () async {
+    final harness = await _openHarness();
+    final source =
+        _writeSource(harness, 'bundle-dispose.txt', _patternBytes(512, 9));
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    var bundleFinished = false;
+    final vault = _InterceptBundleVault(
+      db: harness.db,
+      gateway: harness.gateway,
+      metadataGateway: harness.metadataGateway,
+      session: harness.session,
+      clockFactory: harness.clock,
+      onBeforeBundle: () async {
+        if (!entered.isCompleted) entered.complete();
+        await release.future;
+      },
+      onAfterBundle: () => bundleFinished = true,
+    );
+    final queue = TransferQueue(
+      db: harness.db,
+      vault: vault,
+      gateway: _ControlGateway(harness.gateway),
+      stagingRoot: harness.stagingRoot,
+      session: harness.session,
+      clockFactory: harness.clock,
+      bundleThresholdBytes: 4 * 1024 * 1024,
+      bundleIdleDelay: const Duration(hours: 1),
+    );
+
+    await queue.enqueueUpload(name: 'bundle-dispose.txt', source: source);
+    final flushFuture = queue.flushBundles();
+    await entered.future;
+
+    var disposeReturned = false;
+    final disposeFuture = queue.dispose().then((_) => disposeReturned = true);
+    await pumpEventQueue();
+    expect(disposeReturned, isFalse);
+
+    release.complete();
+    await disposeFuture;
+    await flushFuture;
+    expect(bundleFinished, isTrue);
+  });
+
+  test('copying or duplicating a Stage-1 pending_upload node throws', () async {
+    final harness = await _openHarness();
+    final clock = harness.clock();
+    const jobId = '11111111111111111111111111111111';
+    const nodeId = 'stage1-no-copy';
+    final fileKey = Uint8List.fromList(List<int>.generate(32, (i) => i + 5));
+    await harness.vault.stageLocalEncryptedBatch([
+      (
+        nodeId: nodeId,
+        parentId: null,
+        name: 'pending.bin',
+        version: FileVersion(
+          id: 'version-pending-copy',
+          nodeId: nodeId,
+          size: 128,
+          blockSize: importBlockSize,
+          partBlockCount: importPartBlockCount,
+          totalBlocks: 1,
+          wrappedFileKey: wrapFileKey(harness.session.filewrapKey, fileKey),
+          dedupHash: 'dedup-copy',
+          createdClock: clock,
+        ),
+        jobId: jobId,
+        clock: clock,
+        plaintextForThumb: null,
+      ),
+    ]);
+
+    await expectLater(
+      harness.vault.duplicate(nodeId),
+      throwsA(
+        isA<VaultServiceException>().having(
+          (e) => e.message,
+          'message',
+          'Wait for this file to finish uploading before copying it.',
+        ),
+      ),
+    );
+    await expectLater(
+      harness.vault.copyNode(nodeId, null),
+      throwsA(isA<VaultServiceException>()),
+    );
+  });
+}
+
+class _InterceptBundleVault extends VaultService {
+  _InterceptBundleVault({
+    required super.db,
+    required super.gateway,
+    required super.metadataGateway,
+    required super.session,
+    required super.clockFactory,
+    this.onBeforeBundle,
+    this.onAfterBundle,
+  });
+
+  final Future<void> Function()? onBeforeBundle;
+  final void Function()? onAfterBundle;
+
+  @override
+  Future<List<String>> importFilesBundledFromSources(
+    List<
+            ({
+              String? nodeId,
+              String? parentId,
+              String name,
+              File? file,
+              File? encryptedFile,
+              Uint8List? fileKey,
+              int? blockSize,
+              int? totalBlocks,
+              int size,
+              String? dedupHash,
+            })>
+        members, {
+    TelegramGateway? gateway,
+    bool deferSnapshot = false,
+    void Function(int index, String dedupHash)? onMemberDedupHash,
+    Set<String> expectExistingNodeIds = const {},
+    bool Function(int index)? isMemberCancelled,
+    void Function(List<int> committedIndices)? onMembersCommitted,
+  }) async {
+    await onBeforeBundle?.call();
+    try {
+      return await super.importFilesBundledFromSources(
+        members,
+        gateway: gateway,
+        deferSnapshot: deferSnapshot,
+        onMemberDedupHash: onMemberDedupHash,
+        expectExistingNodeIds: expectExistingNodeIds,
+        isMemberCancelled: isMemberCancelled,
+        onMembersCommitted: onMembersCommitted,
+      );
+    } finally {
+      onAfterBundle?.call();
+    }
+  }
 }
 
 class _GatedPendingSnapshotVault extends VaultService {

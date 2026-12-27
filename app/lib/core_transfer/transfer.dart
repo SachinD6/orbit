@@ -185,6 +185,27 @@ Future<void> verifyStoredPart({
   }
 }
 
+Future<Uint8List> _downloadPartRange(
+  TelegramGateway gateway,
+  PartRef part,
+  int offset,
+  int length,
+) {
+  if (gateway is StreamingDownloadGateway) {
+    return (gateway as StreamingDownloadGateway).downloadRangeWithOptions(
+      part.remoteFileId,
+      offset,
+      length,
+      options: DownloadRangeOptions(
+        chatId: part.chatId,
+        messageId: part.messageId,
+        partSize: part.size,
+      ),
+    );
+  }
+  return gateway.downloadRange(part.remoteFileId, offset, length);
+}
+
 Future<void> _verifyStoredBlock({
   required TelegramGateway gateway,
   required PartRef part,
@@ -201,8 +222,9 @@ Future<void> _verifyStoredBlock({
   final plainLength = plainBlockLengthFor(fileSize, blockSize, blockIndex);
   final cipherLength = plainLength + cipherBlockOverhead;
   final offset = relative * (blockSize + cipherBlockOverhead);
-  final cipher = await gateway.downloadRange(
-    part.remoteFileId,
+  final cipher = await _downloadPartRange(
+    gateway,
+    part,
     offset,
     cipherLength,
   );
@@ -281,7 +303,7 @@ Future<void> verifySinglePart({
   final verifyAll = part.blockCount <= _maxSinglePartVerifyBlocks &&
       part.size <= maxSinglePartVerifyBytes;
   if (part.size <= maxSinglePartVerifyBytes) {
-    final bytes = await gateway.downloadRange(part.remoteFileId, 0, part.size);
+    final bytes = await _downloadPartRange(gateway, part, 0, part.size);
     if (bytes.length != part.size) {
       throw const PartVerificationFailure('single part read was incomplete');
     }

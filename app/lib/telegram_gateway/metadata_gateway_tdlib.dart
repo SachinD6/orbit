@@ -89,23 +89,42 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
     return limiter.runGuardedRead(action);
   }
 
+  static const int _maxFloodWaitRetries = 5;
+
   @override
   Future<void> postMessage(List<int> bytes) async {
     final chatId = _requireChatId();
-    await _runWrite(() async {
-      final file = await _writeTemp(bytes);
+    final limiter = _rateLimiter;
+    if (limiter == null) {
+      await _postOnce(chatId, bytes);
+      return;
+    }
+    for (var attempt = 0;; attempt++) {
       try {
-        await sendTdlibDocument(
-          router: _router,
-          chatId: chatId,
-          path: file.path,
-          caption: orbitMetadataCaption,
-          timeout: _uploadTimeout,
-        );
-      } finally {
-        _deleteQuietly(file);
+        await _runWrite(() => _postOnce(chatId, bytes));
+        return;
+      } on FloodWaitException {
+        if (attempt >= _maxFloodWaitRetries ||
+            limiter.currentState.hardPaused) {
+          rethrow;
+        }
       }
-    });
+    }
+  }
+
+  Future<void> _postOnce(int chatId, List<int> bytes) async {
+    final file = await _writeTemp(bytes);
+    try {
+      await sendTdlibDocument(
+        router: _router,
+        chatId: chatId,
+        path: file.path,
+        caption: orbitMetadataCaption,
+        timeout: _uploadTimeout,
+      );
+    } finally {
+      _deleteQuietly(file);
+    }
   }
 
   @override
@@ -180,8 +199,11 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
   }
 
   bool _isMetadataDocument(Map<String, dynamic> message) {
+    if (message['sending_state'] != null) return false;
     final document = tdlibMessageDocument(message);
     if (document == null) return false;
+    final remoteId = tdlibAsString(tdlibAsMap(document['remote'])?['id']);
+    if (remoteId.isEmpty) return false;
     final caption = tdlibMessageCaption(message);
     if (caption.startsWith(partHeaderMarker)) return false;
     if (caption == orbitMetadataCaption) return true;

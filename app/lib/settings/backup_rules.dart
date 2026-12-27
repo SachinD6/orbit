@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../core_models/file_kinds.dart';
 import '../db/database.dart';
 
 const String backupRulesSettingsKey = 'backup_rules_v1';
@@ -195,32 +196,10 @@ class ScannedCameraFile {
   String get key => seenEntry.key;
 }
 
-const Set<String> _imageExtensions = {
-  '.jpg',
-  '.jpeg',
-  '.png',
-  '.gif',
-  '.webp',
-  '.bmp',
-  '.heic',
-  '.heif',
-  '.avif',
-};
-
-const Set<String> _videoExtensions = {
-  '.mp4',
-  '.m4v',
-  '.mov',
-  '.webm',
-  '.mkv',
-  '.3gp',
-  '.avi',
-};
-
 bool isCameraMediaPath(String path) {
   final extension = p.extension(path).toLowerCase();
-  return _imageExtensions.contains(extension) ||
-      _videoExtensions.contains(extension);
+  return photoExtensions.contains(extension) ||
+      videoExtensions.contains(extension);
 }
 
 /// Finds new camera media and remembers imported files in settings.

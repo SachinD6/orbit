@@ -674,14 +674,14 @@ class TransferQueue {
         // committing the local node and promote straight to encryptedLocal.
         final enc = _encryptedFile(row.id);
         final pending = _pendingFile(row.id);
-        if (payload.dedupHash != null &&
-            await enc.exists() &&
-            await enc.length() == payload.bytesTotal) {
+        if (await enc.exists() && await enc.length() == payload.bytesTotal) {
+          final dedup =
+              payload.dedupHash ?? await _computeCipherDedupHash(enc, payload);
           final hasPlain = await pending.exists();
           await _commitLocalEncryptedNode(
             row.id,
             payload,
-            payload.dedupHash!,
+            dedup,
             plaintextForThumb: hasPlain ? pending : null,
           );
           await _deleteFileQuietly(File('${pending.path}.tmp'));
@@ -691,6 +691,7 @@ class TransferQueue {
             staging: false,
             stage: UploadStage.encryptedLocal,
             localNodeCommitted: true,
+            dedupHash: dedup,
             sourcePath: null,
             sourceUri: null,
             bytesDone: 0,
@@ -1267,8 +1268,10 @@ class TransferQueue {
       int size,
       int totalBlocks
     })>[];
-    for (final item in items) {
-      try {
+    final entries = <({String jobId, String uri, UploadJob payload})>[];
+    var persisted = false;
+    try {
+      for (final item in items) {
         final fileName = item.name.trim();
         if (fileName.isEmpty) {
           throw const VaultServiceException('Enter a name.');
@@ -1302,59 +1305,63 @@ class TransferQueue {
           size: item.size,
           totalBlocks: totalBlocks,
         ));
-      } on Object {
-        await _releaseUri(item.uri);
-        rethrow;
       }
-    }
-    await start();
-    final entries = <({String jobId, String uri, UploadJob payload})>[];
-    for (final item in validated) {
-      final jobId = _randomHex(16);
-      final uploadId = _randomHex(16);
-      final nodeId = _randomHex(16);
-      final fileKey = Uint8List.fromList(
-        [for (var i = 0; i < 32; i++) _random.nextInt(256)],
-      );
-      final wrappedFileKey =
-          base64Encode(wrapFileKey(_session.filewrapKey, fileKey));
-      final payload = UploadJob(
-        id: jobId,
-        nodeId: nodeId,
-        uploadId: uploadId,
-        parentId: item.parentId,
-        name: item.name,
-        size: item.size,
-        blockSize: importBlockSize,
-        partBlockCount: importPartBlockCount,
-        totalBlocks: item.totalBlocks,
-        wrappedFileKey: wrappedFileKey,
-        staging: true,
-        sourceUri: item.uri,
-      );
-      entries.add((jobId: jobId, uri: item.uri, payload: payload));
-    }
-    await _synchronized(() async {
-      final rows = <JobRow>[];
-      for (final entry in entries) {
-        final createdAt = _nextCreatedAt();
-        rows.add(
-          JobRow(
-            id: entry.jobId,
-            kind: uploadJobKind,
-            state: JobState.queued.index,
-            payload: jsonEncode(entry.payload.toJson()),
-            attempts: 0,
-            nextRunAt: 0,
-            createdAt: createdAt,
-            updatedAt: createdAt,
-            priority: entry.payload.priority,
-            staging: 1,
-          ),
+      await start();
+      for (final item in validated) {
+        final jobId = _randomHex(16);
+        final uploadId = _randomHex(16);
+        final nodeId = _randomHex(16);
+        final fileKey = Uint8List.fromList(
+          [for (var i = 0; i < 32; i++) _random.nextInt(256)],
         );
+        final wrappedFileKey =
+            base64Encode(wrapFileKey(_session.filewrapKey, fileKey));
+        final payload = UploadJob(
+          id: jobId,
+          nodeId: nodeId,
+          uploadId: uploadId,
+          parentId: item.parentId,
+          name: item.name,
+          size: item.size,
+          blockSize: importBlockSize,
+          partBlockCount: importPartBlockCount,
+          totalBlocks: item.totalBlocks,
+          wrappedFileKey: wrappedFileKey,
+          staging: true,
+          sourceUri: item.uri,
+        );
+        entries.add((jobId: jobId, uri: item.uri, payload: payload));
       }
-      await _db.batchSaveJobs(rows);
-    });
+      await _synchronized(() async {
+        final rows = <JobRow>[];
+        for (final entry in entries) {
+          final createdAt = _nextCreatedAt();
+          rows.add(
+            JobRow(
+              id: entry.jobId,
+              kind: uploadJobKind,
+              state: JobState.queued.index,
+              payload: jsonEncode(entry.payload.toJson()),
+              attempts: 0,
+              nextRunAt: 0,
+              createdAt: createdAt,
+              updatedAt: createdAt,
+              priority: entry.payload.priority,
+              staging: 1,
+            ),
+          );
+        }
+        await _db.batchSaveJobs(rows);
+      });
+      persisted = true;
+    } on Object {
+      if (!persisted) {
+        for (final item in items) {
+          await _releaseUri(item.uri);
+        }
+      }
+      rethrow;
+    }
     final jobIds = <String>[];
     for (final entry in entries) {
       jobIds.add(entry.jobId);
@@ -1384,7 +1391,11 @@ class TransferQueue {
       source: source,
       payload: payload,
     ).catchError((Object error, StackTrace stack) async {
-      await _markStagingFailed(jobId, error);
+      await _markStagingFailed(
+        jobId,
+        error,
+        allowSourceRetry: !deleteSource,
+      );
     }).whenComplete(() async {
       if (identical(_stagingTasks[jobId], tracked)) {
         _stagingTasks.remove(jobId);
@@ -1971,6 +1982,7 @@ class TransferQueue {
     String jobId,
     Object error, {
     bool preserveRecoverableInput = false,
+    bool allowSourceRetry = true,
   }) async {
     if (preserveRecoverableInput) {
       await _deleteFileQuietly(_encryptedFile(jobId));
@@ -1986,16 +1998,23 @@ class TransferQueue {
       final payload = _tryDecodePayload(row.payload);
       if (payload == null) return;
       final pending = _pendingFile(jobId);
-      final keepInput = preserveRecoverableInput &&
+      final sourcePath = payload.sourcePath;
+      final sourceUri = payload.sourceUri;
+      final hasCompletePending = preserveRecoverableInput &&
           await pending.exists() &&
           await pending.length() == payload.size;
+      final hasRecoverableSource = !preserveRecoverableInput &&
+          allowSourceRetry &&
+          (sourceUri != null ||
+              (sourcePath != null && await File(sourcePath).exists()));
+      final keepInput = hasCompletePending || hasRecoverableSource;
       if (!keepInput) {
-        await _releaseUri(payload.sourceUri);
+        await _releaseUri(sourceUri);
       }
       final failed = payload.copyWith(
-        staging: false,
-        sourcePath: keepInput ? payload.sourcePath : null,
-        sourceUri: keepInput ? payload.sourceUri : null,
+        staging: keepInput,
+        sourcePath: keepInput ? sourcePath : null,
+        sourceUri: keepInput ? sourceUri : null,
         bytesDone: 0,
         partsDone: 0,
         error: _shortError(error),
@@ -2291,6 +2310,9 @@ class TransferQueue {
     } on TransferPaused {
       deferred = true;
       resumedDuringUnwind = _hardPauseResumeGeneration != bundleResumeGen;
+    } on AdaptiveSchedulerAborted {
+      deferred = true;
+      resumedDuringUnwind = _hardPauseResumeGeneration != bundleResumeGen;
     } on Object catch (error) {
       if (committedJobIds.isNotEmpty) {
         // The bundle DB transaction already committed these members, so mark
@@ -2344,6 +2366,11 @@ class TransferQueue {
           await _vault.purge(nodeId);
         } on Object {
           // Best-effort removal of a member cancelled after DB commit.
+        }
+      }
+      for (final member in members) {
+        if (cancelled.contains(member.jobId)) {
+          await _deleteStaged(member.jobId);
         }
       }
       if (deferred) _restoreDeferredBundle(members, cancelled);
@@ -2507,6 +2534,8 @@ class TransferQueue {
   Future<void> retry(String jobId) async {
     _ensureUsable();
     UploadJob? stage1Payload;
+    UploadJob? uriStagingPayload;
+    UploadJob? fileStagingPayload;
     await _synchronized(() async {
       final row = await _db.jobById(jobId);
       if (row == null) throw StateError('Unknown job $jobId');
@@ -2514,21 +2543,51 @@ class TransferQueue {
         throw StateError('Only a failed job can be retried.');
       }
       final existing = _decodePayload(row.payload);
+      final hasPending = await _pendingFile(jobId).exists();
       final needsStage1 = _localFirstIngest &&
           existing.stage == UploadStage.localStaged &&
-          await _pendingFile(jobId).exists();
+          hasPending;
+      final needsUriStaging =
+          existing.staging && !hasPending && existing.sourceUri != null;
+      final needsFileStaging = !needsUriStaging &&
+          existing.staging &&
+          !hasPending &&
+          existing.sourcePath != null;
       final payload = existing.copyWith(
         error: null,
-        staging: needsStage1 ? true : existing.staging,
+        staging: needsStage1 || needsUriStaging || needsFileStaging
+            ? true
+            : existing.staging,
       );
       await _db.updateJob(
         _withPayload(row, payload, state: JobState.queued.index),
       );
-      if (needsStage1) stage1Payload = payload;
+      if (needsStage1) {
+        stage1Payload = payload;
+      } else if (needsUriStaging) {
+        uriStagingPayload = payload;
+      } else if (needsFileStaging) {
+        fileStagingPayload = payload;
+      }
     });
     final pendingStage1 = stage1Payload;
     if (pendingStage1 != null) {
       _enqueueStage1(jobId, pendingStage1);
+      return;
+    }
+    final pendingUri = uriStagingPayload;
+    if (pendingUri != null) {
+      _launchUriStagingTask(jobId, pendingUri.sourceUri!, pendingUri);
+      return;
+    }
+    final pendingFile = fileStagingPayload;
+    if (pendingFile != null) {
+      _launchStagingTask(
+        jobId,
+        File(pendingFile.sourcePath!),
+        pendingFile,
+        deleteSource: false,
+      );
       return;
     }
     _kick();
@@ -2564,7 +2623,6 @@ class TransferQueue {
       await _synchronized(() async {
         cancelledPayload = await _markBundleMemberCancelled(jobId);
       });
-      await _deleteStaged(jobId);
       if (cancelledPayload != null &&
           _shouldRemoveLocalNode(cancelledPayload!)) {
         await _vault.removeLocalStagedNode(cancelledPayload!.nodeId);
@@ -2737,6 +2795,11 @@ class TransferQueue {
     if (stage1.isNotEmpty) {
       await Future.wait(stage1.map((future) => future.catchError((_) {})));
     }
+    while (true) {
+      final chain = _bundleChain;
+      await chain.catchError((_) {});
+      if (identical(chain, _bundleChain)) break;
+    }
     if (_snapshotFlushPending) {
       await _flushPendingSnapshotNow();
     } else {
@@ -2789,9 +2852,10 @@ class TransferQueue {
     }
     final slots = _maxConcurrentJobs - _runningJobs.length;
     if (slots <= 0) return const [];
+    final excludeIds = <String>{..._bundledJobIds, ..._runningJobs.keys};
     final rows = await _db.claimableQueuedJobs(
       limit: _claimBatchLimit,
-      excludeIds: _bundledJobIds,
+      excludeIds: excludeIds,
     );
     if (_disposed || _frozen) return const [];
     final claimed = <_RunningJob>[];
@@ -2814,8 +2878,12 @@ class TransferQueue {
         );
         continue;
       }
-      // Staging rows and pending bundle members never run alone.
-      if (payload.staging || _bundledJobIds.contains(payload.id)) continue;
+      // Staging rows, running jobs, and pending bundle members never run alone.
+      if (payload.staging ||
+          _bundledJobIds.contains(payload.id) ||
+          _runningJobs.containsKey(payload.id)) {
+        continue;
+      }
       final active = _withPayload(row, payload, state: JobState.active.index);
       await _db.updateJob(active);
       final running = _RunningJob(row: active, payload: payload);
@@ -2918,6 +2986,30 @@ class TransferQueue {
         parityHandedOff = true;
         final deferSnapshot = await _hasMoreUploadWork(job.id);
         final stagedPlaintext = await pendingFile.exists() ? pendingFile : null;
+        final gateway = _gateway;
+        final TelegramGateway verifyGateway;
+        if (gateway is StreamingDownloadGateway) {
+          verifyGateway = _RetryingStreamingReadGateway(
+            gateway as StreamingDownloadGateway,
+            gateway,
+            _scheduler,
+            maxConsecutiveFloodWaits,
+            isFrozen: () => _frozen,
+            isPaused: () => running.pauseRequested,
+            isCancelled: () => running.cancelRequested || _disposed,
+          );
+        } else {
+          verifyGateway = _RetryingReadGateway(
+            gateway,
+            _scheduler,
+            maxConsecutiveFloodWaits,
+            isFrozen: () => _frozen,
+            isPaused: () => running.pauseRequested,
+            isCancelled: () => running.cancelRequested || _disposed,
+          );
+        }
+        final stagedEncrypted =
+            usePreEncrypted && await encFile.exists() ? encFile : null;
         await _vault.finalizeImport(
           parentId: job.parentId,
           name: job.name,
@@ -2930,6 +3022,8 @@ class TransferQueue {
           deferSnapshot: deferSnapshot,
           expectExistingNode:
               job.localNodeCommitted || job.stage == UploadStage.encryptedLocal,
+          verifyGateway: verifyGateway,
+          stagedEncryptedFile: stagedEncrypted,
         );
         if (deferSnapshot) {
           _snapshotFlushPending = true;
@@ -2961,39 +3055,63 @@ class TransferQueue {
       await _pruneCompleteJobs();
     } on TransferPaused {
       final resumeGen = _hardPauseResumeGeneration;
-      final hardPaused =
-          _scheduler.currentState.hardPaused && !running.pauseRequested;
-      final frozenPause = _frozen && !running.pauseRequested;
       await running.progressWrites;
-      running.payload = running.payload.copyWith(waitReason: null);
-      await _synchronized(() async {
-        final paused = _withPayload(
-          running.row,
-          running.payload,
-          state: JobState.paused.index,
-        );
-        running.row = paused;
-        await _db.updateJob(paused);
-      });
-      if (hardPaused) {
-        if (_hardPauseResumeGeneration != resumeGen ||
-            !_scheduler.currentState.hardPaused) {
-          await _resumeAfterFreeze([job.id]);
-          _kick();
-        } else {
-          _rateLimitPausedJobIds.add(job.id);
-        }
-      } else if (frozenPause) {
-        _freezePausedJobIds.add(job.id);
-      }
-    } on TransferCancelled {
-      await running.progressWrites;
-      if (!_disposed || running.cancelRequested) {
+      if (running.cancelRequested) {
         await _deleteStaged(job.id);
         if (_shouldRemoveLocalNode(running.payload)) {
           await _vault.removeLocalStagedNode(running.payload.nodeId);
         }
         await _markCancelled(running);
+        return;
+      }
+      await _pauseJobAfterAbort(running, resumeGen: resumeGen);
+    } on AdaptiveSchedulerAborted catch (aborted) {
+      final resumeGen = _hardPauseResumeGeneration;
+      await running.progressWrites;
+      if (running.cancelRequested) {
+        await _deleteStaged(job.id);
+        if (_shouldRemoveLocalNode(running.payload)) {
+          await _vault.removeLocalStagedNode(running.payload.nodeId);
+        }
+        await _markCancelled(running);
+      } else if (aborted.disposed || _disposed) {
+        // Leave the active row and staged file for the next queue start.
+      } else {
+        await _pauseJobAfterAbort(
+          running,
+          resumeGen: resumeGen,
+          forceHardPaused: aborted.hardPaused,
+        );
+      }
+    } on TransferCancelled {
+      await running.progressWrites;
+      if (running.cancelRequested) {
+        await _deleteStaged(job.id);
+        if (_shouldRemoveLocalNode(running.payload)) {
+          await _vault.removeLocalStagedNode(running.payload.nodeId);
+        }
+        await _markCancelled(running);
+      } else if (!_disposed) {
+        running.payload = running.payload.copyWith(waitReason: null);
+        final nextState = (_frozen || _scheduler.currentState.hardPaused)
+            ? JobState.paused
+            : JobState.queued;
+        await _synchronized(() async {
+          final updated = _withPayload(
+            running.row,
+            running.payload,
+            state: nextState.index,
+          );
+          running.row = updated;
+          await _db.updateJob(updated);
+        });
+        if (nextState == JobState.paused) {
+          if (_scheduler.currentState.hardPaused) {
+            _rateLimitPausedJobIds.add(job.id);
+          } else if (_frozen) {
+            _freezePausedJobIds.add(job.id);
+          }
+        }
       }
       // Otherwise leave the active row and staged file for the next queue.
     } on Object catch (error) {
@@ -3011,6 +3129,39 @@ class TransferQueue {
       if (_isActive(running)) _runningJobs.remove(running.payload.id);
       if (!running.stopped.isCompleted) running.stopped.complete();
       if (!_disposed) _kick();
+    }
+  }
+
+  Future<void> _pauseJobAfterAbort(
+    _RunningJob running, {
+    required int resumeGen,
+    bool forceHardPaused = false,
+  }) async {
+    final job = running.payload;
+    final hardPaused =
+        (forceHardPaused || _scheduler.currentState.hardPaused) &&
+            !running.pauseRequested;
+    final frozenPause = _frozen && !running.pauseRequested;
+    running.payload = running.payload.copyWith(waitReason: null);
+    await _synchronized(() async {
+      final paused = _withPayload(
+        running.row,
+        running.payload,
+        state: JobState.paused.index,
+      );
+      running.row = paused;
+      await _db.updateJob(paused);
+    });
+    if (hardPaused) {
+      if (_hardPauseResumeGeneration != resumeGen ||
+          !_scheduler.currentState.hardPaused) {
+        await _resumeAfterFreeze([job.id]);
+        _kick();
+      } else {
+        _rateLimitPausedJobIds.add(job.id);
+      }
+    } else if (frozenPause) {
+      _freezePausedJobIds.add(job.id);
     }
   }
 
@@ -3072,8 +3223,10 @@ class TransferQueue {
       }
       final slept = await _sleep(backupGatePollInterval);
       if (!slept) {
-        if (_frozen) throw const TransferPaused();
-        throw const TransferCancelled();
+        if (running.cancelRequested || _disposed) {
+          throw const TransferCancelled();
+        }
+        throw const TransferPaused();
       }
     }
   }
@@ -3147,15 +3300,11 @@ class TransferQueue {
       try {
         while (running.progressDirty && _isActive(running)) {
           running.progressDirty = false;
-          final payload = running.payload;
           await _synchronized(() async {
             if (!_isActive(running)) return;
+            final payload = running.payload;
             final updated = running.row.copyWith(
-              payload: jsonEncode(
-                payload
-                    .copyWith(waitReason: running.payload.waitReason)
-                    .toJson(),
-              ),
+              payload: jsonEncode(payload.toJson()),
               updatedAt: _nowMillis(),
             );
             running.row = updated;
@@ -3615,17 +3764,123 @@ class _FloodWaitGateway implements TelegramGateway {
           isFrozen: () => _isFrozen() || (_isPaused?.call() ?? false),
         );
       } on AdaptiveSchedulerAborted catch (aborted) {
+        if (_isCancelled?.call() ?? false) {
+          throw const TransferCancelled();
+        }
         if (aborted.hardPaused ||
             aborted.frozen ||
             _isFrozen() ||
             (_isPaused?.call() ?? false)) {
           throw const TransferPaused();
         }
-        throw const TransferCancelled();
+        throw const TransferPaused();
       } on FloodWaitException {
         consecutiveWaits++;
         if (consecutiveWaits > _maxConsecutiveWaits) rethrow;
       }
     }
   }
+}
+
+class _RetryingReadGateway implements TelegramGateway {
+  _RetryingReadGateway(
+    this._inner,
+    this._scheduler,
+    this._maxConsecutiveWaits, {
+    required bool Function() isFrozen,
+    bool Function()? isPaused,
+    bool Function()? isCancelled,
+  })  : _isFrozen = isFrozen,
+        _isPaused = isPaused,
+        _isCancelled = isCancelled;
+
+  final TelegramGateway _inner;
+  final AdaptiveUploadScheduler _scheduler;
+  final int _maxConsecutiveWaits;
+  final bool Function() _isFrozen;
+  final bool Function()? _isPaused;
+  final bool Function()? _isCancelled;
+
+  @override
+  Future<String> createVaultChannel() => _inner.createVaultChannel();
+
+  @override
+  Future<int> captionLengthMax() => _inner.captionLengthMax();
+
+  @override
+  Future<List<PartRef>> listPartRefs(String uploadId) =>
+      _inner.listPartRefs(uploadId);
+
+  @override
+  Future<PartRef> sendPart(
+    String uploadId,
+    int partNumber,
+    int partCount,
+    List<int> bytes,
+  ) =>
+      _inner.sendPart(uploadId, partNumber, partCount, bytes);
+
+  Future<T> _guardedRead<T>(Future<T> Function() action) async {
+    var consecutiveWaits = 0;
+    while (true) {
+      try {
+        return await _scheduler.runGuardedRead(
+          action,
+          isCancelled: _isCancelled,
+          isFrozen: () => _isFrozen() || (_isPaused?.call() ?? false),
+        );
+      } on AdaptiveSchedulerAborted {
+        if (_isCancelled?.call() ?? false) {
+          throw const TransferCancelled();
+        }
+        throw const TransferPaused();
+      } on FloodWaitException {
+        consecutiveWaits++;
+        if (consecutiveWaits > _maxConsecutiveWaits) rethrow;
+      }
+    }
+  }
+
+  @override
+  Future<Uint8List> downloadRange(
+    String remoteFileId,
+    int offset,
+    int limit,
+  ) =>
+      _guardedRead(() => _inner.downloadRange(remoteFileId, offset, limit));
+}
+
+class _RetryingStreamingReadGateway extends _RetryingReadGateway
+    implements StreamingDownloadGateway {
+  _RetryingStreamingReadGateway(
+    this._streamingInner,
+    TelegramGateway inner,
+    AdaptiveUploadScheduler scheduler,
+    int maxConsecutiveWaits, {
+    required super.isFrozen,
+    super.isPaused,
+    super.isCancelled,
+  }) : super(inner, scheduler, maxConsecutiveWaits);
+
+  final StreamingDownloadGateway _streamingInner;
+
+  @override
+  Future<Uint8List> downloadRangeWithOptions(
+    String remoteFileId,
+    int offset,
+    int limit, {
+    DownloadRangeOptions options = const DownloadRangeOptions(),
+  }) =>
+      _guardedRead(
+        () => _streamingInner.downloadRangeWithOptions(
+          remoteFileId,
+          offset,
+          limit,
+          options: options,
+        ),
+      );
+
+  @override
+  Future<void> cancelDownload(String remoteFileId) =>
+      _streamingInner.cancelDownload(remoteFileId);
 }

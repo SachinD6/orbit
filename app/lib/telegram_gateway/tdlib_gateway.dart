@@ -354,7 +354,7 @@ class TdlibGateway
       if (tdlibAsMap(position['list'])?['@type'] != 'chatListMain') {
         continue;
       }
-      final order = tdlibAsInt(position['order']);
+      final order = tdlibAsInt64(position['order']);
       return order == 0 ? null : order;
     }
     return null;
@@ -567,6 +567,7 @@ class TdlibGateway
           isCancelled: options.isCancelled,
           coordinator: _downloadCoordinator,
           guardDownloadRequest: sendDownload,
+          skipFastPath: true,
         );
       } on _TdlibDownloadCancelledException {
         throw const GatewayFailure('download cancelled');
@@ -644,8 +645,8 @@ class TdlibGateway
         '@type': 'getOption',
         'name': 'message_caption_length_max',
       });
-      final value = response['value'];
-      if (value is int && value > 0) {
+      final value = tdlibAsInt64(response['value']);
+      if (value > 0) {
         _captionLengthMaxCache = value;
         return value;
       }
@@ -664,6 +665,7 @@ class TdlibGateway
       chatId: _requireChatId(),
       maxPages: _historyMaxPages,
       maxMessages: _historyMaxMessages,
+      guardPageRequest: _runRead,
       stopWhen: (message) {
         final header = _decodeHeader(tdlibMessageCaption(message));
         if (header == null ||
@@ -695,6 +697,7 @@ class TdlibGateway
     PartHeader header,
     Map<String, dynamic> message,
   ) {
+    if (message['sending_state'] != null) return null;
     final document = tdlibMessageDocument(message);
     final remote = tdlibAsMap(document?['remote']);
     final remoteId = tdlibAsString(remote?['id']);
@@ -792,7 +795,7 @@ Future<TdlibSentDocument> sendTdlibDocument({
         '@type': 'inputDocument',
         'document': {'@type': 'inputFileLocal', 'path': path},
         'thumbnail': null,
-        'disable_content_type_detection': false,
+        'disable_content_type_detection': true,
       },
       'caption': {
         '@type': 'formattedText',
@@ -804,29 +807,47 @@ Future<TdlibSentDocument> sendTdlibDocument({
   final sendingState = tdlibAsMap(response['sending_state']);
   final sendingStateType = sendingState?['@type'];
   if (sendingStateType == 'messageSendingStateFailed') {
+    _bestEffortDeletePendingMessage(
+      router,
+      chatId: chatId,
+      messageId: tdlibAsInt(response['id']),
+    );
     throw tdlibExceptionForError(extractTdlibError(sendingState!));
   }
 
   final sent = _parseSentDocument(response);
   if (sendingStateType == 'messageSendingStatePending') {
+    var failedMessageId = sent.messageId;
     final Map<String, dynamic> committed;
     try {
       committed = await router.waitForMessageSendOutcome(
         oldMessageId: sent.messageId,
         localFileId: sent.localFileId,
         timeout: timeout,
+        onFailedMessageId: (id) {
+          if (id != 0) failedMessageId = id;
+        },
       );
     } on FloodWaitException {
+      _bestEffortDeletePendingMessage(
+        router,
+        chatId: chatId,
+        messageId: failedMessageId,
+      );
       rethrow;
     } on GatewayFailure {
-      if (sent.localFileId != 0) {
-        _bestEffortCancelUpload(router, sent.localFileId);
-      }
+      _bestEffortDeletePendingMessage(
+        router,
+        chatId: chatId,
+        messageId: failedMessageId,
+      );
       rethrow;
     } on Object {
-      if (sent.localFileId != 0) {
-        _bestEffortCancelUpload(router, sent.localFileId);
-      }
+      _bestEffortDeletePendingMessage(
+        router,
+        chatId: chatId,
+        messageId: failedMessageId,
+      );
       throw const GatewayFailure('document upload did not complete');
     }
     final committedSent = _parseSentDocument(committed);
@@ -834,16 +855,38 @@ Future<TdlibSentDocument> sendTdlibDocument({
         _sentAlreadyComplete(router, committedSent)) {
       return committedSent;
     }
-    return _awaitUploadComplete(router, committedSent, timeout);
+    return _awaitUploadComplete(
+      router,
+      committedSent,
+      timeout,
+      chatId: chatId,
+    );
   }
 
   final bufferedOutcome = router.consumeSendOutcome(sent.messageId);
   if (bufferedOutcome != null) {
-    final resolved = resolveMessageSendOutcome(bufferedOutcome);
+    final Map<String, dynamic> resolved;
+    try {
+      resolved = resolveMessageSendOutcome(bufferedOutcome);
+    } on Object {
+      final eventFailedId =
+          tdlibAsInt(tdlibAsMap(bufferedOutcome['message'])?['id']);
+      _bestEffortDeletePendingMessage(
+        router,
+        chatId: chatId,
+        messageId: eventFailedId != 0 ? eventFailedId : sent.messageId,
+      );
+      rethrow;
+    }
     final resolvedSent = _parseSentDocument(resolved);
-    return _awaitUploadComplete(router, resolvedSent, timeout);
+    return _awaitUploadComplete(
+      router,
+      resolvedSent,
+      timeout,
+      chatId: chatId,
+    );
   }
-  return _awaitUploadComplete(router, sent, timeout);
+  return _awaitUploadComplete(router, sent, timeout, chatId: chatId);
 }
 
 TdlibSentDocument _parseSentDocument(Map<String, dynamic> response) {
@@ -865,8 +908,9 @@ TdlibSentDocument _parseSentDocument(Map<String, dynamic> response) {
 Future<TdlibSentDocument> _awaitUploadComplete(
   UpdateRouter router,
   TdlibSentDocument sent,
-  Duration timeout,
-) async {
+  Duration timeout, {
+  required int chatId,
+}) async {
   if (sent.localFileId == 0) {
     throw const GatewayFailure('sent document has no local file');
   }
@@ -875,7 +919,13 @@ Future<TdlibSentDocument> _awaitUploadComplete(
     return _mergeProgress(sent, cached);
   }
   if (_sentAlreadyComplete(router, sent)) return sent;
-  final progress = await _waitForUpload(router, sent.localFileId, timeout);
+  final progress = await _waitForUpload(
+    router,
+    sent.localFileId,
+    timeout,
+    chatId: chatId,
+    messageId: sent.messageId,
+  );
   return _mergeProgress(sent, progress);
 }
 
@@ -894,8 +944,10 @@ bool _uploadDone(TdlibFileProgress progress) {
 Future<TdlibFileProgress> _waitForUpload(
   UpdateRouter router,
   int localId,
-  Duration timeout,
-) async {
+  Duration timeout, {
+  required int chatId,
+  required int messageId,
+}) async {
   var lastUploaded = router.fileProgressFor(localId)?.uploadedSize ?? 0;
   try {
     while (true) {
@@ -909,18 +961,28 @@ Future<TdlibFileProgress> _waitForUpload(
       lastUploaded = progress.uploadedSize;
     }
   } on Object {
-    _bestEffortCancelUpload(router, localId);
+    _bestEffortDeletePendingMessage(
+      router,
+      chatId: chatId,
+      messageId: messageId,
+    );
     throw const GatewayFailure('document upload did not complete');
   }
 }
 
-void _bestEffortCancelUpload(UpdateRouter router, int localId) {
+void _bestEffortDeletePendingMessage(
+  UpdateRouter router, {
+  required int chatId,
+  required int messageId,
+}) {
+  if (chatId == 0 || messageId == 0) return;
   try {
     unawaited(
       router.sendRequest({
-        '@type': 'cancelUploadFile',
-        'file_id': localId,
-        'only_if_pending': false,
+        '@type': 'deleteMessages',
+        'chat_id': chatId,
+        'message_ids': [messageId],
+        'revoke': true,
       }).then<void>((_) {}, onError: (Object _, StackTrace __) {}),
     );
   } on Object {
@@ -1112,6 +1174,7 @@ Future<Uint8List> downloadTdlibRange({
   TdlibDownloadCoordinator? coordinator,
   Future<Map<String, dynamic>> Function(Map<String, dynamic> request)?
       guardDownloadRequest,
+  bool skipFastPath = false,
 }) async {
   Future<Map<String, dynamic>> sendDownloadFile(Map<String, dynamic> request) =>
       guardDownloadRequest != null
@@ -1147,14 +1210,7 @@ Future<Uint8List> downloadTdlibRange({
   var issuedDownload = false;
   var lastIssuedGeneration = -1;
   try {
-    // Fast path: reuse already downloaded local bytes without issuing a new
-    // downloadFile request while still keeping this reader refcounted.
-    final cached = router.fileProgressFor(localFileId);
-    final needed = _neededPrefix(cached, limit, expectedSize);
-    final fastPathHit = cached != null &&
-        (cached.isDownloadingCompleted || keepWarm) &&
-        _progressCovers(cached, offset, needed, limit);
-    if (!fastPathHit) {
+    Future<void> runSlowPath() async {
       final deferredForHigherPriority = activeCoordinator != null &&
           activeCoordinator._hasHigherPriorityActive(
               localFileId, clampedPriority);
@@ -1195,12 +1251,62 @@ Future<Uint8List> downloadTdlibRange({
         sendDownloadFile: sendDownloadFile,
       );
     }
+
+    // Fast path: reuse already downloaded cached bytes without issuing a new
+    // downloadFile request while still keeping this reader refcounted.
+    final cached = router.fileProgressFor(localFileId);
+    final needed = _neededPrefix(cached, limit, expectedSize);
+    final fastPathHit = !skipFastPath &&
+        cached != null &&
+        cached.canBeDeleted &&
+        (cached.isDownloadingCompleted || keepWarm) &&
+        _progressCovers(cached, offset, needed, limit);
+    if (!fastPathHit) {
+      await runSlowPath();
+    }
     if (isCancelled?.call() == true) {
       cancelled = true;
       throw const _TdlibDownloadCancelledException();
     }
-    final bytes =
-        await _readExactPart(router, localFileId, offset, limit, expectedSize);
+    final Uint8List bytes;
+    if (fastPathHit) {
+      Uint8List? fastBytes;
+      try {
+        fastBytes = await _readExactPart(
+          router,
+          localFileId,
+          offset,
+          limit,
+          expectedSize,
+        );
+      } on GatewayFailure {
+        if (isCancelled?.call() == true) {
+          cancelled = true;
+          throw const _TdlibDownloadCancelledException();
+        }
+        await runSlowPath();
+        if (isCancelled?.call() == true) {
+          cancelled = true;
+          throw const _TdlibDownloadCancelledException();
+        }
+      }
+      bytes = fastBytes ??
+          await _readExactPart(
+            router,
+            localFileId,
+            offset,
+            limit,
+            expectedSize,
+          );
+    } else {
+      bytes = await _readExactPart(
+        router,
+        localFileId,
+        offset,
+        limit,
+        expectedSize,
+      );
+    }
     succeeded = true;
     return bytes;
   } on _TdlibDownloadCancelledException {
@@ -1289,7 +1395,7 @@ Future<void> _waitForPrefix(
   }
 
   int matchingPrefix(TdlibFileProgress? progress) {
-    if (progress == null) return 0;
+    if (progress == null || !progress.canBeDeleted) return 0;
     if (progress.isDownloadingCompleted) {
       return _neededPrefix(progress, limit, expectedSize);
     }
@@ -1340,6 +1446,7 @@ Future<void> _waitForPrefix(
               (!issuedDownload ||
                   lastIssuedGeneration != coordinator.generation) &&
               (cached == null ||
+                  !cached.canBeDeleted ||
                   !cached.isDownloadingCompleted &&
                       (cached.downloadOffset != offset || !issuedDownload) ||
                   (owner != null && priority > owner.priority));
@@ -1420,11 +1527,17 @@ Future<void> _waitForPrefix(
         sawDownloadingActive &&
         isCursorOwner &&
         afterCheck != null &&
+        afterCheck.canBeDeleted &&
         !afterCheck.isDownloadingActive &&
         !afterCheck.isDownloadingCompleted) {
       final neededAfterStop = _neededPrefix(afterCheck, limit, expectedSize);
       final queried = await _queryPrefixSize(router, localId, offset);
-      if (neededAfterStop > 0 && queried >= neededAfterStop) return;
+      final latestAfterQuery = router.fileProgressFor(localId);
+      if ((latestAfterQuery?.canBeDeleted ?? true) &&
+          neededAfterStop > 0 &&
+          queried >= neededAfterStop) {
+        return;
+      }
       throw const _TdlibDownloadAbortedException();
     }
 
@@ -1478,6 +1591,9 @@ Future<({bool ready, int observed})> _checkPrefix(
   int? expectedSize,
 ) async {
   final progress = router.fileProgressFor(localId);
+  if (progress != null && !progress.canBeDeleted) {
+    return (ready: false, observed: 0);
+  }
   final needed = _neededPrefix(progress, limit, expectedSize);
   if (_progressCovers(progress, offset, needed, limit)) {
     return (ready: true, observed: needed);
@@ -1506,7 +1622,7 @@ bool _progressCovers(
   int needed,
   int limit,
 ) {
-  if (progress == null) return false;
+  if (progress == null || !progress.canBeDeleted) return false;
   if (progress.isDownloadingCompleted) return true;
   if (limit == 0 || needed <= 0) return false;
   return progress.downloadOffset <= offset &&
@@ -1690,5 +1806,11 @@ Map<String, dynamic>? tdlibAsMap(Object? value) =>
     value is Map ? Map<String, dynamic>.from(value) : null;
 
 int tdlibAsInt(Object? value) => value is int ? value : 0;
+
+int tdlibAsInt64(Object? value) {
+  if (value is int) return value;
+  if (value is String) return int.tryParse(value) ?? 0;
+  return 0;
+}
 
 String tdlibAsString(Object? value) => value is String ? value : '';

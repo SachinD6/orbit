@@ -450,7 +450,12 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
         pos++;
         runEnd = capped[pos];
       }
-      final started = _startRun(index, runEnd);
+      final started = _startRun(
+        index,
+        runEnd,
+        readAheadBytes: _enableStreamingReadAhead ? 4 * 1024 * 1024 : 0,
+        keepWarm: _enableStreamingReadAhead,
+      );
       pending.addAll(started.values);
       pos++;
     }

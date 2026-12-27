@@ -378,7 +378,7 @@ class VaultEnvironment {
       if (probe == _CandidateProbe.matchesWithContent ||
           (intent == VaultOpenIntent.reopen &&
               probe == _CandidateProbe.authenticatesEmpty &&
-              !await db.hasAnyNodes())) {
+              !await db.hasAnySyncedNodes())) {
         return (chatId: storedCandidate, metadata: metadata);
       }
     }
