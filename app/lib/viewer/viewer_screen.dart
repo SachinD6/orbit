@@ -83,7 +83,7 @@ class ViewerScreen extends ConsumerStatefulWidget {
 
 class _ViewerScreenState extends ConsumerState<ViewerScreen>
     with TickerProviderStateMixin {
-  late final Future<Uint8List>? _bytes;
+  Future<Uint8List>? _bytes;
   late final TransformationController _transform;
   late final AnimationController _zoomController;
   late final AnimationController _dismissController;
@@ -132,6 +132,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   var _initialPreloadDone = false;
 
   bool get _isImage =>
+      _galleryActive ||
       _imageExtensions.contains(p.extension(_currentName).toLowerCase());
 
   bool get _isVideo =>
@@ -1200,7 +1201,17 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
           );
         }
       } else {
+        final nextIsMediaOrPdf =
+            mediaContentTypeFor(name) != null || _isPdfName(name);
         _name = name;
+        if (nextIsMediaOrPdf) {
+          _bytes = null;
+        } else if (_bytes == null) {
+          final vault = ref.read(vaultServiceProvider);
+          _bytes = _isImage
+              ? vault.readFileBytes(widget.nodeId)
+              : _readPreviewBytes(vault, widget.nodeId);
+        }
       }
     });
     _showToast(l10n.libraryRenamed);

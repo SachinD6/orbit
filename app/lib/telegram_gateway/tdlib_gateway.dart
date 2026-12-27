@@ -1527,16 +1527,17 @@ Future<void> _waitForPrefix(
         sawDownloadingActive &&
         isCursorOwner &&
         afterCheck != null &&
-        afterCheck.canBeDeleted &&
         !afterCheck.isDownloadingActive &&
         !afterCheck.isDownloadingCompleted) {
-      final neededAfterStop = _neededPrefix(afterCheck, limit, expectedSize);
-      final queried = await _queryPrefixSize(router, localId, offset);
-      final latestAfterQuery = router.fileProgressFor(localId);
-      if ((latestAfterQuery?.canBeDeleted ?? true) &&
-          neededAfterStop > 0 &&
-          queried >= neededAfterStop) {
-        return;
+      if (afterCheck.canBeDeleted) {
+        final neededAfterStop = _neededPrefix(afterCheck, limit, expectedSize);
+        final queried = await _queryPrefixSize(router, localId, offset);
+        final latestAfterQuery = router.fileProgressFor(localId);
+        if ((latestAfterQuery?.canBeDeleted ?? true) &&
+            neededAfterStop > 0 &&
+            queried >= neededAfterStop) {
+          return;
+        }
       }
       throw const _TdlibDownloadAbortedException();
     }

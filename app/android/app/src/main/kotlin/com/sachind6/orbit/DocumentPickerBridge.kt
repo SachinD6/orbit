@@ -307,6 +307,7 @@ class DocumentPickerBridge(
 
     private fun acquireStageUri(uriText: String) {
         synchronized(stageUriLock) {
+            pendingReleaseUris.remove(uriText)
             activeStageUris[uriText] = (activeStageUris[uriText] ?: 0) + 1
         }
     }
@@ -316,7 +317,8 @@ class DocumentPickerBridge(
             val remaining = (activeStageUris[uriText] ?: 0) - 1
             if (remaining <= 0) {
                 activeStageUris.remove(uriText)
-                if (revokeIfUnused) {
+                val deferred = pendingReleaseUris.remove(uriText)
+                if (revokeIfUnused || deferred) {
                     revokePersistablePermission(uriText)
                 }
             } else {
@@ -327,7 +329,11 @@ class DocumentPickerBridge(
 
     private fun releasePermission(uriText: String) {
         synchronized(stageUriLock) {
-            if ((activeStageUris[uriText] ?: 0) > 0) return
+            if ((activeStageUris[uriText] ?: 0) > 0) {
+                pendingReleaseUris.add(uriText)
+                return
+            }
+            pendingReleaseUris.remove(uriText)
             revokePersistablePermission(uriText)
         }
     }
@@ -451,6 +457,7 @@ class DocumentPickerBridge(
         private val jobUris = ConcurrentHashMap<String, String>()
         private val stageUriLock = Any()
         private val activeStageUris = HashMap<String, Int>()
+        private val pendingReleaseUris = HashSet<String>()
         private val FALLBACK_MIME_EXTENSIONS = mapOf(
             "video/x-matroska" to "mkv",
             "video/webm" to "webm",

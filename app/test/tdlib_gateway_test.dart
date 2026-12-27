@@ -3522,6 +3522,94 @@ void main() {
       expect(data, isA<TransferableTypedData>());
       expect((data as TransferableTypedData).materialize().asUint8List(), raw);
     });
+
+    test(
+        'stopped download with can_be_deleted false aborts and refreshes message',
+        () async {
+      final expected = Uint8List.fromList([9, 8, 7, 6]);
+      var refreshed = false;
+      final harness = _Harness.make((request) {
+        switch (request['@type']) {
+          case 'getRemoteFile':
+            return [
+              _file(
+                id: 71,
+                remoteId: 'remote-stop',
+                size: 4,
+                prefix: 0,
+                downloadingDone: false,
+                downloadingActive: true,
+                canBeDeleted: false,
+              ),
+            ];
+          case 'downloadFile':
+            final localId = request['file_id'] as int;
+            if (localId == 71) {
+              return [
+                _updateFile(
+                  _file(
+                    id: 71,
+                    remoteId: 'remote-stop',
+                    size: 4,
+                    prefix: 0,
+                    downloadingDone: false,
+                    downloadingActive: false,
+                    canBeDeleted: false,
+                  ),
+                ),
+                _file(
+                  id: 71,
+                  remoteId: 'remote-stop',
+                  size: 4,
+                  prefix: 0,
+                  downloadingDone: false,
+                  downloadingActive: false,
+                  canBeDeleted: false,
+                ),
+              ];
+            }
+            return [
+              _file(
+                id: localId,
+                remoteId: 'remote-stop',
+                size: 4,
+                prefix: 4,
+                downloadingDone: true,
+                canBeDeleted: true,
+              ),
+            ];
+          case 'getMessage':
+            refreshed = true;
+            return [
+              _documentMessage(
+                id: 8801,
+                localId: 72,
+                caption: _captionFor(1),
+                remoteId: 'remote-stop',
+                size: 4,
+              ),
+            ];
+          case 'readFilePart':
+            return [_filePart(expected)];
+          default:
+            return const [];
+        }
+      });
+      addTearDown(harness.dispose);
+
+      final bytes = await harness.gateway.downloadRangeWithOptions(
+        'remote-stop',
+        0,
+        4,
+        options: const DownloadRangeOptions(
+          chatId: '$_chatId',
+          messageId: 8801,
+          partSize: 4,
+        ),
+      );
+      expect(bytes, expected);
+      expect(refreshed, isTrue);
+    });
   });
 }
 

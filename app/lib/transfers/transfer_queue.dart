@@ -3055,6 +3055,9 @@ class TransferQueue {
       await _pruneCompleteJobs();
     } on TransferPaused {
       final resumeGen = _hardPauseResumeGeneration;
+      final hardPaused =
+          _scheduler.currentState.hardPaused && !running.pauseRequested;
+      final frozenPause = _frozen && !running.pauseRequested;
       await running.progressWrites;
       if (running.cancelRequested) {
         await _deleteStaged(job.id);
@@ -3064,9 +3067,18 @@ class TransferQueue {
         await _markCancelled(running);
         return;
       }
-      await _pauseJobAfterAbort(running, resumeGen: resumeGen);
+      await _pauseJobAfterAbort(
+        running,
+        resumeGen: resumeGen,
+        hardPaused: hardPaused,
+        frozenPause: frozenPause,
+      );
     } on AdaptiveSchedulerAborted catch (aborted) {
       final resumeGen = _hardPauseResumeGeneration;
+      final hardPaused =
+          (aborted.hardPaused || _scheduler.currentState.hardPaused) &&
+              !running.pauseRequested;
+      final frozenPause = _frozen && !running.pauseRequested;
       await running.progressWrites;
       if (running.cancelRequested) {
         await _deleteStaged(job.id);
@@ -3080,7 +3092,8 @@ class TransferQueue {
         await _pauseJobAfterAbort(
           running,
           resumeGen: resumeGen,
-          forceHardPaused: aborted.hardPaused,
+          hardPaused: hardPaused,
+          frozenPause: frozenPause,
         );
       }
     } on TransferCancelled {
@@ -3135,13 +3148,10 @@ class TransferQueue {
   Future<void> _pauseJobAfterAbort(
     _RunningJob running, {
     required int resumeGen,
-    bool forceHardPaused = false,
+    required bool hardPaused,
+    required bool frozenPause,
   }) async {
     final job = running.payload;
-    final hardPaused =
-        (forceHardPaused || _scheduler.currentState.hardPaused) &&
-            !running.pauseRequested;
-    final frozenPause = _frozen && !running.pauseRequested;
     running.payload = running.payload.copyWith(waitReason: null);
     await _synchronized(() async {
       final paused = _withPayload(

@@ -198,6 +198,7 @@ class AdaptiveUploadScheduler {
   final bool _enableCountdownTicker;
 
   final Object _commitZoneKey = Object();
+  final Object _readZoneKey = Object();
   final StreamController<UploadRateLimitState> _stateController =
       StreamController<UploadRateLimitState>.broadcast();
   final Queue<Completer<_WaitOutcome>> _fastWaiters =
@@ -471,6 +472,10 @@ class AdaptiveUploadScheduler {
     bool Function()? isCancelled,
     bool Function()? isFrozen,
   }) async {
+    if (Zone.current[_readZoneKey] == true) {
+      _throwIfAborted(isCancelled: isCancelled, isFrozen: isFrozen);
+      return action();
+    }
     await _awaitCooldownGate(
       isCancelled: isCancelled,
       isFrozen: isFrozen,
@@ -478,7 +483,10 @@ class AdaptiveUploadScheduler {
     );
     _throwIfAborted(isCancelled: isCancelled, isFrozen: isFrozen);
     try {
-      return await action();
+      return await runZoned<Future<T>>(
+        action,
+        zoneValues: {_readZoneKey: true},
+      );
     } on FloodWaitException catch (error) {
       notifyFloodWait(error.waitSeconds);
       rethrow;

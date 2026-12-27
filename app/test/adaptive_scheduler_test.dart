@@ -729,4 +729,45 @@ void main() {
     scheduler.resumeFromHardPause();
     await expectation;
   });
+
+  test('nested runGuardedRead counts a single FloodWait only once', () async {
+    final clock = _FakeClock();
+    final scheduler = AdaptiveUploadScheduler(
+      hardPauseFloodSeconds: 3600,
+      hardPauseConsecutiveFloods: 5,
+      now: () => clock.now,
+      sleep: clock.sleep,
+      random: Random(31),
+      enableCountdownTicker: false,
+    );
+    addTearDown(scheduler.dispose);
+
+    await clock.driveUntilComplete(() async {
+      // 3 nested FloodWait errors must count as 3 floods, not 6 (threshold 5).
+      for (var i = 0; i < 3; i++) {
+        await expectLater(
+          scheduler.runGuardedRead<void>(
+            () => scheduler.runGuardedRead<void>(
+              () async => throw const FloodWaitException(1),
+            ),
+          ),
+          throwsA(isA<FloodWaitException>()),
+        );
+      }
+      expect(scheduler.currentState.hardPaused, isFalse);
+
+      // 2 more nested FloodWaits bring the count to 5 and trigger hard pause.
+      for (var i = 0; i < 2; i++) {
+        await expectLater(
+          scheduler.runGuardedRead<void>(
+            () => scheduler.runGuardedRead<void>(
+              () async => throw const FloodWaitException(1),
+            ),
+          ),
+          throwsA(isA<FloodWaitException>()),
+        );
+      }
+      expect(scheduler.currentState.hardPaused, isTrue);
+    }());
+  });
 }

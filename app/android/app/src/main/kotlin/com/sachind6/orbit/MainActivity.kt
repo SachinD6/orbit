@@ -42,6 +42,7 @@ class MainActivity : FlutterActivity() {
     private var outboundChannel: MethodChannel? = null
     private var dynamicColorChannel: MethodChannel? = null
     private var shareChannelToken = 0L
+    private var lastHandledShareKey: String? = null
     private val handledIntents: MutableSet<Intent> =
         Collections.newSetFromMap(WeakHashMap<Intent, Boolean>())
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -51,8 +52,14 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lastHandledShareKey = savedInstanceState?.getString(STATE_LAST_HANDLED_SHARE_KEY)
         submitBackground { cleanupStaleCache() }
-        handleShareIntent(intent)
+        handleShareIntent(intent, fromNewIntent = false)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        lastHandledShareKey?.let { outState.putString(STATE_LAST_HANDLED_SHARE_KEY, it) }
     }
 
     override fun provideFlutterEngine(context: Context): FlutterEngine {
@@ -79,7 +86,7 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleShareIntent(intent)
+        handleShareIntent(intent, fromNewIntent = true)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -466,7 +473,10 @@ class MainActivity : FlutterActivity() {
 
     private fun resolveMimeType(file: File, supplied: String?): String {
         val explicit = supplied?.trim()
-        if (!explicit.isNullOrEmpty() && MIME_PATTERN.matches(explicit)) {
+        if (!explicit.isNullOrEmpty() &&
+            !explicit.equals(DEFAULT_MIME_TYPE, ignoreCase = true) &&
+            MIME_PATTERN.matches(explicit)
+        ) {
             return explicit
         }
         val name = file.name
@@ -516,18 +526,34 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun handleShareIntent(intent: Intent?) {
+    private fun handleShareIntent(intent: Intent?, fromNewIntent: Boolean) {
         if (intent == null) return
         if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
             return
         }
-        if (!handledIntents.add(intent)) return
         val uris = streamUris(intent).take(MAX_SHARE_IN_FILES)
         if (uris.isEmpty()) return
+        val shareKey = shareKeyFor(intent, uris)
+        if (!fromNewIntent && shareKey == lastHandledShareKey) return
+        if (!handledIntents.add(intent)) return
+        lastHandledShareKey = shareKey
         val intentType = intent.type
         submitBackground {
             val payload = copySharedFiles(uris, intentType)
             mainHandler.post { deliver(payload) }
+        }
+    }
+
+    private fun shareKeyFor(intent: Intent, uris: List<Uri>): String {
+        return buildString {
+            append(intent.action.orEmpty())
+            append('|')
+            append(intent.type.orEmpty())
+            append('|')
+            for (uri in uris) {
+                append(uri.toString())
+                append('\n')
+            }
         }
     }
 
@@ -762,6 +788,7 @@ class MainActivity : FlutterActivity() {
         private const val DYNAMIC_COLOR_CHANNEL_NAME = "orbit/dynamic_color"
         private const val ENGINE_ID = "orbit-main-engine"
         private const val ORBIT_TMP_DIR = "orbit-tmp"
+        private const val STATE_LAST_HANDLED_SHARE_KEY = "orbit_last_handled_share_key"
         private const val MAX_SHARE_FILES = 50
         private const val MAX_SHARE_IN_FILES = 100
         private const val DEFAULT_MIME_TYPE = "application/octet-stream"

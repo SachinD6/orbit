@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -547,6 +548,114 @@ void main() {
     expect(cached, payload.sublist(16, 144));
     expect(gateway.reads, isEmpty);
   });
+
+  test('warm prefetch completing after releaseResources cancels download',
+      () async {
+    final inner = FakeGateway();
+    final releaseGate = Completer<void>();
+    final cancelled = <String>[];
+    final gateway = _GatedStreamingGateway(
+      inner,
+      gate: releaseGate.future,
+      onCancel: cancelled.add,
+    );
+    final fileKey =
+        Uint8List.fromList(List<int>.generate(32, (index) => index + 1));
+    final masterKey =
+        Uint8List.fromList(List<int>.generate(32, (index) => 55 - index));
+    final wrappingKey = deriveOrbitKey(masterKey, 'filewrap');
+    final dedupSecret = deriveOrbitKey(masterKey, 'dedup');
+    final payload = Uint8List.fromList(List<int>.generate(64, (i) => i));
+    final upload = await uploadFile(
+      plaintext: payload,
+      fileKey: fileKey,
+      wrappingKey: wrappingKey,
+      dedupSecret: dedupSecret,
+      blockSize: 32,
+      partBlockCount: 2,
+      uploadId: 'up-prefetch-release',
+      nodeId: 'prefetch-node',
+      gateway: inner,
+      clockFactory: () => const HybridClock(
+        physicalMillis: 1700000000000,
+        counter: 1,
+        deviceId: 'media-test',
+      ),
+    );
+    final source = GatewayBlockSource(
+      parts: upload.parts,
+      version: upload.version,
+      fileKey: fileKey,
+      gateway: gateway,
+      downloadPriority: 32,
+      enableStreamingReadAhead: true,
+    );
+
+    final prefetch = source.prefetchRange(0, 32);
+    await pumpEventQueue();
+    await source.releaseResources();
+    releaseGate.complete();
+    await prefetch;
+    await pumpEventQueue();
+
+    expect(cancelled, [upload.parts.single.remoteFileId]);
+  });
+}
+
+class _GatedStreamingGateway
+    implements TelegramGateway, StreamingDownloadGateway {
+  _GatedStreamingGateway(
+    this._inner, {
+    required this.gate,
+    required this.onCancel,
+  });
+
+  final TelegramGateway _inner;
+  final Future<void> gate;
+  final void Function(String remoteFileId) onCancel;
+
+  @override
+  Future<String> createVaultChannel() => _inner.createVaultChannel();
+
+  @override
+  Future<PartRef> sendPart(
+    String uploadId,
+    int partNumber,
+    int partCount,
+    List<int> bytes,
+  ) =>
+      _inner.sendPart(uploadId, partNumber, partCount, bytes);
+
+  @override
+  Future<Uint8List> downloadRange(
+    String remoteFileId,
+    int offset,
+    int limit,
+  ) =>
+      _inner.downloadRange(remoteFileId, offset, limit);
+
+  @override
+  Future<Uint8List> downloadRangeWithOptions(
+    String remoteFileId,
+    int offset,
+    int limit, {
+    DownloadRangeOptions options = const DownloadRangeOptions(),
+  }) async {
+    await gate;
+    return _inner.downloadRange(remoteFileId, offset, limit);
+  }
+
+  @override
+  Future<void> cancelDownload(String remoteFileId) async {
+    onCancel(remoteFileId);
+  }
+
+  @override
+  Future<int> captionLengthMax() => _inner.captionLengthMax();
+
+  @override
+  Future<List<PartRef>> listPartRefs(String uploadId) =>
+      _inner.listPartRefs(uploadId);
 }
 
 class _RecordingStreamingGateway

@@ -94,6 +94,7 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
   final Map<int, ({Future<Uint8List> future, _InFlightRun run})> _inFlight =
       <int, ({Future<Uint8List> future, _InFlightRun run})>{};
   String? _warmRemoteFileId;
+  bool _released = false;
 
   @override
   int get plainSize => version.size;
@@ -202,11 +203,19 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
             readAheadBytes: effectiveReadAhead,
             keepWarm: useWarm,
             partSize: part.size,
-            isCancelled: isCancelled,
+            isCancelled: () => _released || (isCancelled?.call() ?? false),
           ),
         );
         if (useWarm) {
-          _warmRemoteFileId = part.remoteFileId;
+          if (_released) {
+            unawaited(
+              streaming
+                  .cancelDownload(part.remoteFileId)
+                  .catchError((Object _) {}),
+            );
+          } else {
+            _warmRemoteFileId = part.remoteFileId;
+          }
         }
       } else {
         chunk = await _gateway.downloadRange(
@@ -235,6 +244,7 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
 
   @override
   Future<void> releaseResources() async {
+    _released = true;
     final warm = _warmRemoteFileId;
     _warmRemoteFileId = null;
     if (warm != null && _gateway is StreamingDownloadGateway) {
@@ -417,7 +427,8 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
 
   @override
   Future<void> prefetchRange(int start, int length) async {
-    if (start < 0 ||
+    if (_released ||
+        start < 0 ||
         length <= 0 ||
         version.size == 0 ||
         start >= version.size) {
