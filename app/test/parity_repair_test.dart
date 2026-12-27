@@ -194,7 +194,12 @@ void main() {
       [for (var i = 0; i < 5 * 1024 * 1024 + 12345; i++) random.nextInt(256)],
     );
 
-    final nodeId = await harness.service.importFile(null, 'big.bin', bytes);
+    final nodeId = await harness.service.importFile(
+      null,
+      'big.bin',
+      bytes,
+      partBlockCount: 16,
+    );
     final stored = await harness.db.allVersionsWithParts();
     expect(stored, hasLength(1));
     expect(stored.single.parts, hasLength(2));

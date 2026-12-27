@@ -240,7 +240,12 @@ void main() {
         (i) => (i * 31 + 7) % 256,
       ),
     );
-    final nodeId = await serviceA.importFile(null, 'clip.mp4', plain);
+    final nodeId = await serviceA.importFile(
+      null,
+      'clip.mp4',
+      plain,
+      partBlockCount: 16,
+    );
 
     final restored = await MetadataSync(
       gateway: metadata,

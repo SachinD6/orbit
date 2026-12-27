@@ -2593,4 +2593,80 @@ class AppLocalizationsEn extends AppLocalizations {
   String transfersSummaryDone(int count) {
     return '$count done';
   }
+
+  @override
+  String transfersRateLimitCooldown(int seconds) {
+    return 'Telegram asked Orbit to pause · resuming in ${seconds}s';
+  }
+
+  @override
+  String get transfersRateLimitHardPaused => 'Telegram sync paused automatically to protect your account after a long or repeated rate limit. Wait a few minutes, then resume.';
+
+  @override
+  String get transfersRateLimitResume => 'Resume';
+
+  @override
+  String get telegramCredentialsGuidedSubtitle => 'One-time setup (~60 seconds). Create your own free Telegram API key so your vault runs under your account alone.';
+
+  @override
+  String get telegramGuideStep1Title => 'Open Telegram\'s developer page';
+
+  @override
+  String get telegramGuideStep1Body => 'Sign in with your phone number, then tap API development tools.';
+
+  @override
+  String get telegramGuideStep2Title => 'Create a free app key';
+
+  @override
+  String get telegramGuideStep2Body => 'Enter any App title and Short name (like OrbitVault), choose Android, leave URL blank, and tap Create application.';
+
+  @override
+  String get telegramGuideStep3Title => 'Copy & return to Orbit';
+
+  @override
+  String get telegramGuideStep3Body => 'Copy your App api_id and App api_hash (even both lines together) and come back — Orbit fills them automatically.';
+
+  @override
+  String get telegramPasteFromClipboard => 'Paste from clipboard';
+
+  @override
+  String get telegramClipboardNothingFound => 'No API ID or 32-character API hash found on the clipboard. Copy them from my.telegram.org and try again.';
+
+  @override
+  String get telegramApiHashInvalidLength => 'API hash should be 32 letters and numbers.';
+
+  @override
+  String get telegramRiskNotice => 'Using your own key keeps your account isolated from shared traffic. Telegram is an unofficial backend, so a secondary account and keeping another backup are recommended.';
+
+  @override
+  String get settingsTelegramByoTitle => 'Bring your own Telegram API key';
+
+  @override
+  String get settingsTelegramByoBody => 'Shared keys pool traffic across every Orbit user, which increases rate-limit and ban risk and can stop sync if throttled or revoked. Your own free key from my.telegram.org isolates your account and keeps sync under your control. Your files and Orbit Vault channel are never deleted — you only confirm your phone code once.';
+
+  @override
+  String get settingsTelegramByoAction => 'Switch to my own key';
+
+  @override
+  String get settingsTelegramByoConfirmTitle => 'Switch to your own API key?';
+
+  @override
+  String get settingsTelegramByoConfirmBody => 'Personal keys are safer than shared keys because your traffic is never pooled with other Orbit users. Your files and Orbit Vault channel stay completely intact — you only confirm your phone code once.';
+
+  @override
+  String get settingsTelegramByoConfirmAction => 'Continue';
+
+  @override
+  String get settingsTelegramPersonalKeyTitle => 'Personal Telegram API key';
+
+  @override
+  String settingsTelegramPersonalKeySubtitle(String lastFour) {
+    return 'Using your own key · API ID ···$lastFour';
+  }
+
+  @override
+  String get settingsTelegramChangeKeyAction => 'Change key';
+
+  @override
+  String get settingsTelegramSwitchFailed => 'Could not switch your Telegram API key. Your existing vault and files are unchanged. Try again.';
 }

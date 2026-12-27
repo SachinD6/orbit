@@ -9,12 +9,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core_crypto/block_crypto.dart';
 import '../core_models/models.dart';
 import '../db/database.dart';
 import '../health/health_screen.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
 import '../sharing/orbit_picker.dart';
+import '../transfers/transfer_queue.dart';
 import '../transfers/transfers_button.dart';
 import '../ui/clean_surfaces.dart';
 import '../ui/components.dart';
@@ -66,6 +68,7 @@ enum _SortMenuAction {
 }
 
 const _pageSize = 100;
+const _maxWindowRows = 800;
 const _prefetchRows = 20;
 
 // About 20 list rows of scroll distance.
@@ -132,6 +135,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   Set<String> _hiddenIds = const {};
   Map<String, NodeRow> _recentNodes = const {};
   final Set<String> _selected = {};
+  final Map<String, NodeRow> _selectedRowsById = {};
   var _selecting = false;
   var _browsingRootFolders = false;
   var _edgeSwipeOpened = false;
@@ -152,6 +156,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   var _moreLoading = false;
   var _moreError = false;
   var _hasMore = false;
+  var _hasMoreBefore = false;
+  var _beforeLoading = false;
+  var _trimmedHead = false;
+  var _activeRevalidationGeneration = 0;
   var _loadScheduled = false;
   var _folderGeneration = 0;
   var _firstPageGeneration = 0;
@@ -176,6 +184,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   final Set<String> _openingActionIds = {};
   Key? _selectionBusyKey;
   late final ThumbnailLoader _loadThumbnail;
+  late final Stream<String> _thumbnailUpdates;
 
   ScaffoldMessengerState get _messenger => _messengerKey.currentState!;
 
@@ -198,7 +207,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   @override
   void initState() {
     super.initState();
-    _loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
+    final vault = ref.read(vaultServiceProvider);
+    _loadThumbnail = vault.thumbnailEntryFor;
+    _thumbnailUpdates = vault.thumbnailUpdates;
     _folderTransition = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 320),
@@ -224,6 +235,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       setState(() {
         _hiddenIds = ids;
         _selected.removeWhere(ids.contains);
+        _selectedRowsById.removeWhere((id, _) => ids.contains(id));
       });
     });
     final path = ref.read(libraryPathProvider);
@@ -670,6 +682,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     if (_started) {
       _selecting = false;
       _selected.clear();
+      _selectedRowsById.clear();
       _selectionBusyKey = null;
       if (_scrollController.hasClients) {
         _scrollOffsets[_folderKey(_folderParentId)] = _scrollController.offset;
@@ -731,9 +744,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     _moreLoading = false;
     _moreError = false;
     _hasMore = false;
+    _hasMoreBefore = false;
+    _beforeLoading = false;
+    _trimmedHead = false;
+    _activeRevalidationGeneration++;
   }
 
   void _applyFirstPage(List<ChildPageEntry> page) {
+    if (_trimmedHead && _rows.isNotEmpty) {
+      _refreshSelectedRowsFrom(page.map((entry) => entry.row));
+      _scheduleActiveWindowRevalidation();
+      if (_folderParentId == null) _loadSummary();
+      return;
+    }
     _firstPageGeneration++;
     _tailRevalidationGeneration++;
     final pageRows = [for (final entry in page) entry.row];
@@ -755,6 +778,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     }
     final rows = [...pageRows, ...preserved];
     if (preserved.isNotEmpty) rows.sort(_compareChildRows);
+    _refreshSelectedRowsFrom(rows);
     setState(() {
       final previousCounts = _counts;
       final previousSizes = _sizes;
@@ -786,7 +810,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         parentId: _folderParentId,
         firstPage: page,
         cursor: childrenPageCursorOf(pageRows.last),
-        limit: preserved.length,
+        limit: math.min(preserved.length, _maxWindowRows),
         expectedRowCount: rows.length,
       );
     } else {
@@ -960,6 +984,95 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     }
   }
 
+  void _refreshSelectedRowsFrom(Iterable<NodeRow> rows) {
+    if (_selected.isEmpty) return;
+    for (final row in rows) {
+      if (_selected.contains(row.id)) {
+        _selectedRowsById[row.id] = row;
+      }
+    }
+  }
+
+  void _scheduleActiveWindowRevalidation() {
+    if (_rows.isEmpty && _selected.isEmpty) return;
+    final folderGeneration = _folderGeneration;
+    final revalGeneration = ++_activeRevalidationGeneration;
+    final parentId = _folderParentId;
+    final queriedIds = <String>{
+      for (final row in _rows) row.id,
+      ..._selected,
+    };
+    unawaited(
+      ref
+          .read(databaseProvider)
+          .childrenEntriesByIds(parentId, queriedIds)
+          .then((fresh) {
+        if (!mounted ||
+            folderGeneration != _folderGeneration ||
+            revalGeneration != _activeRevalidationGeneration) {
+          return;
+        }
+        final freshById = {for (final entry in fresh) entry.row.id: entry};
+        var changed = false;
+        final nextRows = <NodeRow>[];
+        final nextCounts = Map<String, int>.of(_counts);
+        final nextSizes = Map<String, int>.of(_sizes);
+        for (final row in _rows) {
+          final updated = freshById[row.id];
+          if (updated == null) {
+            nextCounts.remove(row.id);
+            nextSizes.remove(row.id);
+            changed = true;
+            continue;
+          }
+          if (updated.row.name != row.name ||
+              updated.row.parentId != row.parentId ||
+              updated.row.updatedPhysical != row.updatedPhysical ||
+              updated.row.updatedCounter != row.updatedCounter ||
+              updated.childCount != _counts[row.id] ||
+              updated.size != _sizes[row.id]) {
+            changed = true;
+          }
+          nextRows.add(updated.row);
+          if (updated.childCount != null) {
+            nextCounts[row.id] = updated.childCount!;
+          }
+          if (updated.size != null) {
+            nextSizes[row.id] = updated.size!;
+          }
+        }
+        var selectionChanged = false;
+        for (final id in queriedIds) {
+          if (!_selected.contains(id)) continue;
+          final updated = freshById[id];
+          if (updated == null) {
+            _selected.remove(id);
+            _selectedRowsById.remove(id);
+            selectionChanged = true;
+          } else {
+            _selectedRowsById[id] = updated.row;
+          }
+        }
+        if (changed) {
+          nextRows.sort(_compareChildRows);
+        }
+        if (changed || selectionChanged) {
+          setState(() {
+            if (changed) {
+              _rows = nextRows;
+              _counts = nextCounts;
+              _sizes = nextSizes;
+            }
+            if (selectionChanged && _selected.isEmpty) {
+              _selecting = false;
+              _selectionBusyKey = null;
+            }
+          });
+        }
+      }).catchError((Object _) {}),
+    );
+  }
+
   void _onScroll() {
     if (!_scrollController.hasClients) return;
     if (_started) {
@@ -967,6 +1080,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     }
     if (_scrollController.position.extentAfter <= _prefetchPixels) {
       _scheduleLoadMore();
+    } else if (_scrollController.position.extentBefore <= _prefetchPixels &&
+        _hasMoreBefore &&
+        !_beforeLoading &&
+        !_moreLoading) {
+      unawaited(_loadPreviousPage());
     }
   }
 
@@ -1003,6 +1121,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   void _scheduleLoadMore() {
     if (_loadScheduled ||
         _moreLoading ||
+        _beforeLoading ||
         _moreError ||
         _tailRevalidationInFlight ||
         !_hasMore ||
@@ -1018,6 +1137,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
 
   Future<void> _loadNextPage() async {
     if (_moreLoading ||
+        _beforeLoading ||
         _moreError ||
         _tailRevalidationInFlight ||
         !_hasMore ||
@@ -1040,22 +1160,64 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
           firstGeneration != _firstPageGeneration) {
         return;
       }
+      var nextRows = [..._rows, for (final entry in page) entry.row];
+      final nextCounts = {
+        ..._counts,
+        for (final entry in page)
+          if (entry.childCount != null) entry.row.id: entry.childCount!,
+      };
+      final nextSizes = {
+        ..._sizes,
+        for (final entry in page)
+          if (entry.size != null) entry.row.id: entry.size!,
+      };
+      var trimmedHead = _trimmedHead;
+      var hasMoreBefore = _hasMoreBefore;
+      double? oldMaxExtent;
+      if (nextRows.length > _maxWindowRows) {
+        if (_scrollController.hasClients) {
+          oldMaxExtent = _scrollController.position.maxScrollExtent;
+        }
+        final evictCount = nextRows.length - _maxWindowRows;
+        final evictedIds = {
+          for (var i = 0; i < evictCount; i++) nextRows[i].id,
+        };
+        nextRows = nextRows.sublist(evictCount);
+        nextCounts.removeWhere((id, _) => evictedIds.contains(id));
+        nextSizes.removeWhere((id, _) => evictedIds.contains(id));
+        trimmedHead = true;
+        hasMoreBefore = true;
+      }
+      _refreshSelectedRowsFrom(page.map((entry) => entry.row));
       setState(() {
-        _rows = [..._rows, for (final entry in page) entry.row];
-        _counts = {
-          ..._counts,
-          for (final entry in page)
-            if (entry.childCount != null) entry.row.id: entry.childCount!,
-        };
-        _sizes = {
-          ..._sizes,
-          for (final entry in page)
-            if (entry.size != null) entry.row.id: entry.size!,
-        };
+        _rows = nextRows;
+        _counts = nextCounts;
+        _sizes = nextSizes;
         _hasMore = page.length >= _pageSize;
+        _hasMoreBefore = hasMoreBefore;
+        _trimmedHead = trimmedHead;
         _moreLoading = false;
         _moreError = false;
       });
+      if (oldMaxExtent != null) {
+        final capturedOldMax = oldMaxExtent;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted ||
+              folderGeneration != _folderGeneration ||
+              !_scrollController.hasClients) {
+            return;
+          }
+          final newMax = _scrollController.position.maxScrollExtent;
+          final delta = capturedOldMax - newMax;
+          if (delta > 0.5) {
+            final target =
+                (_scrollController.offset - delta).clamp(0.0, newMax);
+            if ((_scrollController.offset - target).abs() > 0.5) {
+              _scrollController.jumpTo(target);
+            }
+          }
+        });
+      }
       _scheduleScrollRestore();
     } on Object {
       if (!mounted || folderGeneration != _folderGeneration) return;
@@ -1063,6 +1225,96 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         _moreLoading = false;
         _moreError = true;
       });
+    }
+  }
+
+  Future<void> _loadPreviousPage() async {
+    if (_beforeLoading ||
+        _moreLoading ||
+        _tailRevalidationInFlight ||
+        !_hasMoreBefore ||
+        _rows.isEmpty) {
+      return;
+    }
+    final parentId = _folderParentId;
+    final cursor = childrenPageCursorOf(_rows.first);
+    final folderGeneration = _folderGeneration;
+    final oldMaxExtent = _scrollController.hasClients
+        ? _scrollController.position.maxScrollExtent
+        : null;
+    setState(() => _beforeLoading = true);
+    try {
+      final page = await ref.read(databaseProvider).childrenPageWithMeta(
+            parentId,
+            limit: _pageSize,
+            beforeKindNameId: cursor,
+          );
+      if (!mounted || folderGeneration != _folderGeneration) return;
+      final existingIds = {for (final row in _rows) row.id};
+      final unique = [
+        for (final entry in page)
+          if (existingIds.add(entry.row.id)) entry,
+      ];
+      if (unique.isEmpty) {
+        setState(() {
+          _hasMoreBefore = false;
+          _trimmedHead = false;
+          _beforeLoading = false;
+        });
+        return;
+      }
+      var nextRows = [for (final entry in unique) entry.row, ..._rows];
+      final nextCounts = {
+        ..._counts,
+        for (final entry in unique)
+          if (entry.childCount != null) entry.row.id: entry.childCount!,
+      };
+      final nextSizes = {
+        ..._sizes,
+        for (final entry in unique)
+          if (entry.size != null) entry.row.id: entry.size!,
+      };
+      var hasMore = _hasMore;
+      if (nextRows.length > _maxWindowRows) {
+        final evicted = nextRows.sublist(_maxWindowRows);
+        final evictedIds = {for (final row in evicted) row.id};
+        nextRows = nextRows.sublist(0, _maxWindowRows);
+        nextCounts.removeWhere((id, _) => evictedIds.contains(id));
+        nextSizes.removeWhere((id, _) => evictedIds.contains(id));
+        hasMore = true;
+      }
+      final hasMoreBefore = page.length >= _pageSize;
+      _refreshSelectedRowsFrom(unique.map((entry) => entry.row));
+      setState(() {
+        _rows = nextRows;
+        _counts = nextCounts;
+        _sizes = nextSizes;
+        _hasMore = hasMore;
+        _hasMoreBefore = hasMoreBefore;
+        _trimmedHead = hasMoreBefore;
+        _beforeLoading = false;
+      });
+      if (oldMaxExtent != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted ||
+              folderGeneration != _folderGeneration ||
+              !_scrollController.hasClients) {
+            return;
+          }
+          final newMax = _scrollController.position.maxScrollExtent;
+          final delta = newMax - oldMaxExtent;
+          if (delta > 0.5) {
+            final target =
+                (_scrollController.offset + delta).clamp(0.0, newMax);
+            if ((_scrollController.offset - target).abs() > 0.5) {
+              _scrollController.jumpTo(target);
+            }
+          }
+        });
+      }
+    } on Object {
+      if (!mounted || folderGeneration != _folderGeneration) return;
+      setState(() => _beforeLoading = false);
     }
   }
 
@@ -2704,6 +2956,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       name: row.name,
       size: size,
       loadThumbnail: _loadThumbnail,
+      thumbnailUpdates: _thumbnailUpdates,
     );
   }
 
@@ -2766,6 +3019,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     setState(() {
       _selecting = true;
       _selected.add(row.id);
+      _selectedRowsById[row.id] = row;
       _selectionBusyKey = null;
     });
   }
@@ -2776,6 +3030,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       setState(() {
         _selecting = false;
         _selected.clear();
+        _selectedRowsById.clear();
         _selectionBusyKey = null;
       });
     }
@@ -2784,7 +3039,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   void _toggleSelected(NodeRow row) {
     HapticFeedback.selectionClick();
     setState(() {
-      if (!_selected.add(row.id)) _selected.remove(row.id);
+      if (_selected.add(row.id)) {
+        _selectedRowsById[row.id] = row;
+      } else {
+        _selected.remove(row.id);
+        _selectedRowsById.remove(row.id);
+      }
     });
   }
 
@@ -2796,16 +3056,26 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     setState(() {
       if (allSelected) {
         _selected.clear();
+        _selectedRowsById.clear();
       } else {
-        _selected.addAll([for (final row in visible) row.id]);
+        for (final row in visible) {
+          _selected.add(row.id);
+          _selectedRowsById[row.id] = row;
+        }
       }
     });
   }
 
-  List<NodeRow> _selectedRows() => [
-        for (final row in _rows)
-          if (_selected.contains(row.id) && !_hiddenIds.contains(row.id)) row,
-      ];
+  List<NodeRow> _selectedRows() {
+    final byId = <String, NodeRow>{
+      ..._selectedRowsById,
+      for (final row in _rows) row.id: row,
+    };
+    return [
+      for (final id in _selected)
+        if (!_hiddenIds.contains(id) && byId.containsKey(id)) byId[id]!,
+    ];
+  }
 
   List<SelectionAction> _selectionActions(BuildContext context) {
     final l10n = context.l10n;
@@ -3261,35 +3531,90 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     }
   }
 
-  Future<void> _enqueueNativeDocuments(
-    List<PickedDocument> documents,
+  Future<({int added, String? firstFailure})> _enqueueFileBatchPartial(
+    TransferQueue queue,
+    List<({String? parentId, String name, File source, bool moveSource})> items,
     AppLocalizations l10n,
   ) async {
-    if (documents.isEmpty) return;
-    final path = ref.read(libraryPathProvider);
-    final parentId = path.isEmpty ? null : path.last.id;
-    final queue = ref.read(transferQueueProvider);
-    var added = 0;
+    final valid =
+        <({String? parentId, String name, File source, bool moveSource})>[];
     String? firstFailure;
-    for (final document in documents) {
+    for (final item in items) {
       try {
-        final stagedPath = document.stagedPath;
-        if (stagedPath != null) {
-          await queue.enqueueUpload(
-            parentId: parentId,
-            name: document.name,
-            source: File(stagedPath),
-            stageInBackground: true,
-            moveSource: true,
-          );
-        } else {
-          await queue.enqueuePickedUri(
-            parentId: parentId,
-            name: document.name,
-            uri: document.uri,
-            size: document.size,
+        final name = item.name.trim();
+        if (name.isEmpty) {
+          throw const VaultServiceException('Enter a name.');
+        }
+        if (!await item.source.exists()) {
+          throw const VaultServiceException('That file no longer exists.');
+        }
+        final size = await item.source.length();
+        if (size > maxUploadBytes) {
+          throw const VaultServiceException(
+            'That file is larger than the '
+            '${maxUploadBytes ~/ (1024 * 1024 * 1024)} GiB limit.',
           );
         }
+        final totalBlocks = totalBlocksFor(size, importBlockSize);
+        final partCount =
+            (totalBlocks + importPartBlockCount - 1) ~/ importPartBlockCount;
+        if (partCount > maxUploadParts) {
+          throw const VaultServiceException(
+            'That file needs more than $maxUploadParts parts. '
+            'Use a larger block size.',
+          );
+        }
+        valid.add((
+          parentId: item.parentId,
+          name: name,
+          source: item.source,
+          moveSource: item.moveSource,
+        ));
+      } on VaultServiceException catch (error) {
+        firstFailure ??= error.message;
+        if (item.moveSource) {
+          try {
+            if (await item.source.exists()) await item.source.delete();
+          } on Object {
+            // Best-effort cleanup of invalid staged copy.
+          }
+        }
+      } on Object {
+        firstFailure ??= l10n.shareAddFailed;
+        if (item.moveSource) {
+          try {
+            if (await item.source.exists()) await item.source.delete();
+          } on Object {
+            // Best-effort cleanup of invalid staged copy.
+          }
+        }
+      }
+    }
+    var added = 0;
+    if (valid.length > 1) {
+      try {
+        final ids = await queue.enqueueUploadBatch(
+          valid,
+          stageInBackground: true,
+        );
+        added += ids.length;
+      } on VaultServiceException catch (error) {
+        firstFailure ??= error.message;
+      } on StateError catch (error) {
+        firstFailure ??= error.message.toString();
+      } on Object {
+        firstFailure ??= l10n.shareAddFailed;
+      }
+    } else if (valid.length == 1) {
+      final item = valid.single;
+      try {
+        await queue.enqueueUpload(
+          parentId: item.parentId,
+          name: item.name,
+          source: item.source,
+          stageInBackground: true,
+          moveSource: item.moveSource,
+        );
         added++;
       } on VaultServiceException catch (error) {
         firstFailure ??= error.message;
@@ -3298,6 +3623,139 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       } on Object {
         firstFailure ??= l10n.shareAddFailed;
       }
+    }
+    return (added: added, firstFailure: firstFailure);
+  }
+
+  Future<({int added, String? firstFailure})> _enqueueUriBatchPartial(
+    TransferQueue queue,
+    List<({String? parentId, String name, String uri, int size})> items,
+    AppLocalizations l10n,
+  ) async {
+    final valid = <({String? parentId, String name, String uri, int size})>[];
+    String? firstFailure;
+    for (final item in items) {
+      final name = item.name.trim();
+      final totalBlocks =
+          item.size >= 0 ? totalBlocksFor(item.size, importBlockSize) : 0;
+      final partCount =
+          (totalBlocks + importPartBlockCount - 1) ~/ importPartBlockCount;
+      final invalid = name.isEmpty ||
+          item.uri.isEmpty ||
+          item.size < 0 ||
+          item.size > maxUploadBytes ||
+          partCount > maxUploadParts;
+      if (!invalid) {
+        valid.add((
+          parentId: item.parentId,
+          name: name,
+          uri: item.uri,
+          size: item.size,
+        ));
+        continue;
+      }
+      try {
+        await queue.enqueuePickedUri(
+          parentId: item.parentId,
+          name: item.name,
+          uri: item.uri,
+          size: item.size,
+        );
+      } on VaultServiceException catch (error) {
+        firstFailure ??= error.message;
+      } on StateError catch (error) {
+        firstFailure ??= error.message.toString();
+      } on Object {
+        firstFailure ??= l10n.shareAddFailed;
+      }
+    }
+    var added = 0;
+    if (valid.length > 1) {
+      try {
+        final ids = await queue.enqueuePickedUriBatch(
+          valid,
+          stageInBackground: true,
+        );
+        added += ids.length;
+      } on VaultServiceException catch (error) {
+        firstFailure ??= error.message;
+      } on StateError catch (error) {
+        firstFailure ??= error.message.toString();
+      } on Object {
+        firstFailure ??= l10n.shareAddFailed;
+      }
+    } else if (valid.length == 1) {
+      final item = valid.single;
+      try {
+        await queue.enqueuePickedUri(
+          parentId: item.parentId,
+          name: item.name,
+          uri: item.uri,
+          size: item.size,
+        );
+        added++;
+      } on VaultServiceException catch (error) {
+        firstFailure ??= error.message;
+      } on StateError catch (error) {
+        firstFailure ??= error.message.toString();
+      } on Object {
+        firstFailure ??= l10n.shareAddFailed;
+      }
+    }
+    return (added: added, firstFailure: firstFailure);
+  }
+
+  Future<void> _enqueueNativeDocuments(
+    List<PickedDocument> documents,
+    AppLocalizations l10n,
+  ) async {
+    if (documents.isEmpty) return;
+    final path = ref.read(libraryPathProvider);
+    final parentId = path.isEmpty ? null : path.last.id;
+    final queue = ref.read(transferQueueProvider);
+    final stagedDocs = [
+      for (final document in documents)
+        if (document.stagedPath != null) document,
+    ];
+    final uriDocs = [
+      for (final document in documents)
+        if (document.stagedPath == null) document,
+    ];
+    var added = 0;
+    String? firstFailure;
+    if (stagedDocs.isNotEmpty) {
+      final result = await _enqueueFileBatchPartial(
+        queue,
+        [
+          for (final document in stagedDocs)
+            (
+              parentId: parentId,
+              name: document.name,
+              source: File(document.stagedPath!),
+              moveSource: true,
+            ),
+        ],
+        l10n,
+      );
+      added += result.added;
+      firstFailure ??= result.firstFailure;
+    }
+    if (uriDocs.isNotEmpty) {
+      final result = await _enqueueUriBatchPartial(
+        queue,
+        [
+          for (final document in uriDocs)
+            (
+              parentId: parentId,
+              name: document.name,
+              uri: document.uri,
+              size: document.size,
+            ),
+        ],
+        l10n,
+      );
+      added += result.added;
+      firstFailure ??= result.firstFailure;
     }
     _finishImport(added, documents.length, firstFailure, l10n);
   }
@@ -3319,27 +3777,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     final path = ref.read(libraryPathProvider);
     final parentId = path.isEmpty ? null : path.last.id;
     final queue = ref.read(transferQueueProvider);
-    var added = 0;
-    String? firstFailure;
-    for (final file in picked) {
-      try {
-        await queue.enqueueUpload(
-          parentId: parentId,
-          name: file.name,
-          source: File(file.path!),
-          stageInBackground: true,
-          moveSource: true,
-        );
-        added++;
-      } on VaultServiceException catch (error) {
-        firstFailure ??= error.message;
-      } on StateError catch (error) {
-        firstFailure ??= error.message.toString();
-      } on Object {
-        firstFailure ??= l10n.shareAddFailed;
-      }
-    }
-    _finishImport(added, picked.length, firstFailure, l10n);
+    final queued = await _enqueueFileBatchPartial(
+      queue,
+      [
+        for (final file in picked)
+          (
+            parentId: parentId,
+            name: file.name,
+            source: File(file.path!),
+            moveSource: true,
+          ),
+      ],
+      l10n,
+    );
+    _finishImport(queued.added, picked.length, queued.firstFailure, l10n);
   }
 
   void _finishImport(
@@ -3579,6 +4030,9 @@ class _RecentSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
+    final vault = ref.read(vaultServiceProvider);
+    final loadThumbnailHandle = vault.thumbnailHandleFor;
+    final thumbnailUpdates = vault.thumbnailUpdates;
     final files = ref.watch(recentFilesProvider);
     final hidden =
         ref.watch(nodeHiddenIdsProvider).valueOrNull ?? const <String>{};
@@ -3644,6 +4098,8 @@ class _RecentSection extends ConsumerWidget {
             child: _RecentCarousel(
               rows: rows,
               loadThumbnail: loadThumbnail,
+              loadThumbnailHandle: loadThumbnailHandle,
+              thumbnailUpdates: thumbnailUpdates,
               onOpenFile: onOpenFile,
             ),
           ),
@@ -3659,6 +4115,8 @@ Widget _buildRecentCard(
   required double height,
   required double cornerRadius,
   required ThumbnailLoader loadThumbnail,
+  ThumbnailHandleLoader? loadThumbnailHandle,
+  Stream<String>? thumbnailUpdates,
   required void Function(NodeRow row, {String? heroTag}) onOpenFile,
   required Widget label,
 }) {
@@ -3688,6 +4146,10 @@ Widget _buildRecentCard(
               height: height,
               borderRadius: cornerRadius,
               loadThumbnail: loadThumbnail,
+              loadThumbnailHandle: loadThumbnailHandle,
+              thumbnailFingerprint:
+                  '${row.kind}:${row.name}:${row.updatedPhysical}:${row.updatedCounter}',
+              thumbnailUpdates: thumbnailUpdates,
               heroTag: 'home-recent-${row.id}',
             ),
           ),
@@ -3736,11 +4198,15 @@ class _RecentCarousel extends StatefulWidget {
   const _RecentCarousel({
     required this.rows,
     required this.loadThumbnail,
+    this.loadThumbnailHandle,
+    this.thumbnailUpdates,
     required this.onOpenFile,
   });
 
   final List<NodeRow> rows;
   final ThumbnailLoader loadThumbnail;
+  final ThumbnailHandleLoader? loadThumbnailHandle;
+  final Stream<String>? thumbnailUpdates;
   final void Function(NodeRow row, {String? heroTag}) onOpenFile;
 
   @override
@@ -3824,6 +4290,8 @@ class _RecentCarouselState extends State<_RecentCarousel> {
                         height: cardHeight,
                         cornerRadius: maxRadius,
                         loadThumbnail: widget.loadThumbnail,
+                        loadThumbnailHandle: widget.loadThumbnailHandle,
+                        thumbnailUpdates: widget.thumbnailUpdates,
                         onOpenFile: widget.onOpenFile,
                         label: _labelText(context, rows[i].name),
                       ),
@@ -3865,6 +4333,8 @@ class _RecentCarouselState extends State<_RecentCarousel> {
                 height: cardHeight,
                 cornerRadius: maxRadius,
                 loadThumbnail: widget.loadThumbnail,
+                loadThumbnailHandle: widget.loadThumbnailHandle,
+                thumbnailUpdates: widget.thumbnailUpdates,
                 onOpenFile: widget.onOpenFile,
                 label: AnimatedBuilder(
                   animation: _controller,

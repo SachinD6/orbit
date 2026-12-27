@@ -4764,6 +4764,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} done'**
   String transfersSummaryDone(int count);
+
+  /// No description provided for @transfersRateLimitCooldown.
+  ///
+  /// In en, this message translates to:
+  /// **'Telegram asked Orbit to pause · resuming in {seconds}s'**
+  String transfersRateLimitCooldown(int seconds);
+
+  /// No description provided for @transfersRateLimitHardPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Telegram sync paused automatically to protect your account after a long or repeated rate limit. Wait a few minutes, then resume.'**
+  String get transfersRateLimitHardPaused;
+
+  /// No description provided for @transfersRateLimitResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume'**
+  String get transfersRateLimitResume;
+
+  /// No description provided for @telegramCredentialsGuidedSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'One-time setup (~60 seconds). Create your own free Telegram API key so your vault runs under your account alone.'**
+  String get telegramCredentialsGuidedSubtitle;
+
+  /// No description provided for @telegramGuideStep1Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Telegram\'s developer page'**
+  String get telegramGuideStep1Title;
+
+  /// No description provided for @telegramGuideStep1Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with your phone number, then tap API development tools.'**
+  String get telegramGuideStep1Body;
+
+  /// No description provided for @telegramGuideStep2Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a free app key'**
+  String get telegramGuideStep2Title;
+
+  /// No description provided for @telegramGuideStep2Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter any App title and Short name (like OrbitVault), choose Android, leave URL blank, and tap Create application.'**
+  String get telegramGuideStep2Body;
+
+  /// No description provided for @telegramGuideStep3Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy & return to Orbit'**
+  String get telegramGuideStep3Title;
+
+  /// No description provided for @telegramGuideStep3Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy your App api_id and App api_hash (even both lines together) and come back — Orbit fills them automatically.'**
+  String get telegramGuideStep3Body;
+
+  /// No description provided for @telegramPasteFromClipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste from clipboard'**
+  String get telegramPasteFromClipboard;
+
+  /// No description provided for @telegramClipboardNothingFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No API ID or 32-character API hash found on the clipboard. Copy them from my.telegram.org and try again.'**
+  String get telegramClipboardNothingFound;
+
+  /// No description provided for @telegramApiHashInvalidLength.
+  ///
+  /// In en, this message translates to:
+  /// **'API hash should be 32 letters and numbers.'**
+  String get telegramApiHashInvalidLength;
+
+  /// No description provided for @telegramRiskNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Using your own key keeps your account isolated from shared traffic. Telegram is an unofficial backend, so a secondary account and keeping another backup are recommended.'**
+  String get telegramRiskNotice;
+
+  /// No description provided for @settingsTelegramByoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Bring your own Telegram API key'**
+  String get settingsTelegramByoTitle;
+
+  /// No description provided for @settingsTelegramByoBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared keys pool traffic across every Orbit user, which increases rate-limit and ban risk and can stop sync if throttled or revoked. Your own free key from my.telegram.org isolates your account and keeps sync under your control. Your files and Orbit Vault channel are never deleted — you only confirm your phone code once.'**
+  String get settingsTelegramByoBody;
+
+  /// No description provided for @settingsTelegramByoAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to my own key'**
+  String get settingsTelegramByoAction;
+
+  /// No description provided for @settingsTelegramByoConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to your own API key?'**
+  String get settingsTelegramByoConfirmTitle;
+
+  /// No description provided for @settingsTelegramByoConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal keys are safer than shared keys because your traffic is never pooled with other Orbit users. Your files and Orbit Vault channel stay completely intact — you only confirm your phone code once.'**
+  String get settingsTelegramByoConfirmBody;
+
+  /// No description provided for @settingsTelegramByoConfirmAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get settingsTelegramByoConfirmAction;
+
+  /// No description provided for @settingsTelegramPersonalKeyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal Telegram API key'**
+  String get settingsTelegramPersonalKeyTitle;
+
+  /// No description provided for @settingsTelegramPersonalKeySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Using your own key · API ID ···{lastFour}'**
+  String settingsTelegramPersonalKeySubtitle(String lastFour);
+
+  /// No description provided for @settingsTelegramChangeKeyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Change key'**
+  String get settingsTelegramChangeKeyAction;
+
+  /// No description provided for @settingsTelegramSwitchFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not switch your Telegram API key. Your existing vault and files are unchanged. Try again.'**
+  String get settingsTelegramSwitchFailed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

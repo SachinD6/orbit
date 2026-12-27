@@ -100,6 +100,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   PageController? _pageController;
   final Map<String, Future<Uint8List>> _bytesCache = {};
   final Map<String, int> _bytesCacheSizes = {};
+  final Map<String, ImageProvider> _decodedImageProviders = {};
   var _bytesCacheTotal = 0;
   final Map<String, TransformationController> _galleryTransforms = {};
   var _zoomed = false;
@@ -178,11 +179,25 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       // the route transition completes.
       _bytesFor(_entries[_currentIndex]);
     }
-    _bytes = !_galleryActive &&
+    final singleBytes = !_galleryActive &&
             mediaContentTypeFor(widget.name) == null &&
             !_isPdfName(widget.name)
         ? ref.read(vaultServiceProvider).readFileBytes(widget.nodeId)
         : null;
+    _bytes = singleBytes;
+    if (singleBytes != null && _isImage) {
+      final vault = ref.read(vaultServiceProvider);
+      unawaited(
+        singleBytes.then(
+          (bytes) => vault.warmThumbnailFromBytes(
+            nodeId: widget.nodeId,
+            name: widget.name,
+            bytes: bytes,
+          ),
+          onError: (Object _) {},
+        ),
+      );
+    }
     _transform = TransformationController();
     _zoomController = AnimationController(
       vsync: this,
@@ -512,6 +527,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     _zoomController.dispose();
     _dismissController.dispose();
     _dismissOffsetNotifier.dispose();
+    for (final provider in _decodedImageProviders.values) {
+      unawaited(provider.evict());
+    }
+    _decodedImageProviders.clear();
     for (final transform in _galleryTransforms.values) {
       transform.dispose();
     }
@@ -700,6 +719,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       context,
       bytes,
       entry.name,
+      nodeId: entry.nodeId,
       placeholderThumb: thumb,
     );
     if (widget.heroTag != null && entry.nodeId == widget.nodeId) {
@@ -735,11 +755,19 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       _bytesCache[entry.nodeId] = existing;
       return existing;
     }
-    final future = ref.read(vaultServiceProvider).readFileBytes(entry.nodeId);
+    final vault = ref.read(vaultServiceProvider);
+    final future = vault.readFileBytes(entry.nodeId);
     // Preloaded neighbours may fail before their page is built.
     future.ignore();
     _bytesCache[entry.nodeId] = future;
     unawaited(future.then((bytes) {
+      unawaited(
+        vault.warmThumbnailFromBytes(
+          nodeId: entry.nodeId,
+          name: entry.name,
+          bytes: bytes,
+        ),
+      );
       if (!mounted || !identical(_bytesCache[entry.nodeId], future)) return;
       final previous = _bytesCacheSizes[entry.nodeId];
       if (previous != null) _bytesCacheTotal -= previous;
@@ -754,6 +782,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     _bytesCache.remove(nodeId);
     final size = _bytesCacheSizes.remove(nodeId);
     if (size != null) _bytesCacheTotal -= size;
+    unawaited(_decodedImageProviders.remove(nodeId)?.evict());
   }
 
   void _evictBytesOverBudget() {
@@ -779,6 +808,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       _bytesCache.clear();
       _bytesCacheSizes.clear();
       _bytesCacheTotal = 0;
+      for (final provider in _decodedImageProviders.values) {
+        unawaited(provider.evict());
+      }
+      _decodedImageProviders.clear();
       return;
     }
     final keep = <String>{
@@ -1800,6 +1833,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     BuildContext context,
     Uint8List bytes,
     String semanticLabel, {
+    String? nodeId,
     ThumbnailEntry? placeholderThumb,
   }) {
     final size = MediaQuery.sizeOf(context);
@@ -1808,13 +1842,27 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     // bounded and frame decoding fast.
     final maxWidth = (size.width * dpr).round().clamp(1, 2048);
     final maxHeight = (size.height * dpr).round().clamp(1, 2048);
+    final ImageProvider candidate = ResizeImage(
+      MemoryImage(bytes),
+      width: maxWidth,
+      height: maxHeight,
+      policy: ResizeImagePolicy.fit,
+    );
+    final ImageProvider provider;
+    if (nodeId != null) {
+      final previous = _decodedImageProviders[nodeId];
+      if (previous == candidate) {
+        provider = previous!;
+      } else {
+        if (previous != null) unawaited(previous.evict());
+        _decodedImageProviders[nodeId] = candidate;
+        provider = candidate;
+      }
+    } else {
+      provider = candidate;
+    }
     return _SmoothPreviewImage(
-      image: ResizeImage(
-        MemoryImage(bytes),
-        width: maxWidth,
-        height: maxHeight,
-        policy: ResizeImagePolicy.fit,
-      ),
+      image: provider,
       semanticLabel: semanticLabel,
       placeholderThumb: placeholderThumb,
       errorBuilder: (context, error, stack) => ColoredBox(
@@ -1861,6 +1909,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       context,
       bytes,
       _currentName,
+      nodeId: widget.nodeId,
       placeholderThumb: thumb,
     );
     if (widget.heroTag != null) {

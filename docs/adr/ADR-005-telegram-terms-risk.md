@@ -1,6 +1,6 @@
 # ADR-005 Telegram terms risk
 
-Status. Reviewed 2026-12-16 against the official Telegram API Terms of Service and Sponsored Messages documentation. Risk remains open. No written confirmation from Telegram.
+Status. Reviewed 2026-12-16 against the official Telegram API Terms of Service and Sponsored Messages documentation, updated 2026-12-26 for guided BYO sign-in defaults and rate-limit hardening. Risk remains open. No written confirmation from Telegram.
 
 ## Official text checked
 
@@ -23,21 +23,24 @@ Risk 1. Clause 1.3 could be read to require any app built on the Telegram API to
 
 Risk 2. Clause 3.3 literally covers apps that allow accessing content from Telegram channels. Orbit accesses the user's own channel through the API to read back ciphertext. It does not render channel feeds or sponsored messages. Telegram could still treat that channel access as covered and require sponsored message support. That reading needs Telegram's written answer.
 
-Risk 3. Per-user API credentials are the current flow. That satisfies clause 2.1 for each user acting as their own developer. A future bundled Orbit API ID would satisfy 2.1 only for the Orbit developer and raises shared credential abuse risk. Do not bundle official or borrowed credentials.
+Risk 3. Official release builds still compile `ORBIT_TELEGRAM_API_ID` / `ORBIT_TELEGRAM_API_HASH` via `--dart-define` so existing users who already signed in with the shared pair stay uninterrupted and Settings can detect shared-key sessions. Shared credentials pool traffic and abuse reputation across all users, raise rate-limit and revocation blast radius, and can be extracted from a public client binary. Starting with this change, all new Telegram sign-ins default to a guided Bring Your Own `api_id` / `api_hash` flow (my.telegram.org) so each user runs under their own developer credentials, and existing shared-key users receive a dedicated Settings → Backup "Bring your own Telegram API key" card explaining why switching is safer and migrating their session without deleting any files or channel data.
 
 ## Mitigations applied
 
 - App title is Orbit with no Telegram word or logo.
-- In-app disclosure added to the Telegram credential step and Settings: Orbit uses the Telegram API and is not affiliated with Telegram.
+- In-app disclosures appear on the Telegram sign-in flow and Settings: Orbit uses the Telegram API, is not affiliated with Telegram, recommends a secondary account and keeping another backup, and notes that personal API keys isolate traffic from shared builds.
+- New sign-ins default to guided per-user `api_id` / `api_hash` setup (3-step guide + automatic clipboard fill + 1-tap paste). Existing shared-key users remain unaffected and can switch keys safely in Settings → Backup with zero data loss.
 - The API login remains optional. Local vaults do not touch Telegram.
-- FloodWait is honored exactly. Uploads are capped at 3 jobs with 2 parts each, and no public channel crawling exists.
+- Proactive baseline pacing and unified global limiting: all Telegram writes (uploads, metadata posts, part/metadata deletes, channel creation) and reads/discovery share one `AdaptiveUploadScheduler` per vault. Telegram defaults use conservative concurrency (`fast = 2`, `heavy = 1`), proactive baseline commit spacing (`1500 ms` + `200–500 ms` jitter from commit #1, stepping up to `3100 ms` on FloodWait and never relaxing below baseline), persisted FloodWait cooldowns across restarts in SQLCipher `settings` (`telegram.flood_wait_until_ms_v1`), and a hard-pause escalation circuit breaker (`>= 3600 s` FloodWait or `>= 5` consecutive global floods) requiring manual Resume in Transfers.
+- TDLib `setTdlibParameters` populates accurate platform device label, OS version, app version (`0.32.0`), and language code instead of blank version fields.
+- Small files (`< 4 MiB`) bundle into up to `32 MiB` blobs and metadata operations batch into `"t":"ops"` documents, cutting API commit velocity by an order of magnitude. No public channel crawling or periodic server-search loops exist.
 - No Telegram data is sent to AI training or analytics.
-- Telegram testing uses a throwaway account only. Docs warn that account ban risk is real.
+- Telegram testing uses a secondary account only. Docs warn that account ban risk is real.
 - Account deletion guidance: users can revoke the API app at my.telegram.org after testing.
 
 ## Decision
 
-Keep the Telegram backend as an early preview for personal testing and self-hosted builds. Do not promote it as a public cloud-drive service or seek broad non-technical adoption until Telegram answers whether a storage-only client that accesses only the user's own channel falls under clauses 1.3 and 3.3. The local encrypted vault remains the default safe path. If Telegram requires full client features or sponsored message rendering, either add them behind an explicit Telegram client mode or keep the Telegram storage backend out of public builds.
+Keep the Telegram backend as an early preview and default new users to their own `api_id` / `api_hash` while keeping existing shared-key sessions working with an explicit zero-data-loss migration path. Do not promote Telegram as a zero-risk public cloud-drive service until Telegram answers whether a storage-only client that accesses only the user's own channel falls under clauses 1.3 and 3.3. The local encrypted vault remains the default safe path. Non-Telegram storage backends behind the same gateway interface (e.g., S3-compatible R2/B2, WebDAV, or Google Drive) are planned as a separate follow-up to provide cloud backup with zero Telegram ban risk.
 
 Plaintext "open folders readable inside Telegram" is not implemented or shipped. It would upload plaintext files to Telegram and requires a written terms review and explicit per-folder opt-in before any implementation lands.
 

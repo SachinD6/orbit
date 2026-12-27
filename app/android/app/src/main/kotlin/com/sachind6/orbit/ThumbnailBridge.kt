@@ -7,6 +7,7 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
@@ -37,14 +38,24 @@ class ThumbnailBridge(
     private val channel = MethodChannel(messenger, CHANNEL_NAME)
     @Volatile
     private var disposed = false
-    private val executor = ThreadPoolExecutor(
-        MAX_WORKERS,
-        MAX_WORKERS,
+    private val imageExecutor = ThreadPoolExecutor(
+        MAX_IMAGE_WORKERS,
+        MAX_IMAGE_WORKERS,
         30L,
         TimeUnit.SECONDS,
         ArrayBlockingQueue(MAX_QUEUE),
         ThreadFactory { runnable ->
-            Thread(runnable, "orbit-thumbnail").apply { isDaemon = true }
+            Thread(runnable, "orbit-image-thumbnail").apply { isDaemon = true }
+        },
+    )
+    private val mediaExecutor = ThreadPoolExecutor(
+        MAX_MEDIA_WORKERS,
+        MAX_MEDIA_WORKERS,
+        30L,
+        TimeUnit.SECONDS,
+        ArrayBlockingQueue(MAX_QUEUE),
+        ThreadFactory { runnable ->
+            Thread(runnable, "orbit-media-thumbnail").apply { isDaemon = true }
         },
     )
 
@@ -62,7 +73,8 @@ class ThumbnailBridge(
     fun dispose() {
         disposed = true
         channel.setMethodCallHandler(null)
-        executor.shutdownNow()
+        imageExecutor.shutdownNow()
+        mediaExecutor.shutdownNow()
     }
 
     private fun handleExtract(
@@ -83,7 +95,7 @@ class ThumbnailBridge(
             )
             return
         }
-        runTask(result) {
+        runTask(mediaExecutor, MEDIA_TIMEOUT_MS, result) {
             if (video) extractVideo(url) else extractArtwork(url)
         }
     }
@@ -107,7 +119,9 @@ class ThumbnailBridge(
                 )
                 return
             }
-            runTask(result) { extractImageFromFile(file) }
+            runTask(imageExecutor, IMAGE_TIMEOUT_MS, result) {
+                extractImageFromFile(file)
+            }
             return
         }
         val bytes = call.argument<ByteArray>("bytes")
@@ -122,27 +136,33 @@ class ThumbnailBridge(
         if (bytes.isEmpty() || bytes.size > MAX_IMAGE_BYTES) {
             result.error(
                 "bad_bytes",
-                "Image bytes must be between 1 byte and 16 MiB.",
+                "Image bytes must be between 1 byte and 32 MiB.",
                 null,
             )
             return
         }
-        runTask(result) { extractImageFromBytes(bytes) }
+        runTask(imageExecutor, IMAGE_TIMEOUT_MS, result) {
+            extractImageFromBytes(bytes)
+        }
     }
 
     private fun runTask(
+        executor: ThreadPoolExecutor,
+        timeoutMs: Long,
         result: MethodChannel.Result,
         work: () -> Map<String, Any>?,
     ) {
         val completed = AtomicBoolean(false)
+        var submitted: java.util.concurrent.Future<*>? = null
         val timeout = Runnable {
+            submitted?.cancel(true)
             if (completed.compareAndSet(false, true)) {
                 result.success(null)
             }
         }
-        mainHandler.postDelayed(timeout, TIMEOUT_MS)
+        mainHandler.postDelayed(timeout, timeoutMs)
         try {
-            executor.execute {
+            submitted = executor.submit {
                 var payload: Map<String, Any>? = null
                 try {
                     payload = work()
@@ -221,16 +241,33 @@ class ThumbnailBridge(
                 MediaMetadataRetriever.METADATA_KEY_DURATION,
             )?.toLongOrNull() ?: 0L
             val targetUs = targetPositionUs(durationMs)
-            var frame = if (targetUs > 0L) {
-                retriever.getFrameAtTime(
-                    targetUs,
+            var frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                val scaledTarget = if (targetUs > 0L) {
+                    retriever.getScaledFrameAtTime(
+                        targetUs,
+                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                        MAX_DIMENSION,
+                        MAX_DIMENSION,
+                    )
+                } else {
+                    null
+                }
+                scaledTarget ?: retriever.getScaledFrameAtTime(
+                    0L,
                     MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                    MAX_DIMENSION,
+                    MAX_DIMENSION,
                 )
             } else {
-                null
-            }
-            if (frame == null) {
-                frame = retriever.getFrameAtTime(
+                val fullTarget = if (targetUs > 0L) {
+                    retriever.getFrameAtTime(
+                        targetUs,
+                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                    )
+                } else {
+                    null
+                }
+                fullTarget ?: retriever.getFrameAtTime(
                     0L,
                     MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
                 )
@@ -477,15 +514,17 @@ class ThumbnailBridge(
     companion object {
         private const val CHANNEL_NAME = "orbit/thumbnails"
         private const val MAX_URL_LENGTH = 2048
-        private const val TIMEOUT_MS = 8000L
-        private const val MAX_WORKERS = 3
+        private const val IMAGE_TIMEOUT_MS = 10_000L
+        private const val MEDIA_TIMEOUT_MS = 30_000L
+        private const val MAX_IMAGE_WORKERS = 3
+        private const val MAX_MEDIA_WORKERS = 2
         private const val MAX_QUEUE = 32
         private const val MAX_DIMENSION = 256
         private const val JPEG_QUALITY = 75
         private const val MAX_JPEG_BYTES = 512 * 1024
         private const val MAX_ARTWORK_BYTES = 4 * 1024 * 1024
         private const val MAX_ARTWORK_DIMENSION = 8192
-        private const val MAX_IMAGE_BYTES = 16 * 1024 * 1024
+        private const val MAX_IMAGE_BYTES = 32 * 1024 * 1024
         private const val MAX_IMAGE_DIMENSION = 16384
         private const val MAX_DECODE_DIMENSION = 512
         private val ALLOWED_HOSTS = setOf("127.0.0.1", "localhost", "::1")

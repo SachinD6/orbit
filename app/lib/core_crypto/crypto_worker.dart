@@ -16,6 +16,13 @@ const int _opDecryptContiguousRun = 3;
 const int _opVerifyPartCipherBlocks = 4;
 const int _opEncodeParityStripe = 5;
 const int _opSealMetadataPayload = 6;
+const int _opReadAndDecryptThumbnail = 7;
+const int _opEncryptFileToEncryptedFile = 8;
+const int _thumbnailNonceLength = 24;
+const int _thumbnailTagLength = 16;
+const int _thumbnailHeaderBytes = 3;
+const int _thumbnailMinStoredBytes =
+    _thumbnailNonceLength + _thumbnailTagLength + _thumbnailHeaderBytes;
 
 const String _errPartVerification = 'part_verification';
 const String _errCrypto = 'crypto';
@@ -24,37 +31,66 @@ const String _errArgument = 'argument';
 const String _errRange = 'range';
 const String _errState = 'state';
 
-/// Lazy persistent background isolate for bulk block crypto, verification,
-/// Reed-Solomon parity encoding, and metadata snapshot sealing.
+/// Lazy persistent pool of background isolates for bulk block crypto,
+/// verification, Reed-Solomon parity encoding, metadata snapshot sealing,
+/// thumbnail file decryption, and streaming file encryption.
 ///
 /// Small payloads and non-Android hosts (including `flutter_test` FakeAsync
 /// widget tests) execute inline via [shouldOffload] so tests never stall on
 /// isolate ports and small calls skip message-passing overhead.
 class CryptoWorker {
-  CryptoWorker._({bool forceIsolate = false}) : _forceIsolate = forceIsolate;
+  CryptoWorker._({bool forceIsolate = false, int? poolSize})
+      : _forceIsolate = forceIsolate,
+        _poolSize = poolSize ?? defaultPoolSize,
+        _slots = List<_WorkerSlot>.generate(
+          poolSize ?? defaultPoolSize,
+          _WorkerSlot.new,
+          growable: false,
+        );
 
-  /// Process-wide lazy persistent crypto worker.
+  /// Default worker isolate pool size: processor count clamped to `[2, 4]`.
+  static int get defaultPoolSize {
+    final cpus = Platform.numberOfProcessors;
+    if (cpus < 2) return 2;
+    if (cpus > 4) return 4;
+    return cpus;
+  }
+
+  /// Process-wide lazy persistent crypto worker pool.
   static final CryptoWorker instance = CryptoWorker._();
 
-  /// Creates an isolated worker instance for tests. Set [forceIsolate] to true
-  /// to exercise the background isolate path regardless of platform or size.
-  factory CryptoWorker.forTesting({bool forceIsolate = false}) =>
-      CryptoWorker._(forceIsolate: forceIsolate);
+  /// Creates an isolated worker pool instance for tests. Set [forceIsolate] to
+  /// true to exercise the background isolate path regardless of platform or
+  /// size.
+  factory CryptoWorker.forTesting({
+    bool forceIsolate = false,
+    int poolSize = 2,
+  }) {
+    if (poolSize < 1) {
+      throw ArgumentError.value(poolSize, 'poolSize', 'must be >= 1');
+    }
+    return CryptoWorker._(forceIsolate: forceIsolate, poolSize: poolSize);
+  }
 
   final bool _forceIsolate;
+  final int _poolSize;
+  final List<_WorkerSlot> _slots;
 
-  Isolate? _isolate;
-  SendPort? _sendPort;
-  ReceivePort? _responsePort;
-  ReceivePort? _errorPort;
-  ReceivePort? _exitPort;
-  Future<SendPort>? _spawning;
-  int _nextId = 1;
-  int _generation = 0;
-  final Map<int, Completer<Object?>> _pending = <int, Completer<Object?>>{};
+  /// Maximum number of persistent worker isolates managed by this pool.
+  int get poolSize => _poolSize;
+
+  /// Number of worker isolate slots currently spawned or spawning.
+  int get spawnedWorkerCount {
+    var count = 0;
+    for (final slot in _slots) {
+      if (slot.isActive) count++;
+    }
+    return count;
+  }
 
   /// Returns true when [byteLength] should be dispatched to the persistent
-  /// worker isolate instead of running synchronously on the caller isolate.
+  /// worker isolate pool instead of running synchronously on the caller
+  /// isolate.
   bool shouldOffload(int byteLength) =>
       _forceIsolate ||
       (Platform.isAndroid && byteLength >= _defaultIsolateThresholdBytes);
@@ -278,29 +314,158 @@ class CryptoWorker {
     return (result as TransferableTypedData).materialize().asUint8List();
   }
 
-  /// Tears down the persistent worker isolate and fails any in-flight calls.
-  /// Subsequent calls lazily spawn a fresh worker isolate.
-  Future<void> dispose() async {
-    _generation++;
-    _tearDown(StateError('CryptoWorker disposed'));
+  /// Reads and decrypts a thumbnail file on the worker pool without touching
+  /// the caller isolate filesystem.
+  ///
+  /// Checks [primaryPath] first, falling back to [fallbackPath] when the
+  /// primary file does not exist. Returns `null` when missing, truncated, or
+  /// authentication fails.
+  Future<({List<int> color, Uint8List jpegBytes})?> readAndDecryptThumbnail({
+    required String primaryPath,
+    String? fallbackPath,
+    required Uint8List key,
+    required Uint8List aad,
+    bool forceOffload = false,
+  }) async {
+    if (!(forceOffload || _forceIsolate || Platform.isAndroid)) {
+      return _readAndDecryptThumbnailSync(
+        primaryPath: primaryPath,
+        fallbackPath: fallbackPath,
+        key: key,
+        aad: aad,
+      );
+    }
+    final result = await _call(
+      _opReadAndDecryptThumbnail,
+      <Object?>[
+        primaryPath,
+        fallbackPath,
+        TransferableTypedData.fromList(<Uint8List>[key]),
+        TransferableTypedData.fromList(<Uint8List>[aad]),
+      ],
+    );
+    if (result == null) return null;
+    final parts = result as List<Object?>;
+    final color = (parts[0] as List<Object?>).cast<int>();
+    final jpegBytes =
+        (parts[1] as TransferableTypedData).materialize().asUint8List();
+    return (color: color, jpegBytes: jpegBytes);
   }
 
-  Future<Object?> _call(int op, List<Object?> payload) async {
-    final generation = _generation;
-    final sendPort = await _ensureStarted(generation);
-    if (generation != _generation) {
-      throw StateError('CryptoWorker disposed');
+  /// Streams [sourcePath] in [blockSize] chunks, encrypts each block with
+  /// [fileKey], writes sequentially to `$destinationPath.tmp`, flushes, closes,
+  /// and atomically renames to [destinationPath].
+  Future<void> encryptPlaintextFileToCipherFile({
+    required String sourcePath,
+    required String destinationPath,
+    required Uint8List fileKey,
+    required int blockSize,
+    required int totalBlocks,
+    bool forceOffload = false,
+  }) async {
+    if (!(forceOffload || _forceIsolate || Platform.isAndroid)) {
+      _encryptPlaintextFileToCipherFileSync(
+        sourcePath: sourcePath,
+        destinationPath: destinationPath,
+        fileKey: fileKey,
+        blockSize: blockSize,
+        totalBlocks: totalBlocks,
+      );
+      return;
     }
-    final id = _nextId++;
-    final completer = Completer<Object?>();
-    _pending[id] = completer;
+    await _call(
+      _opEncryptFileToEncryptedFile,
+      <Object?>[
+        sourcePath,
+        destinationPath,
+        TransferableTypedData.fromList(<Uint8List>[fileKey]),
+        blockSize,
+        totalBlocks,
+      ],
+    );
+  }
+
+  /// Tears down all persistent worker isolates and fails any in-flight calls.
+  /// Subsequent calls lazily spawn fresh worker isolates.
+  Future<void> dispose() async {
+    final error = StateError('CryptoWorker disposed');
+    for (final slot in _slots) {
+      slot.dispose(error);
+    }
+  }
+
+  _WorkerSlot _selectSlot() {
+    for (final slot in _slots) {
+      if (slot.isIdleReady) return slot;
+    }
+    for (final slot in _slots) {
+      if (!slot.isActive) return slot;
+    }
+    var best = _slots.first;
+    for (var i = 1; i < _slots.length; i++) {
+      final candidate = _slots[i];
+      if (candidate.inFlight < best.inFlight ||
+          (candidate.inFlight == best.inFlight &&
+              candidate.isReady &&
+              !best.isReady)) {
+        best = candidate;
+      }
+    }
+    return best;
+  }
+
+  Future<Object?> _call(int op, List<Object?> payload) {
+    final slot = _selectSlot();
+    return slot.call(op, payload);
+  }
+}
+
+class _WorkerSlot {
+  _WorkerSlot(this.index);
+
+  final int index;
+
+  Isolate? _isolate;
+  SendPort? _sendPort;
+  ReceivePort? _responsePort;
+  ReceivePort? _errorPort;
+  ReceivePort? _exitPort;
+  Future<SendPort>? _spawning;
+  int _nextId = 1;
+  int _generation = 0;
+  int _inFlight = 0;
+  final Map<int, Completer<Object?>> _pending = <int, Completer<Object?>>{};
+
+  bool get isReady => _sendPort != null;
+  bool get isActive => _isolate != null || _spawning != null;
+  bool get isIdleReady => _sendPort != null && _inFlight == 0;
+  int get inFlight => _inFlight;
+
+  Future<Object?> call(int op, List<Object?> payload) async {
+    _inFlight++;
     try {
-      sendPort.send(<Object?>[id, op, ...payload]);
-    } on Object catch (error, stackTrace) {
-      _pending.remove(id);
-      completer.completeError(error, stackTrace);
+      final generation = _generation;
+      final sendPort = await _ensureStarted(generation);
+      if (generation != _generation) {
+        throw StateError('CryptoWorker disposed');
+      }
+      final id = _nextId++;
+      final completer = Completer<Object?>();
+      _pending[id] = completer;
+      try {
+        sendPort.send(<Object?>[id, op, ...payload]);
+      } on Object catch (error, stackTrace) {
+        _pending.remove(id);
+        completer.completeError(error, stackTrace);
+      }
+      return await completer.future;
+    } finally {
+      _inFlight--;
     }
-    return completer.future;
+  }
+
+  void dispose(Object error) {
+    _tearDown(error);
   }
 
   Future<SendPort> _ensureStarted(int generation) {
@@ -327,7 +492,7 @@ class CryptoWorker {
       isolate = await Isolate.spawn<SendPort>(
         _workerMain,
         handshake.sendPort,
-        debugName: 'orbit-crypto-worker',
+        debugName: 'orbit-crypto-worker-$index',
       );
       if (generation != _generation) {
         isolate.kill(priority: Isolate.immediate);
@@ -359,9 +524,11 @@ class CryptoWorker {
       _spawning = null;
 
       responsePort.listen((dynamic message) {
+        if (generation != _generation) return;
         _handleResponse(message);
       });
       errorPort.listen((dynamic message) {
+        if (generation != _generation) return;
         final detail = message is List && message.isNotEmpty
             ? '${message.first}'
             : '$message';
@@ -403,6 +570,7 @@ class CryptoWorker {
   }
 
   void _tearDown(Object error) {
+    _generation++;
     final isolate = _isolate;
     final responsePort = _responsePort;
     final errorPort = _errorPort;
@@ -489,7 +657,7 @@ void _workerMain(SendPort handshakePort) {
   });
 }
 
-Object _dispatchWorkerOp(int op, List<dynamic> message) {
+Object? _dispatchWorkerOp(int op, List<dynamic> message) {
   switch (op) {
     case _opEncryptPartBlocks:
       final key =
@@ -607,6 +775,41 @@ Object _dispatchWorkerOp(int op, List<dynamic> message) {
         plaintext: plaintext,
       );
       return TransferableTypedData.fromList(<Uint8List>[sealed]);
+
+    case _opReadAndDecryptThumbnail:
+      final primaryPath = message[2] as String;
+      final fallbackPath = message[3] as String?;
+      final key =
+          (message[4] as TransferableTypedData).materialize().asUint8List();
+      final aad =
+          (message[5] as TransferableTypedData).materialize().asUint8List();
+      final entry = _readAndDecryptThumbnailSync(
+        primaryPath: primaryPath,
+        fallbackPath: fallbackPath,
+        key: key,
+        aad: aad,
+      );
+      if (entry == null) return null;
+      return <Object?>[
+        entry.color,
+        TransferableTypedData.fromList(<Uint8List>[entry.jpegBytes]),
+      ];
+
+    case _opEncryptFileToEncryptedFile:
+      final sourcePath = message[2] as String;
+      final destinationPath = message[3] as String;
+      final fileKey =
+          (message[4] as TransferableTypedData).materialize().asUint8List();
+      final blockSize = message[5] as int;
+      final totalBlocks = message[6] as int;
+      _encryptPlaintextFileToCipherFileSync(
+        sourcePath: sourcePath,
+        destinationPath: destinationPath,
+        fileKey: fileKey,
+        blockSize: blockSize,
+        totalBlocks: totalBlocks,
+      );
+      return true;
 
     default:
       throw StateError('unknown crypto worker op: $op');
@@ -785,6 +988,150 @@ Uint8List _sealMetadataPayloadSync({
     plaintext: plaintext,
     prefix: nonce,
   );
+}
+
+({List<int> color, Uint8List jpegBytes})? _readAndDecryptThumbnailSync({
+  required String primaryPath,
+  String? fallbackPath,
+  required Uint8List key,
+  required Uint8List aad,
+}) {
+  try {
+    final primary = File(primaryPath);
+    final File file;
+    if (primary.existsSync()) {
+      file = primary;
+    } else if (fallbackPath != null) {
+      final fallback = File(fallbackPath);
+      if (!fallback.existsSync()) return null;
+      file = fallback;
+    } else {
+      return null;
+    }
+    final stored = file.readAsBytesSync();
+    if (stored.length < _thumbnailMinStoredBytes) return null;
+    final plain = defaultBlockCipher.open(
+      key: key,
+      nonce: Uint8List.sublistView(stored, 0, _thumbnailNonceLength),
+      aad: aad,
+      ciphertext: Uint8List.sublistView(stored, _thumbnailNonceLength),
+    );
+    if (plain.length < _thumbnailHeaderBytes) return null;
+    return (
+      color: plain.sublist(0, _thumbnailHeaderBytes),
+      jpegBytes: Uint8List.fromList(plain.sublist(_thumbnailHeaderBytes)),
+    );
+  } on Object {
+    return null;
+  }
+}
+
+void _encryptPlaintextFileToCipherFileSync({
+  required String sourcePath,
+  required String destinationPath,
+  required Uint8List fileKey,
+  required int blockSize,
+  required int totalBlocks,
+}) {
+  if (blockSize <= 0) {
+    throw ArgumentError.value(blockSize, 'blockSize', 'must be > 0');
+  }
+  if (totalBlocks <= 0) {
+    throw ArgumentError.value(totalBlocks, 'totalBlocks', 'must be > 0');
+  }
+  if (fileKey.length != 32) {
+    throw ArgumentError.value(fileKey.length, 'fileKey', 'must be 32 bytes');
+  }
+
+  final sourceFile = File(sourcePath);
+  final tempFile = File('$destinationPath.tmp');
+  RandomAccessFile? sourceHandle;
+  RandomAccessFile? tempHandle;
+  try {
+    sourceHandle = sourceFile.openSync(mode: FileMode.read);
+    final fileLength = sourceHandle.lengthSync();
+    final destinationFile = File(destinationPath);
+    if (!destinationFile.parent.existsSync()) {
+      destinationFile.parent.createSync(recursive: true);
+    }
+    tempHandle = tempFile.openSync(mode: FileMode.write);
+
+    if (fileLength == 0) {
+      if (totalBlocks != 1) {
+        throw ArgumentError.value(
+          totalBlocks,
+          'totalBlocks',
+          'empty source requires totalBlocks == 1',
+        );
+      }
+      tempHandle.writeFromSync(encryptBlock(fileKey, 0, 1, Uint8List(0)));
+    } else {
+      final expectedBlocks = (fileLength + blockSize - 1) ~/ blockSize;
+      if (expectedBlocks != totalBlocks) {
+        throw ArgumentError.value(
+          totalBlocks,
+          'totalBlocks',
+          'expected $expectedBlocks for $fileLength byte source',
+        );
+      }
+      final buffer = Uint8List(blockSize);
+      var blockIndex = 0;
+      while (true) {
+        var filled = 0;
+        while (filled < blockSize) {
+          final read = sourceHandle.readIntoSync(buffer, filled, blockSize);
+          if (read == 0) break;
+          filled += read;
+        }
+        if (filled == 0) break;
+        if (blockIndex >= totalBlocks) {
+          throw StateError(
+            'source file grew beyond expected $totalBlocks blocks',
+          );
+        }
+        final plain = filled == blockSize
+            ? buffer
+            : Uint8List.sublistView(buffer, 0, filled);
+        tempHandle.writeFromSync(
+          encryptBlock(fileKey, blockIndex, totalBlocks, plain),
+        );
+        blockIndex++;
+      }
+      if (blockIndex != totalBlocks) {
+        throw StateError(
+          'source file shrank: encrypted $blockIndex of $totalBlocks blocks',
+        );
+      }
+    }
+
+    tempHandle.flushSync();
+    tempHandle.closeSync();
+    tempHandle = null;
+    sourceHandle.closeSync();
+    sourceHandle = null;
+    tempFile.renameSync(destinationPath);
+  } on Object {
+    if (tempHandle != null) {
+      try {
+        tempHandle.closeSync();
+      } on Object {
+        // Best effort before deleting temp file.
+      }
+    }
+    if (sourceHandle != null) {
+      try {
+        sourceHandle.closeSync();
+      } on Object {
+        // Best effort before rethrowing.
+      }
+    }
+    try {
+      if (tempFile.existsSync()) tempFile.deleteSync();
+    } on Object {
+      // Best effort cleanup.
+    }
+    rethrow;
+  }
 }
 
 int _plainBlockLength(int fileSize, int blockSize, int blockIndex) {

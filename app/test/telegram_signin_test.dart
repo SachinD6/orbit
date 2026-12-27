@@ -133,6 +133,7 @@ Future<_Harness> _pumpSignIn(
   required InMemoryTelegramCredentialStore credentials,
   _Harness? harness,
   TelegramAppCredentials? bundledCredentials,
+  bool useBundledCredentials = false,
   bool persistOnReady = true,
 }) async {
   final h = harness ?? _Harness();
@@ -156,6 +157,7 @@ Future<_Harness> _pumpSignIn(
                     transportFactory: h.transportFactory,
                     supportDirectory: h.support,
                     bundledCredentials: bundledCredentials,
+                    useBundledCredentials: useBundledCredentials,
                     persistOnReady: persistOnReady,
                   ),
                 ),
@@ -272,6 +274,50 @@ void main() {
     expect(
         parseTelegramCredentialsFromClipboard('+919350925635').apiId, isNull);
     expect(parseTelegramCredentialsFromClipboard('hello').apiHash, isNull);
+
+    final multiline = parseTelegramCredentialsFromClipboard(
+      'App api_id\n23610882\nApp api_hash\n'
+      'F1113E302E9E15FC9FE56108F9D9DF3E',
+    );
+    expect(multiline.apiId, 23610882);
+    expect(multiline.apiHash, 'f1113e302e9e15fc9fe56108f9d9df3e');
+  });
+
+  test('telegramTdlibParameters sets realistic metadata and subdirectory', () {
+    final support = Directory.systemTemp.createTempSync('orbit-tdlib-params-');
+    addTearDown(() {
+      if (support.existsSync()) support.deleteSync(recursive: true);
+    });
+    final params = telegramTdlibParameters(
+      apiId: 424242,
+      apiHash: 'f1113e302e9e15fc9fe56108f9d9df3e',
+      supportDirectory: support,
+      databaseEncryptionKeyBase64: 'AAAA',
+      tdlibSubdirectory: 'telegram-tdlib-staging',
+    );
+    expect(params.deviceModel, isNotEmpty);
+    expect(params.systemVersion, isNotEmpty);
+    expect(params.applicationVersion, '0.32.0');
+    expect(params.systemLanguageCode, matches(RegExp(r'^[a-z]{2}$')));
+    expect(
+      params.databaseDirectory,
+      '${support.path}${Platform.pathSeparator}orbit'
+      '${Platform.pathSeparator}telegram-tdlib-staging',
+    );
+    expect(
+      params.filesDirectory,
+      '${params.databaseDirectory}${Platform.pathSeparator}files',
+    );
+    expect(
+      () => telegramTdlibParameters(
+        apiId: 424242,
+        apiHash: 'f1113e302e9e15fc9fe56108f9d9df3e',
+        supportDirectory: support,
+        databaseEncryptionKeyBase64: 'AAAA',
+        tdlibSubdirectory: '../escape',
+      ),
+      throwsArgumentError,
+    );
   });
 
   test('bundled credentials accept valid defines and reject missing ones', () {
@@ -289,7 +335,7 @@ void main() {
     expect(parsed.toString(), isNot(contains(_apiHash)));
   });
 
-  testWidgets('bundled credentials skip the API fields and sign in by phone',
+  testWidgets('bundled credentials default to guided BYO credentials step',
       (tester) async {
     final credentials = InMemoryTelegramCredentialStore();
     final harness = await _pumpSignIn(
@@ -301,10 +347,42 @@ void main() {
       ),
     );
 
+    expect(find.byKey(const ValueKey('telegram-api-id')), findsOneWidget);
+    expect(find.byKey(const ValueKey('telegram-api-hash')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('telegram-open-api-page')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('telegram-paste-clipboard')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('telegram-risk-notice')), findsOneWidget);
+    expect(harness.transport.sent, isEmpty);
+    expect(credentials.values, isEmpty);
+
+    await _stop(tester);
+  });
+
+  testWidgets(
+      'opt-in bundled credentials skip the API fields and sign in by phone',
+      (tester) async {
+    final credentials = InMemoryTelegramCredentialStore();
+    final harness = await _pumpSignIn(
+      tester,
+      credentials: credentials,
+      bundledCredentials: const TelegramAppCredentials(
+        apiId: 424242,
+        apiHash: _apiHash,
+      ),
+      useBundledCredentials: true,
+    );
+
     expect(find.byKey(const ValueKey('telegram-api-id')), findsNothing);
     expect(find.byKey(const ValueKey('telegram-api-hash')), findsNothing);
     await _pumpUntil(tester, find.byKey(const ValueKey('telegram-phone')));
     expect(find.byKey(const ValueKey('telegram-phone')), findsOneWidget);
+    expect(find.byKey(const ValueKey('telegram-risk-notice')), findsOneWidget);
     expect(
       find.text('Orbit is not affiliated with Telegram.'),
       findsOneWidget,
@@ -352,7 +430,7 @@ void main() {
     await _stop(tester);
   });
 
-  testWidgets('bundled builds never fall back to API ID or hash fields',
+  testWidgets('opt-in bundled mode never falls back to API ID or hash fields',
       (tester) async {
     final credentials = InMemoryTelegramCredentialStore();
     final support = Directory.systemTemp.createTempSync('orbit-bundled-fail-');
@@ -379,6 +457,7 @@ void main() {
             apiId: 424242,
             apiHash: _apiHash,
           ),
+          useBundledCredentials: true,
         ),
       ),
     );
@@ -464,6 +543,84 @@ void main() {
     await tester.pump();
 
     expect(find.text('Filled from clipboard.'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('telegram-api-id')))
+          .controller!
+          .text,
+      '23610882',
+    );
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('telegram-api-hash')))
+          .controller!
+          .text,
+      'f1113e302e9e15fc9fe56108f9d9df3e',
+    );
+  });
+
+  testWidgets(
+      'paste button fills multiline credentials and hints when clipboard misses',
+      (tester) async {
+    var clipboardText = 'no credentials here';
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.getData') {
+        return <String, dynamic>{'text': clipboardText};
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    tester.view.physicalSize = const Size(600, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TelegramSignInScreen(
+          credentialStore: InMemoryTelegramCredentialStore(),
+          bundledCredentials: const TelegramAppCredentials(
+            apiId: 111111,
+            apiHash: _apiHash,
+          ),
+          openUrl: (_) async => true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final paste = find.byKey(const ValueKey('telegram-paste-clipboard'));
+    await tester.ensureVisible(paste);
+    await tester.tap(paste);
+    await tester.pump();
+
+    expect(
+      find.text(
+        'No API ID or 32-character API hash found on the clipboard. '
+        'Copy them from my.telegram.org and try again.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('telegram-api-id')))
+          .controller!
+          .text,
+      isEmpty,
+    );
+
+    clipboardText = 'App api_id\n23610882\nApp api_hash\n'
+        'F1113E302E9E15FC9FE56108F9D9DF3E';
+    await tester.tap(paste);
+    await tester.pump();
+
+    expect(find.text('Filled from clipboard.'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('telegram-clipboard-hint')),
+      findsNothing,
+    );
     expect(
       tester
           .widget<TextField>(find.byKey(const ValueKey('telegram-api-id')))

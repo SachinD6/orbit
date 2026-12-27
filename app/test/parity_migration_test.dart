@@ -126,7 +126,7 @@ void main() {
     raw.dispose();
 
     final migrated = OrbitDatabase(NativeDatabase(file));
-    expect(migrated.schemaVersion, 6);
+    expect(migrated.schemaVersion, 7);
     expect(
       (await migrated.childrenOf(null)).map((row) => row.name),
       ['kept.txt'],
@@ -150,6 +150,6 @@ void main() {
     final userVersion =
         check.select('PRAGMA user_version').single.values.first as int;
     check.dispose();
-    expect(userVersion, 6);
+    expect(userVersion, 7);
   });
 }
