@@ -38,7 +38,7 @@
 </p>
 
 > [!NOTE]
-> **What's new in Orbit 0.33.0:** Scaled for 100,000+ files with schema v7 keyset pagination, instant local-first imports, 32 MiB parts and small-file bundling, streamed low-RAM parity, faster large video playback, unified Telegram rate-limit pacing with persisted cooldowns and manual Resume, guided personal Telegram API key sign-in (plus a safe switch in **Settings > Backup**), and homepage label / `99+` Transfers badge fixes. See the [0.33.0 release notes](docs/RELEASE_NOTES_0.33.0.md).
+> **What's new in Orbit 0.33.2:** Fixes vaults that showed `No backup was found` after updating, fixes Telegram uploads failing at 100% with `File is not inside the cache`, fixes media playback and rename errors on newly imported files (including seamless local-to-Telegram streaming), hardens transfer queue retries/bundles and vault reopening, and improves Android picker/share extension handling and Activity-recreation reliability. See the [0.33.2 release notes](docs/RELEASE_NOTES_0.33.2.md).
 
 ## Why Orbit
 
@@ -79,7 +79,7 @@ Screens are captured from Orbit 0.32.0 (video player from the unchanged Media3 A
 3. If Android asks, allow installs from your browser or file manager. If Play Protect warns about an unknown app, choose **More details**, then **Install anyway**.
 4. Open Orbit, tap **Sign in with Telegram**, set up your free personal Telegram API key with the guided steps (or paste it in one tap), and enter your phone number and code. Then create a new vault or restore an existing one with your 24-word recovery phrase.
 
-**Requirements:** Android 8.0 or newer, a 64-bit phone, and free space for the app and your encrypted cache. Orbit 0.33.0 is ~59 MB. Keep extra copies of anything you cannot afford to lose.
+**Requirements:** Android 8.0 or newer, a 64-bit phone, and free space for the app and your encrypted cache. Orbit 0.33.2 is ~59 MB. Keep extra copies of anything you cannot afford to lose.
 
 ## Before you rely on it
 

@@ -158,7 +158,6 @@ class VaultEnvironment {
           db: db,
           storedChatId: storedChatId,
           intent: intent,
-          deferRemoteProbe: limiter != null && limiter.currentState.isPaused,
         );
         chatId = resolved.chatId;
         metadata = resolved.metadata;
@@ -355,7 +354,6 @@ class VaultEnvironment {
     required OrbitDatabase db,
     required String? storedChatId,
     required VaultOpenIntent intent,
-    bool deferRemoteProbe = false,
   }) async {
     final gateway = bundle.gateway;
     if (intent == VaultOpenIntent.createNew) {
@@ -367,18 +365,15 @@ class VaultEnvironment {
     final storedCandidate = stored == null || stored.isEmpty ? null : stored;
     if (storedCandidate != null) {
       final metadata = bundle.buildMetadata(storedCandidate);
-      // Avoid blocking app launch on a restored FloodWait cooldown when the
-      // local SQLCipher index is already populated; remote calls stay gated.
-      if (deferRemoteProbe &&
-          intent == VaultOpenIntent.reopen &&
-          await db.hasAnyNodes()) {
+      // A populated local SQLCipher index opens without a remote probe so a
+      // rate-limited or unreadable channel history never bricks the vault.
+      if (intent == VaultOpenIntent.reopen && await db.hasAnyNodes()) {
         return (chatId: storedCandidate, metadata: metadata);
       }
       final probe = await _probeCandidate(metadata, session);
       if (probe == _CandidateProbe.matchesWithContent ||
           (intent == VaultOpenIntent.reopen &&
-              probe == _CandidateProbe.authenticatesEmpty &&
-              !await db.hasAnySyncedNodes())) {
+              probe == _CandidateProbe.authenticatesEmpty)) {
         return (chatId: storedCandidate, metadata: metadata);
       }
     }
