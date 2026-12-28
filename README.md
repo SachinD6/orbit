@@ -38,7 +38,7 @@
 </p>
 
 > [!NOTE]
-> **What's new in Orbit 0.33.3:** Restores the stable 0.32.0 interface and bundled Telegram sign-in, so official builds go straight to phone number and code without API ID or hash fields. Existing 0.33.2 vaults, files, and queued uploads stay readable through schema, snapshot, and pending-upload compatibility. See the [0.33.3 release notes](docs/RELEASE_NOTES_0.33.3.md).
+> **What's new in Orbit 0.33.4:** Reopens Telegram-backed vaults from the encrypted local library without waiting on a remote channel check, so a slow network, rate limit, or unreadable channel history no longer blocks launch. Keeps bundled Telegram sign-in, the stable 0.32.0 interface, and 0.33.2 vault compatibility. See the [0.33.4 release notes](docs/RELEASE_NOTES_0.33.4.md).
 
 ## Why Orbit
 
@@ -70,7 +70,7 @@
 | **File Details** | **Settings** | **Confirm Dialog** |
 | <img src="docs/img/details.png" width="220" alt="Orbit file details bottom sheet with preview, format, size, and rename"> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/settings-dark.png"><img src="docs/img/settings.png" width="220" alt="Orbit settings screen with grouped OLED cards"></picture> | <img src="docs/img/confirm-dialog.png" width="220" alt="Orbit bottom-anchored confirmation dialog"> |
 
-Screens are captured from Orbit 0.32.0 (unchanged interface in 0.33.3; video player from the unchanged Media3 Android emulator build).
+Screens are captured from Orbit 0.32.0 (unchanged interface in 0.33.4; video player from the unchanged Media3 Android emulator build).
 
 ## Install
 
@@ -79,7 +79,7 @@ Screens are captured from Orbit 0.32.0 (unchanged interface in 0.33.3; video pla
 3. If Android asks, allow installs from your browser or file manager. If Play Protect warns about an unknown app, choose **More details**, then **Install anyway**.
 4. Open Orbit, tap **Sign in with Telegram**, and enter your phone number and code. Then create a new vault or restore an existing one with your 24-word recovery phrase.
 
-**Requirements:** Android 8.0 or newer, a 64-bit phone, and free space for the app and your encrypted cache. Orbit 0.33.3 is ~58 MB. Keep extra copies of anything you cannot afford to lose.
+**Requirements:** Android 8.0 or newer, a 64-bit phone, and free space for the app and your encrypted cache. Orbit 0.33.4 is ~58 MB. Keep extra copies of anything you cannot afford to lose.
 
 ## Before you rely on it
 
