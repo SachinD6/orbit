@@ -77,6 +77,10 @@ class Nodes extends Table {
   /// of scanning every row and calling lower(name).
   TextColumn get ext => text().withDefault(const Constant(''))();
 
+  /// Category index kept for schema v7 compatibility with 0.33 vaults:
+  /// `-1` for folders, or [FileCategory.index] for files.
+  IntColumn get category => integer().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -171,6 +175,11 @@ class Jobs extends Table {
   IntColumn get nextRunAt => integer()();
   IntColumn get createdAt => integer()();
   IntColumn get updatedAt => integer()();
+
+  /// Schema v7 compatibility columns for 0.33 vaults, populated from the
+  /// JSON payload on writes.
+  IntColumn get priority => integer().nullable()();
+  IntColumn get staging => integer().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -532,7 +541,7 @@ class OrbitDatabase extends _$OrbitDatabase {
   }
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -542,6 +551,9 @@ class OrbitDatabase extends _$OrbitDatabase {
             await customStatement(statement);
           }
           for (final statement in _partialIndexStatements) {
+            await customStatement(statement);
+          }
+          for (final statement in _performanceIndexStatements) {
             await customStatement(statement);
           }
         },
@@ -577,6 +589,19 @@ class OrbitDatabase extends _$OrbitDatabase {
             await m.createTable(recentSearchEntries);
             await m.createTable(playbackPositions);
           }
+          if (from < 7) {
+            if (!await _tableHasColumn('nodes', 'category')) {
+              await m.addColumn(nodes, nodes.category);
+            }
+            if (!await _tableHasColumn('jobs', 'priority')) {
+              await m.addColumn(jobs, jobs.priority);
+            }
+            if (!await _tableHasColumn('jobs', 'staging')) {
+              await m.addColumn(jobs, jobs.staging);
+            }
+            await _backfillNodeCategories();
+            await _backfillJobColumns();
+          }
         },
         beforeOpen: (details) async {
           for (final statement in _performanceIndexStatements) {
@@ -584,6 +609,14 @@ class OrbitDatabase extends _$OrbitDatabase {
           }
         },
       );
+
+  Future<bool> _tableHasColumn(String table, String column) async {
+    final rows = await customSelect('PRAGMA table_info($table)').get();
+    for (final row in rows) {
+      if (row.read<String>('name') == column) return true;
+    }
+    return false;
+  }
 
   Future<List<NodeRow>> childrenOf(String? parentId) {
     final filter = parentId == null ? 'parent_id IS NULL' : 'parent_id = ?';
@@ -1868,12 +1901,70 @@ class OrbitDatabase extends _$OrbitDatabase {
   }
 
   /// Persists a transfer job. Its state column holds [JobState.index].
-  Future<void> saveJob(JobRow job) => into(jobs).insertOnConflictUpdate(job);
+  Future<void> saveJob(JobRow job) =>
+      into(jobs).insertOnConflictUpdate(_normalizeJobRow(job));
 
-  Future<void> updateJob(JobRow job) => into(jobs).insertOnConflictUpdate(job);
+  Future<void> updateJob(JobRow job) =>
+      into(jobs).insertOnConflictUpdate(_normalizeJobRow(job));
 
   Future<void> deleteJob(String id) =>
       (delete(jobs)..where((row) => row.id.equals(id))).go();
+
+  Future<void> _backfillNodeCategories() async {
+    await customStatement(
+      'UPDATE nodes SET category = -1 WHERE kind = 0 AND category IS NULL',
+    );
+    Future<void> updateCategory(
+      FileCategory category,
+      Set<String> extensions,
+    ) async {
+      final list = extensions.toList()..sort();
+      final placeholders = List.filled(list.length, '?').join(', ');
+      await customStatement(
+        'UPDATE nodes SET category = ? '
+        'WHERE kind != 0 AND category IS NULL AND ext IN ($placeholders)',
+        [category.index, ...list],
+      );
+    }
+
+    await updateCategory(FileCategory.images, photoExtensions);
+    await updateCategory(FileCategory.videos, videoExtensions);
+    await updateCategory(FileCategory.audio, audioExtensions);
+    await updateCategory(FileCategory.documents, documentExtensions);
+    await customStatement(
+      'UPDATE nodes SET category = ? WHERE kind != 0 AND category IS NULL',
+      [FileCategory.other.index],
+    );
+  }
+
+  Future<void> _backfillJobColumns() async {
+    while (true) {
+      final rows = await customSelect(
+        'SELECT id, payload, priority, staging FROM jobs '
+        'WHERE priority IS NULL OR staging IS NULL '
+        'ORDER BY id ASC LIMIT $_inClauseBatchSize',
+        readsFrom: {jobs},
+      ).get();
+      if (rows.isEmpty) break;
+      await batch((b) {
+        for (final row in rows) {
+          final parsed = _jobColumnsFromPayload(row.read<String>('payload'));
+          b.update(
+            jobs,
+            JobsCompanion(
+              priority: Value(
+                row.readNullable<int>('priority') ?? parsed.priority,
+              ),
+              staging: Value(
+                row.readNullable<int>('staging') ?? parsed.staging,
+              ),
+            ),
+            where: (table) => table.id.equals(row.read<String>('id')),
+          );
+        }
+      });
+    }
+  }
 
   Future<void> _backfillNodeExtensions() async {
     final rows = await select(nodes).get();
@@ -2370,22 +2461,49 @@ class OrbitDatabase extends _$OrbitDatabase {
   }
 }
 
-NodesCompanion _nodeCompanion(OrbitNode node) => NodesCompanion.insert(
-      id: node.id,
-      parentId: Value(node.parentId),
-      name: node.name,
-      kind: node.kind.index,
-      createdPhysical: node.createdClock.physicalMillis,
-      createdCounter: node.createdClock.counter,
-      createdDevice: node.createdClock.deviceId,
-      updatedPhysical: node.updatedClock.physicalMillis,
-      updatedCounter: node.updatedClock.counter,
-      updatedDevice: node.updatedClock.deviceId,
-      deletedPhysical: Value(node.deletedClock?.physicalMillis),
-      deletedCounter: Value(node.deletedClock?.counter),
-      deletedDevice: Value(node.deletedClock?.deviceId),
-      ext: Value(indexedExtensionFor(node.name, node.kind.index)),
-    );
+NodesCompanion _nodeCompanion(OrbitNode node) {
+  final ext = indexedExtensionFor(node.name, node.kind.index);
+  return NodesCompanion.insert(
+    id: node.id,
+    parentId: Value(node.parentId),
+    name: node.name,
+    kind: node.kind.index,
+    createdPhysical: node.createdClock.physicalMillis,
+    createdCounter: node.createdClock.counter,
+    createdDevice: node.createdClock.deviceId,
+    updatedPhysical: node.updatedClock.physicalMillis,
+    updatedCounter: node.updatedClock.counter,
+    updatedDevice: node.updatedClock.deviceId,
+    deletedPhysical: Value(node.deletedClock?.physicalMillis),
+    deletedCounter: Value(node.deletedClock?.counter),
+    deletedDevice: Value(node.deletedClock?.deviceId),
+    ext: Value(ext),
+    category: Value(categoryIndexForNode(ext, node.kind.index)),
+  );
+}
+
+({int priority, int staging}) _jobColumnsFromPayload(String payload) {
+  try {
+    final decoded = jsonDecode(payload);
+    if (decoded is! Map) return (priority: 0, staging: 0);
+    final rawPriority = decoded['priority'];
+    final priority = rawPriority is int ? rawPriority : 0;
+    final rawStaging = decoded['staging'];
+    final staging = rawStaging == true ? 1 : 0;
+    return (priority: priority, staging: staging);
+  } on FormatException {
+    return (priority: 0, staging: 0);
+  }
+}
+
+JobRow _normalizeJobRow(JobRow job) {
+  if (job.priority != null && job.staging != null) return job;
+  final parsed = _jobColumnsFromPayload(job.payload);
+  return job.copyWith(
+    priority: Value(job.priority ?? parsed.priority),
+    staging: Value(job.staging ?? parsed.staging),
+  );
+}
 
 FileVersionsCompanion _versionCompanion(FileVersion version) =>
     FileVersionsCompanion.insert(
@@ -2550,6 +2668,21 @@ const _performanceIndexStatements = <String>[
   'CREATE INDEX IF NOT EXISTS file_versions_node_created_size '
       'ON file_versions (node_id, created_physical DESC, '
       'created_counter DESC, created_device DESC, size)',
+  'CREATE INDEX IF NOT EXISTS nodes_live_kind_cat_updated ON nodes '
+      '(kind, category, updated_physical DESC, updated_counter DESC, '
+      'updated_device DESC, id ASC) WHERE deleted_physical IS NULL',
+  'CREATE INDEX IF NOT EXISTS nodes_live_kind_updated ON nodes '
+      '(kind, updated_physical DESC, updated_counter DESC, '
+      'updated_device DESC, id ASC) WHERE deleted_physical IS NULL',
+  'CREATE INDEX IF NOT EXISTS nodes_deleted_physical ON nodes '
+      '(deleted_physical, id) WHERE deleted_physical IS NOT NULL',
+  'CREATE INDEX IF NOT EXISTS jobs_claim_order ON jobs '
+      '(state, staging, priority DESC, created_at ASC, id ASC)',
+  'CREATE INDEX IF NOT EXISTS file_versions_dedup_hash ON file_versions '
+      "(dedup_hash) WHERE dedup_hash != ''",
+  'CREATE INDEX IF NOT EXISTS parts_remote_file_id ON parts (remote_file_id)',
+  'CREATE INDEX IF NOT EXISTS bundle_entries_bundle_id ON bundle_entries '
+      '(bundle_id)',
 ];
 
 final _databaseKeyHexPattern = RegExp(r'^[0-9a-f]+$');

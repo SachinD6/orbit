@@ -539,6 +539,7 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
     PartHeader header,
     Map<String, dynamic> message,
   ) {
+    if (message['sending_state'] != null) return null;
     final document = tdlibMessageDocument(message);
     final remote = tdlibAsMap(document?['remote']);
     final remoteId = tdlibAsString(remote?['id']);

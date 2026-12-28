@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_models/models.dart';
 import 'package:orbit/db/database.dart';
@@ -472,6 +473,9 @@ void main() {
       updatedAt: 10,
     );
     await db.saveJob(row);
-    expect(await db.jobById('job-1'), row);
+    expect(
+      await db.jobById('job-1'),
+      row.copyWith(priority: const Value(0), staging: const Value(0)),
+    );
   });
 }

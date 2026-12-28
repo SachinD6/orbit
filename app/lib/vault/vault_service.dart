@@ -31,6 +31,11 @@ export 'thumbnail_generator.dart' show maxThumbnailSourceBytes;
 const int importBlockSize = 256 * 1024;
 const int importPartBlockCount = 16;
 
+/// 0.33 stored locally staged pending uploads with this part placeholder.
+const String pendingUploadChatId = 'pending_upload';
+const String localStagedRemotePrefix = 'local-staged:';
+final RegExp _stagedJobIdPattern = RegExp(r'^[0-9a-f]{32}$');
+
 /// The demo imports the whole file into memory, so it caps the size.
 const int maxImportBytes = 32 * 1024 * 1024;
 const String _pendingSnapshotSettingKey = 'vault.pending_snapshot';
@@ -341,6 +346,7 @@ class VaultService {
     ParityCollection? parity,
     File? stagedPlaintext,
     bool deferSnapshot = false,
+    bool expectExistingNode = false,
   }) async {
     final fileName = _checkedName(name);
     final nodeId = version.nodeId;
@@ -357,15 +363,30 @@ class VaultService {
       await parity?.discard();
       rethrow;
     }
-    final node = OrbitNode(
-      id: nodeId,
-      parentId: parentId,
-      name: fileName,
-      kind: NodeKind.fileNode,
-      createdClock: clock,
-      updatedClock: clock,
-    );
-    await _db.saveNodeAndVersion(node, version, parts);
+    var opName = fileName;
+    var opParentId = parentId;
+    var skippedPurged = false;
+    await _db.transaction(() async {
+      final existing = await _db.nodeById(nodeId);
+      if (existing != null) {
+        opName = existing.name;
+        opParentId = existing.parentId;
+        await _db.saveVersion(version, parts);
+      } else if (expectExistingNode) {
+        skippedPurged = true;
+      } else {
+        final node = OrbitNode(
+          id: nodeId,
+          parentId: parentId,
+          name: fileName,
+          kind: NodeKind.fileNode,
+          createdClock: clock,
+          updatedClock: clock,
+        );
+        await _db.saveNodeAndVersion(node, version, parts);
+      }
+    });
+    if (skippedPurged) return nodeId;
     final cache = _thumbnailCache;
     if (stagedPlaintext != null &&
         cache != null &&
@@ -378,8 +399,13 @@ class VaultService {
         );
         if (thumb != null &&
             (_thumbnailGenerations[nodeId] ?? 0) == thumbGeneration) {
+          final saved = await _db.nodeById(nodeId);
+          final thumbKind = saved?.kind ?? NodeKind.fileNode.index;
+          final thumbName = saved?.name ?? opName;
+          final thumbPhysical = saved?.updatedPhysical ?? clock.physicalMillis;
+          final thumbCounter = saved?.updatedCounter ?? clock.counter;
           final fingerprint =
-              '${node.kind.index}:${node.name}:${node.updatedClock.physicalMillis}:${node.updatedClock.counter}';
+              '$thumbKind:$thumbName:$thumbPhysical:$thumbCounter';
           await cache.put(
             nodeId,
             thumb.jpegBytes,
@@ -396,8 +422,8 @@ class VaultService {
       clock,
       OpKind.putVersion,
       nodeId: nodeId,
-      name: fileName,
-      parentId: parentId,
+      name: opName,
+      parentId: opParentId,
       versionId: version.id,
     );
     if (deferSnapshot) {
@@ -1369,6 +1395,48 @@ class VaultService {
     }
   }
 
+  /// Removes a locally staged pending upload left by 0.33 without touching a
+  /// node that already has a synced version.
+  Future<void> removeLocalStagedNode(String nodeId) async {
+    final versions = (await _db.allVersionsWithParts())
+        .where((entry) => entry.version.nodeId == nodeId)
+        .toList();
+    if (versions.isEmpty) return;
+    if (versions.any((entry) => !_isPendingUploadParts(entry.parts))) return;
+    await _db.transaction(() async {
+      for (final entry in versions) {
+        await (_db.delete(_db.parts)
+              ..where((row) => row.versionId.equals(entry.version.id)))
+            .go();
+        await (_db.delete(_db.parityShards)
+              ..where((row) => row.versionId.equals(entry.version.id)))
+            .go();
+        await (_db.delete(_db.paritySets)
+              ..where((row) => row.versionId.equals(entry.version.id)))
+            .go();
+        await (_db.delete(_db.fileVersions)
+              ..where((row) => row.id.equals(entry.version.id)))
+            .go();
+      }
+      await (_db.delete(_db.favorites)
+            ..where((row) => row.nodeId.equals(nodeId)))
+          .go();
+      await (_db.delete(_db.hiddenNodes)
+            ..where((row) => row.nodeId.equals(nodeId)))
+          .go();
+      await (_db.delete(_db.playbackPositions)
+            ..where((row) => row.nodeId.equals(nodeId)))
+          .go();
+      await (_db.delete(_db.nodeOcr)..where((row) => row.nodeId.equals(nodeId)))
+          .go();
+      await (_db.delete(_db.nodeTags)
+            ..where((row) => row.nodeId.equals(nodeId)))
+          .go();
+      await _db.deleteNode(nodeId);
+    });
+    await _deleteThumbnail(nodeId);
+  }
+
   /// Bundle versions whose every member version is being purged. A bundle
   /// with a surviving entry stays, with its parts.
   Future<List<VersionWithParts>> _dyingBundlesFor(
@@ -1412,20 +1480,15 @@ class VaultService {
     try {
       await server.start();
       final bundled = await _bundledSourceFor(entry.version);
-      server.registerVersion(
-        entry.version,
-        bundled ??
-            GatewayBlockSource(
-              parts: entry.parts,
-              version: entry.version,
-              fileKey: unwrapFileKey(
-                _session.filewrapKey,
-                entry.version.wrappedFileKey,
-              ),
-              gateway: _gateway,
-              decryptRun: _decryptCipherRun,
+      final source = bundled ??
+          _sourceForEntry(
+            entry,
+            unwrapFileKey(
+              _session.filewrapKey,
+              entry.version.wrappedFileKey,
             ),
-      );
+          );
+      server.registerVersion(entry.version, source);
       final versionId = entry.version.id;
       return MediaStreamHandle(
         url: server.streamUrl(versionId),
@@ -1554,11 +1617,69 @@ class VaultService {
       _session.filewrapKey,
       entry.version.wrappedFileKey,
     );
+    if (_isPendingUploadParts(entry.parts)) {
+      return _sourceForEntry(entry, fileKey)
+          .readPlaintextRange(0, entry.version.size);
+    }
     return reassemble(
       parts: entry.parts,
       version: entry.version,
       fileKey: fileKey,
       gateway: _gateway,
+    );
+  }
+
+  bool _isPendingUploadParts(List<PartRef> parts) =>
+      parts.length == 1 &&
+      parts.single.chatId == pendingUploadChatId &&
+      parts.single.remoteFileId.startsWith(localStagedRemotePrefix);
+
+  File _stagedEncryptedFile(PartRef part) {
+    final jobId = part.remoteFileId.substring(localStagedRemotePrefix.length);
+    final root = _vaultRoot;
+    if (!_stagedJobIdPattern.hasMatch(jobId) || root == null) {
+      throw const VaultServiceException('Staged local file is unavailable.');
+    }
+    return File(p.join(root.path, 'staging', '$jobId.enc'));
+  }
+
+  BlockSource _sourceForEntry(
+    VersionWithParts entry,
+    List<int> fileKey,
+  ) {
+    if (!_isPendingUploadParts(entry.parts)) {
+      return GatewayBlockSource(
+        parts: entry.parts,
+        version: entry.version,
+        fileKey: fileKey,
+        gateway: _gateway,
+        decryptRun: _decryptCipherRun,
+      );
+    }
+    final nodeId = entry.version.nodeId;
+    return _StagedEncryptedFileBlockSource(
+      file: _stagedEncryptedFile(entry.parts.single),
+      version: entry.version,
+      fileKey: fileKey,
+      decryptRun: _decryptCipherRun,
+      resolveFallbackSource: () async {
+        final current = await _currentVersion(nodeId);
+        if (current == null || _isPendingUploadParts(current.parts)) {
+          return null;
+        }
+        final bundled = await _bundledSourceFor(current.version);
+        if (bundled != null) return bundled;
+        return GatewayBlockSource(
+          parts: current.parts,
+          version: current.version,
+          fileKey: unwrapFileKey(
+            _session.filewrapKey,
+            current.version.wrappedFileKey,
+          ),
+          gateway: _gateway,
+          decryptRun: _decryptCipherRun,
+        );
+      },
     );
   }
 
@@ -1722,13 +1843,7 @@ class VaultService {
       _session.filewrapKey,
       entry.version.wrappedFileKey,
     );
-    final source = GatewayBlockSource(
-      parts: entry.parts,
-      version: entry.version,
-      fileKey: fileKey,
-      gateway: _gateway,
-      cacheBlocks: 1,
-    );
+    final source = _sourceForEntry(entry, fileKey);
     for (var index = 0; index < entry.version.totalBlocks; index++) {
       final cipher = await source.readCipherBlock(index);
       final plain = decryptBlock(
@@ -1998,10 +2113,32 @@ class VaultService {
   Future<void> _saveSnapshotUnlocked() async {
     await _ensureAppliedOpIdsLoaded();
     final opCount = await _opCount();
+    final allNodes = await _db.allNodes();
+    final allVersions = await _db.allVersionsWithParts();
+    final pendingNodeIds = <String>{};
+    final syncedNodeIds = <String>{};
+    final syncedVersions = <VersionWithParts>[];
+    for (final entry in allVersions) {
+      if (_isPendingUploadParts(entry.parts)) {
+        pendingNodeIds.add(entry.version.nodeId);
+      } else {
+        syncedNodeIds.add(entry.version.nodeId);
+        syncedVersions.add(entry);
+      }
+    }
+    pendingNodeIds.removeAll(syncedNodeIds);
+    final syncedNodes = pendingNodeIds.isEmpty
+        ? allNodes
+        : [
+            for (final node in allNodes)
+              if (!(node.kind == NodeKind.fileNode &&
+                  pendingNodeIds.contains(node.id)))
+                node,
+          ];
     await _sync.saveSnapshot(
       VaultSnapshot(
-        nodes: await _db.allNodes(),
-        versions: await _db.allVersionsWithParts(),
+        nodes: syncedNodes,
+        versions: syncedVersions,
         opCount: opCount,
         bundles: await _db.allBundles(),
         entries: await _db.allBundleEntries(),
@@ -2188,6 +2325,14 @@ class VaultService {
     List<_PendingOp> ops,
     List<(String, String)> parityCopies,
   ) async {
+    if (source.kind == NodeKind.fileNode) {
+      final current = await _db.currentVersionWithParts(source.id);
+      if (current != null && _isPendingUploadParts(current.parts)) {
+        throw const VaultServiceException(
+          'Wait for this file to finish uploading before copying it.',
+        );
+      }
+    }
     final newId = _randomHex(16);
     await _db.saveNode(
       OrbitNode(
@@ -2401,6 +2546,264 @@ class VaultService {
   Uint8List _randomBytes(int count) => Uint8List.fromList(
         [for (var i = 0; i < count; i++) _random.nextInt(256)],
       );
+}
+
+/// Reads a 0.33 locally staged encrypted upload (`<jobId>.enc`) while its
+/// upload is still pending, falling back to the synced version once present.
+class _StagedEncryptedFileBlockSource implements BlockSource {
+  _StagedEncryptedFileBlockSource({
+    required File file,
+    required this.version,
+    required List<int> fileKey,
+    int cacheBlocks = 64,
+    BlockRunDecryptor? decryptRun,
+    Future<BlockSource?> Function()? resolveFallbackSource,
+  })  : _file = file,
+        _fileKey = Uint8List.fromList(fileKey),
+        _cacheBlocks = cacheBlocks < 1 ? 1 : cacheBlocks,
+        _decryptRun = decryptRun,
+        _resolveFallbackSource = resolveFallbackSource;
+
+  final File _file;
+  final FileVersion version;
+  final Uint8List _fileKey;
+  final int _cacheBlocks;
+  final BlockRunDecryptor? _decryptRun;
+  final Future<BlockSource?> Function()? _resolveFallbackSource;
+  BlockSource? _fallback;
+  Future<BlockSource?>? _fallbackFuture;
+  final Map<int, Uint8List> _plaintextCache = <int, Uint8List>{};
+
+  Future<BlockSource?> _resolveFallbackOnce() {
+    final existing = _fallbackFuture;
+    if (existing != null) return existing;
+    final resolver = _resolveFallbackSource;
+    if (resolver == null) return Future<BlockSource?>.value(null);
+    final future = resolver().then((source) {
+      _fallback = source;
+      return source;
+    });
+    _fallbackFuture = future;
+    return future;
+  }
+
+  @override
+  int get plainSize => version.size;
+
+  int get _cipherSize =>
+      version.size + version.totalBlocks * cipherBlockOverhead;
+
+  int get _cipherStride => version.blockSize + cipherBlockOverhead;
+
+  int _cipherOffset(int blockIndex) => blockIndex * _cipherStride;
+
+  int _cipherBlockLength(int blockIndex) {
+    final plainStart = blockIndex * version.blockSize;
+    final remaining = version.size - plainStart;
+    final plainLength = version.size == 0
+        ? 0
+        : (remaining < version.blockSize ? remaining : version.blockSize);
+    return plainLength + cipherBlockOverhead;
+  }
+
+  @override
+  Future<Uint8List> readCipherBlock(int blockIndex) {
+    final fallback = _fallback;
+    if (fallback != null) return fallback.readCipherBlock(blockIndex);
+    if (blockIndex < 0 || blockIndex >= version.totalBlocks) {
+      throw RangeError.range(
+        blockIndex,
+        0,
+        version.totalBlocks - 1,
+        'blockIndex',
+      );
+    }
+    return fetchCipherRange(
+      _cipherOffset(blockIndex),
+      _cipherBlockLength(blockIndex),
+    );
+  }
+
+  Future<Uint8List> _readLocalCipherRange(int offset, int length) async {
+    final raf = await _file.open();
+    try {
+      await raf.setPosition(offset);
+      final bytes = await raf.read(length);
+      if (bytes.length != length) {
+        throw GatewayFailure(
+          'short local cipher read: ${bytes.length} of $length bytes',
+        );
+      }
+      return bytes;
+    } finally {
+      await raf.close();
+    }
+  }
+
+  @override
+  Future<Uint8List> fetchCipherRange(int offset, int length) async {
+    final existingFallback = _fallback;
+    if (existingFallback != null) {
+      return existingFallback.fetchCipherRange(offset, length);
+    }
+    if (offset < 0) throw RangeError.value(offset, 'offset');
+    if (length < 0) throw RangeError.value(length, 'length');
+    if (offset + length > _cipherSize) {
+      throw RangeError('cipher range out of bounds');
+    }
+    if (length == 0) return Uint8List(0);
+    try {
+      return await _readLocalCipherRange(offset, length);
+    } on FileSystemException {
+      final fallback = await _resolveFallbackOnce();
+      if (fallback == null) rethrow;
+      return fallback.fetchCipherRange(offset, length);
+    }
+  }
+
+  void _cachePut(int blockIndex, Uint8List plain) {
+    _plaintextCache.remove(blockIndex);
+    _plaintextCache[blockIndex] = plain;
+    while (_plaintextCache.length > _cacheBlocks) {
+      _plaintextCache.remove(_plaintextCache.keys.first);
+    }
+  }
+
+  Uint8List? _cacheGet(int blockIndex) {
+    final value = _plaintextCache.remove(blockIndex);
+    if (value == null) return null;
+    _plaintextCache[blockIndex] = value;
+    return value;
+  }
+
+  Future<Map<int, Uint8List>> _fetchAndDecryptRun(
+    int firstIndex,
+    int lastIndex,
+  ) async {
+    final cipherStart = _cipherOffset(firstIndex);
+    final cipherEnd = _cipherOffset(lastIndex) + _cipherBlockLength(lastIndex);
+    final cipher =
+        await _readLocalCipherRange(cipherStart, cipherEnd - cipherStart);
+    final result = <int, Uint8List>{};
+    final decryptRun = _decryptRun;
+    if (decryptRun != null) {
+      final plains = await decryptRun(
+        fileKey: _fileKey,
+        firstIndex: firstIndex,
+        totalBlocks: version.totalBlocks,
+        blockSize: version.blockSize,
+        plainSize: version.size,
+        cipherRun: cipher,
+      );
+      final expected = lastIndex - firstIndex + 1;
+      for (var i = 0; i < expected; i++) {
+        final index = firstIndex + i;
+        _cachePut(index, plains[i]);
+        result[index] = plains[i];
+      }
+      return result;
+    }
+    var offset = 0;
+    for (var index = firstIndex; index <= lastIndex; index++) {
+      final blockLen = _cipherBlockLength(index);
+      final plain = decryptBlock(
+        _fileKey,
+        index,
+        version.totalBlocks,
+        Uint8List.sublistView(cipher, offset, offset + blockLen),
+      );
+      offset += blockLen;
+      _cachePut(index, plain);
+      result[index] = plain;
+    }
+    return result;
+  }
+
+  @override
+  Future<void> prefetchRange(int start, int length) async {
+    final fallback = _fallback;
+    if (fallback != null) {
+      await fallback.prefetchRange(start, length);
+      return;
+    }
+    if (start < 0 ||
+        length <= 0 ||
+        version.size == 0 ||
+        start >= version.size) {
+      return;
+    }
+    try {
+      await readPlaintextRange(start, min(length, version.size - start));
+    } on Object {
+      // Prefetch is best effort.
+    }
+  }
+
+  @override
+  Future<Uint8List> readPlaintextRange(int start, int length) async {
+    final existingFallback = _fallback;
+    if (existingFallback != null) {
+      return existingFallback.readPlaintextRange(start, length);
+    }
+    if (start < 0) throw ArgumentError.value(start, 'start');
+    if (length < 0) throw ArgumentError.value(length, 'length');
+    if (start > version.size) {
+      throw RangeError.range(start, 0, version.size, 'start');
+    }
+    if (length == 0 || version.size == 0) return Uint8List(0);
+    final end = min(start + length, version.size);
+    final indices = blockIndicesOverlapping(
+      start,
+      end - start,
+      version.blockSize,
+      version.size,
+    );
+    if (indices.isEmpty) return Uint8List(0);
+    final out = Uint8List(end - start);
+    try {
+      for (var groupStart = 0;
+          groupStart < indices.length;
+          groupStart += _cacheBlocks) {
+        final groupEnd = min(groupStart + _cacheBlocks, indices.length);
+        final ready = <int, Uint8List>{};
+        final missing = <int>[];
+        for (var pos = groupStart; pos < groupEnd; pos++) {
+          final index = indices[pos];
+          final cached = _cacheGet(index);
+          if (cached != null) {
+            ready[index] = cached;
+          } else {
+            missing.add(index);
+          }
+        }
+        var pos = 0;
+        while (pos < missing.length) {
+          final first = missing[pos];
+          var last = first;
+          while (pos + 1 < missing.length && missing[pos + 1] == last + 1) {
+            pos++;
+            last = missing[pos];
+          }
+          ready.addAll(await _fetchAndDecryptRun(first, last));
+          pos++;
+        }
+        for (var idxPos = groupStart; idxPos < groupEnd; idxPos++) {
+          final index = indices[idxPos];
+          final plain = ready[index]!;
+          final blockStart = index * version.blockSize;
+          final from = max(start, blockStart);
+          final to = min(end, blockStart + plain.length);
+          if (to <= from) continue;
+          out.setRange(from - start, to - start, plain, from - blockStart);
+        }
+      }
+      return out;
+    } on FileSystemException {
+      final fallback = await _resolveFallbackOnce();
+      if (fallback == null) rethrow;
+      return fallback.readPlaintextRange(start, length);
+    }
+  }
 }
 
 class _PendingOp {
