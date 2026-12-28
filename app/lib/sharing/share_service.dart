@@ -18,40 +18,18 @@ const Map<String, String> _mimeTypesByExtension = {
   'svg': 'image/svg+xml',
   'mp4': 'video/mp4',
   'm4v': 'video/mp4',
-  'f4v': 'video/mp4',
   'mov': 'video/quicktime',
-  'qt': 'video/quicktime',
   'webm': 'video/webm',
   'mkv': 'video/x-matroska',
-  'mk3d': 'video/x-matroska',
   'avi': 'video/x-msvideo',
-  'divx': 'video/x-msvideo',
-  'wmv': 'video/x-ms-wmv',
-  'asf': 'video/x-ms-asf',
   '3gp': 'video/3gpp',
-  '3g2': 'video/3gpp2',
-  'ts': 'video/mp2t',
-  'm2ts': 'video/mp2t',
-  'mts': 'video/mp2t',
-  'flv': 'video/x-flv',
-  'mpg': 'video/mpeg',
-  'mpeg': 'video/mpeg',
-  'm2v': 'video/mpeg',
-  'vob': 'video/mpeg',
-  'ogv': 'video/ogg',
-  'mka': 'audio/x-matroska',
   'mp3': 'audio/mpeg',
   'm4a': 'audio/mp4',
-  'm4b': 'audio/mp4',
   'wav': 'audio/wav',
-  'wave': 'audio/wav',
   'ogg': 'audio/ogg',
-  'oga': 'audio/ogg',
   'flac': 'audio/flac',
   'aac': 'audio/aac',
-  'opus': 'audio/ogg',
-  'amr': 'audio/amr',
-  'awb': 'audio/amr-wb',
+  'opus': 'audio/opus',
   'pdf': 'application/pdf',
   'doc': 'application/msword',
   'docx':
@@ -88,7 +66,7 @@ String mimeTypeForName(String name) {
   final normalized = name.replaceAll('\\', '/');
   final base = normalized.substring(normalized.lastIndexOf('/') + 1);
   final dot = base.lastIndexOf('.');
-  if (dot <= 0 || dot == base.length - 1) return _fallbackMimeType;
+  if (dot < 0 || dot == base.length - 1) return _fallbackMimeType;
   final extension = base.substring(dot + 1).toLowerCase();
   return _mimeTypesByExtension[extension] ?? _fallbackMimeType;
 }
@@ -193,7 +171,6 @@ class ShareService {
     try {
       final result = await _channel.invokeMethod<bool>('openFile', {
         'path': file.path,
-        'mimeType': file.mimeType,
       });
       return result ?? false;
     } on MissingPluginException {

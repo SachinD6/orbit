@@ -27,14 +27,12 @@ import 'security/app_lock_service.dart';
 import 'security/app_lock_store.dart';
 import 'security/lock_screen.dart';
 import 'tdlib_spike/tdlib_ffi.dart';
-import 'telegram_gateway/bundled_telegram_credentials.dart';
 import 'telegram_gateway/gateway.dart';
 import 'telegram_gateway/metadata_gateway_tdlib.dart';
 import 'telegram_gateway/tdlib_auth.dart';
 import 'telegram_gateway/tdlib_gateway.dart';
 import 'telegram_gateway/tdlib_isolate_transport.dart';
 import 'telegram_gateway/tdlib_transport.dart';
-import 'transfers/adaptive_scheduler.dart';
 import 'transfers/foreground_service.dart';
 import 'transfers/transfer_queue.dart';
 import 'ui/components.dart';
@@ -134,26 +132,6 @@ final telegramTransportFactoryProvider =
 
 final telegramEnvironmentOpenerProvider = Provider<TelegramEnvironmentOpener>(
   (ref) => buildTelegramEnvironment,
-);
-
-/// Shared per-vault rate limiter when connected to Telegram; null for local vaults.
-final telegramRateLimiterProvider =
-    Provider<AdaptiveUploadScheduler?>((ref) => null);
-
-/// Build-time bundled Telegram credentials (used only to detect existing
-/// shared-key sessions so Settings can offer a guided switch to a personal key).
-final bundledTelegramCredentialsProvider = Provider<TelegramAppCredentials?>(
-  (ref) => bundledTelegramCredentials(),
-);
-
-typedef VaultSwitchTelegramKey = Future<void> Function(
-  TelegramSignInResult result, {
-  Directory? stagedTdlibDir,
-});
-
-final vaultSwitchTelegramKeyProvider = Provider<VaultSwitchTelegramKey>(
-  (ref) =>
-      throw StateError('vaultSwitchTelegramKeyProvider must be overridden'),
 );
 
 typedef VaultReopen = Future<void> Function();
@@ -363,7 +341,6 @@ final transferQueueProvider = Provider<TransferQueue>((ref) {
   final gate = PlatformBackupGate(ref.watch(backupRulesStoreProvider));
   unawaited(gate.start());
   final picker = ref.watch(orbitPickerProvider);
-  final rateLimiter = ref.watch(telegramRateLimiterProvider);
   final queue = TransferQueue(
     db: ref.watch(databaseProvider),
     vault: ref.watch(vaultServiceProvider),
@@ -375,9 +352,6 @@ final transferQueueProvider = Provider<TransferQueue>((ref) {
     uriStage: picker.stage,
     uriCancel: picker.cancelStage,
     uriRelease: picker.release,
-    localFirstIngest: true,
-    scheduler: rateLimiter,
-    maxConcurrentJobs: rateLimiter != null ? 2 : 4,
   );
   unawaited(queue.start());
   final foregroundService = TransferForegroundService();
@@ -392,10 +366,6 @@ final transferQueueProvider = Provider<TransferQueue>((ref) {
 
 final transferJobsProvider = StreamProvider<List<JobRow>>(
   (ref) => ref.watch(transferQueueProvider).watchJobs(),
-);
-
-final transferRateLimitProvider = StreamProvider<UploadRateLimitState>(
-  (ref) => ref.watch(transferQueueProvider).watchRateLimit(),
 );
 
 final selectedTabProvider = StateProvider<int>((ref) => 0);
@@ -497,8 +467,6 @@ Future<void> revealFolder(WidgetRef ref, String folderId) async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  PaintingBinding.instance.imageCache.maximumSize = 300;
-  PaintingBinding.instance.imageCache.maximumSizeBytes = 64 * 1024 * 1024;
   runApp(
     OrbitRoot(
       secretStore: SecureStorageSecretStore(),
@@ -1015,18 +983,7 @@ Future<TelegramGatewayBundle> buildTelegramEnvironment({
   final openedAuth = auth;
   final openedRouter = router;
   final openedSession = isolateSession;
-  final rateLimiter = AdaptiveUploadScheduler(
-    maxFastConcurrency: 2,
-    maxHeavyConcurrency: 1,
-    baselineCommitSpacing: const Duration(milliseconds: 1500),
-    baselineJitterMinMs: 200,
-    baselineJitterMaxMs: 500,
-    floodCommitSpacing: const Duration(milliseconds: 3100),
-    hardPauseFloodSeconds: 3600,
-    hardPauseConsecutiveFloods: 5,
-  );
   Future<void> closeAll() async {
-    rateLimiter.dispose();
     await subscription?.cancel();
     await openedRouter.close();
     await openedAuth.dispose();
@@ -1040,7 +997,6 @@ Future<TelegramGatewayBundle> buildTelegramEnvironment({
     tempDirectory: tempDirectory,
     blockInfoFor: _telegramBlockInfoFor,
     vaultChatId: chatId,
-    rateLimiter: rateLimiter,
   );
   final parityGateway = TdlibGateway(
     router: openedRouter,
@@ -1049,7 +1005,6 @@ Future<TelegramGatewayBundle> buildTelegramEnvironment({
     tempDirectory: tempDirectory,
     blockInfoFor: _telegramBlockInfoFor,
     channelTitle: orbitParityChannelTitle,
-    rateLimiter: rateLimiter,
   );
   return TelegramGatewayBundle(
     gateway: gateway,
@@ -1058,9 +1013,7 @@ Future<TelegramGatewayBundle> buildTelegramEnvironment({
       router: openedRouter,
       vaultChatId: resolvedChatId,
       tempDirectory: tempDirectory,
-      rateLimiter: rateLimiter,
     ),
-    rateLimiter: rateLimiter,
     onClose: closeAll,
   );
 }
@@ -1232,7 +1185,7 @@ class _BootstrapState extends State<Bootstrap> {
     }
   }
 
-  Future<bool> _open(VaultSession session, int generation) async {
+  Future<void> _open(VaultSession session, int generation) async {
     try {
       final opener = widget.openEnvironment;
       final environment = opener == null
@@ -1247,17 +1200,15 @@ class _BootstrapState extends State<Bootstrap> {
           : await opener(widget.supportDirectory, session, _openIntent);
       if (!mounted || generation != _generation) {
         await environment.close();
-        return false;
+        return;
       }
       final previous = _environment;
       _environment = environment;
       _setState(BootstrapReady(environment));
       if (previous != null) await previous.close();
-      return true;
     } on Object catch (error) {
-      if (!mounted || generation != _generation) return false;
+      if (!mounted || generation != _generation) return;
       _setState(BootstrapFailure(_failureMessage(error)));
-      return false;
     }
   }
 
@@ -1286,126 +1237,6 @@ class _BootstrapState extends State<Bootstrap> {
     }
     if (!mounted || generation != _generation) return;
     await _open(session, generation);
-  }
-
-  Future<void> _switchTelegramKey(
-    TelegramSignInResult result, {
-    Directory? stagedTdlibDir,
-  }) async {
-    final session = _session;
-    if (session == null) return;
-    final generation = ++_generation;
-    _openIntent = VaultOpenIntent.reopen;
-    final previous = _environment;
-    _environment = null;
-    _setState(const BootstrapLoading());
-    if (previous != null) {
-      try {
-        await previous.close();
-      } on Object {
-        // Closing the old environment must not block switching credentials.
-      }
-    }
-    final liveDir = Directory(
-      p.join(widget.supportDirectory.path, 'orbit', 'telegram-tdlib'),
-    );
-    final backupDir = Directory(
-      p.join(widget.supportDirectory.path, 'orbit', 'telegram-tdlib.bak'),
-    );
-    final previousCredentials = await _credentialStore.readCredentials();
-    final previousBackend = await _credentialStore.readBackend();
-    var swapped = false;
-    var backedUp = false;
-    var credentialsSaved = false;
-
-    Future<void> rollback() async {
-      if (swapped && liveDir.existsSync()) {
-        try {
-          liveDir.deleteSync(recursive: true);
-        } on Object {
-          // Best-effort rollback cleanup.
-        }
-      }
-      if (backedUp && backupDir.existsSync() && !liveDir.existsSync()) {
-        try {
-          backupDir.renameSync(liveDir.path);
-        } on Object {
-          // Best-effort rollback restore.
-        }
-      }
-      if (credentialsSaved) {
-        try {
-          if (previousCredentials != null) {
-            await _credentialStore.saveCredentials(
-              apiId: previousCredentials.apiId,
-              apiHash: previousCredentials.apiHash,
-              backend: previousBackend,
-            );
-          } else {
-            await _credentialStore.deleteValue(telegramApiIdStorageKey);
-            await _credentialStore.deleteValue(telegramApiHashStorageKey);
-            if (previousBackend != null) {
-              await _credentialStore.saveBackend(previousBackend);
-            }
-          }
-        } on Object {
-          // Best-effort credential rollback.
-        }
-      }
-      if (mounted && generation == _generation) {
-        await _open(session, generation);
-      }
-    }
-
-    try {
-      if (stagedTdlibDir != null && stagedTdlibDir.existsSync()) {
-        if (backupDir.existsSync()) backupDir.deleteSync(recursive: true);
-        if (liveDir.existsSync()) {
-          liveDir.renameSync(backupDir.path);
-          backedUp = true;
-        }
-        stagedTdlibDir.renameSync(liveDir.path);
-        swapped = true;
-      }
-      // Preserve chatId, parityChatId, and tdlibDatabaseKey so the existing
-      // Orbit Vault channel and files reconnect untouched.
-      credentialsSaved = true;
-      await _credentialStore.saveCredentials(
-        apiId: result.apiId,
-        apiHash: result.apiHash,
-        backend: vaultBackendTelegram,
-      );
-      if (!mounted || generation != _generation) {
-        await rollback();
-        return;
-      }
-      final opened = await _open(session, generation);
-      if (!opened) {
-        final openError = _state is BootstrapFailure
-            ? (_state as BootstrapFailure).message
-            : 'Could not open the existing vault with the new Telegram session.';
-        await rollback();
-        throw StateError(openError);
-      }
-    } on Object {
-      if (!swapped && !credentialsSaved) {
-        if (mounted && generation == _generation) {
-          await _open(session, generation);
-        }
-      } else {
-        await rollback();
-      }
-      rethrow;
-    }
-    // Clean up the backup strictly after the replacement session is live so a
-    // cleanup failure never rolls back an already-open vault.
-    if (backedUp && backupDir.existsSync()) {
-      try {
-        backupDir.deleteSync(recursive: true);
-      } on Object {
-        // Best-effort cleanup; a leftover backup can be cleared later.
-      }
-    }
   }
 
   Future<void> _handleVaultCreated(
@@ -1493,9 +1324,6 @@ class _BootstrapState extends State<Bootstrap> {
             widget.openTelegramEnvironment ?? buildTelegramEnvironment,
           ),
           vaultReopenProvider.overrideWithValue(_reopenVault),
-          vaultSwitchTelegramKeyProvider.overrideWithValue(_switchTelegramKey),
-          telegramRateLimiterProvider
-              .overrideWithValue(environment.rateLimiter),
           telegramGatewayProvider.overrideWithValue(environment.gateway),
           if (environment.parityGateway != null)
             parityGatewayProvider.overrideWithValue(environment.parityGateway),

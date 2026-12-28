@@ -29,7 +29,6 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -48,7 +47,6 @@ internal fun orbitStreamMediaSourceFactory(): DefaultMediaSourceFactory {
         .setReadTimeoutMs(120_000)
         .setAllowCrossProtocolRedirects(false)
     return DefaultMediaSourceFactory(httpFactory)
-        .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(5))
 }
 
 @OptIn(UnstableApi::class)

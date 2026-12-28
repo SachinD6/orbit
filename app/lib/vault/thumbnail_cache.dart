@@ -7,7 +7,6 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import '../core_crypto/block_cipher.dart';
-import '../core_crypto/crypto_worker.dart';
 import '../core_models/file_kinds.dart';
 
 /// Raster image names that get a decoded thumbnail.
@@ -19,18 +18,10 @@ bool isThumbnailImageName(String name) =>
 /// One decrypted thumbnail. [color] is three RGB bytes used as the
 /// placeholder behind the image while it decodes.
 class ThumbnailEntry {
-  ThumbnailEntry({
-    required this.color,
-    required this.jpegBytes,
-    this.isFallback = false,
-  });
+  ThumbnailEntry({required this.color, required this.jpegBytes});
 
   final List<int> color;
   final Uint8List jpegBytes;
-
-  /// True when this entry is a synthetic fallback cover generated after a
-  /// transient failure or size cap rather than a real decoded thumbnail.
-  final bool isFallback;
   double? _aspectRatio;
 
   List<int> get averageColorRgb => color;
@@ -105,16 +96,9 @@ double? jpegAspectRatio(Uint8List bytes) {
 /// work is synchronous like LocalGateway, because widget tests drive the
 /// library without a real event loop and thumbnails are only a few KiB.
 class ThumbnailCache {
-  ThumbnailCache(
-    this.root,
-    List<int> cacheKey, {
-    BlockCipher? cipher,
-    CryptoWorker? worker,
-    bool useWorkerPool = false,
-  })  : _key = Uint8List.fromList(cacheKey),
-        _cipher = cipher,
-        _worker = worker,
-        _useWorkerPool = useWorkerPool {
+  ThumbnailCache(this.root, List<int> cacheKey, {BlockCipher? cipher})
+      : _key = Uint8List.fromList(cacheKey),
+        _cipher = cipher {
     if (cacheKey.length != 32) {
       throw ArgumentError.value(
           cacheKey.length, 'cacheKey', 'must be 32 bytes');
@@ -124,8 +108,6 @@ class ThumbnailCache {
   final Directory root;
   final Uint8List _key;
   final BlockCipher? _cipher;
-  final CryptoWorker? _worker;
-  final bool _useWorkerPool;
   final Random _random = Random.secure();
 
   // Decoded-entry LRU. Reusing the same ThumbnailEntry keeps the jpegBytes
@@ -147,21 +129,10 @@ class ThumbnailCache {
 
   BlockCipher get _blockCipher => _cipher ?? defaultBlockCipher;
 
-  /// Sharded thumbnail file path: `<root>/cache/thumbs/<id[0..2]>/<id>.thumb`.
-  File shardedFileFor(String nodeId) {
-    _validateNodeId(nodeId);
-    return File(
-      p.join(directory.path, nodeId.substring(0, 2), '$nodeId.thumb'),
-    );
-  }
-
-  /// Legacy flat thumbnail file path: `<root>/cache/thumbs/<id>.thumb`.
-  File legacyFileFor(String nodeId) {
+  File fileFor(String nodeId) {
     _validateNodeId(nodeId);
     return File(p.join(directory.path, '$nodeId.thumb'));
   }
-
-  File fileFor(String nodeId) => shardedFileFor(nodeId);
 
   /// Returns the cached RAM entry for [nodeId] without touching disk or the
   /// database. Returns `null` on a miss, invalid id, or conflicting
@@ -217,12 +188,11 @@ class ThumbnailCache {
       stored.setAll(0, nonce);
       stored.setAll(nonce.length, sealed);
 
-      final target = shardedFileFor(nodeId);
-      final legacy = legacyFileFor(nodeId);
+      final target = fileFor(nodeId);
       final temp = File('${target.path}.tmp-${_randomHex()}');
       if (Platform.isAndroid) {
-        if (!await target.parent.exists()) {
-          await target.parent.create(recursive: true);
+        if (!await directory.exists()) {
+          await directory.create(recursive: true);
         }
         try {
           await temp.writeAsBytes(stored);
@@ -235,9 +205,8 @@ class ThumbnailCache {
           await _deleteTempAsync(temp);
           rethrow;
         }
-        await _deleteBestEffortAsync(legacy);
       } else {
-        target.parent.createSync(recursive: true);
+        directory.createSync(recursive: true);
         try {
           temp.writeAsBytesSync(stored, flush: true);
           if (_generationOf(nodeId) != generation) {
@@ -249,7 +218,6 @@ class ThumbnailCache {
           _deleteTempSync(temp);
           rethrow;
         }
-        _deleteBestEffortSync(legacy);
       }
       if (_generationOf(nodeId) != generation) {
         await _dropEntry(nodeId);
@@ -292,40 +260,14 @@ class ThumbnailCache {
         _rememberFingerprint(nodeId, fingerprint);
         return cached;
       }
-      final sharded = shardedFileFor(nodeId);
-      final legacy = legacyFileFor(nodeId);
-      if (_cipher == null && (Platform.isAndroid || _useWorkerPool)) {
-        final decoded =
-            await (_worker ?? CryptoWorker.instance).readAndDecryptThumbnail(
-          primaryPath: sharded.path,
-          fallbackPath: legacy.path,
-          key: _key,
-          aad: _aadFor(nodeId),
-          forceOffload: _useWorkerPool,
-        );
-        if (_generationOf(nodeId) != generation) return null;
-        if (decoded == null) return null;
-        final entry = ThumbnailEntry(
-          color: decoded.color,
-          jpegBytes: decoded.jpegBytes,
-        );
-        _rememberFingerprint(nodeId, fingerprint);
-        _remember(nodeId, entry);
-        return entry;
-      }
+      final file = fileFor(nodeId);
       final Uint8List stored;
       try {
         if (Platform.isAndroid) {
-          final file = await sharded.exists()
-              ? sharded
-              : (await legacy.exists() ? legacy : null);
-          if (file == null) return null;
+          if (!await file.exists()) return null;
           stored = await file.readAsBytes();
         } else {
-          final file = sharded.existsSync()
-              ? sharded
-              : (legacy.existsSync() ? legacy : null);
-          if (file == null) return null;
+          if (!file.existsSync()) return null;
           stored = file.readAsBytesSync();
         }
       } on Object {
@@ -442,29 +384,13 @@ class ThumbnailCache {
   Future<void> _dropEntry(String nodeId) async {
     _removeFromMemory(nodeId);
     _fingerprints.remove(nodeId);
-    final sharded = shardedFileFor(nodeId);
-    final legacy = legacyFileFor(nodeId);
-    if (Platform.isAndroid) {
-      await _deleteBestEffortAsync(sharded);
-      await _deleteBestEffortAsync(legacy);
-    } else {
-      _deleteBestEffortSync(sharded);
-      _deleteBestEffortSync(legacy);
-    }
-  }
-
-  Future<void> _deleteBestEffortAsync(File file) async {
     try {
-      if (await file.exists()) await file.delete();
-    } on Object {
-      // Quiet by design. A missing or locked cache file is stale data,
-      // never a reason to fail the vault operation that dropped it.
-    }
-  }
-
-  void _deleteBestEffortSync(File file) {
-    try {
-      if (file.existsSync()) file.deleteSync();
+      final file = fileFor(nodeId);
+      if (Platform.isAndroid) {
+        if (await file.exists()) await file.delete();
+      } else {
+        if (file.existsSync()) file.deleteSync();
+      }
     } on Object {
       // Quiet by design. A missing or locked cache file is stale data,
       // never a reason to fail the vault operation that dropped it.

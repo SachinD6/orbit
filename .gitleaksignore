@@ -1,2 +1,0 @@
-# False positive: SQLCipher settings key name ('telegram.flood_wait_until_ms_v1'), not a secret.
-dd76a1576a0e1af2d807c0e29c4ef7a3c3b73c51:app/lib/vault/vault_environment.dart:generic-api-key:17

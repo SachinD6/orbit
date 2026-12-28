@@ -12,8 +12,6 @@ import 'package:orbit/telegram_gateway/gateway.dart';
 import 'package:orbit/telegram_gateway/local_gateway.dart';
 import 'package:orbit/vault/health_scan.dart';
 import 'package:orbit/vault/parity.dart';
-import 'package:orbit/vault/vault_service.dart'
-    show localStagedRemotePrefix, pendingUploadChatId;
 
 final _fileKey = Uint8List.fromList(List<int>.generate(32, (i) => i + 1));
 final _masterKey = Uint8List.fromList(List<int>.generate(32, (i) => 100 - i));
@@ -288,65 +286,5 @@ void main() {
     expect(report.repairedPartNumbers, [lost.partNumber]);
     expect(report.fullyRepaired, isTrue);
     expect(repairedCallbackCalls, 1);
-  });
-
-  test('scan and repairVersion ignore pending_upload Stage-1 parts', () async {
-    final gateway = FakeGateway();
-    final (db, _) = await _seed(gateway);
-    addTearDown(db.close);
-    final clock = _clock();
-    await db.saveNodeAndVersion(
-      OrbitNode(
-        id: 'pending-node',
-        parentId: null,
-        name: 'queued.bin',
-        kind: NodeKind.fileNode,
-        createdClock: clock,
-        updatedClock: clock,
-      ),
-      FileVersion(
-        id: 'version-pending-health',
-        nodeId: 'pending-node',
-        size: 128,
-        blockSize: 128,
-        partBlockCount: 2,
-        totalBlocks: 1,
-        wrappedFileKey: wrapFileKey(_wrappingKey, _fileKey),
-        dedupHash: 'dedup-pending',
-        createdClock: clock,
-      ),
-      const [
-        PartRef(
-          versionId: 'version-pending-health',
-          partNumber: 1,
-          chatId: pendingUploadChatId,
-          messageId: 0,
-          remoteFileId:
-              '${localStagedRemotePrefix}0123456789abcdef0123456789abcdef',
-          remoteUniqueId: '',
-          offset: 0,
-          size: 156,
-          blockCount: 1,
-        ),
-      ],
-    );
-
-    final scanner = HealthScanner(
-      db: db,
-      gateway: gateway,
-      filewrapKey: _wrappingKey,
-    );
-    final scanReport = await scanner.scan();
-    expect(scanReport.healthy, isTrue);
-    expect(
-      scanReport.parts
-          .any((part) => part.versionId == 'version-pending-health'),
-      isFalse,
-    );
-
-    final repairReport = await scanner.repairVersion('version-pending-health');
-    expect(repairReport.fullyRepaired, isTrue);
-    expect(repairReport.repairedPartNumbers, isEmpty);
-    expect(repairReport.unrepairedPartNumbers, isEmpty);
   });
 }

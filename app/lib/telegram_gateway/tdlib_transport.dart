@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:convert';
 import 'dart:ffi';
 
@@ -192,9 +191,6 @@ class TdlibFileProgress {
     required this.isDownloadingCompleted,
     required this.isDownloadingActive,
     required this.isUploadingCompleted,
-    this.canBeDeleted = true,
-    this.canBeDownloaded = true,
-    this.localPath = '',
   });
 
   factory TdlibFileProgress.fromFileJson(Map<String, dynamic> file) {
@@ -214,13 +210,6 @@ class TdlibFileProgress {
           _asBool(remote['is_downloading_completed']),
       isDownloadingActive: _asBool(local['is_downloading_active']),
       isUploadingCompleted: _asBool(remote['is_uploading_completed']),
-      canBeDeleted: local.containsKey('can_be_deleted')
-          ? _asBool(local['can_be_deleted'])
-          : true,
-      canBeDownloaded: local.containsKey('can_be_downloaded')
-          ? _asBool(local['can_be_downloaded'])
-          : true,
-      localPath: _asString(local['path']),
     );
   }
 
@@ -240,13 +229,6 @@ class TdlibFileProgress {
   final bool isDownloadingCompleted;
   final bool isDownloadingActive;
   final bool isUploadingCompleted;
-  final bool canBeDeleted;
-  final bool canBeDownloaded;
-  final String localPath;
-
-  /// True when the local file resides inside TDLib's managed cache and can be
-  /// read via `readFilePart`.
-  bool get isInCache => canBeDeleted;
 }
 
 /// Routes decoded TDLib JSON between request futures and update listeners.
@@ -281,17 +263,11 @@ class UpdateRouter {
   final Map<String, _PendingRequest> _pending = {};
   final Map<int, TdlibFileProgress> _fileProgress = {};
   final List<_FileWaiter> _waiters = [];
-  final List<_ProgressObserver> _sendProgressObservers = [];
-  final LinkedHashMap<int, Map<String, dynamic>> _sendOutcomes =
-      LinkedHashMap<int, Map<String, dynamic>>();
-  final Map<int, List<Completer<Map<String, dynamic>>>> _sendWaiters = {};
   final StreamController<Map<String, dynamic>> _updates =
       StreamController<Map<String, dynamic>>.broadcast();
   late final StreamSubscription<Map<String, dynamic>> _subscription;
   int _counter = 0;
   bool _closed = false;
-
-  static const int maxSendOutcomeEntries = 256;
 
   /// Decoded objects that did not complete a pending request.
   Stream<Map<String, dynamic>> get updates => _updates.stream;
@@ -353,14 +329,9 @@ class UpdateRouter {
   /// everything else is broadcast on [updates].
   void handleDecoded(Map<String, dynamic> message) {
     if (_closed) return;
-    final type = message['@type'];
-    if (type == 'updateFile') _recordFile(message);
-    if (type == 'file') {
+    if (message['@type'] == 'updateFile') _recordFile(message);
+    if (message['@type'] == 'file') {
       _storeProgress(TdlibFileProgress.fromFileJson(message));
-    }
-    if (type == 'updateMessageSendSucceeded' ||
-        type == 'updateMessageSendFailed') {
-      _recordSendOutcome(message);
     }
     final extra = message['@extra'];
     final pending = extra is String ? _pending.remove(extra) : null;
@@ -370,119 +341,6 @@ class UpdateRouter {
       return;
     }
     _updates.add(message);
-  }
-
-  void _recordSendOutcome(Map<String, dynamic> message) {
-    final oldMessageId = _asInt(message['old_message_id']);
-    if (oldMessageId == 0) return;
-    final waiters = _sendWaiters.remove(oldMessageId);
-    if (waiters != null && waiters.isNotEmpty) {
-      for (final waiter in waiters) {
-        if (!waiter.isCompleted) waiter.complete(message);
-      }
-      return;
-    }
-    _sendOutcomes.remove(oldMessageId);
-    _sendOutcomes[oldMessageId] = message;
-    while (_sendOutcomes.length > maxSendOutcomeEntries) {
-      _sendOutcomes.remove(_sendOutcomes.keys.first);
-    }
-  }
-
-  /// Removes and returns a buffered `updateMessageSendSucceeded` or
-  /// `updateMessageSendFailed` update for [oldMessageId], if present.
-  Map<String, dynamic>? consumeSendOutcome(int oldMessageId) =>
-      _sendOutcomes.remove(oldMessageId);
-
-  /// Waits for `updateMessageSendSucceeded` or `updateMessageSendFailed` for
-  /// [oldMessageId]. Consumes an already-buffered outcome immediately so
-  /// updates arriving before this call cannot race. Inactivity [timeout]
-  /// resets whenever [localFileId]'s `uploadedSize` advances, capped by a hard
-  /// safety ceiling (`timeout * 8` when `timeout < 5s`, otherwise
-  /// `timeout * 16`).
-  Future<Map<String, dynamic>> waitForMessageSendOutcome({
-    required int oldMessageId,
-    required int localFileId,
-    required Duration timeout,
-    void Function(int failedMessageId)? onFailedMessageId,
-  }) async {
-    final buffered = _sendOutcomes.remove(oldMessageId);
-    if (buffered != null) {
-      _notifyFailedMessageId(buffered, onFailedMessageId);
-      return resolveMessageSendOutcome(buffered);
-    }
-    if (_closed) {
-      throw const GatewayFailure('update router is closed');
-    }
-
-    final completer = Completer<Map<String, dynamic>>();
-    _sendWaiters.putIfAbsent(oldMessageId, () => []).add(completer);
-
-    final start = DateTime.now();
-    final maxTotal =
-        timeout < const Duration(seconds: 5) ? timeout * 8 : timeout * 16;
-    final hardDeadline = start.add(maxTotal);
-    var inactivityDeadline = start.add(timeout);
-    var lastUploaded = _fileProgress[localFileId]?.uploadedSize ?? 0;
-
-    Timer? inactivityTimer;
-    Timer? hardTimer;
-    _ProgressObserver? observer;
-
-    void failTimeout() {
-      if (!completer.isCompleted) {
-        completer.completeError(
-          const GatewayFailure('timed out waiting for message send outcome'),
-        );
-      }
-    }
-
-    void armInactivityTimer() {
-      inactivityTimer?.cancel();
-      final remaining = inactivityDeadline.difference(DateTime.now());
-      if (remaining <= Duration.zero) {
-        failTimeout();
-        return;
-      }
-      inactivityTimer = Timer(remaining, failTimeout);
-    }
-
-    void resetInactivity() {
-      final refreshed = DateTime.now().add(timeout);
-      inactivityDeadline =
-          refreshed.isBefore(hardDeadline) ? refreshed : hardDeadline;
-      armInactivityTimer();
-    }
-
-    hardTimer = Timer(maxTotal, failTimeout);
-    armInactivityTimer();
-
-    if (localFileId != 0) {
-      observer = _ProgressObserver(localFileId, (progress) {
-        if (progress.uploadedSize > lastUploaded) {
-          lastUploaded = progress.uploadedSize;
-          resetInactivity();
-        }
-      });
-      _sendProgressObservers.add(observer);
-    }
-
-    try {
-      final event = await completer.future;
-      _notifyFailedMessageId(event, onFailedMessageId);
-      return resolveMessageSendOutcome(event);
-    } finally {
-      inactivityTimer?.cancel();
-      hardTimer.cancel();
-      if (observer != null) {
-        _sendProgressObservers.remove(observer);
-      }
-      final waiters = _sendWaiters[oldMessageId];
-      if (waiters != null) {
-        waiters.remove(completer);
-        if (waiters.isEmpty) _sendWaiters.remove(oldMessageId);
-      }
-    }
   }
 
   void _completePending(
@@ -513,11 +371,6 @@ class UpdateRouter {
     }
     for (final waiter in [..._waiters]) {
       _satisfyWaiter(waiter, progress);
-    }
-    for (final observer in [..._sendProgressObservers]) {
-      if (observer.localId == progress.localId) {
-        observer.onProgress(progress);
-      }
     }
   }
 
@@ -596,16 +449,6 @@ class UpdateRouter {
       }
     }
     _waiters.clear();
-    _sendProgressObservers.clear();
-    for (final waiters in _sendWaiters.values) {
-      for (final waiter in waiters) {
-        if (!waiter.isCompleted) {
-          waiter.completeError(const GatewayFailure('update router closed'));
-        }
-      }
-    }
-    _sendWaiters.clear();
-    _sendOutcomes.clear();
     await _updates.close();
   }
 }
@@ -625,84 +468,27 @@ class _FileWaiter {
   final Completer<TdlibFileProgress?> completer;
 }
 
-class _ProgressObserver {
-  _ProgressObserver(this.localId, this.onProgress);
-
-  final int localId;
-  final void Function(TdlibFileProgress progress) onProgress;
-}
-
-final RegExp _floodPattern = RegExp(
-  r'FLOOD_(?:PREMIUM_)?WAIT_(\d+)|retry\s+after\s+(\d+)',
-  caseSensitive: false,
-);
+final RegExp _floodPattern = RegExp(r'FLOOD_(?:PREMIUM_)?WAIT_(\d+)');
 final RegExp _windowsPathPattern = RegExp(r'[A-Za-z]:\\[^\s]*');
 final RegExp _unixPathPattern = RegExp(r'/(?:[^\s/]+/)+[^\s/]*');
 final RegExp _whitespacePattern = RegExp(r'\s+');
 
-/// Extracts flood-wait seconds from a TDLib error message, clamped to
-/// `[0, 86400]`.
-int parseFloodWaitSeconds(String message) {
-  final match = _floodPattern.firstMatch(message);
-  final raw = match?.group(1) ?? match?.group(2);
-  final parsed = raw == null ? 0 : int.tryParse(raw) ?? 0;
-  if (parsed < 0) return 0;
-  return parsed > 86400 ? 86400 : parsed;
-}
-
-/// Extracts a TDLib error payload from either a nested `error` map or flat
-/// `error_code` / `error_message` fields.
-Map<String, dynamic> extractTdlibError(Map<String, dynamic> container) {
-  final nested = _asMap(container['error']);
-  if (nested != null) return nested;
-  return <String, dynamic>{
-    'code': container['error_code'],
-    'message': container['error_message'],
-  };
-}
-
-/// Extracts the committed message from `updateMessageSendSucceeded`, or throws
-/// the mapped [FloodWaitException] / [GatewayFailure] for
-/// `updateMessageSendFailed`.
-Map<String, dynamic> resolveMessageSendOutcome(Map<String, dynamic> event) {
-  final type = event['@type'];
-  if (type == 'updateMessageSendSucceeded') {
-    final message = _asMap(event['message']);
-    if (message == null) {
-      throw const GatewayFailure('send succeeded event has no message');
-    }
-    return message;
-  }
-  if (type == 'updateMessageSendFailed') {
-    throw tdlibExceptionForError(extractTdlibError(event));
-  }
-  throw const GatewayFailure('unexpected message send outcome');
-}
-
-void _notifyFailedMessageId(
-  Map<String, dynamic> event,
-  void Function(int failedMessageId)? onFailedMessageId,
-) {
-  if (onFailedMessageId == null ||
-      event['@type'] != 'updateMessageSendFailed') {
-    return;
-  }
-  final failedId = _asInt(_asMap(event['message'])?['id']);
-  if (failedId != 0) onFailedMessageId(failedId);
-}
-
 /// Maps one TDLib error object to the exception callers branch on.
 ///
-/// Flood errors (`420` and `429`) carry seconds in the message. Other errors
-/// keep only the code and a truncated, path-free slice of the server message.
+/// Flood errors carry seconds in the message. Other errors keep only the
+/// code and a truncated, path-free slice of the server message.
 Exception tdlibExceptionForError(Map<String, dynamic> error) {
   final code = _asInt(error['code']);
-  final rawMessage = _asString(error['message']);
-  if (code == 420 || code == 429) {
-    return FloodWaitException(parseFloodWaitSeconds(rawMessage));
-  }
-  final message = _sanitizeServerMessage(rawMessage);
+  if (code == 420) return FloodWaitException(_floodSeconds(error));
+  final message = _sanitizeServerMessage(_asString(error['message']));
   return GatewayFailure('tdlib error $code: $message');
+}
+
+int _floodSeconds(Map<String, dynamic> error) {
+  final match = _floodPattern.firstMatch(_asString(error['message']));
+  final parsed = match == null ? 0 : int.tryParse(match.group(1)!) ?? 0;
+  if (parsed < 0) return 0;
+  return parsed > 86400 ? 86400 : parsed;
 }
 
 String _sanitizeServerMessage(String message) {

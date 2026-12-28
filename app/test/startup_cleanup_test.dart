@@ -27,18 +27,10 @@ void main() {
       ..createSync(recursive: true);
     final otherBundle = File(p.join(otherVault.path, 'bundle-def.tmp'))
       ..writeAsStringSync('plaintext');
-    final telegramTmp = Directory(p.join(vault.path, 'telegram-tmp'))
-      ..createSync(recursive: true);
-    final stalePart = File(p.join(telegramTmp.path, 'orbit-part-abc123.bin'))
-      ..writeAsStringSync('ciphertext');
     final tdlib = Directory(p.join(support.path, 'orbit', 'telegram-tdlib'))
       ..createSync(recursive: true);
     final tdlibBundle = File(p.join(tdlib.path, 'bundle-tdlib.tmp'))
       ..writeAsStringSync('tdlib');
-    final tdlibTmpPart =
-        File(p.join(tdlib.path, 'telegram-tmp', 'orbit-part-keep.bin'))
-          ..createSync(recursive: true)
-          ..writeAsStringSync('keep');
 
     sweepStalePlaintextTemp(support);
 
@@ -49,10 +41,7 @@ void main() {
     expect(bundle.existsSync(), isFalse);
     expect(keepVaultFile.existsSync(), isTrue);
     expect(otherBundle.existsSync(), isFalse);
-    expect(stalePart.existsSync(), isFalse);
-    expect(telegramTmp.existsSync(), isTrue);
     expect(tdlibBundle.existsSync(), isTrue);
-    expect(tdlibTmpPart.existsSync(), isTrue);
   });
 
   test('startup sweep removes legacy top-level pdf previews', () {

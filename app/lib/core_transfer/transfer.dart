@@ -185,27 +185,6 @@ Future<void> verifyStoredPart({
   }
 }
 
-Future<Uint8List> _downloadPartRange(
-  TelegramGateway gateway,
-  PartRef part,
-  int offset,
-  int length,
-) {
-  if (gateway is StreamingDownloadGateway) {
-    return (gateway as StreamingDownloadGateway).downloadRangeWithOptions(
-      part.remoteFileId,
-      offset,
-      length,
-      options: DownloadRangeOptions(
-        chatId: part.chatId,
-        messageId: part.messageId,
-        partSize: part.size,
-      ),
-    );
-  }
-  return gateway.downloadRange(part.remoteFileId, offset, length);
-}
-
 Future<void> _verifyStoredBlock({
   required TelegramGateway gateway,
   required PartRef part,
@@ -222,9 +201,8 @@ Future<void> _verifyStoredBlock({
   final plainLength = plainBlockLengthFor(fileSize, blockSize, blockIndex);
   final cipherLength = plainLength + cipherBlockOverhead;
   final offset = relative * (blockSize + cipherBlockOverhead);
-  final cipher = await _downloadPartRange(
-    gateway,
-    part,
+  final cipher = await gateway.downloadRange(
+    part.remoteFileId,
     offset,
     cipherLength,
   );
@@ -303,7 +281,7 @@ Future<void> verifySinglePart({
   final verifyAll = part.blockCount <= _maxSinglePartVerifyBlocks &&
       part.size <= maxSinglePartVerifyBytes;
   if (part.size <= maxSinglePartVerifyBytes) {
-    final bytes = await _downloadPartRange(gateway, part, 0, part.size);
+    final bytes = await gateway.downloadRange(part.remoteFileId, 0, part.size);
     if (bytes.length != part.size) {
       throw const PartVerificationFailure('single part read was incomplete');
     }
@@ -591,8 +569,6 @@ Future<Uint8List> downloadRangeFromParts({
   required TelegramGateway gateway,
   required int start,
   required int length,
-  int downloadPriority = 1,
-  bool Function()? isCancelled,
 }) async {
   if (start < 0) throw RangeError.value(start, 'start');
   if (length < 0) throw RangeError.value(length, 'length');
@@ -617,8 +593,6 @@ Future<Uint8List> downloadRangeFromParts({
     version: version,
     gateway: gateway,
     blockIndices: needed,
-    downloadPriority: downloadPriority,
-    isCancelled: isCancelled,
   );
   final keyBytes = fileKey is Uint8List ? fileKey : Uint8List.fromList(fileKey);
   final cipherBlocks = [for (final index in needed) fetched[index]!];
@@ -656,8 +630,6 @@ Future<Uint8List> reassemble({
   required FileVersion version,
   required List<int> fileKey,
   required TelegramGateway gateway,
-  int downloadPriority = 1,
-  bool Function()? isCancelled,
 }) {
   return downloadRangeFromParts(
     parts: parts,
@@ -666,8 +638,6 @@ Future<Uint8List> reassemble({
     gateway: gateway,
     start: 0,
     length: version.size,
-    downloadPriority: downloadPriority,
-    isCancelled: isCancelled,
   );
 }
 
@@ -676,16 +646,11 @@ Future<Map<int, Uint8List>> _fetchCipherBlocksBatched({
   required FileVersion version,
   required TelegramGateway gateway,
   required List<int> blockIndices,
-  int downloadPriority = 1,
-  bool Function()? isCancelled,
 }) async {
   final fetched = <int, Uint8List>{};
   final stride = version.blockSize + cipherBlockOverhead;
   var pos = 0;
   while (pos < blockIndices.length) {
-    if (isCancelled?.call() == true) {
-      throw const GatewayFailure('download cancelled');
-    }
     final firstIndex = blockIndices[pos];
     final firstOffset = firstIndex * stride;
     final part = _partContaining(parts, firstOffset);
@@ -712,28 +677,11 @@ Future<Map<int, Uint8List>> _fetchCipherBlocksBatched({
       lastIndex = nextIndex;
       pos++;
     }
-    final Uint8List runBytes;
-    if (gateway is StreamingDownloadGateway) {
-      runBytes =
-          await (gateway as StreamingDownloadGateway).downloadRangeWithOptions(
-        part.remoteFileId,
-        runIntraOffset,
-        runLength,
-        options: DownloadRangeOptions(
-          chatId: part.chatId,
-          messageId: part.messageId,
-          priority: downloadPriority,
-          partSize: part.size,
-          isCancelled: isCancelled,
-        ),
-      );
-    } else {
-      runBytes = await gateway.downloadRange(
-        part.remoteFileId,
-        runIntraOffset,
-        runLength,
-      );
-    }
+    final runBytes = await gateway.downloadRange(
+      part.remoteFileId,
+      runIntraOffset,
+      runLength,
+    );
     for (final entry in runBlocks) {
       final sliceStart = entry.offsetInRun;
       if (sliceStart >= runBytes.length) {

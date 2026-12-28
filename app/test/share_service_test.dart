@@ -74,7 +74,7 @@ void main() {
       );
     });
 
-    test('openFile sends path and mimeType and returns the native result',
+    test('openFile sends only the path and returns the native result',
         () async {
       mockChannel((call) async => true);
       final service = ShareService(channel: channel);
@@ -90,7 +90,6 @@ void main() {
       expect(calls.single.method, 'openFile');
       expect(calls.single.arguments, {
         'path': '/data/user/0/com.sachind6.orbit/files/orbit-tmp/photo.jpg',
-        'mimeType': 'image/jpeg',
       });
     });
 
@@ -213,19 +212,6 @@ void main() {
       expect(mimeTypeForName('no-extension'), 'application/octet-stream');
       expect(mimeTypeForName('trailing.'), 'application/octet-stream');
       expect(mimeTypeForName('unknown.xyz'), 'application/octet-stream');
-    });
-
-    test('maps extended media extensions and rejects leading-dot names', () {
-      expect(mimeTypeForName('clip.mkv'), 'video/x-matroska');
-      expect(mimeTypeForName('voice.opus'), 'audio/ogg');
-      expect(mimeTypeForName('track.flac'), 'audio/flac');
-      expect(mimeTypeForName('clip.m4v'), 'video/mp4');
-      expect(mimeTypeForName('stream.ts'), 'video/mp2t');
-      expect(mimeTypeForName('old.3gp'), 'video/3gpp');
-      expect(mimeTypeForName('clip.webm'), 'video/webm');
-      expect(mimeTypeForName('audio.mka'), 'audio/x-matroska');
-      expect(mimeTypeForName('memo.amr'), 'audio/amr');
-      expect(mimeTypeForName('.mp4'), 'application/octet-stream');
     });
 
     test('share temp directory name matches the outbound provider path', () {

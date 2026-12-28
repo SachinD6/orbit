@@ -477,10 +477,9 @@ void main() {
     expect(picker.lastAllowMultiple, isTrue);
     expect(find.text('Added 2 files to Transfers'), findsOneWidget);
 
-    for (var i = 0; i < 120; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
+    for (var i = 0; i < 100; i++) {
       await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
       await tester.pump();
       final now = await tester.runAsync(() => app.db.jobsNow());
