@@ -134,6 +134,14 @@ class ThumbnailCache {
     return File(p.join(directory.path, '$nodeId.thumb'));
   }
 
+  /// Sharded cache path written by 0.33 builds, read for compatibility.
+  File _shardedFileFor(String nodeId) {
+    _validateNodeId(nodeId);
+    return File(
+      p.join(directory.path, nodeId.substring(0, 2), '$nodeId.thumb'),
+    );
+  }
+
   /// Returns the cached RAM entry for [nodeId] without touching disk or the
   /// database. Returns `null` on a miss, invalid id, or conflicting
   /// [fingerprint].
@@ -223,6 +231,16 @@ class ThumbnailCache {
         await _dropEntry(nodeId);
         return;
       }
+      try {
+        final sharded = _shardedFileFor(nodeId);
+        if (Platform.isAndroid) {
+          if (await sharded.exists()) await sharded.delete();
+        } else if (sharded.existsSync()) {
+          sharded.deleteSync();
+        }
+      } on Object {
+        // Best effort cleanup of the old 0.33 cache copy.
+      }
       if (fingerprint != null) {
         _fingerprints[nodeId] = fingerprint;
       } else {
@@ -261,14 +279,21 @@ class ThumbnailCache {
         return cached;
       }
       final file = fileFor(nodeId);
+      final sharded = _shardedFileFor(nodeId);
       final Uint8List stored;
       try {
         if (Platform.isAndroid) {
-          if (!await file.exists()) return null;
-          stored = await file.readAsBytes();
+          final source = await file.exists()
+              ? file
+              : (await sharded.exists() ? sharded : null);
+          if (source == null) return null;
+          stored = await source.readAsBytes();
         } else {
-          if (!file.existsSync()) return null;
-          stored = file.readAsBytesSync();
+          final source = file.existsSync()
+              ? file
+              : (sharded.existsSync() ? sharded : null);
+          if (source == null) return null;
+          stored = source.readAsBytesSync();
         }
       } on Object {
         return null;
@@ -384,16 +409,17 @@ class ThumbnailCache {
   Future<void> _dropEntry(String nodeId) async {
     _removeFromMemory(nodeId);
     _fingerprints.remove(nodeId);
-    try {
-      final file = fileFor(nodeId);
-      if (Platform.isAndroid) {
-        if (await file.exists()) await file.delete();
-      } else {
-        if (file.existsSync()) file.deleteSync();
+    for (final file in [fileFor(nodeId), _shardedFileFor(nodeId)]) {
+      try {
+        if (Platform.isAndroid) {
+          if (await file.exists()) await file.delete();
+        } else {
+          if (file.existsSync()) file.deleteSync();
+        }
+      } on Object {
+        // Quiet by design. A missing or locked cache file is stale data,
+        // never a reason to fail the vault operation that dropped it.
       }
-    } on Object {
-      // Quiet by design. A missing or locked cache file is stale data,
-      // never a reason to fail the vault operation that dropped it.
     }
   }
 

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:path/path.dart' as p;
 
 import '../core_crypto/block_crypto.dart';
@@ -82,6 +83,8 @@ class UploadJob {
     this.staging = false,
     this.sourcePath,
     this.sourceUri,
+    this.uploadStarted = false,
+    this.localNodeCommitted = false,
   });
 
   factory UploadJob.fromJson(Map<String, Object?> json) {
@@ -112,6 +115,11 @@ class UploadJob {
       staging: _jsonOptionalBool(json, 'staging') ?? false,
       sourcePath: _jsonOptionalString(json, 'sourcePath'),
       sourceUri: _jsonOptionalString(json, 'sourceUri'),
+      uploadStarted: _jsonOptionalBool(json, 'uploadStarted') ?? true,
+      localNodeCommitted:
+          (_jsonOptionalBool(json, 'localNodeCommitted') ?? false) ||
+              json['stage'] == 'encryptedLocal' ||
+              json['stage'] == 'uploading',
     );
   }
 
@@ -144,6 +152,14 @@ class UploadJob {
   /// can resume after process recreation. Cleared once staging finishes.
   final String? sourceUri;
 
+  /// Set by 0.33 jobs once part transmission started. Missing in older
+  /// payloads defaults to true so restart lists existing parts.
+  final bool uploadStarted;
+
+  /// True when a 0.33 job already saved a local pending_upload node, so a
+  /// purge before completion is not undone by completion.
+  final bool localNodeCommitted;
+
   int get partCount => (totalBlocks + partBlockCount - 1) ~/ partBlockCount;
   int get bytesTotal => size + totalBlocks * cipherBlockOverhead;
 
@@ -158,6 +174,8 @@ class UploadJob {
     bool? staging,
     Object? sourcePath = _unset,
     Object? sourceUri = _unset,
+    bool? uploadStarted,
+    bool? localNodeCommitted,
   }) {
     return UploadJob(
       id: id,
@@ -185,6 +203,8 @@ class UploadJob {
           : sourcePath as String?,
       sourceUri:
           identical(sourceUri, _unset) ? this.sourceUri : sourceUri as String?,
+      uploadStarted: uploadStarted ?? this.uploadStarted,
+      localNodeCommitted: localNodeCommitted ?? this.localNodeCommitted,
     );
   }
 
@@ -208,6 +228,8 @@ class UploadJob {
         if (staging) 'staging': true,
         if (sourcePath != null) 'sourcePath': sourcePath,
         if (sourceUri != null) 'sourceUri': sourceUri,
+        'uploadStarted': uploadStarted,
+        if (localNodeCommitted) 'localNodeCommitted': true,
       };
 }
 
@@ -287,6 +309,18 @@ class _PendingBundleMember {
   final String? parentId;
   final String name;
   final int size;
+}
+
+class _QueueDigestSink implements Sink<crypto.Digest> {
+  crypto.Digest? value;
+
+  @override
+  void add(crypto.Digest data) {
+    value = data;
+  }
+
+  @override
+  void close() {}
 }
 
 class _PendingSleep {
@@ -537,9 +571,15 @@ class TransferQueue {
       final payload = _tryDecodePayload(row.payload);
       if (payload != null && payload.staging) {
         // A move or native copy that finished just before a crash leaves a
-        // complete pending file. Promote it directly instead of copying again.
+        // complete pending file. 0.33 may also have finished encrypting into
+        // <jobId>.enc before updating the row.
         final pending = _pendingFile(row.id);
-        if (await pending.exists() && await pending.length() == payload.size) {
+        final encrypted = _encryptedFile(row.id);
+        final hasPending =
+            await pending.exists() && await pending.length() == payload.size;
+        final hasEncrypted = await encrypted.exists() &&
+            await encrypted.length() == payload.bytesTotal;
+        if (hasPending || hasEncrypted) {
           await _deleteFileQuietly(File('${pending.path}.tmp'));
           await _releaseUri(payload.sourceUri);
           final ready = payload.copyWith(
@@ -578,6 +618,13 @@ class TransferQueue {
           continue;
         }
         await _releaseUri(sourceUri);
+        if (payload.localNodeCommitted) {
+          try {
+            await _vault.removeLocalStagedNode(payload.nodeId);
+          } on Object {
+            // Best effort cleanup of a 0.33 pending node.
+          }
+        }
         await _db.deleteJob(row.id);
         await _deleteStagingFiles(row.id);
         continue;
@@ -624,8 +671,9 @@ class TransferQueue {
         await _deleteFileQuietly(entity);
         continue;
       }
-      if (!name.endsWith('.pending')) continue;
-      final id = name.substring(0, name.length - '.pending'.length);
+      if (!name.endsWith('.pending') && !name.endsWith('.enc')) continue;
+      final suffix = name.endsWith('.pending') ? '.pending' : '.enc';
+      final id = name.substring(0, name.length - suffix.length);
       if (!stagedIds.contains(id)) await _deleteFileQuietly(entity);
     }
   }
@@ -1541,7 +1589,17 @@ class TransferQueue {
         ),
       );
       await _deleteStaged(jobId);
+      if (payload != null) await _removeLocalNodeIfStaged(payload);
     });
+  }
+
+  Future<void> _removeLocalNodeIfStaged(UploadJob payload) async {
+    if (!payload.localNodeCommitted) return;
+    try {
+      await _vault.removeLocalStagedNode(payload.nodeId);
+    } on Object {
+      // Best effort cleanup of a 0.33 pending node.
+    }
   }
 
   Future<void> _markBundleMemberCancelled(String jobId) async {
@@ -1605,6 +1663,7 @@ class TransferQueue {
       updatedAt: _nowMillis(),
     );
     await _deleteStaged(running.payload.id);
+    await _removeLocalNodeIfStaged(running.payload);
     await _synchronized(() async {
       if (!_isActive(running) || running.stopped.isCompleted) return;
       await _db.updateJob(running.row);
@@ -1787,34 +1846,74 @@ class TransferQueue {
       );
       var parityHandedOff = false;
       try {
+        final encFile = _encryptedFile(job.id);
+        final pendingFile = _pendingFile(job.id);
+        final encComplete =
+            await encFile.exists() && await encFile.length() == job.bytesTotal;
+        final usePreEncrypted = !await pendingFile.exists() && encComplete;
+        String? effectiveDedup = job.dedupHash;
+        if (usePreEncrypted && effectiveDedup == null) {
+          effectiveDedup = await _computeCipherDedupHash(encFile, job, fileKey);
+          running.payload = running.payload.copyWith(dedupHash: effectiveDedup);
+          await _synchronized(() async {
+            if (!_isActive(running)) return;
+            running.row = running.row.copyWith(
+              payload: jsonEncode(running.payload.toJson()),
+              updatedAt: _nowMillis(),
+            );
+            await _db.updateJob(running.row);
+          });
+        }
+        final jobGateway = _ParityTapGateway(
+          _BackupGateGateway(
+            _floodGateway,
+            () => _waitWhileGateClosed(running),
+          ),
+          parity,
+        );
         final UploadResult result;
         try {
-          result = await uploadFileStreaming(
-            file: _pendingFile(job.id),
-            size: job.size,
-            fileKey: fileKey,
-            wrappingKey: _session.filewrapKey,
-            dedupSecret: _session.dedupKey,
-            blockSize: job.blockSize,
-            partBlockCount: job.partBlockCount,
-            uploadId: job.uploadId,
-            nodeId: job.nodeId,
-            dedupHash: job.dedupHash,
-            onDedupHash: (hash) => _persistDedupHash(running, hash),
-            partConcurrency: _partConcurrency,
-            skipPartLookupIfFresh: true,
-            gateway: _ParityTapGateway(
-              _BackupGateGateway(
-                _floodGateway,
-                () => _waitWhileGateClosed(running),
-              ),
-              parity,
-            ),
-            clockFactory: _clock,
-            onProgress: (progress) => _scheduleProgress(running, progress),
-            shouldPause: () => running.pauseRequested || _frozen,
-            shouldCancel: () => running.cancelRequested || _disposed,
-          );
+          result = usePreEncrypted
+              ? await uploadPreEncryptedFile(
+                  encryptedFile: encFile,
+                  plainSize: job.size,
+                  fileKey: fileKey,
+                  wrappingKey: _session.filewrapKey,
+                  dedupHash: effectiveDedup!,
+                  blockSize: job.blockSize,
+                  partBlockCount: job.partBlockCount,
+                  uploadId: job.uploadId,
+                  nodeId: job.nodeId,
+                  partConcurrency: _partConcurrency,
+                  skipPartLookup: false,
+                  gateway: jobGateway,
+                  clockFactory: _clock,
+                  onProgress: (progress) =>
+                      _scheduleProgress(running, progress),
+                  shouldPause: () => running.pauseRequested || _frozen,
+                  shouldCancel: () => running.cancelRequested || _disposed,
+                )
+              : await uploadFileStreaming(
+                  file: pendingFile,
+                  size: job.size,
+                  fileKey: fileKey,
+                  wrappingKey: _session.filewrapKey,
+                  dedupSecret: _session.dedupKey,
+                  blockSize: job.blockSize,
+                  partBlockCount: job.partBlockCount,
+                  uploadId: job.uploadId,
+                  nodeId: job.nodeId,
+                  dedupHash: job.dedupHash,
+                  onDedupHash: (hash) => _persistDedupHash(running, hash),
+                  partConcurrency: _partConcurrency,
+                  skipPartLookupIfFresh: !job.uploadStarted,
+                  gateway: jobGateway,
+                  clockFactory: _clock,
+                  onProgress: (progress) =>
+                      _scheduleProgress(running, progress),
+                  shouldPause: () => running.pauseRequested || _frozen,
+                  shouldCancel: () => running.cancelRequested || _disposed,
+                );
         } on Object {
           await parity?.discard();
           rethrow;
@@ -1831,8 +1930,9 @@ class TransferQueue {
           clock: _clock(),
           checkStop: () => _checkStop(running),
           parity: parity,
-          stagedPlaintext: _pendingFile(job.id),
+          stagedPlaintext: await pendingFile.exists() ? pendingFile : null,
           deferSnapshot: deferSnapshot,
+          expectExistingNode: job.localNodeCommitted,
         );
         if (deferSnapshot) {
           _snapshotFlushPending = true;
@@ -2042,6 +2142,7 @@ class TransferQueue {
 
   Future<void> _markCancelled(_RunningJob running) async {
     await _releaseUri(running.payload.sourceUri);
+    await _removeLocalNodeIfStaged(running.payload);
     await _synchronized(() async {
       final cancelled = running.row.copyWith(
         state: JobState.cancelled.index,
@@ -2086,12 +2187,49 @@ class TransferQueue {
   File _pendingFile(String jobId) =>
       File(p.join(_stagingRoot.path, '$jobId.pending'));
 
-  Future<void> _deleteStaged(String jobId) =>
-      _deleteFileQuietly(_pendingFile(jobId));
+  File _encryptedFile(String jobId) =>
+      File(p.join(_stagingRoot.path, '$jobId.enc'));
+
+  Future<void> _deleteStaged(String jobId) async {
+    await _deleteFileQuietly(_pendingFile(jobId));
+    await _deleteFileQuietly(_encryptedFile(jobId));
+  }
 
   Future<void> _deleteStagingFiles(String jobId) async {
     await _deleteFileQuietly(_pendingFile(jobId));
     await _deleteFileQuietly(File('${_pendingFile(jobId).path}.tmp'));
+    await _deleteFileQuietly(_encryptedFile(jobId));
+    await _deleteFileQuietly(File('${_encryptedFile(jobId).path}.tmp'));
+  }
+
+  Future<String> _computeCipherDedupHash(
+    File encFile,
+    UploadJob payload,
+    List<int> fileKey,
+  ) async {
+    final sink = _QueueDigestSink();
+    final input = crypto.Hmac(crypto.sha256, _session.dedupKey)
+        .startChunkedConversion(sink);
+    final raf = await encFile.open();
+    try {
+      for (var i = 0; i < payload.totalBlocks; i++) {
+        final plainLen =
+            plainBlockLengthFor(payload.size, payload.blockSize, i);
+        final cipher = await raf.read(plainLen + cipherBlockOverhead);
+        if (cipher.length != plainLen + cipherBlockOverhead) {
+          throw StateError('encrypted staging file ended at block $i');
+        }
+        input.add(decryptBlock(fileKey, i, payload.totalBlocks, cipher));
+      }
+    } finally {
+      await raf.close();
+    }
+    input.close();
+    final digest = sink.value;
+    if (digest == null) {
+      throw StateError('dedup hash was not produced');
+    }
+    return _hexFromBytes(digest.bytes);
   }
 
   Future<void> _deleteFileQuietly(File file) async {
