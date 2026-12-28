@@ -1,16 +1,18 @@
 # Orbit 0.33.4
 
 Orbit 0.33.4 fixes vault reopening after the 0.33.3 update. Vaults with files
-already on the phone open from the encrypted local library even when Telegram is
-slow, rate-limited, or offline.
+already on the phone open from the encrypted local library without waiting on the
+primary Telegram channel check. A pending migration restore still needs the
+network to finish.
 
 ## What changed
 
-- **Vaults open without a remote check:** Reopening a Telegram-backed vault
-  whose files are already in the local library no longer waits on a Telegram
-  channel metadata check. An offline network, rate limit, or unreadable channel
-  history no longer blocks launch with "The vault files could not be read. Try
-  again."
+- **Vaults skip the remote channel check:** Reopening a Telegram-backed vault
+  whose files are already in the local library no longer waits on the primary
+  Telegram channel metadata check. A slow or offline network, rate limit, or
+  unreadable channel history no longer blocks that launch path with "The vault
+  files could not be read. Try again." Pending migration restoration still loads
+  backup metadata from Telegram and needs a network connection.
 - **Keeps 0.33.3 behavior:** Bundled Telegram sign-in with only a phone number
   and code, the stable 0.32.0 interface, and read compatibility for 0.33.2
   vaults, files, and queued uploads are unchanged.

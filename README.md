@@ -38,7 +38,7 @@
 </p>
 
 > [!NOTE]
-> **What's new in Orbit 0.33.4:** Reopens Telegram-backed vaults from the encrypted local library without waiting on a remote channel check, so a slow network, rate limit, or unreadable channel history no longer blocks launch. Keeps bundled Telegram sign-in, the stable 0.32.0 interface, and 0.33.2 vault compatibility. See the [0.33.4 release notes](docs/RELEASE_NOTES_0.33.4.md).
+> **What's new in Orbit 0.33.4:** Reopens Telegram-backed vaults from the encrypted local library without waiting on the primary remote channel check, so a slow or offline network, rate limit, or unreadable channel history no longer blocks launch. Pending migration restoration still needs the network. Keeps bundled Telegram sign-in, the stable 0.32.0 interface, and 0.33.2 vault compatibility. See the [0.33.4 release notes](docs/RELEASE_NOTES_0.33.4.md).
 
 ## Why Orbit
 
