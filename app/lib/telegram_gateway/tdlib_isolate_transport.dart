@@ -283,7 +283,7 @@ Map<String, dynamic>? _tryDecodeObject(String raw) {
 Map<String, dynamic> prepareTdlibMessageForTransfer(
   Map<String, dynamic> decoded,
 ) {
-  if (decoded['@type'] == 'data' || decoded['@type'] == 'filePart') {
+  if (decoded['@type'] == 'filePart') {
     final data = decoded['data'];
     if (data is String && data.isNotEmpty) {
       final bytes = _tryDecodeBase64(data);

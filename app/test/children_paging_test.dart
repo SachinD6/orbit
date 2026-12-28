@@ -593,8 +593,7 @@ class _FailingTailDatabase extends OrbitDatabase {
   Future<List<ChildPageEntry>> childrenPageWithMeta(
     String? parentId, {
     required int limit,
-    String? afterKindNameId,
-    String? beforeKindNameId,
+    required String? afterKindNameId,
   }) async {
     if (failNextTailRevalidation && afterKindNameId != null) {
       failNextTailRevalidation = false;
@@ -605,7 +604,6 @@ class _FailingTailDatabase extends OrbitDatabase {
       parentId,
       limit: limit,
       afterKindNameId: afterKindNameId,
-      beforeKindNameId: beforeKindNameId,
     );
   }
 }

@@ -5,9 +5,8 @@ import 'thumbnail_cache.dart';
 const String thumbnailChannelName = 'orbit/thumbnails';
 const int maxThumbnailStreamUrlLength = 2048;
 const int maxMediaThumbnailBytes = 512 * 1024;
-const int maxImageThumbnailSourceBytes = 32 * 1024 * 1024;
+const int maxImageThumbnailSourceBytes = 16 * 1024 * 1024;
 const Duration defaultMediaThumbnailTimeout = Duration(seconds: 10);
-const Duration defaultVideoThumbnailTimeout = Duration(seconds: 35);
 
 const Set<String> _loopbackHosts = {'127.0.0.1', 'localhost', '::1'};
 
@@ -72,24 +71,18 @@ class MediaThumbnailBridge implements MediaThumbnailExtractor {
   MediaThumbnailBridge({
     MethodChannel? channel,
     this.timeout = defaultMediaThumbnailTimeout,
-    Duration? videoTimeout,
-  })  : _channel = channel ?? const MethodChannel(thumbnailChannelName),
-        _videoTimeout = videoTimeout ??
-            (timeout != defaultMediaThumbnailTimeout
-                ? timeout
-                : defaultVideoThumbnailTimeout);
+  }) : _channel = channel ?? const MethodChannel(thumbnailChannelName);
 
   final MethodChannel _channel;
   final Duration timeout;
-  final Duration _videoTimeout;
 
   @override
   Future<ThumbnailEntry?> extractVideoFrame(String url) =>
-      _extract('videoThumbnail', url, timeout: _videoTimeout);
+      _extract('videoThumbnail', url);
 
   @override
   Future<ThumbnailEntry?> extractAudioArtwork(String url) =>
-      _extract('audioArtwork', url, timeout: timeout);
+      _extract('audioArtwork', url);
 
   @override
   Future<ThumbnailEntry?> extractImageThumbnail({
@@ -116,11 +109,7 @@ class MediaThumbnailBridge implements MediaThumbnailExtractor {
     }
   }
 
-  Future<ThumbnailEntry?> _extract(
-    String method,
-    String url, {
-    required Duration timeout,
-  }) async {
+  Future<ThumbnailEntry?> _extract(String method, String url) async {
     if (!isLoopbackStreamUrl(url)) return null;
     try {
       final payload = await _channel.invokeMethod<Object?>(

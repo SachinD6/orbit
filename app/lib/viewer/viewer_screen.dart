@@ -83,7 +83,7 @@ class ViewerScreen extends ConsumerStatefulWidget {
 
 class _ViewerScreenState extends ConsumerState<ViewerScreen>
     with TickerProviderStateMixin {
-  Future<Uint8List>? _bytes;
+  late final Future<Uint8List>? _bytes;
   late final TransformationController _transform;
   late final AnimationController _zoomController;
   late final AnimationController _dismissController;
@@ -100,7 +100,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   PageController? _pageController;
   final Map<String, Future<Uint8List>> _bytesCache = {};
   final Map<String, int> _bytesCacheSizes = {};
-  final Map<String, ImageProvider> _decodedImageProviders = {};
   var _bytesCacheTotal = 0;
   final Map<String, TransformationController> _galleryTransforms = {};
   var _zoomed = false;
@@ -132,14 +131,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   var _initialPreloadDone = false;
 
   bool get _isImage =>
-      _galleryActive ||
-      _imageExtensions.contains(p.extension(_currentName).toLowerCase());
+      _imageExtensions.contains(p.extension(widget.name).toLowerCase());
 
   bool get _isVideo =>
-      mediaContentTypeFor(_currentName)?.startsWith('video/') ?? false;
+      mediaContentTypeFor(widget.name)?.startsWith('video/') ?? false;
 
   bool get _isAudio =>
-      mediaContentTypeFor(_currentName)?.startsWith('audio/') ?? false;
+      mediaContentTypeFor(widget.name)?.startsWith('audio/') ?? false;
 
   bool get _darkChrome => _isImage || _isVideo || _isAudio;
 
@@ -180,27 +178,11 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       // the route transition completes.
       _bytesFor(_entries[_currentIndex]);
     }
-    final vault = ref.read(vaultServiceProvider);
-    final singleBytes = !_galleryActive &&
+    _bytes = !_galleryActive &&
             mediaContentTypeFor(widget.name) == null &&
             !_isPdfName(widget.name)
-        ? (_isImage
-            ? vault.readFileBytes(widget.nodeId)
-            : _readPreviewBytes(vault, widget.nodeId))
+        ? ref.read(vaultServiceProvider).readFileBytes(widget.nodeId)
         : null;
-    _bytes = singleBytes;
-    if (singleBytes != null && _isImage) {
-      unawaited(
-        singleBytes.then(
-          (bytes) => vault.warmThumbnailFromBytes(
-            nodeId: widget.nodeId,
-            name: widget.name,
-            bytes: bytes,
-          ),
-          onError: (Object _) {},
-        ),
-      );
-    }
     _transform = TransformationController();
     _zoomController = AnimationController(
       vsync: this,
@@ -530,10 +512,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     _zoomController.dispose();
     _dismissController.dispose();
     _dismissOffsetNotifier.dispose();
-    for (final provider in _decodedImageProviders.values) {
-      unawaited(provider.evict());
-    }
-    _decodedImageProviders.clear();
     for (final transform in _galleryTransforms.values) {
       transform.dispose();
     }
@@ -722,7 +700,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       context,
       bytes,
       entry.name,
-      nodeId: entry.nodeId,
       placeholderThumb: thumb,
     );
     if (widget.heroTag != null && entry.nodeId == widget.nodeId) {
@@ -752,45 +729,17 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     );
   }
 
-  Future<Uint8List> _readPreviewBytes(
-    VaultService service,
-    String nodeId,
-  ) async {
-    int? size;
-    try {
-      size = await service.currentFileSize(nodeId);
-    } on VaultServiceException {
-      rethrow;
-    } on Object {
-      // Test fakes without a DB row fall through to readFileBytes.
-    }
-    if (size != null && size > maxImportBytes) {
-      throw const VaultServiceException(
-        'This file is too large to preview in memory.',
-      );
-    }
-    return service.readFileBytes(nodeId);
-  }
-
   Future<Uint8List> _bytesFor(GalleryEntry entry) {
     final existing = _bytesCache.remove(entry.nodeId);
     if (existing != null) {
       _bytesCache[entry.nodeId] = existing;
       return existing;
     }
-    final vault = ref.read(vaultServiceProvider);
-    final future = vault.readFileBytes(entry.nodeId);
+    final future = ref.read(vaultServiceProvider).readFileBytes(entry.nodeId);
     // Preloaded neighbours may fail before their page is built.
     future.ignore();
     _bytesCache[entry.nodeId] = future;
     unawaited(future.then((bytes) {
-      unawaited(
-        vault.warmThumbnailFromBytes(
-          nodeId: entry.nodeId,
-          name: entry.name,
-          bytes: bytes,
-        ),
-      );
       if (!mounted || !identical(_bytesCache[entry.nodeId], future)) return;
       final previous = _bytesCacheSizes[entry.nodeId];
       if (previous != null) _bytesCacheTotal -= previous;
@@ -805,7 +754,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     _bytesCache.remove(nodeId);
     final size = _bytesCacheSizes.remove(nodeId);
     if (size != null) _bytesCacheTotal -= size;
-    unawaited(_decodedImageProviders.remove(nodeId)?.evict());
   }
 
   void _evictBytesOverBudget() {
@@ -831,10 +779,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       _bytesCache.clear();
       _bytesCacheSizes.clear();
       _bytesCacheTotal = 0;
-      for (final provider in _decodedImageProviders.values) {
-        unawaited(provider.evict());
-      }
-      _decodedImageProviders.clear();
       return;
     }
     final keep = <String>{
@@ -1026,11 +970,11 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     return Stack(
       children: [
         Positioned.fill(
-          child: _isPdfName(_currentName)
-              ? PdfView(nodeId: widget.nodeId, name: _currentName)
+          child: _isPdfName(widget.name)
+              ? PdfView(nodeId: widget.nodeId, name: widget.name)
               : MediaView(
                   nodeId: widget.nodeId,
-                  name: _currentName,
+                  name: widget.name,
                   autoPlay: _prefs.autoPlayVideo,
                   loopVideo: _prefs.loopVideo,
                   onControlsVisibilityChanged: _isVideo
@@ -1201,17 +1145,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
           );
         }
       } else {
-        final nextIsMediaOrPdf =
-            mediaContentTypeFor(name) != null || _isPdfName(name);
         _name = name;
-        if (nextIsMediaOrPdf) {
-          _bytes = null;
-        } else if (_bytes == null) {
-          final vault = ref.read(vaultServiceProvider);
-          _bytes = _isImage
-              ? vault.readFileBytes(widget.nodeId)
-              : _readPreviewBytes(vault, widget.nodeId);
-        }
       }
     });
     _showToast(l10n.libraryRenamed);
@@ -1817,11 +1751,11 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
         ),
       );
     }
-    final extension = p.extension(_currentName).toLowerCase();
+    final extension = p.extension(widget.name).toLowerCase();
     if (_imageExtensions.contains(extension)) {
       return _image(context, bytes);
     }
-    if (isSvgPreviewName(_currentName)) {
+    if (isSvgPreviewName(widget.name)) {
       return _svgPreview(context, bytes);
     }
     return _DocumentBody(name: _currentName, bytes: bytes);
@@ -1866,7 +1800,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     BuildContext context,
     Uint8List bytes,
     String semanticLabel, {
-    String? nodeId,
     ThumbnailEntry? placeholderThumb,
   }) {
     final size = MediaQuery.sizeOf(context);
@@ -1875,27 +1808,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     // bounded and frame decoding fast.
     final maxWidth = (size.width * dpr).round().clamp(1, 2048);
     final maxHeight = (size.height * dpr).round().clamp(1, 2048);
-    final ImageProvider candidate = ResizeImage(
-      MemoryImage(bytes),
-      width: maxWidth,
-      height: maxHeight,
-      policy: ResizeImagePolicy.fit,
-    );
-    final ImageProvider provider;
-    if (nodeId != null) {
-      final previous = _decodedImageProviders[nodeId];
-      if (previous == candidate) {
-        provider = previous!;
-      } else {
-        if (previous != null) unawaited(previous.evict());
-        _decodedImageProviders[nodeId] = candidate;
-        provider = candidate;
-      }
-    } else {
-      provider = candidate;
-    }
     return _SmoothPreviewImage(
-      image: provider,
+      image: ResizeImage(
+        MemoryImage(bytes),
+        width: maxWidth,
+        height: maxHeight,
+        policy: ResizeImagePolicy.fit,
+      ),
       semanticLabel: semanticLabel,
       placeholderThumb: placeholderThumb,
       errorBuilder: (context, error, stack) => ColoredBox(
@@ -1911,7 +1830,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   }
 
   Widget _svgPreview(BuildContext context, Uint8List bytes) {
-    final fallback = buildDocumentPreview(_currentName, bytes);
+    final fallback = buildDocumentPreview(widget.name, bytes);
     if (bytes.length >= maxTextPreviewBytes) {
       return DocumentPreviewView(preview: fallback);
     }
@@ -1928,7 +1847,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
         child: SvgPicture.string(
           source,
           fit: BoxFit.contain,
-          semanticsLabel: _currentName,
+          semanticsLabel: widget.name,
           errorBuilder: (context, error, stack) =>
               DocumentPreviewView(preview: fallback),
         ),
@@ -1942,7 +1861,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       context,
       bytes,
       _currentName,
-      nodeId: widget.nodeId,
       placeholderThumb: thumb,
     );
     if (widget.heroTag != null) {

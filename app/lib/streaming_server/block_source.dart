@@ -34,27 +34,6 @@ abstract interface class BlockSource {
   Future<void> prefetchRange(int start, int length);
 }
 
-/// Optional [BlockSource] capability for cancellable, read-ahead streaming
-/// reads and explicit cleanup of warm gateway downloads.
-abstract interface class StreamingBlockSource {
-  Future<Uint8List> readPlaintextRangeStreaming(
-    int start,
-    int length, {
-    bool Function()? isCancelled,
-    int readAheadBytes = 0,
-    bool keepWarm = false,
-  });
-
-  Future<void> releaseResources();
-}
-
-class _InFlightRun {
-  final List<bool Function()?> waiters = <bool Function()?>[];
-
-  bool get allCancelled =>
-      waiters.isNotEmpty && waiters.every((check) => check?.call() == true);
-}
-
 /// [BlockSource] backed by an uploaded version and its gateway parts.
 ///
 /// Plaintext blocks are decrypted once and kept in a small LRU so sequential
@@ -63,7 +42,7 @@ class _InFlightRun {
 /// small range reads become one gateway call instead of one per block.
 /// In-flight fetches are deduplicated per block so independent seeks never
 /// queue behind an unrelated slow range read.
-class GatewayBlockSource implements BlockSource, StreamingBlockSource {
+class GatewayBlockSource implements BlockSource {
   GatewayBlockSource({
     required List<PartRef> parts,
     required this.version,
@@ -71,15 +50,11 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
     required TelegramGateway gateway,
     int cacheBlocks = 64,
     BlockRunDecryptor? decryptRun,
-    int downloadPriority = 1,
-    bool enableStreamingReadAhead = false,
   })  : _parts = [...parts]..sort((a, b) => a.offset.compareTo(b.offset)),
         _fileKey = Uint8List.fromList(fileKey),
         _gateway = gateway,
         _cacheBlocks = cacheBlocks < 1 ? 1 : cacheBlocks,
-        _decryptRun = decryptRun,
-        _downloadPriority = downloadPriority.clamp(1, 32).toInt(),
-        _enableStreamingReadAhead = enableStreamingReadAhead;
+        _decryptRun = decryptRun;
 
   final FileVersion version;
   final List<PartRef> _parts;
@@ -87,14 +62,9 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
   final TelegramGateway _gateway;
   final int _cacheBlocks;
   final BlockRunDecryptor? _decryptRun;
-  final int _downloadPriority;
-  final bool _enableStreamingReadAhead;
   final LinkedHashMap<int, Uint8List> _plaintextCache =
       LinkedHashMap<int, Uint8List>();
-  final Map<int, ({Future<Uint8List> future, _InFlightRun run})> _inFlight =
-      <int, ({Future<Uint8List> future, _InFlightRun run})>{};
-  String? _warmRemoteFileId;
-  bool _released = false;
+  final Map<int, Future<Uint8List>> _inFlight = <int, Future<Uint8List>>{};
 
   @override
   int get plainSize => version.size;
@@ -145,28 +115,13 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
   }
 
   @override
-  Future<Uint8List> fetchCipherRange(int offset, int length) =>
-      _fetchCipherRangeWithOptions(offset, length);
-
-  Future<Uint8List> _fetchCipherRangeWithOptions(
-    int offset,
-    int length, {
-    bool Function()? isCancelled,
-    int readAheadBytes = 0,
-    bool keepWarm = false,
-  }) async {
+  Future<Uint8List> fetchCipherRange(int offset, int length) async {
     _checkCipherRange(offset, length);
     if (length == 0) return Uint8List(0);
     final chunks = <Uint8List>[];
     final end = offset + length;
     var cursor = offset;
-    final streaming = _gateway is StreamingDownloadGateway
-        ? _gateway as StreamingDownloadGateway
-        : null;
     while (cursor < end) {
-      if (isCancelled?.call() == true) {
-        throw const GatewayFailure('download cancelled');
-      }
       final index = _findPartIndex(cursor);
       if (index < 0) {
         throw GatewayFailure('parts do not cover cipher offset $cursor');
@@ -180,50 +135,11 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
         throw GatewayFailure('parts do not cover cipher offset $cursor');
       }
       final take = min(partEnd, end) - cursor;
-      final useWarm = _enableStreamingReadAhead && keepWarm;
-      final effectiveReadAhead = _enableStreamingReadAhead ? readAheadBytes : 0;
-      final Uint8List chunk;
-      if (streaming != null) {
-        final previousWarm = _warmRemoteFileId;
-        if (useWarm &&
-            previousWarm != null &&
-            previousWarm != part.remoteFileId) {
-          unawaited(
-            streaming.cancelDownload(previousWarm).catchError((Object _) {}),
-          );
-        }
-        chunk = await streaming.downloadRangeWithOptions(
-          part.remoteFileId,
-          cursor - part.offset,
-          take,
-          options: DownloadRangeOptions(
-            chatId: part.chatId,
-            messageId: part.messageId,
-            priority: _downloadPriority,
-            readAheadBytes: effectiveReadAhead,
-            keepWarm: useWarm,
-            partSize: part.size,
-            isCancelled: () => _released || (isCancelled?.call() ?? false),
-          ),
-        );
-        if (useWarm) {
-          if (_released) {
-            unawaited(
-              streaming
-                  .cancelDownload(part.remoteFileId)
-                  .catchError((Object _) {}),
-            );
-          } else {
-            _warmRemoteFileId = part.remoteFileId;
-          }
-        }
-      } else {
-        chunk = await _gateway.downloadRange(
-          part.remoteFileId,
-          cursor - part.offset,
-          take,
-        );
-      }
+      final chunk = await _gateway.downloadRange(
+        part.remoteFileId,
+        cursor - part.offset,
+        take,
+      );
       if (chunk.length != take) {
         throw GatewayFailure(
           'short cipher read: ${chunk.length} of $take bytes',
@@ -240,20 +156,6 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
       at += chunk.length;
     }
     return out;
-  }
-
-  @override
-  Future<void> releaseResources() async {
-    _released = true;
-    final warm = _warmRemoteFileId;
-    _warmRemoteFileId = null;
-    if (warm != null && _gateway is StreamingDownloadGateway) {
-      try {
-        await (_gateway as StreamingDownloadGateway).cancelDownload(warm);
-      } on Object {
-        // Best effort cleanup on close.
-      }
-    }
   }
 
   void _checkCipherRange(int offset, int length) {
@@ -279,14 +181,7 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
     return value;
   }
 
-  Map<int, Future<Uint8List>> _startRun(
-    int firstIndex,
-    int lastIndex, {
-    bool Function()? isCancelled,
-    int readAheadBytes = 0,
-    bool keepWarm = false,
-  }) {
-    final run = _InFlightRun()..waiters.add(isCancelled);
+  Map<int, Future<Uint8List>> _startRun(int firstIndex, int lastIndex) {
     final completers = <int, Completer<Uint8List>>{
       for (var index = firstIndex; index <= lastIndex; index++)
         index: Completer<Uint8List>(),
@@ -294,19 +189,11 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
     final futures = <int, Future<Uint8List>>{};
     for (final entry in completers.entries) {
       final future = entry.value.future;
-      _inFlight[entry.key] = (future: future, run: run);
+      _inFlight[entry.key] = future;
       futures[entry.key] = future;
     }
     unawaited(
-      _runAndComplete(
-        firstIndex,
-        lastIndex,
-        completers,
-        futures,
-        run,
-        readAheadBytes: readAheadBytes,
-        keepWarm: keepWarm,
-      ),
+      _runAndComplete(firstIndex, lastIndex, completers, futures),
     );
     return futures;
   }
@@ -316,18 +203,9 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
     int lastIndex,
     Map<int, Completer<Uint8List>> completers,
     Map<int, Future<Uint8List>> futures,
-    _InFlightRun run, {
-    int readAheadBytes = 0,
-    bool keepWarm = false,
-  }) async {
+  ) async {
     try {
-      final decrypted = await _fetchAndDecryptRun(
-        firstIndex,
-        lastIndex,
-        isCancelled: () => run.allCancelled,
-        readAheadBytes: readAheadBytes,
-        keepWarm: keepWarm,
-      );
+      final decrypted = await _fetchAndDecryptRun(firstIndex, lastIndex);
       for (final entry in completers.entries) {
         final plain = decrypted[entry.key];
         if (plain != null) {
@@ -346,7 +224,7 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
       }
     } finally {
       for (final entry in futures.entries) {
-        if (identical(_inFlight[entry.key]?.future, entry.value)) {
+        if (identical(_inFlight[entry.key], entry.value)) {
           _inFlight.remove(entry.key);
         }
       }
@@ -355,23 +233,14 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
 
   Future<Map<int, Uint8List>> _fetchAndDecryptRun(
     int firstIndex,
-    int lastIndex, {
-    bool Function()? isCancelled,
-    int readAheadBytes = 0,
-    bool keepWarm = false,
-  }) async {
+    int lastIndex,
+  ) async {
     final cipherStart = _cipherOffset(firstIndex);
     final cipherEnd = _cipherOffset(lastIndex) + _cipherBlockLength(lastIndex);
-    final cipher = await _fetchCipherRangeWithOptions(
+    final cipher = await fetchCipherRange(
       cipherStart,
       cipherEnd - cipherStart,
-      isCancelled: isCancelled,
-      readAheadBytes: readAheadBytes,
-      keepWarm: keepWarm,
     );
-    if (isCancelled?.call() == true) {
-      throw const GatewayFailure('download cancelled');
-    }
     final result = <int, Uint8List>{};
     final decryptRun = _decryptRun;
     if (decryptRun != null) {
@@ -399,9 +268,6 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
     }
     var offset = 0;
     for (var index = firstIndex; index <= lastIndex; index++) {
-      if (isCancelled?.call() == true) {
-        throw const GatewayFailure('download cancelled');
-      }
       final blockLength = _cipherBlockLength(index);
       final block = Uint8List.sublistView(
         cipher,
@@ -427,8 +293,7 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
 
   @override
   Future<void> prefetchRange(int start, int length) async {
-    if (_released ||
-        start < 0 ||
+    if (start < 0 ||
         length <= 0 ||
         version.size == 0 ||
         start >= version.size) {
@@ -461,12 +326,7 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
         pos++;
         runEnd = capped[pos];
       }
-      final started = _startRun(
-        index,
-        runEnd,
-        readAheadBytes: _enableStreamingReadAhead ? 4 * 1024 * 1024 : 0,
-        keepWarm: _enableStreamingReadAhead,
-      );
+      final started = _startRun(index, runEnd);
       pending.addAll(started.values);
       pos++;
     }
@@ -479,17 +339,7 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
   }
 
   @override
-  Future<Uint8List> readPlaintextRange(int start, int length) =>
-      readPlaintextRangeStreaming(start, length);
-
-  @override
-  Future<Uint8List> readPlaintextRangeStreaming(
-    int start,
-    int length, {
-    bool Function()? isCancelled,
-    int readAheadBytes = 0,
-    bool keepWarm = false,
-  }) async {
+  Future<Uint8List> readPlaintextRange(int start, int length) async {
     if (start < 0) throw ArgumentError.value(start, 'start');
     if (length < 0) throw ArgumentError.value(length, 'length');
     if (start > version.size) {
@@ -511,9 +361,6 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
     for (var groupStart = 0;
         groupStart < indices.length;
         groupStart += _cacheBlocks) {
-      if (isCancelled?.call() == true) {
-        throw const GatewayFailure('download cancelled');
-      }
       final groupEnd = min(groupStart + _cacheBlocks, indices.length);
       final missing = <int>[];
       final ready = <int, Uint8List>{};
@@ -527,12 +374,7 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
         }
       }
       if (missing.isNotEmpty) {
-        final fill = _fillMissing(
-          missing,
-          isCancelled: isCancelled,
-          readAheadBytes: readAheadBytes,
-          keepWarm: keepWarm,
-        );
+        final fill = _fillMissing(missing);
         final entries = fill.pending.entries.toList(growable: false);
         try {
           final plains = await Future.wait(
@@ -542,7 +384,7 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
             ready[entries[i].key] = plains[i];
           }
         } catch (_) {
-          if (!fill.joinedExisting || isCancelled?.call() == true) rethrow;
+          if (!fill.joinedExisting) rethrow;
           // At least one block joined a pre-existing fill (for example a
           // wider prefetch that failed on an out-of-range block). Retry only
           // the blocks still missing for this foreground range once.
@@ -558,12 +400,7 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
             }
           }
           if (retryMissing.isNotEmpty) {
-            final retryFill = _fillMissing(
-              retryMissing,
-              isCancelled: isCancelled,
-              readAheadBytes: readAheadBytes,
-              keepWarm: keepWarm,
-            );
+            final retryFill = _fillMissing(retryMissing);
             final retryEntries =
                 retryFill.pending.entries.toList(growable: false);
             final retryPlains = await Future.wait(
@@ -592,11 +429,8 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
   }
 
   ({Map<int, Future<Uint8List>> pending, bool joinedExisting}) _fillMissing(
-    List<int> missing, {
-    bool Function()? isCancelled,
-    int readAheadBytes = 0,
-    bool keepWarm = false,
-  }) {
+    List<int> missing,
+  ) {
     final pending = <int, Future<Uint8List>>{};
     var joinedExisting = false;
     var pos = 0;
@@ -604,8 +438,7 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
       final index = missing[pos];
       final existing = _inFlight[index];
       if (existing != null) {
-        existing.run.waiters.add(isCancelled);
-        pending[index] = existing.future;
+        pending[index] = existing;
         joinedExisting = true;
         pos++;
         continue;
@@ -617,15 +450,7 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
         pos++;
         runEnd = missing[pos];
       }
-      pending.addAll(
-        _startRun(
-          index,
-          runEnd,
-          isCancelled: isCancelled,
-          readAheadBytes: readAheadBytes,
-          keepWarm: keepWarm,
-        ),
-      );
+      pending.addAll(_startRun(index, runEnd));
       pos++;
     }
     return (pending: pending, joinedExisting: joinedExisting);
@@ -636,22 +461,18 @@ class GatewayBlockSource implements BlockSource, StreamingBlockSource {
 /// its own. A plaintext range maps to the member entry range inside the
 /// bundle stream, so only the overlapping bundle blocks are decrypted.
 /// Cipher level reads have no member meaning and are rejected.
-class BundledBlockSource implements BlockSource, StreamingBlockSource {
+class BundledBlockSource implements BlockSource {
   BundledBlockSource({
     required List<PartRef> bundleParts,
     required FileVersion bundleVersion,
     required List<int> fileKey,
     required TelegramGateway gateway,
     required BundleEntry entry,
-    int downloadPriority = 1,
-    bool enableStreamingReadAhead = false,
   })  : _bundle = GatewayBlockSource(
           parts: bundleParts,
           version: bundleVersion,
           fileKey: fileKey,
           gateway: gateway,
-          downloadPriority: downloadPriority,
-          enableStreamingReadAhead: enableStreamingReadAhead,
         ),
         _entry = entry;
 
@@ -686,17 +507,7 @@ class BundledBlockSource implements BlockSource, StreamingBlockSource {
   }
 
   @override
-  Future<Uint8List> readPlaintextRange(int start, int length) =>
-      readPlaintextRangeStreaming(start, length);
-
-  @override
-  Future<Uint8List> readPlaintextRangeStreaming(
-    int start,
-    int length, {
-    bool Function()? isCancelled,
-    int readAheadBytes = 0,
-    bool keepWarm = false,
-  }) async {
+  Future<Uint8List> readPlaintextRange(int start, int length) async {
     if (start < 0 || length < 0) {
       throw ArgumentError('bundle member range must not be negative');
     }
@@ -708,15 +519,9 @@ class BundledBlockSource implements BlockSource, StreamingBlockSource {
       effectiveLength = _entry.length - start;
     }
     if (effectiveLength == 0) return Uint8List(0);
-    return _bundle.readPlaintextRangeStreaming(
+    return _bundle.readPlaintextRange(
       _entry.bundleOffset + start,
       effectiveLength,
-      isCancelled: isCancelled,
-      readAheadBytes: readAheadBytes,
-      keepWarm: keepWarm,
     );
   }
-
-  @override
-  Future<void> releaseResources() => _bundle.releaseResources();
 }

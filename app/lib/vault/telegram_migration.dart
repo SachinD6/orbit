@@ -7,7 +7,6 @@ import 'local_metadata_gateway.dart';
 import 'metadata_sync.dart';
 import 'secret_store.dart';
 import 'vault_environment.dart';
-import 'vault_service.dart' show pendingUploadChatId;
 
 typedef TelegramMigrationProgress = void Function(int done, int total);
 
@@ -53,29 +52,8 @@ Future<TelegramMigrationResult> migrateLocalVaultToTelegram({
     final bundles = await db.allBundles();
     final entries = await db.allBundleEntries();
 
-    final pendingNodeIds = <String>{};
-    final syncedNodeIds = <String>{};
-    final syncedVersions = <VersionWithParts>[];
-    for (final entry in versions) {
-      if (entry.parts.any((part) => part.chatId == pendingUploadChatId)) {
-        pendingNodeIds.add(entry.version.nodeId);
-      } else {
-        syncedNodeIds.add(entry.version.nodeId);
-        syncedVersions.add(entry);
-      }
-    }
-    pendingNodeIds.removeAll(syncedNodeIds);
-    final syncedNodes = pendingNodeIds.isEmpty
-        ? nodes
-        : [
-            for (final node in nodes)
-              if (!(node.kind == NodeKind.fileNode &&
-                  pendingNodeIds.contains(node.id)))
-                node,
-          ];
-
     final uniqueRemoteIds = <String>{};
-    for (final version in syncedVersions) {
+    for (final version in versions) {
       for (final part in version.parts) {
         uniqueRemoteIds.add(part.remoteFileId);
       }
@@ -91,7 +69,7 @@ Future<TelegramMigrationResult> migrateLocalVaultToTelegram({
       String remoteUniqueId,
     })>{};
     final remappedVersions = <VersionWithParts>[];
-    for (final entry in syncedVersions) {
+    for (final entry in versions) {
       final version = entry.version;
       final uploadId = uploadIdForVersionId(version.id);
       final partCount = entry.parts.length;
@@ -163,7 +141,7 @@ Future<TelegramMigrationResult> migrateLocalVaultToTelegram({
     );
     await telegramSync.saveSnapshot(
       VaultSnapshot(
-        nodes: syncedNodes,
+        nodes: nodes,
         versions: remappedVersions,
         opCount: ops.length,
         bundles: bundles,

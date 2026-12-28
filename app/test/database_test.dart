@@ -470,8 +470,6 @@ void main() {
       nextRunAt: 0,
       createdAt: 10,
       updatedAt: 10,
-      priority: 0,
-      staging: 0,
     );
     await db.saveJob(row);
     expect(await db.jobById('job-1'), row);

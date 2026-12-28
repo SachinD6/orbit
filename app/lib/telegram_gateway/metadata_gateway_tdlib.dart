@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
-import '../transfers/adaptive_scheduler.dart';
 import '../vault/metadata_sync.dart';
 import 'gateway.dart';
 import 'part_envelope.dart';
@@ -25,19 +24,17 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
     required UpdateRouter router,
     required String vaultChatId,
     required Directory tempDirectory,
-    AdaptiveUploadScheduler? rateLimiter,
     Duration uploadTimeout = const Duration(seconds: 60),
     Duration downloadTimeout = const Duration(seconds: 60),
     Duration pollInterval = const Duration(milliseconds: 100),
-    int maxDocumentCount = 2000,
+    int maxDocumentCount = 500,
     int maxDocumentBytes = 8 * 1024 * 1024,
-    int maxTotalBytes = 128 * 1024 * 1024,
-    int historyMaxPages = 100,
-    int historyMaxMessages = 5000,
+    int maxTotalBytes = 32 * 1024 * 1024,
+    int historyMaxPages = 50,
+    int historyMaxMessages = 2000,
   })  : _router = router,
         _vaultChatId = vaultChatId,
         _tempDirectory = tempDirectory,
-        _rateLimiter = rateLimiter,
         _uploadTimeout = uploadTimeout,
         _downloadTimeout = downloadTimeout,
         _pollInterval = pollInterval,
@@ -66,7 +63,6 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
   final UpdateRouter _router;
   final String _vaultChatId;
   final Directory _tempDirectory;
-  final AdaptiveUploadScheduler? _rateLimiter;
   final Duration _uploadTimeout;
   final Duration _downloadTimeout;
   final Duration _pollInterval;
@@ -77,47 +73,13 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
   final int _historyMaxMessages;
   final Random _random = Random.secure();
 
-  Future<T> _runWrite<T>(Future<T> Function() action) {
-    final limiter = _rateLimiter;
-    if (limiter == null) return action();
-    return limiter.runGuardedWrite(action);
-  }
-
-  Future<T> _runRead<T>(Future<T> Function() action) {
-    final limiter = _rateLimiter;
-    if (limiter == null) return action();
-    return limiter.runGuardedRead(action);
-  }
-
-  static const int _maxFloodWaitRetries = 5;
-
   @override
   Future<void> postMessage(List<int> bytes) async {
-    final chatId = _requireChatId();
-    final limiter = _rateLimiter;
-    if (limiter == null) {
-      await _postOnce(chatId, bytes);
-      return;
-    }
-    for (var attempt = 0;; attempt++) {
-      try {
-        await _runWrite(() => _postOnce(chatId, bytes));
-        return;
-      } on FloodWaitException {
-        if (attempt >= _maxFloodWaitRetries ||
-            limiter.currentState.hardPaused) {
-          rethrow;
-        }
-      }
-    }
-  }
-
-  Future<void> _postOnce(int chatId, List<int> bytes) async {
     final file = await _writeTemp(bytes);
     try {
       await sendTdlibDocument(
         router: _router,
-        chatId: chatId,
+        chatId: _requireChatId(),
         path: file.path,
         caption: orbitMetadataCaption,
         timeout: _uploadTimeout,
@@ -139,7 +101,6 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
       chatId: _requireChatId(),
       maxPages: _historyMaxPages,
       maxMessages: _historyMaxMessages,
-      guardPageRequest: _runRead,
     );
     final selected = <({Map<String, dynamic> message, int size})>[];
     var plannedBytes = 0;
@@ -157,9 +118,7 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
     final loaded = <StoredMetadataMessage>[];
     var loadedBytes = 0;
     for (final entry in selected.reversed) {
-      final bytes = await _runRead(
-        () => _downloadDocument(entry.message, entry.size),
-      );
+      final bytes = await _downloadDocument(entry.message, entry.size);
       if (bytes.length > _maxDocumentBytes) continue;
       if (loadedBytes + bytes.length > _maxTotalBytes) continue;
       loaded.add(
@@ -187,23 +146,18 @@ class TdlibMetadataGateway implements MetadataGateway, MutableMetadataGateway {
       final end = start + tdlibMaxDeleteBatchSize < messageIds.length
           ? start + tdlibMaxDeleteBatchSize
           : messageIds.length;
-      await _runWrite(
-        () => _router.sendRequest({
-          '@type': 'deleteMessages',
-          'chat_id': chatId,
-          'message_ids': messageIds.sublist(start, end),
-          'revoke': true,
-        }),
-      );
+      await _router.sendRequest({
+        '@type': 'deleteMessages',
+        'chat_id': chatId,
+        'message_ids': messageIds.sublist(start, end),
+        'revoke': true,
+      });
     }
   }
 
   bool _isMetadataDocument(Map<String, dynamic> message) {
-    if (message['sending_state'] != null) return false;
     final document = tdlibMessageDocument(message);
     if (document == null) return false;
-    final remoteId = tdlibAsString(tdlibAsMap(document['remote'])?['id']);
-    if (remoteId.isEmpty) return false;
     final caption = tdlibMessageCaption(message);
     if (caption.startsWith(partHeaderMarker)) return false;
     if (caption == orbitMetadataCaption) return true;

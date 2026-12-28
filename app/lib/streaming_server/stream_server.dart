@@ -16,11 +16,9 @@ class LocalStreamServer {
     Map<String, String> contentTypeOverrides = const <String, String>{},
     this.streamThresholdBytes = 2 * 1024 * 1024,
     this.streamChunkBytes = 1024 * 1024,
-    this.initialStreamChunkBytes,
     this.maxConcurrentRequests = defaultMaxConcurrentRequests,
   })  : assert(streamThresholdBytes > 0),
         assert(streamChunkBytes > 0),
-        assert(initialStreamChunkBytes == null || initialStreamChunkBytes > 0),
         assert(maxConcurrentRequests > 0),
         _contentTypeOverrides = Map.unmodifiable(contentTypeOverrides);
 
@@ -31,7 +29,6 @@ class LocalStreamServer {
   /// the whole range. Keeps a 4 GB open-ended range from exhausting memory.
   final int streamThresholdBytes;
   final int streamChunkBytes;
-  final int? initialStreamChunkBytes;
   final int maxConcurrentRequests;
 
   final Map<String, String> _contentTypeOverrides;
@@ -308,45 +305,22 @@ class LocalStreamServer {
     );
     var offset = start;
     var remaining = length;
-    var chunkIndex = 0;
-    final streamingSource = registration.source is StreamingBlockSource
-        ? registration.source as StreamingBlockSource
-        : null;
-    final initialChunk = initialStreamChunkBytes;
-    int chunkLimitFor(int index) {
-      if (initialChunk == null) return streamChunkBytes;
-      if (index == 0) return min(streamChunkBytes, initialChunk);
-      if (index == 1) return min(streamChunkBytes, initialChunk * 2);
-      return streamChunkBytes;
-    }
-
     try {
       while (remaining > 0 && !clientClosed && !_stopped) {
-        final chunkLimit = chunkLimitFor(chunkIndex);
-        final take = remaining < chunkLimit ? remaining : chunkLimit;
-        final isInitialProbe = initialChunk != null && chunkIndex == 0;
-        final chunk = streamingSource != null
-            ? await streamingSource.readPlaintextRangeStreaming(
-                offset,
-                take,
-                isCancelled: () => clientClosed || _stopped,
-                readAheadBytes: isInitialProbe ? 0 : 4 * 1024 * 1024,
-                keepWarm: !isInitialProbe,
-              )
-            : await registration.source.readPlaintextRange(offset, take);
+        final take =
+            remaining < streamChunkBytes ? remaining : streamChunkBytes;
+        final chunk =
+            await registration.source.readPlaintextRange(offset, take);
         if (clientClosed || _stopped) break;
         if (chunk.length != take) {
           throw StateError('short plaintext read');
         }
         final nextOffset = offset + take;
         final nextRemaining = remaining - take;
-        if (!isInitialProbe &&
-            nextRemaining > 0 &&
-            !clientClosed &&
-            !_stopped) {
-          final nextLimit = chunkLimitFor(chunkIndex + 1);
-          final nextTake =
-              nextRemaining < nextLimit ? nextRemaining : nextLimit;
+        if (nextRemaining > 0 && !clientClosed && !_stopped) {
+          final nextTake = nextRemaining < streamChunkBytes
+              ? nextRemaining
+              : streamChunkBytes;
           registration.source.prefetchRange(nextOffset, nextTake).ignore();
         }
         socket.add(chunk);
@@ -356,7 +330,6 @@ class LocalStreamServer {
         await Future.any<void>([flushFuture, disconnected.future]);
         offset = nextOffset;
         remaining = nextRemaining;
-        chunkIndex++;
       }
       if (!clientClosed && !_stopped) {
         final closeFuture = socket.close().catchError((Object _) {});
@@ -381,18 +354,7 @@ class LocalStreamServer {
     int length,
   ) async {
     try {
-      final source = registration.source;
-      if (source is StreamingBlockSource) {
-        return await (source as StreamingBlockSource)
-            .readPlaintextRangeStreaming(
-          start,
-          length,
-          isCancelled: () => _stopped,
-          readAheadBytes: 0,
-          keepWarm: false,
-        );
-      }
-      return await source.readPlaintextRange(start, length);
+      return await registration.source.readPlaintextRange(start, length);
     } catch (_) {
       await _sendText(request, HttpStatus.internalServerError);
       return null;

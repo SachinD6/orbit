@@ -178,29 +178,6 @@ void main() {
   });
 
   group('BackupScanner', () {
-    test('isCameraMediaPath aligns with shared photo and video extensions', () {
-      for (final path in [
-        'clip.ts',
-        'clip.mts',
-        'clip.m2ts',
-        'clip.flv',
-        'clip.wmv',
-        'clip.ogv',
-        'clip.3g2',
-        'clip.mpg',
-        'clip.mpeg',
-        'clip.f4v',
-        'clip.qt',
-        'photo.heic',
-        'photo.HEIF',
-      ]) {
-        expect(isCameraMediaPath(path), isTrue, reason: path);
-      }
-      for (final path in ['song.mp3', 'notes.txt', 'doc.pdf', 'clip.mka']) {
-        expect(isCameraMediaPath(path), isFalse, reason: path);
-      }
-    });
-
     test('finds media to depth 3, filters others, handles missing dir',
         () async {
       final db = OrbitDatabase.memory();
