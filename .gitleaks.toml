@@ -1,0 +1,22 @@
+title = "Orbit gitleaks configuration"
+
+# Keep the full default rule set. Without this section a custom config
+# replaces the defaults and the scan would check nothing.
+[extend]
+useDefault = true
+
+# The weekly scheduled scan checks the full history and flags these settings
+# key names as generic API keys. The constants name SQLCipher settings rows;
+# their values are key names, not credentials. The allowlist matches only
+# these exact assignments, so any other finding in the same files still fails
+# the scan.
+[allowlist]
+description = "Settings-key names mistaken for API keys."
+regexes = [
+  "telegramFloodWaitSettingKey\\s*=\\s*'telegram\\.flood_wait_until_ms_v1'",
+  "appliedOpIdsSettingsKey\\s*=\\s*'vault\\.applied_op_ids_v1'",
+]
+stopwords = [
+  "telegram.flood_wait_until_ms_v1",
+  "vault.applied_op_ids_v1",
+]
