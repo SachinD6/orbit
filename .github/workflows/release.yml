@@ -25,6 +25,9 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     defaults:
       run:
         working-directory: app
@@ -36,6 +39,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: '3.24.5'
@@ -85,7 +89,16 @@ jobs:
               }, f)
           os.chmod(path, 0o600)
           PY
+      - name: Cache Android NDK and CMake
+        id: android-sdk-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/ndk/27.1.12297006
+            ${{ env.ANDROID_HOME }}/cmake/3.22.1
+          key: android-sdk-v1-ndk27.1.12297006-cmake3.22.1-${{ runner.os }}
       - name: Install Android NDK and CMake for pdfrx
+        if: steps.android-sdk-cache.outputs.cache-hit != 'true'
         run: |
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.1.12297006" "cmake;3.22.1"
@@ -93,17 +106,36 @@ jobs:
       # SQLCipher build, DB-backed widget tests hang instead of running.
       - name: Install libsodium for the native crypto floor test
         run: sudo apt-get update && sudo apt-get install -y libsodium23
+      - name: Cache host SQLCipher library
+        id: sqlcipher-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: app/build/sqlcipher_host/libsqlcipher.so
+          key: sqlcipher-host-v1-v4_10_0-${{ runner.os }}
       - name: Build host SQLCipher for database tests
         run: |
+          set -euo pipefail
           mkdir -p build/sqlcipher_host
+          if [ -f build/sqlcipher_host/libsqlcipher.so ] \
+            && python3 -c "import ctypes, sys; ctypes.CDLL(sys.argv[1])" "$PWD/build/sqlcipher_host/libsqlcipher.so" 2>/dev/null; then
+            echo "Using cached host SQLCipher library."
+            exit 0
+          fi
+          echo "Building host SQLCipher library from source."
           curl -fsSL -o build/sqlcipher_host/sqlcipher.c https://fsn1.your-objectstorage.com/simon-public/assets/sqlcipher/v4_10_0.c
           echo "ea4ad61eb636a3b6b0a4d8a1b57b51af187ac8724fe853bd9ce58c7ee4054bd62c4e6d7d11788c8af9ff8e95c6a52eb36a41062172022bc1cbc0567de0aec8c1  build/sqlcipher_host/sqlcipher.c" | sha512sum -c -
           gcc -shared -fPIC -O2 -DSQLITE_HAS_CODEC -DSQLITE_EXTRA_INIT=sqlcipher_extra_init -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown -DHAVE_STDINT_H -DSQLITE_DQS=0 -DSQLITE_THREADSAFE=1 -DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_TEMP_STORE=2 -DSQLITE_MAX_EXPR_DEPTH=0 -DSQLITE_OMIT_AUTHORIZATION -DSQLITE_OMIT_DECLTYPE -DSQLITE_OMIT_DEPRECATED -DSQLITE_OMIT_PROGRESS_CALLBACK -DSQLITE_OMIT_SHARED_CACHE -DSQLITE_OMIT_TCL_VARIABLE -DSQLITE_UNTESTABLE -DSQLITE_ENABLE_DBSTAT_VTAB -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_JSON1 -DSQLITE_ENABLE_RTREE build/sqlcipher_host/sqlcipher.c -lcrypto -lpthread -lm -o build/sqlcipher_host/libsqlcipher.so
-      - run: flutter pub get
-      - run: flutter analyze
+      - run: flutter pub get --enforce-lockfile
+      - name: Check formatting
+        run: find lib test -name '*.dart' -not -path 'lib/l10n/gen/*' -print0 | xargs -0 dart format --output=none --set-exit-if-changed
+      - run: flutter analyze --fatal-infos --fatal-warnings
       - run: flutter test --concurrency=1
       - name: Build signed release APK
-        run: flutter build apk --release --target-platform android-arm64,android-x64 --dart-define-from-file="$RUNNER_TEMP/telegram_api.json"
+        run: |
+          if ! flutter build apk --release --target-platform android-arm64,android-x64 --dart-define-from-file="$RUNNER_TEMP/telegram_api.json"; then
+            echo "::warning::Release APK build failed; retrying once. A transient Maven download failure failed this step in CI on 2026-12-29 while every test passed."
+            flutter build apk --release --target-platform android-arm64,android-x64 --dart-define-from-file="$RUNNER_TEMP/telegram_api.json"
+          fi
       - name: Remove Telegram API defines file
         if: always()
         run: rm -f "$RUNNER_TEMP/telegram_api.json"
