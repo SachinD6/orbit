@@ -98,6 +98,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   TransformationController? _zoomTarget;
   Offset _doubleTapPosition = Offset.zero;
   var _deleting = false;
+  var _movingToSafeFolder = false;
+  bool get _actionBusy => _deleting || _movingToSafeFolder;
   var _controlsVisible = true;
   late final List<GalleryEntry> _entries;
   var _galleryActive = false;
@@ -1034,7 +1036,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   }
 
   Future<void> _openActions() async {
-    if (_deleting) return;
+    if (_actionBusy) return;
     final darkChrome = _darkChrome;
     final action = await showGeneralDialog<ViewerAction>(
       context: context,
@@ -1103,9 +1105,11 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
   }
 
   Future<void> _moveToSafeFolder(GalleryEntry entry) async {
+    if (_actionBusy) return;
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.maybeOf(context);
     final store = SafeFolderStore(ref.read(databaseProvider));
+    setState(() => _movingToSafeFolder = true);
     try {
       await store.add(entry.nodeId);
       if (messenger != null && messenger.mounted) {
@@ -1119,6 +1123,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
       if (mounted) Navigator.of(context).pop();
     } on Object {
       if (mounted) _showToast(l10n.safeFolderMoveFailed);
+    } finally {
+      if (mounted) setState(() => _movingToSafeFolder = false);
     }
   }
 
@@ -1418,7 +1424,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
         tooltip: l10n.viewerMoreTooltip,
         glyph: OrbitGlyph.more,
         size: buttonSize,
-        onPressed: _deleting ? null : _openActions,
+        onPressed: _actionBusy ? null : _openActions,
+        busy: _movingToSafeFolder,
       ),
     ];
     final actions = <Widget>[

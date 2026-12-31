@@ -192,6 +192,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
   void _openTag(TagCount tag) {
     final l10n = context.l10n;
     final future = _loadTagFiles(tag.tag, l10n);
+    final safeStream = watchSafeFolderTreeIds(ref.read(databaseProvider));
     final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
     showModalBottomSheet<void>(
       context: context,
@@ -229,159 +230,187 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                 ),
                 const SizedBox(height: OrbitSpacing.three),
                 Expanded(
-                  child: FutureBuilder<List<_TaggedFile>>(
-                    future: future,
-                    builder: (context, snapshot) {
-                      if (snapshot.hasError) {
-                        return Padding(
-                          key: const ValueKey('tag-files-error'),
-                          padding: const EdgeInsets.all(OrbitSpacing.four),
-                          child: Text(l10n.tagsFilesLoadFailed),
-                        );
-                      }
-                      if (!snapshot.hasData) {
-                        return const Center(
-                          child: OrbitLoadingBlock(
-                            key: ValueKey('tag-files-loading'),
-                          ),
-                        );
-                      }
-                      final files = snapshot.data!;
-                      if (files.isEmpty) {
+                  child: StreamBuilder<Set<String>>(
+                    stream: safeStream,
+                    builder: (context, safeSnapshot) {
+                      if (safeSnapshot.hasError) {
                         return Padding(
                           key: const ValueKey('tag-files-empty'),
                           padding: const EdgeInsets.all(OrbitSpacing.four),
                           child: Text(l10n.tagsFilesEmpty),
                         );
                       }
-                      final images = <GalleryEntry>[
-                        for (final file in files)
-                          if (file.row.kind == NodeKind.fileNode.index &&
-                              matchesFileFilter(
-                                file.row.name,
-                                FileFilter.images,
-                              ))
-                            GalleryEntry(
-                              nodeId: file.row.id,
-                              name: file.row.name,
-                            ),
-                      ];
-                      final galleryIndex = <String, int>{
-                        for (var i = 0; i < images.length; i++)
-                          images[i].nodeId: i,
-                      };
-                      return ListView.builder(
-                        key: const ValueKey('tag-files-content'),
-                        itemCount: files.length,
-                        itemBuilder: (context, index) {
-                          final file = files[index];
-                          final row = file.row;
-                          final folder = row.kind == NodeKind.folder.index;
-                          final imageIndex = galleryIndex[row.id];
-                          return Padding(
-                            key: ValueKey('tag-file-${row.id}'),
-                            padding: const EdgeInsets.only(
-                              bottom: OrbitSpacing.two,
-                            ),
-                            child: InkWell(
-                              borderRadius:
-                                  BorderRadius.circular(OrbitRadii.medium),
-                              onTap: () {
-                                if (folder) {
-                                  Navigator.of(sheetContext).pop();
-                                  if (mounted) {
-                                    Navigator.of(this.context).pop(row);
-                                  }
-                                  return;
-                                }
-                                Navigator.of(sheetContext).push(
-                                  OrbitPageRoute<void>(
-                                    builder: (context) => ViewerScreen(
-                                      nodeId: row.id,
-                                      name: row.name,
-                                      gallery:
-                                          imageIndex != null ? images : null,
-                                      initialIndex: imageIndex ?? 0,
-                                    ),
-                                  ),
-                                );
-                              },
-                              child: ConstrainedBox(
-                                constraints:
-                                    const BoxConstraints(minHeight: 60),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: OrbitSpacing.one,
-                                    vertical: OrbitSpacing.two - 2,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      if (folder)
-                                        TypeTile(
-                                          name: row.name,
-                                          folder: true,
-                                          size: 44,
-                                        )
-                                      else
-                                        FileTile(
+                      if (!safeSnapshot.hasData) {
+                        return const Center(
+                          child: OrbitLoadingBlock(
+                            key: ValueKey('tag-files-loading'),
+                          ),
+                        );
+                      }
+                      final safeIds = safeSnapshot.data!;
+                      return FutureBuilder<List<_TaggedFile>>(
+                        future: future,
+                        builder: (context, snapshot) {
+                          if (snapshot.hasError) {
+                            return Padding(
+                              key: const ValueKey('tag-files-error'),
+                              padding: const EdgeInsets.all(OrbitSpacing.four),
+                              child: Text(l10n.tagsFilesLoadFailed),
+                            );
+                          }
+                          if (!snapshot.hasData) {
+                            return const Center(
+                              child: OrbitLoadingBlock(
+                                key: ValueKey('tag-files-loading'),
+                              ),
+                            );
+                          }
+                          final files = [
+                            for (final file in snapshot.data!)
+                              if (!safeIds.contains(file.row.id)) file,
+                          ];
+                          if (files.isEmpty) {
+                            return Padding(
+                              key: const ValueKey('tag-files-empty'),
+                              padding: const EdgeInsets.all(OrbitSpacing.four),
+                              child: Text(l10n.tagsFilesEmpty),
+                            );
+                          }
+                          final images = <GalleryEntry>[
+                            for (final file in files)
+                              if (file.row.kind == NodeKind.fileNode.index &&
+                                  matchesFileFilter(
+                                    file.row.name,
+                                    FileFilter.images,
+                                  ))
+                                GalleryEntry(
+                                  nodeId: file.row.id,
+                                  name: file.row.name,
+                                ),
+                          ];
+                          final galleryIndex = <String, int>{
+                            for (var i = 0; i < images.length; i++)
+                              images[i].nodeId: i,
+                          };
+                          return ListView.builder(
+                            key: const ValueKey('tag-files-content'),
+                            itemCount: files.length,
+                            itemBuilder: (context, index) {
+                              final file = files[index];
+                              final row = file.row;
+                              final folder = row.kind == NodeKind.folder.index;
+                              final imageIndex = galleryIndex[row.id];
+                              return Padding(
+                                key: ValueKey('tag-file-${row.id}'),
+                                padding: const EdgeInsets.only(
+                                  bottom: OrbitSpacing.two,
+                                ),
+                                child: InkWell(
+                                  borderRadius:
+                                      BorderRadius.circular(OrbitRadii.medium),
+                                  onTap: () {
+                                    if (folder) {
+                                      Navigator.of(sheetContext).pop();
+                                      if (mounted) {
+                                        Navigator.of(this.context).pop(row);
+                                      }
+                                      return;
+                                    }
+                                    Navigator.of(sheetContext).push(
+                                      OrbitPageRoute<void>(
+                                        builder: (context) => ViewerScreen(
                                           nodeId: row.id,
                                           name: row.name,
-                                          size: 44,
-                                          loadThumbnail: loadThumbnail,
-                                        ),
-                                      const SizedBox(width: OrbitSpacing.three),
-                                      Expanded(
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              row.name,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: Theme.of(sheetContext)
-                                                  .textTheme
-                                                  .titleSmall
-                                                  ?.copyWith(
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              file.location,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: Theme.of(sheetContext)
-                                                  .textTheme
-                                                  .bodySmall
-                                                  ?.copyWith(
-                                                    color: OrbitColors
-                                                        .textSecondary,
-                                                  ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              folder
-                                                  ? l10n.commonFolder
-                                                  : (file.size == null
-                                                      ? '—'
-                                                      : formatBytes(
-                                                          file.size!)),
-                                              style: orbitTabularStyle(
-                                                Theme.of(sheetContext)
-                                                    .textTheme
-                                                    .bodySmall,
-                                              ),
-                                            ),
-                                          ],
+                                          gallery: imageIndex != null
+                                              ? images
+                                              : null,
+                                          initialIndex: imageIndex ?? 0,
                                         ),
                                       ),
-                                    ],
+                                    );
+                                  },
+                                  child: ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(minHeight: 60),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: OrbitSpacing.one,
+                                        vertical: OrbitSpacing.two - 2,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          if (folder)
+                                            TypeTile(
+                                              name: row.name,
+                                              folder: true,
+                                              size: 44,
+                                            )
+                                          else
+                                            FileTile(
+                                              nodeId: row.id,
+                                              name: row.name,
+                                              size: 44,
+                                              loadThumbnail: loadThumbnail,
+                                            ),
+                                          const SizedBox(
+                                              width: OrbitSpacing.three),
+                                          Expanded(
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  row.name,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: Theme.of(sheetContext)
+                                                      .textTheme
+                                                      .titleSmall
+                                                      ?.copyWith(
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                      ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  file.location,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: Theme.of(sheetContext)
+                                                      .textTheme
+                                                      .bodySmall
+                                                      ?.copyWith(
+                                                        color: OrbitColors
+                                                            .textSecondary,
+                                                      ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  folder
+                                                      ? l10n.commonFolder
+                                                      : (file.size == null
+                                                          ? '—'
+                                                          : formatBytes(
+                                                              file.size!)),
+                                                  style: orbitTabularStyle(
+                                                    Theme.of(sheetContext)
+                                                        .textTheme
+                                                        .bodySmall,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
+                              );
+                            },
                           );
                         },
                       );

@@ -16,6 +16,7 @@ import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../viewer/viewer_screen.dart';
 import 'favorites_store.dart';
+import 'safe_folder_store.dart';
 
 /// Lists archived nodes with tap-to-open and a one-tap Unarchive action.
 /// Folder rows pop with the folder id so the Library can open it.
@@ -28,21 +29,57 @@ class HiddenItemsScreen extends ConsumerStatefulWidget {
 
 class _HiddenItemsScreenState extends ConsumerState<HiddenItemsScreen> {
   StreamSubscription<List<NodeRow>>? _nodesSub;
+  StreamSubscription<Set<String>>? _safeSub;
+  List<NodeRow> _allNodes = const [];
   List<NodeRow> _nodes = const [];
+  Set<String> _safeIds = const {};
   var _nodesLoaded = false;
+  var _safeLoaded = false;
+  var _safeError = false;
   final Set<String> _unhiding = <String>{};
 
-  bool get _loaded => _nodesLoaded;
+  bool get _loaded => _nodesLoaded && _safeLoaded;
+
+  void _applyFilter() {
+    if (_safeError) {
+      _nodes = const [];
+      return;
+    }
+    _nodes = [
+      for (final row in _allNodes)
+        if (!_safeIds.contains(row.id)) row,
+    ];
+  }
 
   @override
   void initState() {
     super.initState();
     final db = ref.read(databaseProvider);
+    _safeSub = watchSafeFolderTreeIds(db).listen(
+      (ids) {
+        if (!mounted) return;
+        setState(() {
+          _safeIds = ids;
+          _safeError = false;
+          _safeLoaded = true;
+          _applyFilter();
+        });
+      },
+      onError: (_) {
+        if (!mounted) return;
+        setState(() {
+          _safeError = true;
+          _safeLoaded = true;
+          _applyFilter();
+        });
+      },
+    );
     _nodesSub = db.watchHiddenNodes().listen((rows) {
       if (!mounted) return;
       setState(() {
-        _nodes = rows;
+        _allNodes = rows;
         _nodesLoaded = true;
+        _applyFilter();
       });
     });
   }
@@ -50,6 +87,7 @@ class _HiddenItemsScreenState extends ConsumerState<HiddenItemsScreen> {
   @override
   void dispose() {
     _nodesSub?.cancel();
+    _safeSub?.cancel();
     super.dispose();
   }
 
