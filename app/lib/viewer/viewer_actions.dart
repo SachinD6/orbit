@@ -22,6 +22,7 @@ enum ViewerAction {
   share,
   openWith,
   history,
+  safeFolder,
   delete
 }
 
@@ -80,11 +81,13 @@ class ViewerOverflowMenu extends StatelessWidget {
   const ViewerOverflowMenu({
     super.key,
     required this.dark,
+    this.showSafeFolder = true,
   });
 
   /// Uses fixed [OrbitViewerColors] dark surfaces over dark media even when
   /// the app theme is light.
   final bool dark;
+  final bool showSafeFolder;
 
   @override
   Widget build(BuildContext context) {
@@ -171,6 +174,14 @@ class ViewerOverflowMenu extends StatelessWidget {
                   color: fg,
                   onTap: () => select(ViewerAction.history),
                 ),
+                if (showSafeFolder)
+                  _OverflowMenuRow(
+                    key: const ValueKey('viewer-action-safe-folder'),
+                    glyph: OrbitGlyph.lock,
+                    title: l10n.safeFolderAddAction,
+                    color: fg,
+                    onTap: () => select(ViewerAction.safeFolder),
+                  ),
                 CleanDivider(color: dividerColor),
                 _OverflowMenuRow(
                   key: const ValueKey('viewer-action-delete'),

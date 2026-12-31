@@ -329,4 +329,37 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(emitted.last, {'folder-a', 'child-a', 'child-b'});
   });
+
+  testWidgets('Library selection bar offers Move to Safe folder',
+      (tester) async {
+    final app = await startUi(tester);
+    final folderId = await app.service.createFolder(null, 'Source');
+    final fileId = await app.service.importFile(
+      folderId,
+      'doc.txt',
+      utf8.encode('move me'),
+    );
+    await tester.pumpAndSettle();
+
+    final foldersRow = find.byKey(const ValueKey('collection-folders'));
+    await tester.ensureVisible(foldersRow);
+    await tester.pumpAndSettle();
+    await tester.tap(foldersRow);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('row-$folderId')));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.byKey(ValueKey('row-$fileId')));
+    await tester.pumpAndSettle();
+    final more = find.byKey(const ValueKey('selection-more'));
+    expect(more, findsOneWidget);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    final safeAction = find.byKey(const ValueKey('selection-safe-folder'));
+    expect(safeAction, findsOneWidget);
+    await tester.tap(safeAction);
+    await tester.pumpAndSettle();
+    expect(await SafeFolderStore(app.db).contains(fileId), isTrue);
+    await stopUi(tester);
+  });
 }

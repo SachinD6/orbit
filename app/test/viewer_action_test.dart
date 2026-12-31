@@ -169,6 +169,7 @@ void main() {
       'viewer-action-share',
       'viewer-action-open',
       'viewer-action-history',
+      'viewer-action-safe-folder',
       'viewer-action-delete',
     ]) {
       expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);

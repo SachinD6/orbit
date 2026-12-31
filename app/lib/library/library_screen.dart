@@ -2876,6 +2876,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         onTap: _hideSelection,
       ),
       SelectionAction(
+        key: const ValueKey('selection-safe-folder'),
+        icon: Icons.lock_outline,
+        glyph: OrbitGlyph.lock,
+        label: l10n.safeFolderAddAction,
+        onTap: _moveSelectionToSafeFolder,
+      ),
+      SelectionAction(
         key: const ValueKey('selection-compress'),
         icon: Icons.archive_outlined,
         glyph: OrbitGlyph.archive,
@@ -3008,6 +3015,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       rows,
       context.l10n,
       onBusy: _selectionBusy('selection-hide'),
+      bottomOffset: OrbitToast.barClearance,
+    );
+    if (ok && mounted) _endSelection();
+  }
+
+  Future<void> _moveSelectionToSafeFolder() async {
+    final rows = _selectedRows();
+    if (rows.isEmpty) return;
+    final ok = await moveNodesToSafeFolder(
+      ref,
+      _messenger,
+      rows,
+      context.l10n,
+      onBusy: _selectionBusy('selection-safe-folder'),
       bottomOffset: OrbitToast.barClearance,
     );
     if (ok && mounted) _endSelection();

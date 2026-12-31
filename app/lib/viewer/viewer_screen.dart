@@ -14,6 +14,7 @@ import 'package:path/path.dart' as p;
 
 import '../l10n/l10n.dart';
 import '../library/favorites_store.dart';
+import '../library/safe_folder_store.dart';
 import '../main.dart';
 import '../sharing/share_service.dart';
 import '../ui/motion.dart';
@@ -62,6 +63,7 @@ class ViewerScreen extends ConsumerStatefulWidget {
     this.initialIndex = 0,
     this.shareService,
     this.heroTag,
+    this.inSafeFolder = false,
   });
 
   final String nodeId;
@@ -76,6 +78,9 @@ class ViewerScreen extends ConsumerStatefulWidget {
 
   /// Optional Hero tag shared with the source thumbnail tile.
   final String? heroTag;
+
+  /// Hides "Move to Safe folder" when already opened from Safe Folder.
+  final bool inSafeFolder;
 
   @override
   ConsumerState<ViewerScreen> createState() => _ViewerScreenState();
@@ -1051,7 +1056,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
             Positioned(
               top: topInset + 60,
               right: 12,
-              child: ViewerOverflowMenu(dark: darkChrome),
+              child: ViewerOverflowMenu(
+                dark: darkChrome,
+                showSafeFolder: !widget.inSafeFolder,
+              ),
             ),
           ],
         );
@@ -1087,8 +1095,30 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
         await _shareOrOpen(entry, open: true);
       case ViewerAction.history:
         await _showHistory(entry);
+      case ViewerAction.safeFolder:
+        await _moveToSafeFolder(entry);
       case ViewerAction.delete:
         await _delete();
+    }
+  }
+
+  Future<void> _moveToSafeFolder(GalleryEntry entry) async {
+    final l10n = context.l10n;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final store = SafeFolderStore(ref.read(databaseProvider));
+    try {
+      await store.add(entry.nodeId);
+      if (messenger != null && messenger.mounted) {
+        OrbitToast.showOn(
+          messenger,
+          l10n.safeFolderMoved,
+          actionLabel: l10n.actionUndo,
+          onAction: () => unawaited(store.remove(entry.nodeId)),
+        );
+      }
+      if (mounted) Navigator.of(context).pop();
+    } on Object {
+      if (mounted) _showToast(l10n.safeFolderMoveFailed);
     }
   }
 
