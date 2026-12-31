@@ -171,16 +171,12 @@ void main() {
     expect(find.byKey(ValueKey('tag-file-$one')), findsOneWidget);
     expect(find.byKey(ValueKey('tag-file-$two')), findsOneWidget);
 
-    // Move `one.png` into Safe Folder without settling the stream first.
+    // Move `one.png` into Safe Folder without pumping the stream first.
     await SafeFolderStore(app.db).add(one);
+    expect(find.byKey(ValueKey('tag-file-$one')), findsOneWidget);
 
-    // Tapping `one.png` must refuse to open ViewerScreen even before rebuild.
-    await tester.tap(find.byKey(ValueKey('tag-file-$one')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(find.byType(ViewerScreen), findsNothing);
-
-    // Opening `two.png` must exclude `one.png` from the gallery.
+    // Tapping `two.png` before the stream rebuilds the sheet must still
+    // exclude `one.png` from the gallery via loadSafeFolderTreeIds.
     await tester.tap(find.byKey(ValueKey('tag-file-$two')));
     await _settle(tester);
     expect(find.byType(ViewerScreen), findsOneWidget);
@@ -192,6 +188,13 @@ void main() {
     await _settle(tester);
     expect(find.byKey(ValueKey('tag-file-$one')), findsNothing);
     expect(find.byKey(ValueKey('tag-file-$two')), findsOneWidget);
+
+    // Re-adding `two.png` to Safe Folder while checking the direct tap guard.
+    await SafeFolderStore(app.db).add(two);
+    expect(find.byKey(ValueKey('tag-file-$two')), findsOneWidget);
+    await tester.tap(find.byKey(ValueKey('tag-file-$two')));
+    await tester.pump();
+    expect(find.byType(ViewerScreen), findsNothing);
 
     await stopUi(tester);
   });
