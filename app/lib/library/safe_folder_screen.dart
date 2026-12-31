@@ -253,6 +253,7 @@ class _SafeFolderScreenState extends ConsumerState<SafeFolderScreen>
           gallery: tapped >= 0 && images.length > 1 ? images : null,
           initialIndex: tapped >= 0 ? tapped : 0,
           heroTag: tapped >= 0 ? 'safe-folder-${row.id}' : null,
+          inSafeFolder: true,
         ),
       ),
     );

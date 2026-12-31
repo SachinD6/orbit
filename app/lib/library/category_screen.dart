@@ -965,6 +965,13 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
         onTap: () => _hideSelection(rows),
       ),
       SelectionAction(
+        key: const ValueKey('selection-safe-folder'),
+        icon: Icons.lock_outline,
+        glyph: OrbitGlyph.lock,
+        label: l10n.safeFolderAddAction,
+        onTap: () => _moveSelectionToSafeFolder(rows),
+      ),
+      SelectionAction(
         key: const ValueKey('selection-compress'),
         icon: Icons.create_new_folder_outlined,
         glyph: OrbitGlyph.folderPlus,
@@ -1104,6 +1111,26 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
     const key = ValueKey('selection-hide');
     try {
       final ok = await hideNodes(
+        ref,
+        _messenger,
+        rows,
+        context.l10n,
+        onBusy: (busy) => _setSelectionBusy(key, busy),
+      );
+      if (ok && mounted) _endSelection();
+    } finally {
+      _selectionActionInFlight = false;
+    }
+  }
+
+  Future<void> _moveSelectionToSafeFolder(List<NodeRow> rows) async {
+    if (_selectionActionInFlight || _selectionBusyKey != null || rows.isEmpty) {
+      return;
+    }
+    _selectionActionInFlight = true;
+    const key = ValueKey('selection-safe-folder');
+    try {
+      final ok = await moveNodesToSafeFolder(
         ref,
         _messenger,
         rows,

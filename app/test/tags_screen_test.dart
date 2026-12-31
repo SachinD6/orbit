@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orbit/library/safe_folder_store.dart';
 import 'package:orbit/library/tags_screen.dart';
+import 'package:orbit/viewer/viewer_screen.dart';
 
 import 'ui_harness.dart';
 
@@ -142,6 +144,57 @@ void main() {
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
+
+    await stopUi(tester);
+  });
+
+  testWidgets(
+      'tag sheet blocks reopening a file moved to Safe folder and excludes it from gallery',
+      (tester) async {
+    final app = await startUi(tester);
+    final pngBytes = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    );
+    final one = await app.service.importFile(null, 'one.png', pngBytes);
+    final two = await app.service.importFile(null, 'two.png', pngBytes);
+    await app.db.upsertTags(one, [
+      (tag: 'private', source: 'user', createdAt: 1),
+    ]);
+    await app.db.upsertTags(two, [
+      (tag: 'private', source: 'user', createdAt: 2),
+    ]);
+    await _openTags(tester);
+    await _settle(tester);
+
+    await tester.tap(find.byKey(const ValueKey('tag-row-private')));
+    await _settle(tester);
+    expect(find.byKey(ValueKey('tag-file-$one')), findsOneWidget);
+    expect(find.byKey(ValueKey('tag-file-$two')), findsOneWidget);
+
+    // Move `one.png` into Safe Folder without pumping the stream first.
+    await SafeFolderStore(app.db).add(one);
+    expect(find.byKey(ValueKey('tag-file-$one')), findsOneWidget);
+
+    // Tapping `two.png` before the stream rebuilds the sheet must still
+    // exclude `one.png` from the gallery via loadSafeFolderTreeIds.
+    await tester.tap(find.byKey(ValueKey('tag-file-$two')));
+    await _settle(tester);
+    expect(find.byType(ViewerScreen), findsOneWidget);
+    expect(find.text('1 of 2'), findsNothing);
+    expect(find.text('2 of 2'), findsNothing);
+
+    // Returning to the sheet confirms `one.png` is filtered out.
+    Navigator.of(tester.element(find.byType(ViewerScreen))).pop();
+    await _settle(tester);
+    expect(find.byKey(ValueKey('tag-file-$one')), findsNothing);
+    expect(find.byKey(ValueKey('tag-file-$two')), findsOneWidget);
+
+    // Re-adding `two.png` to Safe Folder while checking the direct tap guard.
+    await SafeFolderStore(app.db).add(two);
+    expect(find.byKey(ValueKey('tag-file-$two')), findsOneWidget);
+    await tester.tap(find.byKey(ValueKey('tag-file-$two')));
+    await tester.pump();
+    expect(find.byType(ViewerScreen), findsNothing);
 
     await stopUi(tester);
   });

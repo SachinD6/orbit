@@ -441,6 +441,27 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     }
   }
 
+  Future<void> _batchSafeFolder() async {
+    if (_selectionActionInFlight || _selectionBusyKey != null) return;
+    final rows = _selectedRows();
+    if (rows.isEmpty) return;
+    _selectionActionInFlight = true;
+    const key = ValueKey('search-batch-safe-folder');
+    setState(() => _selectionBusyKey = key);
+    try {
+      final ok = await safeFolderNodeRows(
+        context,
+        ref,
+        rows,
+        onChanged: _reloadResults,
+      );
+      if (ok && mounted) setState(_selected.clear);
+    } finally {
+      _selectionActionInFlight = false;
+      if (mounted) setState(() => _selectionBusyKey = null);
+    }
+  }
+
   Future<void> _openMenu(NodeRow row) async {
     if (_actionMenuInFlight) return;
     _actionMenuInFlight = true;
@@ -700,6 +721,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                 OrbitGlyph.archive,
                 l10n.actionHide,
                 _batchHide,
+              ),
+              actionButton(
+                const ValueKey('search-batch-safe-folder'),
+                OrbitGlyph.lock,
+                l10n.safeFolderAddAction,
+                _batchSafeFolder,
               ),
             ],
           ),

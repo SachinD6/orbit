@@ -184,6 +184,26 @@ Future<bool> hideNodeRows(
   return ok;
 }
 
+Future<bool> safeFolderNodeRows(
+  BuildContext context,
+  WidgetRef ref,
+  List<NodeRow> rows, {
+  VoidCallback? onChanged,
+  ValueChanged<bool>? onBusy,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final ok = await moveNodesToSafeFolder(
+    ref,
+    messenger,
+    rows,
+    context.l10n,
+    onBusy: onBusy,
+    onUndone: onChanged,
+  );
+  if (ok) onChanged?.call();
+  return ok;
+}
+
 class RecentGroup {
   const RecentGroup(this.title, this.rows);
 
@@ -482,6 +502,25 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
     }
   }
 
+  Future<void> _batchSafeFolder() async {
+    if (_selectionActionInFlight || _selectionBusyKey != null) return;
+    final rows = _selectedRows();
+    if (rows.isEmpty) return;
+    _selectionActionInFlight = true;
+    const key = ValueKey('recent-batch-safe-folder');
+    try {
+      final ok = await safeFolderNodeRows(
+        context,
+        ref,
+        rows,
+        onBusy: (busy) => _setSelectionBusy(key, busy),
+      );
+      if (ok && mounted) setState(_selected.clear);
+    } finally {
+      _selectionActionInFlight = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
@@ -768,6 +807,13 @@ class _RecentScreenState extends ConsumerState<RecentScreen> {
           glyph: OrbitGlyph.archive,
           label: l10n.actionHide,
           onTap: _batchHide,
+        ),
+        SelectionAction(
+          key: const ValueKey('recent-batch-safe-folder'),
+          icon: Icons.lock_outline,
+          glyph: OrbitGlyph.lock,
+          label: l10n.safeFolderAddAction,
+          onTap: _batchSafeFolder,
         ),
       ],
     );

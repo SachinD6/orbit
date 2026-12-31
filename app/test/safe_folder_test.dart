@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orbit/core_models/models.dart';
 import 'package:orbit/db/database.dart';
+import 'package:orbit/library/favorites_store.dart';
+import 'package:orbit/library/hidden_items_screen.dart';
 import 'package:orbit/library/safe_folder_store.dart';
 import 'package:orbit/main.dart';
 import 'package:orbit/security/app_lock_service.dart';
@@ -328,5 +330,60 @@ void main() {
     safeController.add({'folder-a'});
     await Future<void>.delayed(Duration.zero);
     expect(emitted.last, {'folder-a', 'child-a', 'child-b'});
+  });
+
+  testWidgets('Library selection bar offers Move to Safe folder',
+      (tester) async {
+    final app = await startUi(tester);
+    final folderId = await app.service.createFolder(null, 'Source');
+    final fileId = await app.service.importFile(
+      folderId,
+      'doc.txt',
+      utf8.encode('move me'),
+    );
+    await tester.pumpAndSettle();
+
+    final foldersRow = find.byKey(const ValueKey('collection-folders'));
+    await tester.ensureVisible(foldersRow);
+    await tester.pumpAndSettle();
+    await tester.tap(foldersRow);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('row-$folderId')));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.byKey(ValueKey('row-$fileId')));
+    await tester.pumpAndSettle();
+    final more = find.byKey(const ValueKey('selection-more'));
+    expect(more, findsOneWidget);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    final safeAction = find.byKey(const ValueKey('selection-safe-folder'));
+    expect(safeAction, findsOneWidget);
+    await tester.tap(safeAction);
+    await tester.pumpAndSettle();
+    expect(await SafeFolderStore(app.db).contains(fileId), isTrue);
+    await stopUi(tester);
+  });
+
+  testWidgets('Archive excludes files moved to Safe folder', (tester) async {
+    final app = await startUi(tester);
+    final fileId = await app.service.importFile(
+      null,
+      'archived-secret.txt',
+      utf8.encode('secret'),
+    );
+    await HiddenStore(app.db).hide(fileId);
+    await SafeFolderStore(app.db).add(fileId);
+    await tester.pumpAndSettle();
+
+    final archiveRow = find.byKey(const ValueKey('library-more'));
+    await tester.tap(archiveRow);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('library-menu-hidden')));
+    await tester.pumpAndSettle();
+    expect(find.byType(HiddenItemsScreen), findsOneWidget);
+    expect(find.byKey(ValueKey('hidden-item-$fileId')), findsNothing);
+    expect(find.byKey(const ValueKey('hidden-empty')), findsOneWidget);
+    await stopUi(tester);
   });
 }
