@@ -69,12 +69,31 @@ void main() {
       () {
     const supported = AppLocalizations.supportedLocales;
     expect(resolveAppLocale(null, supported), const Locale('en'));
-    expect(resolveAppLocale(const Locale('es'), supported), const Locale('es'));
-    expect(resolveAppLocale(const Locale('hi', 'IN'), supported),
+    expect(resolveAppLocale([const Locale('es')], supported),
+        const Locale('es'));
+    expect(resolveAppLocale([const Locale('hi', 'IN')], supported),
         const Locale('hi'));
-    expect(resolveAppLocale(const Locale('fr'), supported), const Locale('en'));
-    expect(resolveAppLocale(const Locale('en', 'GB'), supported),
+    expect(resolveAppLocale([const Locale('fr')], supported),
         const Locale('en'));
+    expect(resolveAppLocale([const Locale('en', 'GB')], supported),
+        const Locale('en'));
+  });
+
+  test('locale resolution walks the full preferred list', () {
+    const supported = AppLocalizations.supportedLocales;
+    expect(
+      resolveAppLocale([const Locale('fr'), const Locale('es')], supported),
+      const Locale('es'),
+    );
+    expect(
+      resolveAppLocale([const Locale('fr'), const Locale('hi')], supported),
+      const Locale('hi'),
+    );
+    expect(
+      resolveAppLocale([const Locale('fr'), const Locale('de')], supported),
+      const Locale('en'),
+    );
+    expect(resolveAppLocale([], supported), const Locale('en'));
   });
 
   testWidgets('bare MaterialApp falls back to English strings', (tester) async {
