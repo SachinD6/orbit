@@ -2,14 +2,16 @@
 
 ## Release
 
-Orbit 0.33.4 is prepared for release.
+Orbit 0.34.0 is prepared for release.
 
 - Repo. https://github.com/SachinD6/orbit
 - Site. https://sachind6.github.io/orbit/
 - Direct APK. https://github.com/SachinD6/orbit/releases/latest/download/Orbit.apk
-- APK. Built, signed with the Orbit release key, and published by `.github/workflows/release.yml` on tag `v0.33.4` (versionName 0.33.4, versionCode 49, arm64-v8a and x86_64, `libtdjson.so` arm64 only).
+- APK. Built, signed with the Orbit release key, and published by `.github/workflows/release.yml` on tag `v0.34.0` (versionName 0.34.0, versionCode 50, arm64-v8a and x86_64, `libtdjson.so` arm64 only).
 - SHA-256. Stamped onto the GitHub release by `.github/workflows/release.yml`.
 - Install guide. docs/INSTALL.md
+
+0.34.0 ships PR #79 addressing #56, #57, #63, #75, #76, and #77: authenticated Safe Folder (device credential lock, `FLAG_SECURE` ref-counted across resume, background re-lock popping open viewer and modal sheets, nested folder browsing inside the auth boundary, recursive descendant exclusions across Library, Recent, Category, Search, Favorites, and Tags, with clean timeline grid/list UI and selection-mode removal), local encrypted copy cleanup after Telegram backup (manual and automatic, clearing TDLib local files and orphaned pre-migration local parts), multi-folder SAF auto-sync with optional document/audio inclusion and Sync now, SD card root surfacing and provider fallbacks in `DocumentPickerBridge`, rename extension preservation / sibling collision resolution / same-extension thumbnail preservation, and `STREAM_MUSIC`-synced video player volume with axis-locked pan gestures. No schema version bump (`safe_folder_ids_v1` and extended `backup_rules_v1` live in `settings`). PR #79 CI green (`lint`, `gitleaks`, `cli`, `build`, `app-test (0/1)`, `test`, `CodeQL`, `analyze`); emulator E2E verified including live Telegram. Not verified live on a physical ARM64 device: hardware biometrics, physical removable SD cards/OEM SAF providers, multi-GB Telegram uploads, process-kill resume, and FloodWait.
 
 0.33.4 restores the 0.33.2 reopen fix that 0.33.3 dropped when it returned to the 0.32.0 base. Reopening a Telegram-backed vault with local library nodes now opens directly from the encrypted SQLCipher index without the primary remote channel metadata probe, so a slow or offline network, rate limit, or unreadable channel history no longer fails that reopen path with "The vault files could not be read. Try again." Pending migration restoration still fetches backup metadata from Telegram and needs the network. Added a regression test where the remote metadata gateway throws `GatewayFailure` on reopen. Keeps bundled Telegram sign-in, the stable 0.32.0 interface, and 0.33.2 vault readability unchanged from 0.33.3. Local checks: `dart format` (2 changed Dart files, 0 changed), `flutter analyze` clean, full `flutter test --concurrency=1` (1,027 passed, 23 opt-in skipped, 0 failed, 0 SQLCipher skips), and `tool/orbit_cli` format/analyze/test (9/9) clean. Not verified live on a physical ARM64 device or live Telegram account: in-place update over 0.33.3, offline launch of an existing vault on a phone, bundled-credential sign-in on a fresh phone, multi-GB upload/process-kill resume, FloodWait, second-device restore, and restored remote video playback.
 
