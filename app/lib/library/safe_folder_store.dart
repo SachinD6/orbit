@@ -129,11 +129,16 @@ Future<Set<String>> loadSafeFolderTreeIds(OrbitDatabase db) async {
   return expandProtectedDescendants(safeIds, parentById);
 }
 
-/// Streams Safe Folder root ids expanded to include every live descendant.
-Stream<Set<String>> watchSafeFolderTreeIds(OrbitDatabase db) {
+/// Combines Safe Folder root ids with live node parents into a descendant-aware
+/// exclusion set. Errors clear the failed input's readiness flag so stale data
+/// is never emitted when the other input updates before recovery.
+Stream<Set<String>> combineSafeFolderTreeStreams({
+  required Stream<Set<String>> safeIdsStream,
+  required Stream<Map<String, String?>> parentByIdStream,
+}) {
   late StreamController<Set<String>> controller;
   StreamSubscription<Set<String>>? safeSub;
-  StreamSubscription<List<NodeRow>>? nodesSub;
+  StreamSubscription<Map<String, String?>>? nodesSub;
   var safe = const <String>{};
   var parentById = const <String, String?>{};
   var hasSafe = false;
@@ -146,25 +151,27 @@ Stream<Set<String>> watchSafeFolderTreeIds(OrbitDatabase db) {
 
   controller = StreamController<Set<String>>.broadcast(
     onListen: () {
-      safeSub = SafeFolderStore(db).watchIds().listen(
+      safeSub = safeIdsStream.listen(
         (ids) {
           safe = ids;
           hasSafe = true;
           emit();
         },
-        onError: controller.addError,
+        onError: (Object error, StackTrace stackTrace) {
+          hasSafe = false;
+          controller.addError(error, stackTrace);
+        },
       );
-      nodesSub = (db.select(db.nodes)..where((n) => n.deletedPhysical.isNull()))
-          .watch()
-          .listen(
-        (rows) {
-          parentById = <String, String?>{
-            for (final row in rows) row.id: row.parentId,
-          };
+      nodesSub = parentByIdStream.listen(
+        (map) {
+          parentById = map;
           hasNodes = true;
           emit();
         },
-        onError: controller.addError,
+        onError: (Object error, StackTrace stackTrace) {
+          hasNodes = false;
+          controller.addError(error, stackTrace);
+        },
       );
     },
     onCancel: () {
@@ -175,6 +182,21 @@ Stream<Set<String>> watchSafeFolderTreeIds(OrbitDatabase db) {
     },
   );
   return controller.stream;
+}
+
+/// Streams Safe Folder root ids expanded to include every live descendant.
+Stream<Set<String>> watchSafeFolderTreeIds(OrbitDatabase db) {
+  return combineSafeFolderTreeStreams(
+    safeIdsStream: SafeFolderStore(db).watchIds(),
+    parentByIdStream: (db.select(db.nodes)
+          ..where((n) => n.deletedPhysical.isNull()))
+        .watch()
+        .map(
+          (rows) => <String, String?>{
+            for (final row in rows) row.id: row.parentId,
+          },
+        ),
+  );
 }
 
 /// Streams the union of archived (`hidden_nodes`) and Safe Folder node ids
@@ -202,7 +224,10 @@ Stream<Set<String>> watchExcludedNodeIds(OrbitDatabase db) {
           hasHidden = true;
           emit();
         },
-        onError: controller.addError,
+        onError: (Object error, StackTrace stackTrace) {
+          hasHidden = false;
+          controller.addError(error, stackTrace);
+        },
       );
       safeTreeSub = watchSafeFolderTreeIds(db).listen(
         (ids) {
@@ -210,7 +235,10 @@ Stream<Set<String>> watchExcludedNodeIds(OrbitDatabase db) {
           hasSafeTree = true;
           emit();
         },
-        onError: controller.addError,
+        onError: (Object error, StackTrace stackTrace) {
+          hasSafeTree = false;
+          controller.addError(error, stackTrace);
+        },
       );
     },
     onCancel: () {

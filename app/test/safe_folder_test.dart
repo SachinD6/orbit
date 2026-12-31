@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -285,5 +286,47 @@ void main() {
     expect(find.byKey(ValueKey('safe-folder-row-$child')), findsNothing);
 
     await stopUi(tester);
+  });
+
+  test(
+      'combineSafeFolderTreeStreams clears readiness on error until failed input recovers',
+      () async {
+    final safeController = StreamController<Set<String>>();
+    final parentController = StreamController<Map<String, String?>>();
+    addTearDown(() async {
+      await safeController.close();
+      await parentController.close();
+    });
+
+    final emitted = <Set<String>>[];
+    final errors = <Object>[];
+    final sub = combineSafeFolderTreeStreams(
+      safeIdsStream: safeController.stream,
+      parentByIdStream: parentController.stream,
+    ).listen(emitted.add, onError: errors.add);
+    addTearDown(sub.cancel);
+
+    safeController.add({'folder-a'});
+    parentController.add({'folder-a': null, 'child-a': 'folder-a'});
+    await Future<void>.delayed(Duration.zero);
+    expect(emitted, [
+      {'folder-a', 'child-a'},
+    ]);
+
+    // Error on safeIds clears readiness; updates on parentById must not emit stale data.
+    safeController.addError(StateError('safe read failed'));
+    parentController.add({
+      'folder-a': null,
+      'child-a': 'folder-a',
+      'child-b': 'folder-a',
+    });
+    await Future<void>.delayed(Duration.zero);
+    expect(errors, hasLength(1));
+    expect(emitted, hasLength(1));
+
+    // Once safeIds recovers with fresh data, emissions resume with both fresh inputs.
+    safeController.add({'folder-a'});
+    await Future<void>.delayed(Duration.zero);
+    expect(emitted.last, {'folder-a', 'child-a', 'child-b'});
   });
 }
