@@ -3164,13 +3164,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   }
 
   Future<void> _openSafeFolder() async {
-    final folderId = await Navigator.of(context).push<String>(
+    await Navigator.of(context).push<void>(
       OrbitPageRoute(builder: (context) => const SafeFolderScreen()),
     );
-    if (!mounted || folderId == null) return;
-    final row = await ref.read(databaseProvider).nodeById(folderId);
-    if (!mounted || row == null || row.deletedPhysical != null) return;
-    await _openFolderById(folderId);
   }
 
   Future<void> _openHiddenItems() async {

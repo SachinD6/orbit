@@ -176,4 +176,101 @@ void main() {
     await service.purge(id);
     expect(await SafeFolderStore(db).contains(id), isFalse);
   });
+
+  test('SafeFolder descendants are excluded and update when children are added',
+      () async {
+    final root = Directory.systemTemp.createTempSync('orbit-safe-desc-');
+    addTearDown(() {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+    });
+    final db = OrbitDatabase.memory();
+    addTearDown(db.close);
+    final key = generateMasterKey(random: Random(19));
+    final session = VaultSession.fromMasterKey(key);
+    final gateway = await LocalGateway.open(root);
+    final metadata = LocalMetadataGateway(root);
+    var tick = 2000;
+    final service = VaultService(
+      db: db,
+      gateway: gateway,
+      metadataGateway: metadata,
+      session: session,
+      appDirectory: root,
+      clockFactory: () => HybridClock(
+        physicalMillis: tick++,
+        counter: 0,
+        deviceId: 'test',
+      ),
+    );
+    final folder = await service.createFolder(null, 'PrivateDocs');
+    final existingChild = await service.importFile(
+      folder,
+      'tax.txt',
+      utf8.encode('tax'),
+    );
+    await SafeFolderStore(db).add(folder);
+
+    final excluded1 = await watchExcludedNodeIds(db).first;
+    expect(excluded1, containsAll([folder, existingChild]));
+    expect(
+        await loadSafeFolderTreeIds(db), containsAll([folder, existingChild]));
+
+    final newChild = await service.importFile(
+      folder,
+      'bank.txt',
+      utf8.encode('bank'),
+    );
+    final excluded2 = await watchExcludedNodeIds(db)
+        .firstWhere((ids) => ids.contains(newChild));
+    expect(excluded2, containsAll([folder, existingChild, newChild]));
+  });
+
+  testWidgets('SafeFolder keeps nested folder browsing and open viewer locked',
+      (tester) async {
+    final lock = _FakeSafeLockService(secure: true, authResult: true);
+    final app = await startUi(
+      tester,
+      overrides: [appLockServiceProvider.overrideWithValue(lock)],
+    );
+    final folder = await app.service.createFolder(null, 'SecretFolder');
+    final child = await app.service.importFile(
+      folder,
+      'note.txt',
+      utf8.encode('hidden note'),
+    );
+    await tester.pumpAndSettle();
+    await SafeFolderStore(app.db).add(folder);
+    await tester.pumpAndSettle();
+
+    final row = find.byKey(const ValueKey('collection-safe-folder'));
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+
+    // FLAG_SECURE stays enabled across resume even when app lock is off.
+    lock.secureFlags.clear();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(lock.secureFlags, contains(true));
+    expect(lock.secureFlags.last, isTrue);
+
+    // Open folder stays inside SafeFolderScreen (not LibraryScreen).
+    await tester.tap(find.byKey(ValueKey('safe-folder-row-$folder')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('safe-folder-screen')), findsOneWidget);
+    expect(find.byKey(ValueKey('safe-folder-row-$child')), findsOneWidget);
+
+    // Opening viewer and backgrounding closes viewer and locks Safe Folder.
+    await tester.tap(find.byKey(ValueKey('safe-folder-row-$child')));
+    await tester.pumpAndSettle();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pumpAndSettle();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('safe-folder-locked')), findsOneWidget);
+    expect(find.byKey(ValueKey('safe-folder-row-$child')), findsNothing);
+
+    await stopUi(tester);
+  });
 }

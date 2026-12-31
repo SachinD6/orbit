@@ -176,6 +176,8 @@ final deviceClockProvider = Provider<HybridClock Function()>((ref) {
   };
 });
 
+final safeFolderSecureActiveProvider = StateProvider<int>((ref) => 0);
+
 final vaultServiceProvider = Provider<VaultService>((ref) {
   final session = ref.watch(vaultSessionProvider);
   if (session == null) {
@@ -243,6 +245,7 @@ final cameraBackupImporterProvider = Provider<CameraBackupImporter>((ref) {
               name: name,
               uri: uri,
               size: size,
+              stageInBackground: false,
             ),
   );
 });
@@ -875,7 +878,9 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
   void _syncSecureFlag({bool force = false}) {
     final settings = _settings;
     if (settings == null) return;
-    final desired = settings.enabled && settings.screenshotProtection;
+    final safeActive = ref.read(safeFolderSecureActiveProvider) > 0;
+    final desired =
+        (settings.enabled && settings.screenshotProtection) || safeActive;
     if (!force && _appliedSecureFlag == desired) return;
     _appliedSecureFlag = desired;
     unawaited(
@@ -922,6 +927,10 @@ class _AppLockGateState extends ConsumerState<_AppLockGate>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<int>(
+      safeFolderSecureActiveProvider,
+      (_, __) => _syncSecureFlag(force: true),
+    );
     final settings = _settings;
     if (settings == null) return const _BootstrapLoadingScreen();
     if (settings.enabled && _locked) {

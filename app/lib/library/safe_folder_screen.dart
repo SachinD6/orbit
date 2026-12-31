@@ -8,8 +8,6 @@ import '../core_models/models.dart';
 import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
-import '../security/app_lock_service.dart';
-import '../security/app_lock_store.dart';
 import '../ui/clean_surfaces.dart';
 import '../ui/clean_timeline.dart';
 import '../ui/components.dart';
@@ -54,8 +52,10 @@ class _SafeFolderScreenState extends ConsumerState<SafeFolderScreen>
   Key? _selectionBusyKey;
   var _selectionActionInFlight = false;
   bool get _selecting => _selected.isNotEmpty;
-  bool _restoreSecureOff = false;
-  AppLockService? _lockService;
+  StateController<int>? _safeSecureCounter;
+  Route<void>? _openViewerRoute;
+  final List<({String id, String name})> _folderPath = [];
+  bool get _atSafeRoot => _folderPath.isEmpty;
   static const double _heroExtent = 230.0;
   final _scrollController = ScrollController();
   final _headerKeys = <String, GlobalKey>{};
@@ -76,10 +76,10 @@ class _SafeFolderScreenState extends ConsumerState<SafeFolderScreen>
   @override
   void initState() {
     super.initState();
-    _lockService = ref.read(appLockServiceProvider);
+    _safeSecureCounter = ref.read(safeFolderSecureActiveProvider.notifier);
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addObserver(this);
-    unawaited(_enableWindowProtection());
+    _enterWindowProtection();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_authenticate());
     });
@@ -92,10 +92,29 @@ class _SafeFolderScreenState extends ConsumerState<SafeFolderScreen>
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _collapsed.dispose();
-    if (_restoreSecureOff) {
-      unawaited(_lockService?.setSecureFlag(false));
-    }
+    _exitWindowProtection();
     super.dispose();
+  }
+
+  void _enterWindowProtection() {
+    final counter = _safeSecureCounter;
+    if (counter == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      counter.state++;
+    });
+  }
+
+  void _exitWindowProtection() {
+    final counter = _safeSecureCounter;
+    if (counter == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      try {
+        if (counter.state > 0) counter.state--;
+      } on Object {
+        // ProviderScope may already be disposed during teardown.
+      }
+    });
   }
 
   @override
@@ -105,27 +124,23 @@ class _SafeFolderScreenState extends ConsumerState<SafeFolderScreen>
       if (_gate == _SafeGateState.unlocked) {
         _nodesSub?.cancel();
         _nodesSub = null;
+        final viewer = _openViewerRoute;
+        _openViewerRoute = null;
+        if (viewer != null && viewer.isActive && mounted) {
+          Navigator.of(context).removeRoute(viewer);
+        }
         if (mounted) {
           setState(() {
             _gate = _SafeGateState.locked;
             _nodes = const [];
             _nodesLoaded = false;
+            _folderPath.clear();
             _selected.clear();
             _selectionBusyKey = null;
             _selectionActionInFlight = false;
           });
         }
       }
-    }
-  }
-
-  Future<void> _enableWindowProtection() async {
-    try {
-      final settings = await AppLockStore(ref.read(databaseProvider)).load();
-      _restoreSecureOff = !settings.screenshotProtection;
-      await _lockService!.setSecureFlag(true);
-    } on Object {
-      // Window flag protection is best effort on unsupported hosts.
     }
   }
 
@@ -136,7 +151,7 @@ class _SafeFolderScreenState extends ConsumerState<SafeFolderScreen>
       _gate = _SafeGateState.checking;
     });
     final l10n = context.l10n;
-    final service = _lockService!;
+    final service = ref.read(appLockServiceProvider);
     try {
       final secure = await service.isDeviceSecure();
       if (!mounted) return;
@@ -178,8 +193,11 @@ class _SafeFolderScreenState extends ConsumerState<SafeFolderScreen>
 
   void _startWatching() {
     _nodesSub?.cancel();
-    final store = SafeFolderStore(ref.read(databaseProvider));
-    _nodesSub = store.watchNodes().listen((rows) {
+    final db = ref.read(databaseProvider);
+    final stream = _atSafeRoot
+        ? SafeFolderStore(db).watchNodes()
+        : db.watchChildrenOf(_folderPath.last.id);
+    _nodesSub = stream.listen((rows) {
       if (!mounted || _gate != _SafeGateState.unlocked) return;
       final live = {for (final row in rows) row.id};
       setState(() {
@@ -190,10 +208,35 @@ class _SafeFolderScreenState extends ConsumerState<SafeFolderScreen>
     });
   }
 
+  void _openNestedFolder(NodeRow row) {
+    setState(() {
+      _folderPath.add((id: row.id, name: row.name));
+      _nodes = const [];
+      _nodesLoaded = false;
+      _selected.clear();
+      _selectionBusyKey = null;
+      _headerKeys.clear();
+    });
+    _startWatching();
+  }
+
+  void _popNestedFolder() {
+    if (_folderPath.isEmpty) return;
+    setState(() {
+      _folderPath.removeLast();
+      _nodes = const [];
+      _nodesLoaded = false;
+      _selected.clear();
+      _selectionBusyKey = null;
+      _headerKeys.clear();
+    });
+    _startWatching();
+  }
+
   void _openRow(NodeRow row) {
     HapticFeedback.selectionClick();
     if (row.kind == NodeKind.folder.index) {
-      Navigator.of(context).pop(row.id);
+      _openNestedFolder(row);
       return;
     }
     final images = [
@@ -203,17 +246,19 @@ class _SafeFolderScreenState extends ConsumerState<SafeFolderScreen>
           GalleryEntry(nodeId: node.id, name: node.name),
     ];
     final tapped = images.indexWhere((entry) => entry.nodeId == row.id);
-    Navigator.of(context).push<void>(
-      OrbitPageRoute<void>(
-        builder: (context) => ViewerScreen(
-          nodeId: row.id,
-          name: row.name,
-          gallery: tapped >= 0 && images.length > 1 ? images : null,
-          initialIndex: tapped >= 0 ? tapped : 0,
-          heroTag: tapped >= 0 ? 'safe-folder-${row.id}' : null,
-        ),
+    final route = OrbitPageRoute<void>(
+      builder: (context) => ViewerScreen(
+        nodeId: row.id,
+        name: row.name,
+        gallery: tapped >= 0 && images.length > 1 ? images : null,
+        initialIndex: tapped >= 0 ? tapped : 0,
+        heroTag: tapped >= 0 ? 'safe-folder-${row.id}' : null,
       ),
     );
+    _openViewerRoute = route;
+    Navigator.of(context).push<void>(route).whenComplete(() {
+      if (identical(_openViewerRoute, route)) _openViewerRoute = null;
+    });
   }
 
   void _toggleSelected(NodeRow row) {
@@ -258,6 +303,7 @@ class _SafeFolderScreenState extends ConsumerState<SafeFolderScreen>
   }
 
   List<SelectionAction> _selectionActions(BuildContext context) {
+    if (!_atSafeRoot) return const [];
     final l10n = context.l10n;
     return [
       SelectionAction(
@@ -325,23 +371,27 @@ class _SafeFolderScreenState extends ConsumerState<SafeFolderScreen>
     ];
     final titleText = _selecting
         ? l10n.selectionCount(_selected.length)
-        : l10n.homeSafeFolder;
+        : (_atSafeRoot ? l10n.homeSafeFolder : _folderPath.last.name);
     final allSelected = _nodes.isNotEmpty &&
         _nodes.every((node) => _selected.contains(node.id));
     final loadThumbnail = ref.read(vaultServiceProvider).thumbnailEntryFor;
     const pinnedExtent = 60.0;
     return PopScope(
-      canPop: !_selecting,
+      canPop: !_selecting && _atSafeRoot,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop || !_selecting) return;
-        _endSelection();
+        if (didPop) return;
+        if (_selecting) {
+          _endSelection();
+        } else if (!_atSafeRoot) {
+          _popNestedFolder();
+        }
       },
       child: ColoredBox(
         color: OrbitColors.settingsBackground,
         child: Scaffold(
           key: const ValueKey('safe-folder-screen'),
           backgroundColor: Colors.transparent,
-          bottomNavigationBar: _selecting
+          bottomNavigationBar: _selecting && _atSafeRoot
               ? FileSelectionBar(
                   actions: _selectionActions(context),
                   busyKey: _selectionBusyKey,
@@ -442,8 +492,11 @@ class _SafeFolderScreenState extends ConsumerState<SafeFolderScreen>
           size: 26,
           color: OrbitColors.textPrimary,
         ),
-        onPressed:
-            _selecting ? _endSelection : () => Navigator.of(context).maybePop(),
+        onPressed: _selecting
+            ? _endSelection
+            : (_atSafeRoot
+                ? () => Navigator.of(context).maybePop()
+                : _popNestedFolder),
       ),
       title: ValueListenableBuilder<bool>(
         valueListenable: _collapsed,

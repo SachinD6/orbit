@@ -90,20 +90,108 @@ class SafeFolderStore {
   }
 }
 
-/// Streams the union of archived (`hidden_nodes`) and Safe Folder node ids so
-/// every normal library view hides both sets immediately.
+/// Expands [rootIds] through [parentById] to include every descendant id
+/// while safely guarding against parent cycles.
+Set<String> expandProtectedDescendants(
+  Set<String> rootIds,
+  Map<String, String?> parentById,
+) {
+  if (rootIds.isEmpty) return const <String>{};
+  final childrenByParent = <String, List<String>>{};
+  for (final entry in parentById.entries) {
+    final parent = entry.value;
+    if (parent == null) continue;
+    (childrenByParent[parent] ??= <String>[]).add(entry.key);
+  }
+  final expanded = <String>{...rootIds};
+  final queue = <String>[...rootIds];
+  while (queue.isNotEmpty) {
+    final current = queue.removeLast();
+    final children = childrenByParent[current];
+    if (children == null) continue;
+    for (final child in children) {
+      if (expanded.add(child)) queue.add(child);
+    }
+  }
+  return expanded;
+}
+
+/// Loads all Safe Folder node ids together with every live descendant id.
+Future<Set<String>> loadSafeFolderTreeIds(OrbitDatabase db) async {
+  final safeIds = await SafeFolderStore(db).ids();
+  if (safeIds.isEmpty) return const <String>{};
+  final rows = await (db.select(db.nodes)
+        ..where((n) => n.deletedPhysical.isNull()))
+      .get();
+  final parentById = <String, String?>{
+    for (final row in rows) row.id: row.parentId,
+  };
+  return expandProtectedDescendants(safeIds, parentById);
+}
+
+/// Streams Safe Folder root ids expanded to include every live descendant.
+Stream<Set<String>> watchSafeFolderTreeIds(OrbitDatabase db) {
+  late StreamController<Set<String>> controller;
+  StreamSubscription<Set<String>>? safeSub;
+  StreamSubscription<List<NodeRow>>? nodesSub;
+  var safe = const <String>{};
+  var parentById = const <String, String?>{};
+  var hasSafe = false;
+  var hasNodes = false;
+
+  void emit() {
+    if (controller.isClosed || !hasSafe || !hasNodes) return;
+    controller.add(expandProtectedDescendants(safe, parentById));
+  }
+
+  controller = StreamController<Set<String>>.broadcast(
+    onListen: () {
+      safeSub = SafeFolderStore(db).watchIds().listen(
+        (ids) {
+          safe = ids;
+          hasSafe = true;
+          emit();
+        },
+        onError: controller.addError,
+      );
+      nodesSub = (db.select(db.nodes)..where((n) => n.deletedPhysical.isNull()))
+          .watch()
+          .listen(
+        (rows) {
+          parentById = <String, String?>{
+            for (final row in rows) row.id: row.parentId,
+          };
+          hasNodes = true;
+          emit();
+        },
+        onError: controller.addError,
+      );
+    },
+    onCancel: () {
+      safeSub?.cancel();
+      nodesSub?.cancel();
+      safeSub = null;
+      nodesSub = null;
+    },
+  );
+  return controller.stream;
+}
+
+/// Streams the union of archived (`hidden_nodes`) and Safe Folder node ids
+/// (including every descendant of any Safe Folder folder) so normal library
+/// views hide both sets immediately.
 Stream<Set<String>> watchExcludedNodeIds(OrbitDatabase db) {
   late StreamController<Set<String>> controller;
   StreamSubscription<Set<String>>? hiddenSub;
-  StreamSubscription<Set<String>>? safeSub;
+  StreamSubscription<Set<String>>? safeTreeSub;
   var hidden = const <String>{};
-  var safe = const <String>{};
+  var safeTree = const <String>{};
   var hasHidden = false;
-  var hasSafe = false;
+  var hasSafeTree = false;
 
   void emit() {
-    if (controller.isClosed || !hasHidden || !hasSafe) return;
-    controller.add({...hidden, ...safe});
+    if (controller.isClosed || !hasHidden || !hasSafeTree) return;
+    controller.add({...hidden, ...safeTree});
   }
 
   controller = StreamController<Set<String>>.broadcast(
@@ -116,10 +204,10 @@ Stream<Set<String>> watchExcludedNodeIds(OrbitDatabase db) {
         },
         onError: controller.addError,
       );
-      safeSub = SafeFolderStore(db).watchIds().listen(
+      safeTreeSub = watchSafeFolderTreeIds(db).listen(
         (ids) {
-          safe = ids;
-          hasSafe = true;
+          safeTree = ids;
+          hasSafeTree = true;
           emit();
         },
         onError: controller.addError,
@@ -127,9 +215,9 @@ Stream<Set<String>> watchExcludedNodeIds(OrbitDatabase db) {
     },
     onCancel: () {
       hiddenSub?.cancel();
-      safeSub?.cancel();
+      safeTreeSub?.cancel();
       hiddenSub = null;
-      safeSub = null;
+      safeTreeSub = null;
     },
   );
   return controller.stream;

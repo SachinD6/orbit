@@ -16,6 +16,7 @@ import '../ui/tokens.dart';
 import '../viewer/gallery_entry.dart';
 import '../viewer/viewer_screen.dart';
 import 'library_file_actions.dart' show vaultLocationFor;
+import 'safe_folder_store.dart';
 
 class TagsScreen extends ConsumerStatefulWidget {
   const TagsScreen({super.key});
@@ -164,7 +165,12 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
     AppLocalizations l10n,
   ) async {
     final db = ref.read(databaseProvider);
-    final rows = await db.liveNodesByTag(rawTag);
+    final safeIds = await loadSafeFolderTreeIds(db);
+    final allRows = await db.liveNodesByTag(rawTag);
+    final rows = [
+      for (final row in allRows)
+        if (!safeIds.contains(row.id)) row,
+    ];
     final byId = await db.ancestorNodesFor(rows.map((row) => row.parentId));
     final fileIds = [
       for (final row in rows)
