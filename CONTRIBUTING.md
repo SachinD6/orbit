@@ -203,7 +203,10 @@ The full test map is in
    CODEOWNERS requests review automatically.
 3. CI gates merge: format check, `flutter analyze`, full suite, debug APK, CLI
    tests, CodeQL, and secret scan. `main` requires the `test` and `cli` checks
-   green.
+   green. The lint, test, and build jobs run in parallel and the `test` check
+   is their aggregate gate; see
+   [`docs/CI_PERFORMANCE.md`](docs/CI_PERFORMANCE.md) for the job layout,
+   measured timings, and the remaining speed floor.
 4. Maintainers only: bump `version:` in `app/pubspec.yaml`, add
    `docs/RELEASE_NOTES_<version>.md`, update size and version lines in
    `README.md`, `docs/index.html`, and `STATUS.md`, run the pre-live checklist

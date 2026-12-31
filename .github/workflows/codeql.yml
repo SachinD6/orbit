@@ -4,6 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
+    # CodeQL languages here cover app/ (Kotlin, Dart-adjacent JS in e2e),
+    # tool/, and .github/. A docs-only pull request changes no scanned code,
+    # and CodeQL is not a required check, so skipping it there loses nothing.
+    paths:
+      - 'app/**'
+      - 'tool/**'
+      - '.github/**'
   schedule:
     - cron: '0 4 * * 1'
 
@@ -11,10 +18,17 @@ permissions:
   contents: read
   security-events: write
 
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   analyze:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     strategy:
       fail-fast: false
       matrix:
@@ -33,6 +47,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
       - if: matrix.language == 'java-kotlin'
         uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
@@ -40,6 +55,15 @@ jobs:
           channel: stable
           cache: true
       - if: matrix.language == 'java-kotlin'
+        name: Cache Android NDK and CMake
+        id: android-sdk-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/ndk/27.1.12297006
+            ${{ env.ANDROID_HOME }}/cmake/3.22.1
+          key: android-sdk-v1-ndk27.1.12297006-cmake3.22.1-${{ runner.os }}
+      - if: matrix.language == 'java-kotlin' && steps.android-sdk-cache.outputs.cache-hit != 'true'
         name: Install Android NDK and CMake for pdfrx
         run: |
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
@@ -48,8 +72,11 @@ jobs:
         name: Build debug APK for CodeQL
         working-directory: app
         run: |
-          flutter pub get
-          flutter build apk --debug
+          flutter pub get --enforce-lockfile
+          if ! flutter build apk --debug; then
+            echo "::warning::Debug APK build failed; retrying once. A transient Maven download failure failed this step in CI on 2026-12-29 while every test passed."
+            flutter build apk --debug
+          fi
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           category: '/language:${{ matrix.language }}'
