@@ -308,7 +308,7 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                                 child: InkWell(
                                   borderRadius:
                                       BorderRadius.circular(OrbitRadii.medium),
-                                  onTap: () {
+                                  onTap: () async {
                                     if (folder) {
                                       Navigator.of(sheetContext).pop();
                                       if (mounted) {
@@ -316,15 +316,41 @@ class _TagsScreenState extends ConsumerState<TagsScreen> {
                                       }
                                       return;
                                     }
+                                    // Re-check persisted Safe Folder membership
+                                    // before opening in case a viewer just
+                                    // moved this item and popped before the
+                                    // stream emitted the update.
+                                    final latestSafeIds =
+                                        await loadSafeFolderTreeIds(
+                                      ref.read(databaseProvider),
+                                    );
+                                    if (!sheetContext.mounted ||
+                                        latestSafeIds.contains(row.id)) {
+                                      return;
+                                    }
+                                    final safeGallery = imageIndex == null
+                                        ? null
+                                        : [
+                                            for (final entry in images)
+                                              if (!latestSafeIds
+                                                  .contains(entry.nodeId))
+                                                entry,
+                                          ];
+                                    final safeIndex = safeGallery?.indexWhere(
+                                          (entry) => entry.nodeId == row.id,
+                                        ) ??
+                                        -1;
                                     Navigator.of(sheetContext).push(
                                       OrbitPageRoute<void>(
                                         builder: (context) => ViewerScreen(
                                           nodeId: row.id,
                                           name: row.name,
-                                          gallery: imageIndex != null
-                                              ? images
+                                          gallery: safeGallery != null &&
+                                                  safeGallery.isNotEmpty
+                                              ? safeGallery
                                               : null,
-                                          initialIndex: imageIndex ?? 0,
+                                          initialIndex:
+                                              safeIndex >= 0 ? safeIndex : 0,
                                         ),
                                       ),
                                     );
