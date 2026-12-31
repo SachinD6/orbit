@@ -1112,28 +1112,33 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
     );
   }
 
-  Future<String?> _renameEntry(GalleryEntry entry, String newName) async {
+  Future<({String? name, String? error})> _renameEntry(
+    GalleryEntry entry,
+    String newName,
+  ) async {
     final fallback = context.l10n.libraryRenameFailed;
     try {
-      await ref.read(vaultServiceProvider).rename(entry.nodeId, newName);
-      return null;
+      final finalName =
+          await ref.read(vaultServiceProvider).rename(entry.nodeId, newName);
+      return (name: finalName, error: null);
     } on VaultServiceException catch (error) {
-      return error.message;
+      return (name: null, error: error.message);
     } on Object {
-      return fallback;
+      return (name: null, error: fallback);
     }
   }
 
   Future<void> _renameCurrent(GalleryEntry entry) async {
     final l10n = context.l10n;
-    final name = await showDialog<String>(
+    final outcome = await showDialog<({String requested, String finalName})>(
       context: context,
       builder: (_) => _RenameDialog(
         initialName: entry.name,
         onRename: (newName) => _renameEntry(entry, newName),
       ),
     );
-    if (name == null || !mounted) return;
+    if (outcome == null || !mounted) return;
+    final name = outcome.finalName;
     setState(() {
       if (_galleryActive) {
         final index =
@@ -1148,7 +1153,11 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen>
         _name = name;
       }
     });
-    _showToast(l10n.libraryRenamed);
+    _showToast(
+      name != outcome.requested
+          ? l10n.rewindRenamedTo(name)
+          : l10n.libraryRenamed,
+    );
   }
 
   Future<ImageDimensions?> _dimensionsFor(GalleryEntry entry) async {
@@ -2049,7 +2058,7 @@ class _RenameDialog extends StatefulWidget {
   const _RenameDialog({required this.initialName, required this.onRename});
 
   final String initialName;
-  final Future<String?> Function(String name) onRename;
+  final Future<({String? name, String? error})> Function(String name) onRename;
 
   @override
   State<_RenameDialog> createState() => _RenameDialogState();
@@ -2063,7 +2072,15 @@ class _RenameDialogState extends State<_RenameDialog> {
   @override
   void initState() {
     super.initState();
+    final ext = p.extension(widget.initialName);
+    final stemEnd = ext.isEmpty
+        ? widget.initialName.length
+        : widget.initialName.length - ext.length;
     _controller = TextEditingController(text: widget.initialName);
+    if (stemEnd > 0 && stemEnd < widget.initialName.length) {
+      _controller.selection =
+          TextSelection(baseOffset: 0, extentOffset: stemEnd);
+    }
   }
 
   @override
@@ -2083,15 +2100,15 @@ class _RenameDialogState extends State<_RenameDialog> {
       _busy = true;
       _error = null;
     });
-    final error = await widget.onRename(name);
+    final outcome = await widget.onRename(name);
     if (!mounted) return;
-    if (error == null) {
-      Navigator.of(context).pop(name);
+    if (outcome.error == null && outcome.name != null) {
+      Navigator.of(context).pop((requested: name, finalName: outcome.name!));
       return;
     }
     setState(() {
       _busy = false;
-      _error = error;
+      _error = outcome.error;
     });
   }
 

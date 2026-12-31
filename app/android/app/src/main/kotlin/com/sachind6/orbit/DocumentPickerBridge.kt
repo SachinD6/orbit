@@ -2,10 +2,12 @@ package com.sachind6.orbit
 
 import android.app.Activity
 import android.content.ContentResolver
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
@@ -13,6 +15,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -35,11 +38,17 @@ class DocumentPickerBridge(
     private val channel = MethodChannel(messenger, CHANNEL_NAME)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingPick: MethodChannel.Result? = null
+    private var pendingDirectory: MethodChannel.Result? = null
+    private val folderRoots by lazy {
+        appContext.getSharedPreferences("orbit_device_folders", Context.MODE_PRIVATE)
+    }
 
     init {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "pickFiles" -> openPicker(result)
+                "pickDirectory" -> openDirectoryPicker(result)
+                "scanDirectory" -> scanDirectory(call, result)
                 "stageUri" -> stageUri(call, result)
                 "cancelStage" -> cancelStage(call, result)
                 "releaseUri" -> releaseUri(call, result)
@@ -55,12 +64,37 @@ class DocumentPickerBridge(
             pendingPick = null
             result.error("closed", "Picker closed", null)
         }
+        pendingDirectory?.let { result ->
+            pendingDirectory = null
+            result.error("closed", "Picker closed", null)
+        }
         // Keep the shared companion workerExecutor alive across Activity
         // destruction because shouldDestroyEngineWithHost() == false keeps
         // TransferQueue and active staging jobs running.
     }
 
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode == REQUEST_CODE_TREE) {
+            val result = pendingDirectory ?: return true
+            pendingDirectory = null
+            val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (uri == null) {
+                result.success(null)
+                return true
+            }
+            try {
+                appContext.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            } catch (_: SecurityException) {
+                // Some providers do not support persistable grants.
+            }
+            val path = displayPathForTree(uri) ?: uri.toString()
+            folderRoots.edit().putString(path, uri.toString()).apply()
+            result.success(mapOf("uri" to uri.toString(), "path" to path))
+            return true
+        }
         if (requestCode != REQUEST_CODE) return false
         val result = pendingPick ?: return true
         pendingPick = null
@@ -127,12 +161,171 @@ class DocumentPickerBridge(
                         }
                     }
                 }
-                mainHandler.post { result.success(items) }
+                if (items.isEmpty() && uris.isNotEmpty()) {
+                    mainHandler.post {
+                        result.error(
+                            "unreadable_uri",
+                            "Could not read the selected file from that storage provider.",
+                            null,
+                        )
+                    }
+                } else {
+                    mainHandler.post { result.success(items) }
+                }
             }
         } catch (_: RejectedExecutionException) {
             result.error("closed", "Picker closed", null)
         }
         return true
+    }
+
+    private fun openDirectoryPicker(result: MethodChannel.Result) {
+        if (pendingDirectory != null) {
+            result.error("busy", "A folder picker is already open.", null)
+            return
+        }
+        val current = host
+        if (current == null) {
+            result.error("closed", "Picker is not attached.", null)
+            return
+        }
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            )
+            putExtra("android.provider.extra.SHOW_ADVANCED", true)
+            putExtra("android.content.extra.SHOW_ADVANCED", true)
+        }
+        pendingDirectory = result
+        try {
+            current.startActivityForResult(intent, REQUEST_CODE_TREE)
+        } catch (error: Exception) {
+            pendingDirectory = null
+            result.error("picker_failed", error.message, null)
+        }
+    }
+
+    private fun displayPathForTree(treeUri: Uri): String? {
+        return try {
+            val docId = DocumentsContract.getTreeDocumentId(treeUri)
+            val separator = docId.indexOf(':')
+            if (separator < 0) return null
+            val volume = docId.substring(0, separator)
+            val relative = docId.substring(separator + 1).trim('/')
+            val root = if (volume.equals("primary", ignoreCase = true)) {
+                "/storage/emulated/0"
+            } else {
+                "/storage/$volume"
+            }
+            if (relative.isEmpty()) root else "$root/$relative"
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun scanDirectory(call: MethodCall, result: MethodChannel.Result) {
+        val path = call.argument<String>("path")
+        if (path.isNullOrBlank()) {
+            result.success(null)
+            return
+        }
+        val uriText = folderRoots.getString(path, null)
+        if (uriText == null) {
+            result.success(null)
+            return
+        }
+        try {
+            workerExecutor.execute {
+                val entries = mutableListOf<Map<String, Any?>>()
+                try {
+                    val treeUri = Uri.parse(uriText)
+                    val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+                    collectTreeFiles(
+                        treeUri,
+                        rootDocId,
+                        path.trimEnd('/'),
+                        0,
+                        entries,
+                    )
+                    mainHandler.post { result.success(entries) }
+                } catch (error: Exception) {
+                    mainHandler.post {
+                        result.error(
+                            "scan_failed",
+                            error.message ?: "Could not read the selected folder.",
+                            null,
+                        )
+                    }
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            result.error("closed", "Picker closed", null)
+        }
+    }
+
+    private fun collectTreeFiles(
+        treeUri: Uri,
+        parentDocId: String,
+        parentPath: String,
+        depth: Int,
+        out: MutableList<Map<String, Any?>>,
+    ) {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+            treeUri,
+            parentDocId,
+        )
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+        )
+        val cursor = try {
+            appContext.contentResolver.query(childrenUri, projection, null, null, null)
+        } catch (_: Exception) {
+            null
+        } ?: return
+        cursor.use { rows ->
+            while (rows.moveToNext()) {
+                val docId = rows.getString(0) ?: continue
+                val name = displayName(rows.getString(1), treeUri)
+                val mime = rows.getString(2)
+                val isDir = mime == DocumentsContract.Document.MIME_TYPE_DIR
+                val childPath = "$parentPath/$name"
+                if (isDir) {
+                    if (depth < MAX_SCAN_DEPTH) {
+                        collectTreeFiles(
+                            treeUri,
+                            docId,
+                            childPath,
+                            depth + 1,
+                            out,
+                        )
+                    }
+                    continue
+                }
+                val childUri = DocumentsContract.buildDocumentUriUsingTree(
+                    treeUri,
+                    docId,
+                )
+                var size: Long? = if (rows.isNull(3)) null else rows.getLong(3)
+                if (size == null || size < 0) {
+                    size = queryMetadata(childUri).second
+                }
+                if (size == null || size < 0) continue
+                val modified = if (rows.isNull(4)) 0L else rows.getLong(4)
+                out.add(
+                    mapOf(
+                        "uri" to childUri.toString(),
+                        "path" to childPath,
+                        "size" to size,
+                        "modifiedMillis" to modified,
+                    ),
+                )
+            }
+        }
     }
 
     private fun openPicker(result: MethodChannel.Result) {
@@ -145,6 +338,15 @@ class DocumentPickerBridge(
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            putExtra(Intent.EXTRA_LOCAL_ONLY, false)
+            // Surface removable SD card and external storage roots in
+            // Android's document picker where devices hide them by default.
+            putExtra("android.provider.extra.SHOW_ADVANCED", true)
+            putExtra("android.content.extra.SHOW_ADVANCED", true)
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            )
         }
         try {
             val current = host
@@ -202,7 +404,7 @@ class DocumentPickerBridge(
                     }
                     val mac = Mac.getInstance("HmacSHA256")
                     mac.init(SecretKeySpec(hashKey, "HmacSHA256"))
-                    val input = appContext.contentResolver.openInputStream(uri)
+                    val input = openDocumentStream(uri)
                         ?: throw IOException("Cannot open the selected file.")
                     var copied = 0L
                     var lastProgress = 0L
@@ -312,8 +514,23 @@ class DocumentPickerBridge(
         }
     }
 
+    private fun openDocumentStream(uri: Uri): InputStream? {
+        val resolver = appContext.contentResolver
+        try {
+            resolver.openInputStream(uri)?.let { return it }
+        } catch (_: Exception) {
+            // Fall through to openAssetFileDescriptor for SD card and SAF
+            // providers that do not expose a plain input stream.
+        }
+        return try {
+            resolver.openAssetFileDescriptor(uri, "r")?.createInputStream()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun copyWithoutHash(uri: Uri, dest: File): Long {
-        val input = appContext.contentResolver.openInputStream(uri)
+        val input = openDocumentStream(uri)
             ?: throw IOException("Cannot open the selected file.")
         var copied = 0L
         input.use { stream ->
@@ -337,27 +554,60 @@ class DocumentPickerBridge(
     private fun queryMetadata(uri: Uri): Pair<String?, Long?> {
         var name: String? = null
         var size: Long? = null
+        val projection = arrayOf(
+            OpenableColumns.DISPLAY_NAME,
+            OpenableColumns.SIZE,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_SIZE,
+        )
         try {
             appContext.contentResolver.query(
                 uri,
-                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                projection,
                 null,
                 null,
                 null,
             )?.use { cursor ->
                 if (cursor.moveToFirst()) {
                     val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        .takeIf { it >= 0 && !cursor.isNull(it) }
+                        ?: cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                     if (nameIndex >= 0 && !cursor.isNull(nameIndex)) {
                         name = cursor.getString(nameIndex)
                     }
                     val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        .takeIf { it >= 0 && !cursor.isNull(it) }
+                        ?: cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
                     if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
                         size = cursor.getLong(sizeIndex)
                     }
                 }
             }
         } catch (_: Exception) {
-            // Handled by the caller as an unknown size.
+            // Retry with OpenableColumns only for providers that reject
+            // DocumentsContract columns in the projection.
+            try {
+                appContext.contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (nameIndex >= 0 && !cursor.isNull(nameIndex)) {
+                            name = cursor.getString(nameIndex)
+                        }
+                        val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
+                            size = cursor.getLong(sizeIndex)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Handled by the caller as an unknown size.
+            }
         }
         return Pair(name, size)
     }
@@ -382,6 +632,8 @@ class DocumentPickerBridge(
     companion object {
         private const val CHANNEL_NAME = "orbit/picker"
         private const val REQUEST_CODE = 0x0A11
+        private const val REQUEST_CODE_TREE = 0x0A13
+        private const val MAX_SCAN_DEPTH = 3
         private const val BUFFER_BYTES = 1024 * 1024
         private const val PROGRESS_MS = 150L
         private const val MAX_WORKERS = 3

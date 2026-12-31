@@ -856,6 +856,10 @@ class _BackupSettingsScreenState extends ConsumerState<BackupSettingsScreen> {
   var _wifiBusy = false;
   var _chargingBusy = false;
   var _cameraBusy = false;
+  var _syncBusy = false;
+  var _syncNowBusy = false;
+  var _syncDocsBusy = false;
+  var _cloudOnlyBusy = false;
   var _migrating = false;
   var _savingResilient = false;
   var _exporting = false;
@@ -864,6 +868,10 @@ class _BackupSettingsScreenState extends ConsumerState<BackupSettingsScreen> {
       _wifiBusy ||
       _chargingBusy ||
       _cameraBusy ||
+      _syncBusy ||
+      _syncNowBusy ||
+      _syncDocsBusy ||
+      _cloudOnlyBusy ||
       _migrating ||
       _savingResilient ||
       _exporting;
@@ -1045,6 +1053,17 @@ class _BackupSettingsScreenState extends ConsumerState<BackupSettingsScreen> {
     }
   }
 
+  Future<String?> _pickDeviceFolder() async {
+    if (Platform.isAndroid) {
+      try {
+        return await ref.read(orbitPickerProvider).pickDirectory();
+      } on MissingPluginException {
+        // Fall through to the plugin picker on test hosts.
+      }
+    }
+    return FilePicker.platform.getDirectoryPath();
+  }
+
   Future<void> _pickCameraFolder() async {
     if (_busy) return;
     final l10n = context.l10n;
@@ -1053,7 +1072,7 @@ class _BackupSettingsScreenState extends ConsumerState<BackupSettingsScreen> {
     try {
       String? target;
       try {
-        target = await FilePicker.platform.getDirectoryPath();
+        target = await _pickDeviceFolder();
       } on Object {
         if (!mounted) return;
         OrbitToast.show(context, l10n.folderPickerFailed);
@@ -1067,6 +1086,126 @@ class _BackupSettingsScreenState extends ConsumerState<BackupSettingsScreen> {
       OrbitToast.show(context, l10n.cameraFolderSaveFailed);
     } finally {
       if (mounted) setState(() => _cameraBusy = false);
+    }
+  }
+
+  Future<void> _saveCloudOnlyAutoClean(bool value) async {
+    if (_busy) return;
+    final l10n = context.l10n;
+    final store = ref.read(backupRulesStoreProvider);
+    setState(() => _cloudOnlyBusy = true);
+    try {
+      final current = await store.load();
+      await store.save(current.copyWith(cloudOnlyAutoClean: value));
+    } on Object {
+      if (!mounted) return;
+      OrbitToast.show(context, l10n.cameraFolderSaveFailed);
+    } finally {
+      if (mounted) setState(() => _cloudOnlyBusy = false);
+    }
+  }
+
+  Future<void> _saveSyncIncludeDocuments(bool value) async {
+    if (_busy) return;
+    final l10n = context.l10n;
+    final store = ref.read(backupRulesStoreProvider);
+    setState(() => _syncDocsBusy = true);
+    try {
+      final current = await store.load();
+      await store.save(current.copyWith(syncIncludeDocuments: value));
+    } on Object {
+      if (!mounted) return;
+      OrbitToast.show(context, l10n.cameraFolderSaveFailed);
+    } finally {
+      if (mounted) setState(() => _syncDocsBusy = false);
+    }
+  }
+
+  Future<void> _addSyncFolder() async {
+    if (_busy) return;
+    final l10n = context.l10n;
+    final store = ref.read(backupRulesStoreProvider);
+    setState(() => _syncBusy = true);
+    try {
+      String? target;
+      try {
+        target = await _pickDeviceFolder();
+      } on Object {
+        if (!mounted) return;
+        OrbitToast.show(context, l10n.folderPickerFailed);
+        return;
+      }
+      if (target == null || target.trim().isEmpty || !mounted) return;
+      final current = await store.load();
+      final next = [
+        ...current.syncFolderPaths,
+        if (!current.syncFolderPaths.contains(target.trim())) target.trim(),
+      ];
+      await store.save(current.copyWith(syncFolderPaths: next));
+    } on Object {
+      if (!mounted) return;
+      OrbitToast.show(context, l10n.cameraFolderSaveFailed);
+    } finally {
+      if (mounted) setState(() => _syncBusy = false);
+    }
+  }
+
+  Future<void> _removeSyncFolder(String path) async {
+    if (_busy) return;
+    final l10n = context.l10n;
+    final confirmed = await OrbitConfirmDialog.show(
+      context,
+      key: const ValueKey('backup-sync-remove-dialog'),
+      confirmKey: const ValueKey('backup-sync-remove-confirm'),
+      title: l10n.settingsSyncFolderRemoveTitle,
+      body: l10n.settingsSyncFolderRemoveBody(path),
+      confirmLabel: l10n.settingsBackupCameraRemove,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _syncBusy = true);
+    final store = ref.read(backupRulesStoreProvider);
+    try {
+      final current = await store.load();
+      final next = [
+        for (final entry in current.syncFolderPaths)
+          if (entry != path) entry,
+      ];
+      await store.save(current.copyWith(syncFolderPaths: next));
+    } on Object {
+      if (!mounted) return;
+      OrbitToast.show(context, l10n.cameraFolderSaveFailed);
+    } finally {
+      if (mounted) setState(() => _syncBusy = false);
+    }
+  }
+
+  Future<void> _syncFoldersNow() async {
+    if (_busy) return;
+    final l10n = context.l10n;
+    setState(() => _syncNowBusy = true);
+    try {
+      final rules = await ref.read(backupRulesStoreProvider).load();
+      final folders = rules.allSyncFolders;
+      if (folders.isEmpty) {
+        if (mounted) OrbitToast.show(context, l10n.settingsSyncNowNone);
+        return;
+      }
+      final count =
+          await ref.read(cameraBackupImporterProvider).importNewFromFolders(
+                folders,
+                includeDocuments: rules.syncIncludeDocuments,
+              );
+      if (!mounted) return;
+      OrbitToast.show(
+        context,
+        count > 0 ? l10n.settingsSyncNowDone(count) : l10n.settingsSyncNowNone,
+      );
+    } on Object {
+      if (!mounted) return;
+      OrbitToast.show(context, l10n.cameraFolderSaveFailed);
+    } finally {
+      if (mounted) setState(() => _syncNowBusy = false);
     }
   }
 
@@ -1222,6 +1361,79 @@ class _BackupSettingsScreenState extends ConsumerState<BackupSettingsScreen> {
               busy: _cameraBusy,
               onTap: _busy ? null : _pickCameraFolder,
             ),
+            if (telegramConnected)
+              _SettingsSwitchRow(
+                switchKey: const ValueKey('backup-cloud-only-clean'),
+                glyph: OrbitGlyph.cloudCheck,
+                title: l10n.settingsCloudOnlyTitle,
+                subtitle: l10n.settingsCloudOnlySubtitle,
+                semanticsLabel: l10n.settingsCloudOnlySemantics,
+                value: rules.cloudOnlyAutoClean,
+                enabled: !_busy,
+                busy: _cloudOnlyBusy,
+                onChanged: _saveCloudOnlyAutoClean,
+              ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        CleanSectionLabel(l10n.settingsSyncFoldersTitle),
+        CleanGroupCard(
+          children: [
+            _SettingsSwitchRow(
+              switchKey: const ValueKey('backup-sync-documents'),
+              glyph: OrbitGlyph.document,
+              title: l10n.settingsSyncDocumentsTitle,
+              subtitle: l10n.settingsSyncDocumentsSubtitle,
+              semanticsLabel: l10n.settingsSyncDocumentsSemantics,
+              value: rules.syncIncludeDocuments,
+              enabled: !_busy,
+              busy: _syncDocsBusy,
+              onChanged: _saveSyncIncludeDocuments,
+            ),
+            if (rules.syncFolderPaths.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Text(
+                  l10n.settingsSyncFoldersEmpty,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: OrbitColors.textSecondary,
+                      ),
+                ),
+              ),
+            for (final folderPath in rules.syncFolderPaths)
+              _SettingsRow(
+                key: ValueKey('backup-sync-folder-${folderPath.hashCode}'),
+                glyph: OrbitGlyph.folder,
+                title: folderPath,
+                trailing: TextButton(
+                  onPressed: _busy ? null : () => _removeSyncFolder(folderPath),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                  ),
+                  child: Text(l10n.settingsBackupCameraRemove),
+                ),
+                showChevron: false,
+                onTap: null,
+              ),
+            _SettingsRow(
+              key: const ValueKey('backup-sync-add-folder'),
+              glyph: OrbitGlyph.add,
+              title: l10n.settingsSyncAddFolder,
+              busy: _syncBusy,
+              onTap: _busy ? null : _addSyncFolder,
+            ),
+            if (rules.allSyncFolders.isNotEmpty)
+              _SettingsRow(
+                key: const ValueKey('backup-sync-now'),
+                glyph: OrbitGlyph.rotate,
+                title: l10n.settingsSyncNow,
+                busy: _syncNowBusy,
+                onTap: _busy ? null : _syncFoldersNow,
+              ),
           ],
         ),
         const SizedBox(height: 18),
@@ -1586,6 +1798,7 @@ class _SettingsSwitchRow extends StatelessWidget {
     required this.switchKey,
     required this.glyph,
     required this.title,
+    this.subtitle,
     required this.semanticsLabel,
     required this.value,
     required this.onChanged,
@@ -1596,6 +1809,7 @@ class _SettingsSwitchRow extends StatelessWidget {
   final Key switchKey;
   final OrbitGlyph glyph;
   final String title;
+  final String? subtitle;
   final String semanticsLabel;
   final bool value;
   final ValueChanged<bool> onChanged;
@@ -1618,13 +1832,28 @@ class _SettingsSwitchRow extends StatelessWidget {
             OrbitIcon(glyph, size: 21, color: OrbitColors.textPrimary),
             const SizedBox(width: 14),
             Expanded(
-              child: Text(
-                title,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w500,
-                  color: OrbitColors.textPrimary,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w500,
+                      color: OrbitColors.textPrimary,
+                    ),
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: OrbitColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
             const SizedBox(width: OrbitSpacing.two),

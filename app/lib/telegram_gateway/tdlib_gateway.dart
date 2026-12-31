@@ -58,7 +58,8 @@ class TdlibSentDocument {
 /// Production [TelegramGateway] over TDLib. Telegram holds ciphertext only;
 /// captions carry encrypted [PartHeader]s. Only remote file ids, unique ids,
 /// chat ids, and message ids are treated as durable references.
-class TdlibGateway implements TelegramGateway, PartDeletionGateway {
+class TdlibGateway
+    implements TelegramGateway, PartDeletionGateway, StorageCacheGateway {
   TdlibGateway({
     required UpdateRouter router,
     required String vaultId,
@@ -563,6 +564,60 @@ class TdlibGateway implements TelegramGateway, PartDeletionGateway {
       return decodePartHeader(caption, _metadataKey);
     } on Object {
       return null;
+    }
+  }
+
+  @override
+  Future<GatewayStorageUsage> cachedStorageUsage() async {
+    try {
+      final response = await _router.sendRequest(const {
+        '@type': 'getStorageStatisticsFast',
+      });
+      final size = tdlibAsInt(response['files_size']);
+      final count = tdlibAsInt(response['file_count']);
+      return GatewayStorageUsage(
+        cachedBytes: size < 0 ? 0 : size,
+        fileCount: count < 0 ? 0 : count,
+      );
+    } on FloodWaitException {
+      rethrow;
+    } on Object {
+      throw const GatewayFailure('could not read local cache usage');
+    }
+  }
+
+  @override
+  Future<GatewayStorageUsage> freeCachedStorage({
+    int immunityDelaySeconds = 60,
+  }) async {
+    if (immunityDelaySeconds < 0) {
+      throw ArgumentError.value(immunityDelaySeconds, 'immunityDelaySeconds');
+    }
+    try {
+      final response = await _router.sendRequest({
+        '@type': 'optimizeStorage',
+        'size': 0,
+        'ttl': 0,
+        'count': 0,
+        'immunity_delay': immunityDelaySeconds,
+        'file_types': const [
+          {'@type': 'fileTypeDocument'},
+        ],
+        'chat_ids': const <int>[],
+        'exclude_chat_ids': const <int>[],
+        'return_deleted_file_statistics': true,
+        'chat_limit': 0,
+      });
+      final size = tdlibAsInt(response['size']);
+      final count = tdlibAsInt(response['count']);
+      return GatewayStorageUsage(
+        cachedBytes: size < 0 ? 0 : size,
+        fileCount: count < 0 ? 0 : count,
+      );
+    } on FloodWaitException {
+      rethrow;
+    } on Object {
+      throw const GatewayFailure('could not clear local cache');
     }
   }
 

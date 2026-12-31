@@ -16,6 +16,7 @@ import '../ui/theme.dart';
 import '../ui/tokens.dart';
 import '../viewer/viewer_screen.dart';
 import 'favorites_store.dart';
+import 'safe_folder_store.dart';
 
 /// Lists live favorites with a one-tap unfavorite action. Folder rows pop
 /// with the folder id so the Library can open it.
@@ -28,25 +29,62 @@ class FavoritesScreen extends ConsumerStatefulWidget {
 
 class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
   StreamSubscription<List<NodeRow>>? _favoritesSub;
+  StreamSubscription<Set<String>>? _safeIdsSub;
+  Set<String> _safeIds = const {};
+  List<NodeRow> _allNodes = const [];
   List<NodeRow> _nodes = const [];
-  var _loaded = false;
+  var _favoritesLoaded = false;
+  var _safeLoaded = false;
+  var _safeError = false;
+  bool get _loaded => _favoritesLoaded && _safeLoaded;
   final Set<String> _removing = <String>{};
+
+  void _applyFilter() {
+    if (_safeError) {
+      _nodes = const [];
+      return;
+    }
+    final filtered = [
+      for (final row in _allNodes)
+        if (!_safeIds.contains(row.id)) row,
+    ]..sort((a, b) {
+        final byKind = a.kind.compareTo(b.kind);
+        if (byKind != 0) return byKind;
+        final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        return byName != 0 ? byName : a.id.compareTo(b.id);
+      });
+    _nodes = filtered;
+  }
 
   @override
   void initState() {
     super.initState();
-    _favoritesSub =
-        ref.read(databaseProvider).watchFavoriteNodes().listen((rows) {
-      if (!mounted) return;
-      final sorted = [...rows]..sort((a, b) {
-          final byKind = a.kind.compareTo(b.kind);
-          if (byKind != 0) return byKind;
-          final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
-          return byName != 0 ? byName : a.id.compareTo(b.id);
+    final db = ref.read(databaseProvider);
+    _safeIdsSub = watchSafeFolderTreeIds(db).listen(
+      (ids) {
+        if (!mounted) return;
+        setState(() {
+          _safeIds = ids;
+          _safeError = false;
+          _safeLoaded = true;
+          _applyFilter();
         });
+      },
+      onError: (_) {
+        if (!mounted) return;
+        setState(() {
+          _safeError = true;
+          _safeLoaded = true;
+          _applyFilter();
+        });
+      },
+    );
+    _favoritesSub = db.watchFavoriteNodes().listen((rows) {
+      if (!mounted) return;
       setState(() {
-        _nodes = sorted;
-        _loaded = true;
+        _allNodes = rows;
+        _favoritesLoaded = true;
+        _applyFilter();
       });
     });
   }
@@ -54,6 +92,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
   @override
   void dispose() {
     _favoritesSub?.cancel();
+    _safeIdsSub?.cancel();
     super.dispose();
   }
 

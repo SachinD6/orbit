@@ -177,7 +177,34 @@ class VaultService {
   bool _snapshotDirty = false;
 
   static const String appliedOpIdsSetting = 'vault.applied_op_ids_v1';
+  static const String safeFolderIdsSetting = 'safe_folder_ids_v1';
   static const int _maxPersistedAppliedOpIds = 4096;
+
+  Future<void> _removeSafeFolderIds(Iterable<String> removedIds) async {
+    final row = await (_db.select(_db.settings)
+          ..where((t) => t.key.equals(safeFolderIdsSetting)))
+        .getSingleOrNull();
+    if (row == null || row.value.trim().isEmpty) return;
+    try {
+      final decoded = jsonDecode(row.value);
+      if (decoded is! List) return;
+      final current = <String>{
+        for (final item in decoded)
+          if (item is String && item.isNotEmpty) item,
+      };
+      final before = current.length;
+      current.removeAll(removedIds);
+      if (current.length == before) return;
+      await _db.into(_db.settings).insertOnConflictUpdate(
+            SettingsCompanion.insert(
+              key: safeFolderIdsSetting,
+              value: jsonEncode(current.toList()..sort()),
+            ),
+          );
+    } on Object {
+      // Ignore malformed safe-folder list during purge.
+    }
+  }
 
   static MetadataSync _syncFor(
     VaultSession session,
@@ -985,20 +1012,32 @@ class VaultService {
   /// history table.
   Future<List<OrbitOp>> operations() => _sync.loadOps();
 
-  Future<void> rename(String nodeId, String name) async {
+  /// Renames a live or trashed node. For files, if [name] omits the extension
+  /// the original extension is kept. Sibling name collisions resolve with a
+  /// unique " (2)" suffix. Returns the final stored name.
+  Future<String> rename(String nodeId, String name) async {
     final node = await _nodeById(nodeId);
     if (node == null) {
       throw const VaultServiceException('That item no longer exists.');
     }
-    final newName = _checkedName(name);
-    if (node.name == newName) return;
+    final requested = _checkedName(name);
+    final preserved = _preserveFileExtension(node, requested);
+    final siblings = await _db.childrenOf(node.parentId);
+    final used = <String>{
+      for (final sibling in siblings)
+        if (sibling.id != nodeId) sibling.name,
+    };
+    final newName = node.isDeleted ? preserved : _uniqueName(preserved, used);
+    if (node.name == newName) return node.name;
+    final oldName = node.name;
     final clock = _clock();
     node.name = newName;
     node.updatedClock = clock;
     await _db.saveNode(node);
     await _appendOp(clock, OpKind.rename, nodeId: nodeId, name: newName);
     await _saveSnapshot();
-    await _deleteThumbnail(nodeId);
+    await _refreshThumbnailAfterRename(node, oldName);
+    return newName;
   }
 
   /// Moves a live node under [newParentId] (null is vault root). Name
@@ -1193,22 +1232,48 @@ class VaultService {
     await _saveSnapshot();
   }
 
+  /// Renames multiple nodes atomically. File extensions are preserved when
+  /// omitted and sibling collisions (including within the batch) resolve with
+  /// unique " (2)" suffixes while allowing names vacated by the same batch.
   Future<List<String>> renameMany(Map<String, String> names) async {
     if (names.isEmpty) return const <String>[];
     final result = <String>[];
-    final changedIds = <String>[];
+    final changed = <({OrbitNode node, String oldName})>[];
     final ops = <_PendingOp>[];
     await _db.transaction(() async {
-      for (final entry in names.entries) {
-        final node = await _nodeById(entry.key);
+      final targets = <String, OrbitNode>{};
+      for (final id in names.keys) {
+        final node = await _nodeById(id);
         if (node == null) {
           throw const VaultServiceException('That item no longer exists.');
         }
-        final newName = _checkedName(entry.value);
+        targets[id] = node;
+      }
+      final batchIds = targets.keys.toSet();
+      final usedByParent = <String?, Set<String>>{};
+      for (final node in targets.values) {
+        if (node.isDeleted || usedByParent.containsKey(node.parentId)) {
+          continue;
+        }
+        final siblings = await _db.childrenOf(node.parentId);
+        usedByParent[node.parentId] = {
+          for (final sibling in siblings)
+            if (!batchIds.contains(sibling.id)) sibling.name,
+        };
+      }
+      for (final entry in names.entries) {
+        final node = targets[entry.key]!;
+        final requested = _checkedName(entry.value);
+        final preserved = _preserveFileExtension(node, requested);
+        final used = usedByParent[node.parentId];
+        final newName = node.isDeleted || used == null
+            ? preserved
+            : _uniqueName(preserved, used);
         if (node.name == newName) {
           result.add(node.name);
           continue;
         }
+        final oldName = node.name;
         final clock = _clock();
         node.name = newName;
         node.updatedClock = clock;
@@ -1216,14 +1281,14 @@ class VaultService {
         ops.add(
             _PendingOp(clock, OpKind.rename, nodeId: node.id, name: newName));
         result.add(newName);
-        changedIds.add(node.id);
+        changed.add((node: node, oldName: oldName));
       }
     });
-    if (changedIds.isNotEmpty) {
+    if (changed.isNotEmpty) {
       await _emitOps(ops);
       await _saveSnapshot();
-      for (final id in changedIds) {
-        await _deleteThumbnail(id);
+      for (final item in changed) {
+        await _refreshThumbnailAfterRename(item.node, item.oldName);
       }
     }
     return result;
@@ -1239,6 +1304,95 @@ class VaultService {
   }
 
   Future<StorageSummary> storageSummary() => _db.storageSummary();
+
+  /// True when ciphertext lives on a remote cloud gateway (Telegram) that can
+  /// evict local cached copies and stream/download files on demand.
+  bool get isCloudBacked => _gateway is StorageCacheGateway;
+
+  /// Measures locally cached ciphertext copies for a cloud-backed vault,
+  /// including any orphaned pre-migration local gateway parts when every
+  /// database part already points to a remote chat.
+  Future<GatewayStorageUsage> localCloudCacheUsage() async {
+    final gateway = _gateway;
+    if (gateway is! StorageCacheGateway) return GatewayStorageUsage.zero;
+    final cacheGateway = gateway as StorageCacheGateway;
+    var usage = await cacheGateway.cachedStorageUsage();
+    final legacyDir = await _safeLegacyLocalPartsDirectory();
+    if (legacyDir != null) {
+      usage += await _directoryUsage(legacyDir);
+    }
+    return usage;
+  }
+
+  /// Frees locally cached ciphertext copies for a cloud-backed vault without
+  /// deleting any remote backup. Returns the bytes and files reclaimed.
+  Future<GatewayStorageUsage> freeLocalCloudCache({
+    int immunityDelaySeconds = 60,
+    bool includeLegacyLocalParts = true,
+  }) async {
+    final gateway = _gateway;
+    if (gateway is! StorageCacheGateway) return GatewayStorageUsage.zero;
+    final cacheGateway = gateway as StorageCacheGateway;
+    var freed = await cacheGateway.freeCachedStorage(
+      immunityDelaySeconds: immunityDelaySeconds,
+    );
+    if (includeLegacyLocalParts) {
+      final legacyDir = await _safeLegacyLocalPartsDirectory();
+      if (legacyDir != null) {
+        final legacyUsage = await _directoryUsage(legacyDir);
+        try {
+          await legacyDir.delete(recursive: true);
+          freed += legacyUsage;
+        } on Object {
+          // Leave unreadable legacy cache untouched; TDLib cleanup still ran.
+        }
+      }
+    }
+    return freed;
+  }
+
+  /// Returns `<vaultRoot>/gateway/parts` only when this vault is cloud-backed
+  /// and no database part still depends on local-only storage.
+  Future<Directory?> _safeLegacyLocalPartsDirectory() async {
+    final root = _vaultRoot;
+    if (root == null || _gateway is! StorageCacheGateway) return null;
+    final partsDir = Directory(p.join(root.path, 'gateway', 'parts'));
+    if (!await partsDir.exists()) return null;
+    final versions = await _db.allVersionsWithParts();
+    for (final entry in versions) {
+      for (final part in entry.parts) {
+        if (part.chatId.isEmpty ||
+            part.chatId == 'local' ||
+            part.remoteFileId.startsWith('local:')) {
+          return null;
+        }
+      }
+    }
+    return partsDir;
+  }
+
+  Future<GatewayStorageUsage> _directoryUsage(Directory directory) async {
+    var bytes = 0;
+    var count = 0;
+    try {
+      await for (final entity in directory.list(
+        recursive: true,
+        followLinks: false,
+      )) {
+        if (entity is File) {
+          try {
+            bytes += await entity.length();
+            count++;
+          } on Object {
+            continue;
+          }
+        }
+      }
+    } on Object {
+      return GatewayStorageUsage.zero;
+    }
+    return GatewayStorageUsage(cachedBytes: bytes, fileCount: count);
+  }
 
   /// Deleted nodes that are the root of a deleted subtree. Purging a root
   /// removes its whole subtree, so nested tombstones are not listed.
@@ -1371,6 +1525,7 @@ class VaultService {
         await (_db.delete(_db.hiddenNodes)
               ..where((row) => row.nodeId.equals(id)))
             .go();
+        await _removeSafeFolderIds(subtree);
         await (_db.delete(_db.playbackPositions)
               ..where((row) => row.nodeId.equals(id)))
             .go();
@@ -1424,6 +1579,7 @@ class VaultService {
       await (_db.delete(_db.hiddenNodes)
             ..where((row) => row.nodeId.equals(nodeId)))
           .go();
+      await _removeSafeFolderIds([nodeId]);
       await (_db.delete(_db.playbackPositions)
             ..where((row) => row.nodeId.equals(nodeId)))
           .go();
@@ -1739,6 +1895,29 @@ class VaultService {
         // Best effort cleanup of an encrypted settings row.
       }
     }
+  }
+
+  String _thumbnailFingerprintForNode(OrbitNode node) =>
+      '${node.kind.index}:${node.name}:${node.updatedClock.physicalMillis}:${node.updatedClock.counter}';
+
+  /// Keeps the cached thumbnail on disk and in RAM when a file is renamed
+  /// with the same extension and no generation is in flight. Extension
+  /// changes and in-flight races still invalidate and regenerate cleanly.
+  Future<void> _refreshThumbnailAfterRename(
+    OrbitNode node,
+    String oldName,
+  ) async {
+    final extChanged = p.extension(oldName).toLowerCase() !=
+        p.extension(node.name).toLowerCase();
+    final inFlight = _thumbnailLoads.containsKey(node.id);
+    if (extChanged || inFlight) {
+      await _deleteThumbnail(node.id);
+      return;
+    }
+    _thumbnailCache?.rekeyFingerprint(
+      node.id,
+      _thumbnailFingerprintForNode(node),
+    );
   }
 
   Future<void> _deleteThumbnail(String nodeId) async {
@@ -2509,6 +2688,22 @@ class VaultService {
       throw const VaultServiceException('Enter a name.');
     }
     return trimmed;
+  }
+
+  /// Keeps a file node's original extension when the user supplies a name
+  /// without one so renames never accidentally break type detection.
+  String _preserveFileExtension(OrbitNode node, String requested) {
+    if (node.kind != NodeKind.fileNode) return requested;
+    final originalExt = p.extension(node.name);
+    if (originalExt.isEmpty) return requested;
+    if (p.extension(requested).isNotEmpty) return requested;
+    final stem = requested.endsWith('.')
+        ? requested.substring(0, requested.length - 1).trimRight()
+        : requested;
+    if (stem.isEmpty) {
+      throw const VaultServiceException('Enter a name.');
+    }
+    return '$stem$originalExt';
   }
 
   String _safeName(String name) {

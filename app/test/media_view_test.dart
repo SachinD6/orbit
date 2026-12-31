@@ -132,12 +132,18 @@ class _FakeMedia3Player extends OrbitMedia3Player {
     OrbitPlayerState? initial,
     this.pipSupported = true,
     this.failOpenMessage,
+    this.useSystemVolume = false,
+    this.systemMuted = false,
+    this.systemVolume = 1.0,
   })  : _fakeState = initial ?? _initialPlayerState(),
         super(isAndroid: false);
 
   OrbitPlayerState _fakeState;
   final bool pipSupported;
   final String? failOpenMessage;
+  final bool useSystemVolume;
+  bool systemMuted;
+  double systemVolume;
   bool created = false;
   bool disposed = false;
   int? _textureId;
@@ -150,6 +156,7 @@ class _FakeMedia3Player extends OrbitMedia3Player {
   final List<Duration> seekCalls = [];
   final List<double> speedCalls = [];
   final List<double> volumeCalls = [];
+  final List<double> systemVolumeCalls = [];
   final List<MediaTrack> audioTrackSelections = [];
   final List<MediaTrack?> subtitleSelections = [];
   int createCalls = 0;
@@ -238,6 +245,28 @@ class _FakeMedia3Player extends OrbitMedia3Player {
     volumeCalls.add(volume);
     this.volume = volume;
     return true;
+  }
+
+  @override
+  Future<OrbitSystemVolume?> getSystemVolume() async {
+    if (!useSystemVolume) return null;
+    return OrbitSystemVolume(
+      volume: systemMuted ? 0.0 : systemVolume,
+      muted: systemMuted,
+    );
+  }
+
+  @override
+  Future<OrbitSystemVolume?> setSystemVolume(double volume) async {
+    if (!useSystemVolume) return null;
+    systemVolumeCalls.add(volume);
+    systemVolume = volume.clamp(0.0, 1.0).toDouble();
+    systemMuted = systemVolume <= 0.001;
+    this.volume = systemMuted ? 0.0 : systemVolume;
+    return OrbitSystemVolume(
+      volume: this.volume,
+      muted: systemMuted,
+    );
   }
 
   @override
@@ -1821,6 +1850,42 @@ void main() {
     expect(player.volume, 0);
     expect(find.text('Volume 0%'), findsOneWidget);
     await clampVolume.up();
+    await tester.pump();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(player.disposed, isTrue);
+  });
+
+  testWidgets(
+      'system-muted media volume starts at 0% and vertical drag unmutes STREAM_MUSIC',
+      (tester) async {
+    _useView(tester);
+    final service = _service();
+    final player = _FakeMedia3Player(
+      useSystemVolume: true,
+      systemMuted: true,
+      systemVolume: 0.0,
+    );
+    await tester.pumpWidget(_videoApp(service, player));
+    await tester.pumpAndSettle();
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+
+    final drag = await tester.startGesture(const Offset(320, 450));
+    await drag.moveBy(const Offset(10, -60));
+    await tester.pump();
+    await drag.moveBy(const Offset(8, -120));
+    await tester.pump();
+    expect(player.systemVolumeCalls, isNotEmpty);
+    expect(player.systemMuted, isFalse);
+    expect(player.systemVolume, greaterThan(0.0));
+    expect(player.systemVolume, lessThan(1.0));
+    expect(find.byKey(const ValueKey('media-gesture-hud')), findsOneWidget);
+    expect(find.textContaining('Volume'), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-scrub-preview')), findsNothing);
+    await drag.up();
     await tester.pump();
 
     await tester.pumpWidget(const SizedBox.shrink());

@@ -230,16 +230,21 @@ class _ThumbnailImageState extends State<ThumbnailImage> {
     if (oldWidget.nodeId != widget.nodeId ||
         oldWidget.name != widget.name ||
         oldWidget.loadThumbnail != widget.loadThumbnail) {
-      _load();
+      _load(preserveCurrent: oldWidget.nodeId == widget.nodeId);
     }
   }
 
-  void _load() {
+  void _load({bool preserveCurrent = false}) {
     final generation = ++_generation;
-    _syncEntry = null;
+    if (!preserveCurrent) {
+      _syncEntry = null;
+    }
     _failed = false;
     final loader = widget.loadThumbnail;
-    if (loader == null) return;
+    if (loader == null) {
+      _syncEntry = null;
+      return;
+    }
     final Future<ThumbnailEntry?> future;
     try {
       future = loader(widget.nodeId);

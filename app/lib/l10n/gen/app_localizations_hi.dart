@@ -2593,4 +2593,139 @@ class AppLocalizationsHi extends AppLocalizations {
   String transfersSummaryDone(int count) {
     return '$count पूरे';
   }
+
+  @override
+  String get safeFolderAuthSubtitle => 'निजी फ़ाइलें देखने के लिए अनलॉक करें';
+
+  @override
+  String get safeFolderNoLockTitle => 'पहले स्क्रीन लॉक सेट करें';
+
+  @override
+  String get safeFolderNoLockBody => 'सेफ़ फ़ोल्डर में फ़ाइलों की सुरक्षा के लिए फ़ोन का पिन, पैटर्न या बायोमेट्रिक लॉक ज़रूरी है।';
+
+  @override
+  String get safeFolderLockedTitle => 'सेफ़ फ़ोल्डर लॉक है';
+
+  @override
+  String get safeFolderLockedBody => 'यहाँ रखी फ़ाइलें देखने के लिए अपनी पहचान सत्यापित करें।';
+
+  @override
+  String get safeFolderUnlock => 'अनलॉक करें';
+
+  @override
+  String get safeFolderEmptyTitle => 'सेफ़ फ़ोल्डर खाली है';
+
+  @override
+  String get safeFolderEmptyBody => 'संवेदनशील फ़ाइलों को डिवाइस लॉक के पीछे रखने के लिए उन्हें फ़ाइल मेनू से यहाँ भेजें।';
+
+  @override
+  String get safeFolderAddAction => 'सेफ़ फ़ोल्डर में भेजें';
+
+  @override
+  String get safeFolderRemoveAction => 'हटाएँ';
+
+  @override
+  String get safeFolderMoved => 'सेफ़ फ़ोल्डर में भेजा गया';
+
+  @override
+  String get safeFolderMoveFailed => 'सेफ़ फ़ोल्डर में भेजा नहीं जा सका।';
+
+  @override
+  String safeFolderRemoved(String name) {
+    return '$name को सेफ़ फ़ोल्डर से हटाया गया';
+  }
+
+  @override
+  String safeFolderRemovedMany(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'सेफ़ फ़ोल्डर से $count आइटम हटाए गए',
+      one: 'सेफ़ फ़ोल्डर से 1 आइटम हटाया गया',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get safeFolderRemoveFailed => 'सेफ़ फ़ोल्डर से हटाया नहीं जा सका।';
+
+  @override
+  String get storageCloudCacheTitle => 'इस फ़ोन पर लोकल कॉपियाँ';
+
+  @override
+  String get storageCloudCacheSubtitle => 'एन्क्रिप्टेड लोकल कॉपियाँ तेज़ प्लेबैक में मदद करती हैं। इन्हें हटाने से आपका Telegram बैकअप सुरक्षित रहता है।';
+
+  @override
+  String get storageCloudCacheEmpty => 'अभी खाली करने के लिए कोई लोकल कॉपी नहीं है।';
+
+  @override
+  String get storageCloudCacheFreeAction => 'जगह खाली करें';
+
+  @override
+  String get storageCloudCacheConfirmTitle => 'डिवाइस स्टोरेज खाली करें?';
+
+  @override
+  String storageCloudCacheConfirmBody(String size) {
+    return 'इससे इस फ़ोन की $size एन्क्रिप्टेड लोकल कॉपियाँ हट जाएँगी। फ़ाइलें Telegram में सुरक्षित रहेंगी और ज़रूरत पर डाउनलोड होंगी।';
+  }
+
+  @override
+  String storageCloudCacheFreed(String size) {
+    return 'इस फ़ोन पर $size जगह खाली हुई';
+  }
+
+  @override
+  String get storageCloudCacheFreeFailed => 'लोकल कॉपियाँ हटाई नहीं जा सकीं।';
+
+  @override
+  String get settingsCloudOnlyTitle => 'अपने आप जगह खाली करें';
+
+  @override
+  String get settingsCloudOnlySubtitle => 'Telegram बैकअप पूरा होने पर लोकल एन्क्रिप्टेड कॉपियाँ हटाएँ। फ़ाइलें ज़रूरत पर स्ट्रीम या डाउनलोड होंगी।';
+
+  @override
+  String get settingsCloudOnlySemantics => 'लोकल एन्क्रिप्टेड कॉपियाँ अपने आप हटाएँ';
+
+  @override
+  String get settingsSyncFoldersTitle => 'ऑटो-सिंक फ़ोल्डर';
+
+  @override
+  String get settingsSyncFoldersEmpty => 'Orbit खुलने पर नई फ़ाइलें अपने आप अपलोड करने के लिए फ़ोल्डर जोड़ें।';
+
+  @override
+  String get settingsSyncAddFolder => 'फ़ोल्डर जोड़ें';
+
+  @override
+  String get settingsSyncDocumentsTitle => 'दस्तावेज़ और ऑडियो शामिल करें';
+
+  @override
+  String get settingsSyncDocumentsSubtitle => 'फ़ोटो और वीडियो के साथ PDF, Office, आर्काइव और ऑडियो फ़ाइलें भी अपलोड करें।';
+
+  @override
+  String get settingsSyncDocumentsSemantics => 'ऑटो-सिंक में दस्तावेज़ और ऑडियो शामिल करें';
+
+  @override
+  String get settingsSyncNow => 'अभी सिंक करें';
+
+  @override
+  String settingsSyncNowDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count नई फ़ाइलें कतार में',
+      one: '1 नई फ़ाइल कतार में',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsSyncNowNone => 'कोई नई फ़ाइल नहीं मिली';
+
+  @override
+  String get settingsSyncFolderRemoveTitle => 'फ़ोल्डर सिंक बंद करें?';
+
+  @override
+  String settingsSyncFolderRemoveBody(String path) {
+    return '$path को अब अपने आप स्कैन नहीं किया जाएगा।';
+  }
 }

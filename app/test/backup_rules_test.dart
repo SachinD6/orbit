@@ -36,12 +36,60 @@ void main() {
         wifiOnly: true,
         chargingOnly: true,
         cameraFolderPath: '/photos/camera',
+        syncFolderPaths: ['/docs', '/downloads'],
+        syncIncludeDocuments: true,
+        cloudOnlyAutoClean: true,
       );
       expect(BackupRules.decode(rules.encode()), rules);
       expect(
         BackupRules.fromJson(rules.toJson()),
         rules,
       );
+      expect(rules.allSyncFolders, ['/photos/camera', '/docs', '/downloads']);
+    });
+
+    test('multi-folder sync scans documents only when enabled and deduplicates',
+        () async {
+      final dir = Directory.systemTemp.createTempSync('orbit-sync-test-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final sub = Directory(p.join(dir.path, 'sub'))..createSync();
+      File(p.join(dir.path, 'photo.jpg')).writeAsBytesSync([1, 2, 3]);
+      File(p.join(dir.path, 'notes.pdf')).writeAsBytesSync([4, 5, 6]);
+      File(p.join(sub.path, 'clip.mp4')).writeAsBytesSync([7, 8, 9]);
+
+      final db = OrbitDatabase.memory();
+      addTearDown(db.close);
+      final scanner = BackupScanner(db);
+      final mediaOnly = await scanner.scan(dir.path);
+      expect(
+        mediaOnly.map((f) => p.basename(f.path)).toList(),
+        containsAll(['photo.jpg', 'clip.mp4']),
+      );
+      expect(
+        mediaOnly.map((f) => p.basename(f.path)).toList(),
+        isNot(contains('notes.pdf')),
+      );
+
+      final withDocs = await scanner.scan(dir.path, includeDocuments: true);
+      expect(
+        withDocs.map((f) => p.basename(f.path)).toList(),
+        containsAll(['photo.jpg', 'clip.mp4', 'notes.pdf']),
+      );
+
+      final enqueued = <String>[];
+      final importer = CameraBackupImporter(
+        scanner: scanner,
+        enqueue: (file, name) async {
+          enqueued.add(name);
+          return name;
+        },
+      );
+      final count = await importer.importNewFromFolders(
+        [dir.path, sub.path],
+        includeDocuments: true,
+      );
+      expect(count, 3);
+      expect(enqueued.toSet(), {'photo.jpg', 'clip.mp4', 'notes.pdf'});
     });
 
     test('copyWith can clear the camera folder', () {
@@ -297,6 +345,66 @@ void main() {
       expect(enqueued, ['good.jpg']);
       final remaining = await scanner.scan(root.path);
       expect(remaining.map((f) => f.name), ['bad.jpg']);
+    });
+
+    test('SAF entries filter syncable files and enqueue document URIs',
+        () async {
+      final db = OrbitDatabase.memory();
+      addTearDown(db.close);
+      final entries = <Map<String, Object?>>[
+        {
+          'uri': 'content://tree/photo.jpg',
+          'path': '/storage/emulated/0/OrbitSync/photo.jpg',
+          'size': 10,
+          'modifiedMillis': 3,
+        },
+        {
+          'uri': 'content://tree/note.pdf',
+          'path': '/storage/emulated/0/OrbitSync/note.pdf',
+          'size': 20,
+          'modifiedMillis': 2,
+        },
+        {
+          'uri': 'content://tree/skip.bin',
+          'path': '/storage/emulated/0/OrbitSync/skip.bin',
+          'size': 30,
+          'modifiedMillis': 1,
+        },
+      ];
+      final scanner = BackupScanner(
+        db,
+        nativeScan: (path) async => entries,
+      );
+      final mediaOnly = await scanner.scan('/storage/emulated/0/OrbitSync');
+      expect(mediaOnly.map((entry) => entry.name), ['photo.jpg']);
+
+      final enqueuedUris = <String>[];
+      final importer = CameraBackupImporter(
+        scanner: scanner,
+        enqueue: (file, name) async => 'unused',
+        enqueueUri: (uri, name, size) async {
+          enqueuedUris.add('$name:$size:$uri');
+          return 'job-$name';
+        },
+      );
+      expect(
+        await importer.importNewFromFolders(
+          ['/storage/emulated/0/OrbitSync'],
+          includeDocuments: true,
+        ),
+        2,
+      );
+      expect(enqueuedUris, [
+        'note.pdf:20:content://tree/note.pdf',
+        'photo.jpg:10:content://tree/photo.jpg',
+      ]);
+      expect(
+        await scanner.scan(
+          '/storage/emulated/0/OrbitSync',
+          includeDocuments: true,
+        ),
+        isEmpty,
+      );
     });
   });
 

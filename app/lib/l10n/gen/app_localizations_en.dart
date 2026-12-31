@@ -2593,4 +2593,139 @@ class AppLocalizationsEn extends AppLocalizations {
   String transfersSummaryDone(int count) {
     return '$count done';
   }
+
+  @override
+  String get safeFolderAuthSubtitle => 'Unlock to view private files';
+
+  @override
+  String get safeFolderNoLockTitle => 'Set a screen lock first';
+
+  @override
+  String get safeFolderNoLockBody => 'Safe folder needs your phone\'s PIN, pattern, or biometric lock before it can protect files.';
+
+  @override
+  String get safeFolderLockedTitle => 'Safe folder is locked';
+
+  @override
+  String get safeFolderLockedBody => 'Verify your identity to view items stored here.';
+
+  @override
+  String get safeFolderUnlock => 'Unlock';
+
+  @override
+  String get safeFolderEmptyTitle => 'Safe folder is empty';
+
+  @override
+  String get safeFolderEmptyBody => 'Move sensitive files here from a file menu to keep them hidden behind your device lock.';
+
+  @override
+  String get safeFolderAddAction => 'Move to Safe folder';
+
+  @override
+  String get safeFolderRemoveAction => 'Remove';
+
+  @override
+  String get safeFolderMoved => 'Moved to Safe folder';
+
+  @override
+  String get safeFolderMoveFailed => 'Could not move to Safe folder.';
+
+  @override
+  String safeFolderRemoved(String name) {
+    return 'Removed $name from Safe folder';
+  }
+
+  @override
+  String safeFolderRemovedMany(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Removed $count items from Safe folder',
+      one: 'Removed 1 item from Safe folder',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get safeFolderRemoveFailed => 'Could not remove from Safe folder.';
+
+  @override
+  String get storageCloudCacheTitle => 'Local copies on this phone';
+
+  @override
+  String get storageCloudCacheSubtitle => 'Encrypted local copies stay here for faster playback. Your Telegram backup stays safe if you remove them.';
+
+  @override
+  String get storageCloudCacheEmpty => 'No local copies to free up right now.';
+
+  @override
+  String get storageCloudCacheFreeAction => 'Free up space';
+
+  @override
+  String get storageCloudCacheConfirmTitle => 'Free up device storage?';
+
+  @override
+  String storageCloudCacheConfirmBody(String size) {
+    return 'This removes $size of local encrypted copies from this phone. Files stay backed up in Telegram and download on demand.';
+  }
+
+  @override
+  String storageCloudCacheFreed(String size) {
+    return 'Freed $size on this phone';
+  }
+
+  @override
+  String get storageCloudCacheFreeFailed => 'Could not remove local copies.';
+
+  @override
+  String get settingsCloudOnlyTitle => 'Free up space automatically';
+
+  @override
+  String get settingsCloudOnlySubtitle => 'Remove local encrypted copies after Telegram backups finish. Files stream or download on demand.';
+
+  @override
+  String get settingsCloudOnlySemantics => 'Automatically remove local encrypted copies';
+
+  @override
+  String get settingsSyncFoldersTitle => 'Auto-sync folders';
+
+  @override
+  String get settingsSyncFoldersEmpty => 'Add folders to upload new files automatically when Orbit opens.';
+
+  @override
+  String get settingsSyncAddFolder => 'Add folder';
+
+  @override
+  String get settingsSyncDocumentsTitle => 'Include documents & audio';
+
+  @override
+  String get settingsSyncDocumentsSubtitle => 'Auto-upload PDFs, Office files, archives, and audio alongside photos and videos.';
+
+  @override
+  String get settingsSyncDocumentsSemantics => 'Include documents and audio in auto-sync';
+
+  @override
+  String get settingsSyncNow => 'Sync now';
+
+  @override
+  String settingsSyncNowDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count new files',
+      one: '1 new file',
+    );
+    return 'Queued $_temp0';
+  }
+
+  @override
+  String get settingsSyncNowNone => 'No new files found';
+
+  @override
+  String get settingsSyncFolderRemoveTitle => 'Stop syncing folder?';
+
+  @override
+  String settingsSyncFolderRemoveBody(String path) {
+    return '$path will no longer be scanned automatically.';
+  }
 }

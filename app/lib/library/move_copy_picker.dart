@@ -14,6 +14,7 @@ import '../ui/orbit_icons.dart';
 import '../ui/tokens.dart';
 import '../vault/vault_service.dart';
 import 'library_file_actions.dart';
+import 'safe_folder_store.dart';
 
 class MoveCopyOutcome {
   const MoveCopyOutcome({required this.success, required this.message});
@@ -62,7 +63,7 @@ class _MoveCopyPickerState extends ConsumerState<MoveCopyPicker> {
     super.initState();
     final db = ref.read(databaseProvider);
     _childrenStream = db.watchChildrenOf(_destinationId);
-    _hiddenSub = db.watchHiddenIds().listen((ids) {
+    _hiddenSub = watchExcludedNodeIds(db).listen((ids) {
       if (mounted) setState(() => _hidden = ids);
     });
     _loadBlocked();

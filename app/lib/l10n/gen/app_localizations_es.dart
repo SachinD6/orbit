@@ -2593,4 +2593,139 @@ class AppLocalizationsEs extends AppLocalizations {
   String transfersSummaryDone(int count) {
     return '$count listos';
   }
+
+  @override
+  String get safeFolderAuthSubtitle => 'Desbloquea para ver archivos privados';
+
+  @override
+  String get safeFolderNoLockTitle => 'Configura un bloqueo de pantalla';
+
+  @override
+  String get safeFolderNoLockBody => 'La carpeta segura necesita el PIN, patrón o biometría del teléfono para proteger archivos.';
+
+  @override
+  String get safeFolderLockedTitle => 'La carpeta segura está bloqueada';
+
+  @override
+  String get safeFolderLockedBody => 'Verifica tu identidad para ver los elementos guardados aquí.';
+
+  @override
+  String get safeFolderUnlock => 'Desbloquear';
+
+  @override
+  String get safeFolderEmptyTitle => 'La carpeta segura está vacía';
+
+  @override
+  String get safeFolderEmptyBody => 'Mueve archivos sensibles aquí desde su menú para ocultarlos tras el bloqueo del dispositivo.';
+
+  @override
+  String get safeFolderAddAction => 'Mover a Carpeta segura';
+
+  @override
+  String get safeFolderRemoveAction => 'Quitar';
+
+  @override
+  String get safeFolderMoved => 'Movido a Carpeta segura';
+
+  @override
+  String get safeFolderMoveFailed => 'No se pudo mover a Carpeta segura.';
+
+  @override
+  String safeFolderRemoved(String name) {
+    return 'Se quitó $name de Carpeta segura';
+  }
+
+  @override
+  String safeFolderRemovedMany(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Se quitaron $count elementos de Carpeta segura',
+      one: 'Se quitó 1 elemento de Carpeta segura',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get safeFolderRemoveFailed => 'No se pudo quitar de Carpeta segura.';
+
+  @override
+  String get storageCloudCacheTitle => 'Copias locales en este teléfono';
+
+  @override
+  String get storageCloudCacheSubtitle => 'Las copias cifradas locales agilizan la reproducción. Tu respaldo en Telegram permanece intacto si las eliminas.';
+
+  @override
+  String get storageCloudCacheEmpty => 'No hay copias locales para liberar ahora.';
+
+  @override
+  String get storageCloudCacheFreeAction => 'Liberar espacio';
+
+  @override
+  String get storageCloudCacheConfirmTitle => '¿Liberar espacio del dispositivo?';
+
+  @override
+  String storageCloudCacheConfirmBody(String size) {
+    return 'Esto elimina $size de copias cifradas locales en este teléfono. Tus archivos siguen en Telegram y se descargan bajo demanda.';
+  }
+
+  @override
+  String storageCloudCacheFreed(String size) {
+    return 'Se liberaron $size en este teléfono';
+  }
+
+  @override
+  String get storageCloudCacheFreeFailed => 'No se pudieron eliminar las copias locales.';
+
+  @override
+  String get settingsCloudOnlyTitle => 'Liberar espacio automáticamente';
+
+  @override
+  String get settingsCloudOnlySubtitle => 'Elimina las copias cifradas locales al completar los respaldos en Telegram. Los archivos se transmiten bajo demanda.';
+
+  @override
+  String get settingsCloudOnlySemantics => 'Eliminar copias cifradas locales automáticamente';
+
+  @override
+  String get settingsSyncFoldersTitle => 'Carpetas de sincronización automática';
+
+  @override
+  String get settingsSyncFoldersEmpty => 'Añade carpetas para subir archivos nuevos automáticamente al abrir Orbit.';
+
+  @override
+  String get settingsSyncAddFolder => 'Añadir carpeta';
+
+  @override
+  String get settingsSyncDocumentsTitle => 'Incluir documentos y audio';
+
+  @override
+  String get settingsSyncDocumentsSubtitle => 'Sube PDF, archivos de Office, archivos comprimidos y audio junto con fotos y videos.';
+
+  @override
+  String get settingsSyncDocumentsSemantics => 'Incluir documentos y audio en la sincronización automática';
+
+  @override
+  String get settingsSyncNow => 'Sincronizar ahora';
+
+  @override
+  String settingsSyncNowDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count archivos nuevos en cola',
+      one: '1 archivo nuevo en cola',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsSyncNowNone => 'No se encontraron archivos nuevos';
+
+  @override
+  String get settingsSyncFolderRemoveTitle => '¿Dejar de sincronizar carpeta?';
+
+  @override
+  String settingsSyncFolderRemoveBody(String path) {
+    return '$path dejará de escanearse automáticamente.';
+  }
 }

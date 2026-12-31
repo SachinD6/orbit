@@ -68,6 +68,29 @@ class OrbitPicker {
     return documents;
   }
 
+  /// Opens Android's Storage Access Framework folder picker and returns the
+  /// human-readable folder path for the persisted tree grant.
+  Future<String?> pickDirectory() async {
+    final raw = await _channel.invokeMethod<Object?>('pickDirectory');
+    if (raw is Map && raw['path'] is String) return raw['path'] as String;
+    return null;
+  }
+
+  /// Lists files under a previously picked tree folder. Returns null when the
+  /// path has no persisted SAF grant, so callers can fall back to plain paths.
+  Future<List<Map<String, Object?>>?> scanDirectory(String path) async {
+    final raw = await _channel.invokeMethod<Object?>(
+      'scanDirectory',
+      {'path': path},
+    );
+    if (raw == null) return null;
+    if (raw is! List) return const <Map<String, Object?>>[];
+    return [
+      for (final item in raw)
+        if (item is Map) Map<String, Object?>.from(item),
+    ];
+  }
+
   Future<String> stage({
     required String jobId,
     required String uri,

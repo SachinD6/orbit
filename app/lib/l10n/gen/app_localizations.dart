@@ -4764,6 +4764,228 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} done'**
   String transfersSummaryDone(int count);
+
+  /// No description provided for @safeFolderAuthSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock to view private files'**
+  String get safeFolderAuthSubtitle;
+
+  /// No description provided for @safeFolderNoLockTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Set a screen lock first'**
+  String get safeFolderNoLockTitle;
+
+  /// No description provided for @safeFolderNoLockBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Safe folder needs your phone\'s PIN, pattern, or biometric lock before it can protect files.'**
+  String get safeFolderNoLockBody;
+
+  /// No description provided for @safeFolderLockedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Safe folder is locked'**
+  String get safeFolderLockedTitle;
+
+  /// No description provided for @safeFolderLockedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify your identity to view items stored here.'**
+  String get safeFolderLockedBody;
+
+  /// No description provided for @safeFolderUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock'**
+  String get safeFolderUnlock;
+
+  /// No description provided for @safeFolderEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Safe folder is empty'**
+  String get safeFolderEmptyTitle;
+
+  /// No description provided for @safeFolderEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Move sensitive files here from a file menu to keep them hidden behind your device lock.'**
+  String get safeFolderEmptyBody;
+
+  /// No description provided for @safeFolderAddAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to Safe folder'**
+  String get safeFolderAddAction;
+
+  /// No description provided for @safeFolderRemoveAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get safeFolderRemoveAction;
+
+  /// No description provided for @safeFolderMoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved to Safe folder'**
+  String get safeFolderMoved;
+
+  /// No description provided for @safeFolderMoveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not move to Safe folder.'**
+  String get safeFolderMoveFailed;
+
+  /// No description provided for @safeFolderRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {name} from Safe folder'**
+  String safeFolderRemoved(String name);
+
+  /// No description provided for @safeFolderRemovedMany.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Removed 1 item from Safe folder} other{Removed {count} items from Safe folder}}'**
+  String safeFolderRemovedMany(int count);
+
+  /// No description provided for @safeFolderRemoveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not remove from Safe folder.'**
+  String get safeFolderRemoveFailed;
+
+  /// No description provided for @storageCloudCacheTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Local copies on this phone'**
+  String get storageCloudCacheTitle;
+
+  /// No description provided for @storageCloudCacheSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted local copies stay here for faster playback. Your Telegram backup stays safe if you remove them.'**
+  String get storageCloudCacheSubtitle;
+
+  /// No description provided for @storageCloudCacheEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No local copies to free up right now.'**
+  String get storageCloudCacheEmpty;
+
+  /// No description provided for @storageCloudCacheFreeAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Free up space'**
+  String get storageCloudCacheFreeAction;
+
+  /// No description provided for @storageCloudCacheConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Free up device storage?'**
+  String get storageCloudCacheConfirmTitle;
+
+  /// No description provided for @storageCloudCacheConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes {size} of local encrypted copies from this phone. Files stay backed up in Telegram and download on demand.'**
+  String storageCloudCacheConfirmBody(String size);
+
+  /// No description provided for @storageCloudCacheFreed.
+  ///
+  /// In en, this message translates to:
+  /// **'Freed {size} on this phone'**
+  String storageCloudCacheFreed(String size);
+
+  /// No description provided for @storageCloudCacheFreeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not remove local copies.'**
+  String get storageCloudCacheFreeFailed;
+
+  /// No description provided for @settingsCloudOnlyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Free up space automatically'**
+  String get settingsCloudOnlyTitle;
+
+  /// No description provided for @settingsCloudOnlySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove local encrypted copies after Telegram backups finish. Files stream or download on demand.'**
+  String get settingsCloudOnlySubtitle;
+
+  /// No description provided for @settingsCloudOnlySemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically remove local encrypted copies'**
+  String get settingsCloudOnlySemantics;
+
+  /// No description provided for @settingsSyncFoldersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-sync folders'**
+  String get settingsSyncFoldersTitle;
+
+  /// No description provided for @settingsSyncFoldersEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Add folders to upload new files automatically when Orbit opens.'**
+  String get settingsSyncFoldersEmpty;
+
+  /// No description provided for @settingsSyncAddFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Add folder'**
+  String get settingsSyncAddFolder;
+
+  /// No description provided for @settingsSyncDocumentsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Include documents & audio'**
+  String get settingsSyncDocumentsTitle;
+
+  /// No description provided for @settingsSyncDocumentsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-upload PDFs, Office files, archives, and audio alongside photos and videos.'**
+  String get settingsSyncDocumentsSubtitle;
+
+  /// No description provided for @settingsSyncDocumentsSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Include documents and audio in auto-sync'**
+  String get settingsSyncDocumentsSemantics;
+
+  /// No description provided for @settingsSyncNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync now'**
+  String get settingsSyncNow;
+
+  /// No description provided for @settingsSyncNowDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued {count, plural, =1{1 new file} other{{count} new files}}'**
+  String settingsSyncNowDone(int count);
+
+  /// No description provided for @settingsSyncNowNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No new files found'**
+  String get settingsSyncNowNone;
+
+  /// No description provided for @settingsSyncFolderRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop syncing folder?'**
+  String get settingsSyncFolderRemoveTitle;
+
+  /// No description provided for @settingsSyncFolderRemoveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{path} will no longer be scanned automatically.'**
+  String settingsSyncFolderRemoveBody(String path);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

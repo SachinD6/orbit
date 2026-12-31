@@ -21,6 +21,7 @@ import '../viewer/viewer_screen.dart';
 import 'library_file_actions.dart';
 import 'library_view_store.dart';
 import 'move_copy_picker.dart';
+import 'safe_folder_store.dart';
 import 'search_screen.dart';
 import 'selection_bar.dart';
 
@@ -559,7 +560,7 @@ class _CategoryFilterPageState extends ConsumerState<_CategoryFilterPage> {
     super.initState();
     _scrollController.addListener(_onScroll);
     final db = ref.read(databaseProvider);
-    _hiddenSub = db.watchHiddenIds().listen((ids) {
+    _hiddenSub = watchExcludedNodeIds(db).listen((ids) {
       if (!mounted) return;
       setState(() {
         _hiddenIds = ids;

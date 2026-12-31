@@ -22,6 +22,7 @@ import 'archive_screen.dart';
 import 'archive_service.dart';
 import 'favorites_store.dart';
 import 'node_history_screen.dart';
+import 'safe_folder_store.dart';
 
 final shareServiceProvider = Provider<ShareService>((ref) => ShareService());
 
@@ -41,6 +42,7 @@ enum FileAction {
   share,
   favorite,
   hide,
+  safeFolder,
   history,
   archive,
 }
@@ -209,6 +211,16 @@ Future<void> openNodeActionSheet({
       }
     case FileAction.hide:
       final ok = await hideNodes(
+        ref,
+        messenger,
+        [row],
+        l10n,
+        onBusy: onBusy,
+        onUndone: onChanged,
+      );
+      if (ok) onChanged?.call();
+    case FileAction.safeFolder:
+      final ok = await moveNodesToSafeFolder(
         ref,
         messenger,
         [row],
@@ -438,6 +450,16 @@ class _FileActionSheet extends StatelessWidget {
                     label: l10n.libraryHideFromLibrary,
                     action: FileAction.hide,
                   ),
+                  _actionRow(
+                    context,
+                    key: _actionKey(
+                      FileAction.safeFolder,
+                      'action-safe-folder-${row.id}',
+                    ),
+                    glyph: OrbitGlyph.lock,
+                    label: l10n.safeFolderAddAction,
+                    action: FileAction.safeFolder,
+                  ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -481,6 +503,70 @@ class _FileActionSheet extends StatelessWidget {
   }
 }
 
+class _SingleRenameDialog extends StatefulWidget {
+  const _SingleRenameDialog({
+    required this.initialName,
+    required this.isFolder,
+  });
+
+  final String initialName;
+  final bool isFolder;
+
+  @override
+  State<_SingleRenameDialog> createState() => _SingleRenameDialogState();
+}
+
+class _SingleRenameDialogState extends State<_SingleRenameDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    final ext = widget.isFolder ? '' : p.extension(widget.initialName);
+    final stemEnd = ext.isEmpty
+        ? widget.initialName.length
+        : widget.initialName.length - ext.length;
+    _controller = TextEditingController(text: widget.initialName);
+    if (stemEnd > 0 && stemEnd < widget.initialName.length) {
+      _controller.selection =
+          TextSelection(baseOffset: 0, extentOffset: stemEnd);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AlertDialog(
+      title: Text(l10n.actionRename),
+      content: TextFormField(
+        key: const ValueKey('rename-field'),
+        controller: _controller,
+        autofocus: true,
+        textInputAction: TextInputAction.done,
+        decoration: InputDecoration(labelText: l10n.libraryRenameNameLabel),
+        onFieldSubmitted: (value) => Navigator.of(context).pop(value),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.actionCancel),
+        ),
+        FilledButton(
+          key: const ValueKey('rename-save'),
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: Text(l10n.actionRename),
+        ),
+      ],
+    );
+  }
+}
+
 Future<void> renameNodeWithDialog(
   BuildContext context,
   WidgetRef ref,
@@ -491,38 +577,24 @@ Future<void> renameNodeWithDialog(
   double bottomOffset = 0,
 }) async {
   final l10n = context.l10n;
-  var edited = row.name;
   final name = await showDialog<String>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: Text(l10n.actionRename),
-      content: TextFormField(
-        key: const ValueKey('rename-field'),
-        initialValue: row.name,
-        autofocus: true,
-        textInputAction: TextInputAction.done,
-        decoration: InputDecoration(labelText: l10n.libraryRenameNameLabel),
-        onChanged: (value) => edited = value,
-        onFieldSubmitted: (value) => Navigator.of(dialogContext).pop(value),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: Text(l10n.actionCancel),
-        ),
-        FilledButton(
-          key: const ValueKey('rename-save'),
-          onPressed: () => Navigator.of(dialogContext).pop(edited),
-          child: Text(l10n.actionRename),
-        ),
-      ],
+    builder: (_) => _SingleRenameDialog(
+      initialName: row.name,
+      isFolder: row.kind == NodeKind.folder.index,
     ),
   );
   if (name == null || name.trim().isEmpty || !context.mounted) return;
   onBusy?.call(true);
   try {
-    await ref.read(vaultServiceProvider).rename(row.id, name);
-    _toast(messenger, l10n.libraryRenamed, bottomOffset: bottomOffset);
+    final finalName = await ref.read(vaultServiceProvider).rename(row.id, name);
+    _toast(
+      messenger,
+      finalName != name.trim()
+          ? l10n.rewindRenamedTo(finalName)
+          : l10n.libraryRenamed,
+      bottomOffset: bottomOffset,
+    );
     onRenamed?.call();
   } on VaultServiceException catch (error) {
     _toast(
@@ -1046,6 +1118,39 @@ Future<void> _undoRestore(
     );
   } on Object {
     _toast(messenger, l10n.libraryRestoreFailed);
+  }
+}
+
+Future<bool> moveNodesToSafeFolder(
+  WidgetRef ref,
+  ScaffoldMessengerState messenger,
+  List<NodeRow> rows,
+  AppLocalizations l10n, {
+  ValueChanged<bool>? onBusy,
+  double bottomOffset = 0,
+  VoidCallback? onUndone,
+}) async {
+  if (rows.isEmpty) return false;
+  final store = SafeFolderStore(ref.read(databaseProvider));
+  onBusy?.call(true);
+  try {
+    await store.addAll([for (final row in rows) row.id]);
+    _toast(
+      messenger,
+      l10n.safeFolderMoved,
+      actionLabel: l10n.actionUndo,
+      onAction: () async {
+        await store.removeAll([for (final row in rows) row.id]);
+        onUndone?.call();
+      },
+      bottomOffset: bottomOffset,
+    );
+    return true;
+  } on Object {
+    _toast(messenger, l10n.safeFolderMoveFailed, bottomOffset: bottomOffset);
+    return false;
+  } finally {
+    onBusy?.call(false);
   }
 }
 

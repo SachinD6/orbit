@@ -231,6 +231,15 @@ void main() {
     expect(calls.last.method, 'setVolume');
     expect(calls.last.arguments, <String, Object?>{'volume': 0.4});
 
+    final sysBefore = await player.getSystemVolume();
+    expect(sysBefore, isNull);
+    expect(calls.last.method, 'getSystemVolume');
+
+    final sysSet = await player.setSystemVolume(0.6);
+    expect(sysSet, isNull);
+    expect(calls.last.method, 'setSystemVolume');
+    expect(calls.last.arguments, <String, Object?>{'volume': 0.6});
+
     final beforeInvalid = calls.length;
     await expectLater(
       player.open('  '),

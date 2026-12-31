@@ -57,6 +57,30 @@ String sanitizeOrbitPlaybackError(String raw) {
   return errorCode == null ? cleaned : '$errorCode: $cleaned';
 }
 
+/// Snapshot of the device media volume (`STREAM_MUSIC` on Android).
+class OrbitSystemVolume {
+  const OrbitSystemVolume({
+    required this.volume,
+    required this.muted,
+    this.appliedSystem = true,
+  });
+
+  final double volume;
+  final bool muted;
+  final bool appliedSystem;
+
+  factory OrbitSystemVolume.fromMap(Map<Object?, Object?> raw) {
+    final level = (_asDouble(raw['volume']) ?? 0.0).clamp(0.0, 1.0).toDouble();
+    final muted = raw['muted'] == true || level <= 0.001;
+    final applied = raw['appliedSystem'] != false;
+    return OrbitSystemVolume(
+      volume: muted ? 0.0 : level,
+      muted: muted,
+      appliedSystem: applied,
+    );
+  }
+}
+
 /// Immutable playback state reported by the native Media3 player.
 class OrbitPlayerState {
   const OrbitPlayerState({
@@ -279,6 +303,35 @@ class OrbitMedia3Player extends ChangeNotifier {
       'volume': volume,
     });
     return ok ?? false;
+  }
+
+  /// Reads the real device media stream volume, or null when unavailable.
+  Future<OrbitSystemVolume?> getSystemVolume() async {
+    final result = await _invoke<dynamic>('getSystemVolume');
+    if (result is Map) {
+      return OrbitSystemVolume.fromMap(Map<Object?, Object?>.from(result));
+    }
+    return null;
+  }
+
+  /// Sets the device media stream volume so muting/unmuting and volume drags
+  /// affect audible output even when the phone's media volume was muted.
+  /// Returns the actual resulting stream volume, or null when unavailable.
+  Future<OrbitSystemVolume?> setSystemVolume(double volume) async {
+    if (!volume.isFinite || volume < 0.0 || volume > 1.0) {
+      throw ArgumentError.value(
+        volume,
+        'volume',
+        'must be between 0.0 and 1.0',
+      );
+    }
+    final result = await _invoke<dynamic>('setSystemVolume', <String, Object?>{
+      'volume': volume,
+    });
+    if (result is Map) {
+      return OrbitSystemVolume.fromMap(Map<Object?, Object?>.from(result));
+    }
+    return null;
   }
 
   Future<MediaTracks> getTracks() async {
