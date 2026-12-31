@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../db/database.dart';
 import '../l10n/l10n.dart';
 import '../main.dart';
+import '../telegram_gateway/gateway.dart';
 import '../ui/clean_surfaces.dart';
 import '../ui/components.dart';
 import '../ui/format.dart';
@@ -26,14 +27,19 @@ class _StorageData {
   const _StorageData({
     required this.summary,
     required this.counts,
+    required this.isCloudBacked,
+    required this.cloudCache,
   });
 
   final StorageSummary summary;
   final LibrarySummary counts;
+  final bool isCloudBacked;
+  final GatewayStorageUsage cloudCache;
 }
 
 class _StorageScreenState extends ConsumerState<StorageScreen> {
   late Future<_StorageData> _future;
+  var _freeingCache = false;
 
   @override
   void initState() {
@@ -46,10 +52,52 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     final db = ref.read(databaseProvider);
     final summary = await vault.storageSummary();
     final counts = await db.librarySummary();
+    final isCloudBacked = vault.isCloudBacked;
+    GatewayStorageUsage cloudCache = GatewayStorageUsage.zero;
+    if (isCloudBacked) {
+      try {
+        cloudCache = await vault.localCloudCacheUsage();
+      } on Object {
+        cloudCache = GatewayStorageUsage.zero;
+      }
+    }
     return _StorageData(
       summary: summary,
       counts: counts,
+      isCloudBacked: isCloudBacked,
+      cloudCache: cloudCache,
     );
+  }
+
+  Future<void> _freeCloudCache(GatewayStorageUsage usage) async {
+    if (_freeingCache) return;
+    final l10n = context.l10n;
+    final confirmed = await OrbitConfirmDialog.show(
+      context,
+      key: const ValueKey('storage-free-cache-dialog'),
+      confirmKey: const ValueKey('storage-free-cache-confirm'),
+      title: l10n.storageCloudCacheConfirmTitle,
+      body: l10n.storageCloudCacheConfirmBody(formatBytes(usage.cachedBytes)),
+      confirmLabel: l10n.storageCloudCacheFreeAction,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _freeingCache = true);
+    try {
+      final freed = await ref.read(vaultServiceProvider).freeLocalCloudCache();
+      if (!mounted) return;
+      OrbitToast.show(
+        context,
+        freed.cachedBytes > 0
+            ? l10n.storageCloudCacheFreed(formatBytes(freed.cachedBytes))
+            : l10n.storageCloudCacheEmpty,
+      );
+      _reload();
+    } on Object {
+      if (!mounted) return;
+      OrbitToast.show(context, l10n.storageCloudCacheFreeFailed);
+    } finally {
+      if (mounted) setState(() => _freeingCache = false);
+    }
   }
 
   void _reload() {
@@ -106,6 +154,10 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
                     sliver: SliverList.list(
                       children: [
                         _overviewCard(context, data),
+                        if (data.isCloudBacked) ...[
+                          const SizedBox(height: 14),
+                          _cloudCacheCard(context, data.cloudCache),
+                        ],
                         const SizedBox(height: 14),
                         _trashCard(context, summary),
                         const SizedBox(height: 22),
@@ -212,6 +264,77 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _cloudCacheCard(BuildContext context, GatewayStorageUsage usage) {
+    final theme = Theme.of(context);
+    final l10n = context.l10n;
+    final hasCache = usage.cachedBytes > 0;
+    return CleanGroupCard(
+      key: const ValueKey('storage-cloud-cache'),
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(OrbitSpacing.four),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  OrbitIcon(
+                    OrbitGlyph.cloudCheck,
+                    size: 20,
+                    color: OrbitColors.accent,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      l10n.storageCloudCacheTitle,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: OrbitColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    formatBytes(usage.cachedBytes),
+                    key: const ValueKey('storage-cloud-cache-size'),
+                    style: orbitTabularStyle(
+                      theme.textTheme.titleMedium?.copyWith(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: OrbitColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                hasCache
+                    ? l10n.storageCloudCacheSubtitle
+                    : l10n.storageCloudCacheEmpty,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: OrbitColors.textSecondary,
+                ),
+              ),
+              if (hasCache) ...[
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OrbitBusyButton(
+                    key: const ValueKey('storage-free-cache'),
+                    busy: _freeingCache,
+                    onPressed: () => _freeCloudCache(usage),
+                    child: Text(l10n.storageCloudCacheFreeAction),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 

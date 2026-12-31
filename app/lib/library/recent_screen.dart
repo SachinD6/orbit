@@ -19,12 +19,13 @@ import '../viewer/gallery_entry.dart';
 import '../viewer/viewer_screen.dart';
 import 'favorites_store.dart';
 import 'library_file_actions.dart';
+import 'safe_folder_store.dart';
 import 'selection_bar.dart';
 
-/// Live hidden-node ids. Recent and Search filter rows through this stream so
-/// hiding an item removes it from both lists right away.
+/// Live hidden-node and Safe Folder ids. Recent and Search filter rows through
+/// this stream so hiding or locking an item removes it immediately.
 final nodeHiddenIdsProvider = StreamProvider.autoDispose<Set<String>>(
-  (ref) => ref.watch(databaseProvider).watchHiddenIds(),
+  (ref) => watchExcludedNodeIds(ref.watch(databaseProvider)),
 );
 
 class _RecentIdsKey {

@@ -709,4 +709,31 @@ void main() {
     expect(p.basename(defaultNamed.path), isNot('movie.bin'));
     expect(defaultNamed.readAsBytesSync(), bytes);
   });
+
+  test('rename preserves file extensions and resolves sibling collisions',
+      () async {
+    final harness = await _harness();
+    final service = harness.service;
+    final photo = await service.importFile(null, 'xyz.png', utf8.encode('png'));
+    final renamedPhoto = await service.rename(photo, 'abc');
+    expect(renamedPhoto, 'abc.png');
+    expect((await harness.db.nodeById(photo))!.name, 'abc.png');
+
+    final a = await service.importFile(null, 'a.txt', utf8.encode('a'));
+    final b = await service.importFile(null, 'b.txt', utf8.encode('b'));
+    final resolved = await service.rename(b, 'a.txt');
+    expect(resolved, 'a (2).txt');
+    expect(await _namesOf(service, null), 'a (2).txt,a.txt,abc.png');
+
+    // Swapping sibling names inside one renameMany batch succeeds cleanly.
+    final swapped = await service.renameMany({a: 'b.txt', b: 'a.txt'});
+    expect(swapped, ['b.txt', 'a.txt']);
+    expect((await harness.db.nodeById(a))!.name, 'b.txt');
+    expect((await harness.db.nodeById(b))!.name, 'a.txt');
+
+    // Collisions inside a renameMany batch and missing extensions both resolve.
+    final c = await service.importFile(null, 'c.txt', utf8.encode('c'));
+    final batch = await service.renameMany({c: 'b', b: 'b'});
+    expect(batch, ['b (2).txt', 'b (3).txt']);
+  });
 }

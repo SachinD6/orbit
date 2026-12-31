@@ -19,13 +19,29 @@ class BackupRules {
     this.wifiOnly = false,
     this.chargingOnly = false,
     this.cameraFolderPath,
+    this.syncFolderPaths = const <String>[],
+    this.syncIncludeDocuments = false,
+    this.cloudOnlyAutoClean = false,
   });
 
   factory BackupRules.fromJson(Map<String, Object?> json) {
+    final rawFolders = json['syncFolderPaths'];
+    final folders = <String>[];
+    if (rawFolders is List) {
+      final seen = <String>{};
+      for (final item in rawFolders) {
+        if (item is String && item.trim().isNotEmpty && seen.add(item.trim())) {
+          folders.add(item.trim());
+        }
+      }
+    }
     return BackupRules(
       wifiOnly: json['wifiOnly'] == true,
       chargingOnly: json['chargingOnly'] == true,
       cameraFolderPath: _optionalString(json['cameraFolderPath']),
+      syncFolderPaths: List<String>.unmodifiable(folders),
+      syncIncludeDocuments: json['syncIncludeDocuments'] == true,
+      cloudOnlyAutoClean: json['cloudOnlyAutoClean'] == true,
     );
   }
 
@@ -44,10 +60,42 @@ class BackupRules {
   final bool chargingOnly;
   final String? cameraFolderPath;
 
+  /// Additional device folders scanned for auto-upload alongside
+  /// [cameraFolderPath].
+  final List<String> syncFolderPaths;
+
+  /// When true, auto-sync also includes document, audio, and archive files
+  /// in addition to photos and videos.
+  final bool syncIncludeDocuments;
+
+  /// When true on a cloud-backed (Telegram) vault, Orbit automatically frees
+  /// TDLib's cached copies after uploads finish and streams/downloads on demand.
+  final bool cloudOnlyAutoClean;
+
+  /// Every configured auto-sync folder (camera folder first, deduped).
+  List<String> get allSyncFolders {
+    final seen = <String>{};
+    final result = <String>[];
+    final camera = cameraFolderPath?.trim();
+    if (camera != null && camera.isNotEmpty && seen.add(camera)) {
+      result.add(camera);
+    }
+    for (final folder in syncFolderPaths) {
+      final trimmed = folder.trim();
+      if (trimmed.isNotEmpty && seen.add(trimmed)) {
+        result.add(trimmed);
+      }
+    }
+    return result;
+  }
+
   BackupRules copyWith({
     bool? wifiOnly,
     bool? chargingOnly,
     Object? cameraFolderPath = _unset,
+    List<String>? syncFolderPaths,
+    bool? syncIncludeDocuments,
+    bool? cloudOnlyAutoClean,
   }) {
     return BackupRules(
       wifiOnly: wifiOnly ?? this.wifiOnly,
@@ -55,6 +103,11 @@ class BackupRules {
       cameraFolderPath: identical(cameraFolderPath, _unset)
           ? this.cameraFolderPath
           : cameraFolderPath as String?,
+      syncFolderPaths: syncFolderPaths == null
+          ? this.syncFolderPaths
+          : List<String>.unmodifiable(syncFolderPaths),
+      syncIncludeDocuments: syncIncludeDocuments ?? this.syncIncludeDocuments,
+      cloudOnlyAutoClean: cloudOnlyAutoClean ?? this.cloudOnlyAutoClean,
     );
   }
 
@@ -62,19 +115,39 @@ class BackupRules {
         'wifiOnly': wifiOnly,
         'chargingOnly': chargingOnly,
         'cameraFolderPath': cameraFolderPath,
+        if (syncFolderPaths.isNotEmpty) 'syncFolderPaths': syncFolderPaths,
+        if (syncIncludeDocuments) 'syncIncludeDocuments': syncIncludeDocuments,
+        if (cloudOnlyAutoClean) 'cloudOnlyAutoClean': cloudOnlyAutoClean,
       };
 
   String encode() => jsonEncode(toJson());
 
   @override
-  bool operator ==(Object other) =>
-      other is BackupRules &&
-      other.wifiOnly == wifiOnly &&
-      other.chargingOnly == chargingOnly &&
-      other.cameraFolderPath == cameraFolderPath;
+  bool operator ==(Object other) {
+    if (other is! BackupRules) return false;
+    if (other.wifiOnly != wifiOnly ||
+        other.chargingOnly != chargingOnly ||
+        other.cameraFolderPath != cameraFolderPath ||
+        other.syncIncludeDocuments != syncIncludeDocuments ||
+        other.cloudOnlyAutoClean != cloudOnlyAutoClean ||
+        other.syncFolderPaths.length != syncFolderPaths.length) {
+      return false;
+    }
+    for (var i = 0; i < syncFolderPaths.length; i++) {
+      if (other.syncFolderPaths[i] != syncFolderPaths[i]) return false;
+    }
+    return true;
+  }
 
   @override
-  int get hashCode => Object.hash(wifiOnly, chargingOnly, cameraFolderPath);
+  int get hashCode => Object.hash(
+        wifiOnly,
+        chargingOnly,
+        cameraFolderPath,
+        Object.hashAll(syncFolderPaths),
+        syncIncludeDocuments,
+        cloudOnlyAutoClean,
+      );
 }
 
 String? _optionalString(Object? value) {
@@ -175,18 +248,21 @@ class CameraSeenEntry {
 
 /// A media file found by [BackupScanner] that has not been imported yet.
 class ScannedCameraFile {
-  const ScannedCameraFile({
-    required this.file,
+  ScannedCameraFile({
+    this.file,
+    String? path,
+    this.uri,
     required this.size,
     required this.modifiedMillis,
-  });
+  }) : path = path ?? file!.path;
 
-  final File file;
+  final File? file;
+  final String path;
+  final String? uri;
   final int size;
   final int modifiedMillis;
 
-  String get path => file.path;
-  String get name => p.basename(file.path);
+  String get name => p.basename(path);
   CameraSeenEntry get seenEntry => CameraSeenEntry(
         path: path,
         size: size,
@@ -194,6 +270,11 @@ class ScannedCameraFile {
       );
   String get key => seenEntry.key;
 }
+
+/// Lists files under a SAF tree folder, returning null when none is mapped.
+typedef NativeFolderScan = Future<List<Map<String, Object?>>?> Function(
+  String path,
+);
 
 const Set<String> _imageExtensions = {
   '.jpg',
@@ -217,17 +298,58 @@ const Set<String> _videoExtensions = {
   '.avi',
 };
 
+const Set<String> _documentExtensions = {
+  '.pdf',
+  '.doc',
+  '.docx',
+  '.xls',
+  '.xlsx',
+  '.ppt',
+  '.pptx',
+  '.odt',
+  '.ods',
+  '.odp',
+  '.txt',
+  '.md',
+  '.csv',
+  '.json',
+  '.xml',
+  '.rtf',
+  '.epub',
+  '.zip',
+  '.rar',
+  '.7z',
+  '.tar',
+  '.gz',
+  '.mp3',
+  '.m4a',
+  '.wav',
+  '.flac',
+  '.ogg',
+  '.opus',
+  '.aac',
+};
+
 bool isCameraMediaPath(String path) {
   final extension = p.extension(path).toLowerCase();
   return _imageExtensions.contains(extension) ||
       _videoExtensions.contains(extension);
 }
 
+bool isSyncableFilePath(String path, {bool includeDocuments = false}) {
+  if (isCameraMediaPath(path)) return true;
+  if (!includeDocuments) return false;
+  final extension = p.extension(path).toLowerCase();
+  return _documentExtensions.contains(extension);
+}
+
 /// Finds new camera media and remembers imported files in settings.
 class BackupScanner {
-  BackupScanner(this._db);
+  BackupScanner(this._db, {NativeFolderScan? nativeScan})
+      : _nativeScan = nativeScan;
 
   final OrbitDatabase _db;
+  final NativeFolderScan? _nativeScan;
 
   Future<List<CameraSeenEntry>> loadSeen() async {
     final raw = await readSetting(_db, cameraSeenSettingsKey);
@@ -279,34 +401,75 @@ class BackupScanner {
     return sorted.take(maxCameraSeenEntries).toList();
   }
 
-  /// Lists media at most [maxCameraScanDepth] folders below [cameraPath]
-  /// whose key is not seen. Missing or unreadable folders yield no files.
-  Future<List<ScannedCameraFile>> scan(String cameraPath) async {
+  /// Lists media (and optionally documents when [includeDocuments] is true) at
+  /// most [maxCameraScanDepth] folders below [cameraPath] whose key is not
+  /// seen. Missing or unreadable folders yield no files.
+  Future<List<ScannedCameraFile>> scan(
+    String cameraPath, {
+    bool includeDocuments = false,
+  }) async {
     try {
+      final native = _nativeScan;
+      if (native != null) {
+        final entries = await native(cameraPath);
+        if (entries != null) {
+          final found = <ScannedCameraFile>[];
+          for (final entry in entries) {
+            final path = entry['path'];
+            final uri = entry['uri'];
+            final size = entry['size'];
+            final modified = entry['modifiedMillis'];
+            if (path is! String ||
+                uri is! String ||
+                size is! num ||
+                modified is! num) {
+              continue;
+            }
+            if (!isSyncableFilePath(path, includeDocuments: includeDocuments)) {
+              continue;
+            }
+            found.add(
+              ScannedCameraFile(
+                path: path,
+                uri: uri,
+                size: size.toInt(),
+                modifiedMillis: modified.toInt(),
+              ),
+            );
+          }
+          return _filterUnseen(found);
+        }
+      }
       final root = Directory(cameraPath);
       if (!await root.exists()) return const [];
       final found = <ScannedCameraFile>[];
-      await _walk(root, 0, found);
-      final seen = {for (final entry in await loadSeen()) entry.key};
-      final unseen = [
-        for (final file in found)
-          if (!seen.contains(file.key)) file,
-      ]..sort((a, b) {
-          final byModified = a.modifiedMillis.compareTo(b.modifiedMillis);
-          if (byModified != 0) return byModified;
-          return a.path.compareTo(b.path);
-        });
-      return unseen;
+      await _walk(root, 0, found, includeDocuments: includeDocuments);
+      return _filterUnseen(found);
     } on Object {
       return const [];
     }
   }
 
+  Future<List<ScannedCameraFile>> _filterUnseen(
+    List<ScannedCameraFile> found,
+  ) async {
+    final seen = {for (final entry in await loadSeen()) entry.key};
+    return [
+      for (final file in found)
+        if (!seen.contains(file.key)) file,
+    ]..sort((a, b) {
+        final byModified = a.modifiedMillis.compareTo(b.modifiedMillis);
+        if (byModified != 0) return byModified;
+        return a.path.compareTo(b.path);
+      });
+  }
+
   Future<void> _walk(
     Directory directory,
     int depth,
-    List<ScannedCameraFile> found,
-  ) async {
+    List<ScannedCameraFile> found, {
+    required bool includeDocuments,
+  }) async {
     final List<FileSystemEntity> entities;
     try {
       entities = await directory.list(followLinks: false).toList();
@@ -316,15 +479,26 @@ class BackupScanner {
     entities.sort((a, b) => a.path.compareTo(b.path));
     for (final entity in entities) {
       if (entity is File) {
-        await _collect(entity, found);
+        await _collect(entity, found, includeDocuments: includeDocuments);
       } else if (entity is Directory && depth < maxCameraScanDepth) {
-        await _walk(entity, depth + 1, found);
+        await _walk(
+          entity,
+          depth + 1,
+          found,
+          includeDocuments: includeDocuments,
+        );
       }
     }
   }
 
-  Future<void> _collect(File file, List<ScannedCameraFile> found) async {
-    if (!isCameraMediaPath(file.path)) return;
+  Future<void> _collect(
+    File file,
+    List<ScannedCameraFile> found, {
+    required bool includeDocuments,
+  }) async {
+    if (!isSyncableFilePath(file.path, includeDocuments: includeDocuments)) {
+      return;
+    }
     try {
       final stat = await file.stat();
       if (stat.type != FileSystemEntityType.file) return;
@@ -343,32 +517,75 @@ class BackupScanner {
 
 typedef CameraEnqueue = Future<String> Function(File file, String name);
 
+/// Enqueues one SAF document URI from a picked device folder.
+typedef CameraUriEnqueue = Future<String> Function(
+  String uri,
+  String name,
+  int size,
+);
+
 /// Scans a camera folder and enqueues each new file. A file is remembered
 /// only after its enqueue succeeds.
 class CameraBackupImporter {
-  CameraBackupImporter(
-      {required BackupScanner scanner, required CameraEnqueue enqueue})
-      : _scanner = scanner,
-        _enqueue = enqueue;
+  CameraBackupImporter({
+    required BackupScanner scanner,
+    required CameraEnqueue enqueue,
+    CameraUriEnqueue? enqueueUri,
+  })  : _scanner = scanner,
+        _enqueue = enqueue,
+        _enqueueUri = enqueueUri;
 
   final BackupScanner _scanner;
   final CameraEnqueue _enqueue;
+  final CameraUriEnqueue? _enqueueUri;
   var _running = false;
 
-  Future<int> importNew(String cameraPath) async {
+  Future<int> importNew(
+    String cameraPath, {
+    bool includeDocuments = false,
+  }) =>
+      importNewFromFolders(
+        [cameraPath],
+        includeDocuments: includeDocuments,
+      );
+
+  /// Scans multiple device folders and enqueues unseen files, avoiding
+  /// duplicate enqueueing when folders overlap.
+  Future<int> importNewFromFolders(
+    Iterable<String> folderPaths, {
+    bool includeDocuments = false,
+  }) async {
     if (_running) return 0;
     _running = true;
     try {
-      final files = await _scanner.scan(cameraPath);
       var imported = 0;
-      for (final file in files) {
-        try {
-          await _enqueue(file.file, file.name);
-        } on Object {
-          continue;
+      final attemptedKeys = <String>{};
+      for (final folderPath in folderPaths) {
+        final trimmed = folderPath.trim();
+        if (trimmed.isEmpty) continue;
+        final files = await _scanner.scan(
+          trimmed,
+          includeDocuments: includeDocuments,
+        );
+        for (final file in files) {
+          if (!attemptedKeys.add(file.key)) continue;
+          try {
+            final source = file.file;
+            final uri = file.uri;
+            final uriEnqueue = _enqueueUri;
+            if (source != null) {
+              await _enqueue(source, file.name);
+            } else if (uri != null && uriEnqueue != null) {
+              await uriEnqueue(uri, file.name, file.size);
+            } else {
+              continue;
+            }
+          } on Object {
+            continue;
+          }
+          await _scanner.markSeen(file);
+          imported++;
         }
-        await _scanner.markSeen(file);
-        imported++;
       }
       return imported;
     } on Object {

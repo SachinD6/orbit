@@ -1554,5 +1554,84 @@
         "type": "int"
       }
     }
+  },
+  "safeFolderAuthSubtitle": "Unlock to view private files",
+  "safeFolderNoLockTitle": "Set a screen lock first",
+  "safeFolderNoLockBody": "Safe folder needs your phone's PIN, pattern, or biometric lock before it can protect files.",
+  "safeFolderLockedTitle": "Safe folder is locked",
+  "safeFolderLockedBody": "Verify your identity to view items stored here.",
+  "safeFolderUnlock": "Unlock",
+  "safeFolderEmptyTitle": "Safe folder is empty",
+  "safeFolderEmptyBody": "Move sensitive files here from a file menu to keep them hidden behind your device lock.",
+  "safeFolderAddAction": "Move to Safe folder",
+  "safeFolderRemoveAction": "Remove",
+  "safeFolderMoved": "Moved to Safe folder",
+  "safeFolderMoveFailed": "Could not move to Safe folder.",
+  "safeFolderRemoved": "Removed {name} from Safe folder",
+  "@safeFolderRemoved": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "safeFolderRemovedMany": "{count, plural, =1{Removed 1 item from Safe folder} other{Removed {count} items from Safe folder}}",
+  "@safeFolderRemovedMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "safeFolderRemoveFailed": "Could not remove from Safe folder.",
+  "storageCloudCacheTitle": "Telegram cache on this phone",
+  "storageCloudCacheSubtitle": "Cached copies stay here for faster playback. Your Telegram backup stays safe if you clear them.",
+  "storageCloudCacheEmpty": "No cached copies to free up right now.",
+  "storageCloudCacheFreeAction": "Free up space",
+  "storageCloudCacheConfirmTitle": "Free up device storage?",
+  "storageCloudCacheConfirmBody": "This removes {size} of cached ciphertext copies on this phone. Files stay backed up in Telegram and download on demand.",
+  "@storageCloudCacheConfirmBody": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "storageCloudCacheFreed": "Freed {size} on this phone",
+  "@storageCloudCacheFreed": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "storageCloudCacheFreeFailed": "Could not clear cached copies.",
+  "settingsCloudOnlyTitle": "Free up space automatically",
+  "settingsCloudOnlySubtitle": "Remove local Telegram cache copies after backups finish. Files stream or download on demand.",
+  "settingsCloudOnlySemantics": "Automatically free up local Telegram cache",
+  "settingsSyncFoldersTitle": "Auto-sync folders",
+  "settingsSyncFoldersEmpty": "Add folders to upload new files automatically when Orbit opens.",
+  "settingsSyncAddFolder": "Add folder",
+  "settingsSyncDocumentsTitle": "Include documents & audio",
+  "settingsSyncDocumentsSubtitle": "Auto-upload PDFs, Office files, archives, and audio alongside photos and videos.",
+  "settingsSyncDocumentsSemantics": "Include documents and audio in auto-sync",
+  "settingsSyncNow": "Sync now",
+  "settingsSyncNowDone": "Queued {count, plural, =1{1 new file} other{{count} new files}}",
+  "@settingsSyncNowDone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsSyncNowNone": "No new files found",
+  "settingsSyncFolderRemoveTitle": "Stop syncing folder?",
+  "settingsSyncFolderRemoveBody": "{path} will no longer be scanned automatically.",
+  "@settingsSyncFolderRemoveBody": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
   }
 }

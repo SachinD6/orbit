@@ -71,7 +71,8 @@ class _FileSelectionBarState extends State<FileSelectionBar> {
     final value = key.value.toString();
     return value.endsWith('-move') ||
         value.endsWith('-share') ||
-        value.endsWith('-delete');
+        value.endsWith('-delete') ||
+        value.endsWith('-remove');
   }
 
   static int _primaryRank(SelectionAction action) {

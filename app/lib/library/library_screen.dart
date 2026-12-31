@@ -37,6 +37,8 @@ import 'library_view_store.dart';
 import 'move_copy_picker.dart';
 import 'recent_screen.dart' show nodeHiddenIdsProvider;
 import 'rewind_screen.dart';
+import 'safe_folder_screen.dart';
+import 'safe_folder_store.dart';
 import 'selection_bar.dart';
 import 'storage_screen.dart';
 import 'tags_screen.dart';
@@ -219,7 +221,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     _favoriteIdsSub = db.watchFavoriteIds().listen((ids) {
       if (mounted) setState(() => _favoriteIds = ids);
     });
-    _hiddenIdsSub = db.watchHiddenIds().listen((ids) {
+    _hiddenIdsSub = watchExcludedNodeIds(db).listen((ids) {
       if (!mounted) return;
       setState(() {
         _hiddenIds = ids;
@@ -1789,7 +1791,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                   key: const ValueKey('collection-safe-folder'),
                   glyph: OrbitGlyph.lock,
                   title: l10n.homeSafeFolder,
-                  onTap: () => _toast(l10n.homeSafeFolderSoon),
+                  onTap: _openSafeFolder,
                 ),
               ],
             ),
@@ -3158,6 +3160,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       OrbitPageRoute(builder: (context) => const FavoritesScreen()),
     );
     if (!mounted || folderId == null) return;
+    await _openFolderById(folderId);
+  }
+
+  Future<void> _openSafeFolder() async {
+    final folderId = await Navigator.of(context).push<String>(
+      OrbitPageRoute(builder: (context) => const SafeFolderScreen()),
+    );
+    if (!mounted || folderId == null) return;
+    final row = await ref.read(databaseProvider).nodeById(folderId);
+    if (!mounted || row == null || row.deletedPhysical != null) return;
     await _openFolderById(folderId);
   }
 

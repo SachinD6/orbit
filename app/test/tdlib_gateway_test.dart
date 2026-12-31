@@ -1853,6 +1853,8 @@ void main() {
       expect(downloadOffsets.where((o) => o == 4), hasLength(1));
     });
   });
+
+  _registerCacheTests();
 }
 
 Map<String, dynamic> _historyEntry(int id) {
@@ -1893,4 +1895,49 @@ List<Map<String, dynamic>> _metadataHistory(
         size: stored[i].length,
       ),
   ];
+}
+
+void _registerCacheTests() {
+  test('cachedStorageUsage and freeCachedStorage call TDLib storage APIs',
+      () async {
+    final requests = <Map<String, dynamic>>[];
+    final harness = _Harness.make((request) {
+      requests.add(request);
+      if (request['@type'] == 'getStorageStatisticsFast') {
+        return [
+          {
+            '@type': 'storageStatisticsFast',
+            'files_size': 123456,
+            'file_count': 4,
+          },
+        ];
+      }
+      if (request['@type'] == 'optimizeStorage') {
+        return [
+          {
+            '@type': 'storageStatistics',
+            'size': 98765,
+            'count': 3,
+          },
+        ];
+      }
+      return [_error(400, 'unexpected')];
+    });
+    addTearDown(harness.dispose);
+    final usage = await harness.gateway.cachedStorageUsage();
+    expect(usage.cachedBytes, 123456);
+    expect(usage.fileCount, 4);
+
+    final freed = await harness.gateway.freeCachedStorage(
+      immunityDelaySeconds: 30,
+    );
+    expect(freed.cachedBytes, 98765);
+    expect(freed.fileCount, 3);
+    final opt = requests.singleWhere((r) => r['@type'] == 'optimizeStorage');
+    expect(opt['immunity_delay'], 30);
+    expect(opt['return_deleted_file_statistics'], isTrue);
+    expect(opt['file_types'], [
+      {'@type': 'fileTypeDocument'},
+    ]);
+  });
 }

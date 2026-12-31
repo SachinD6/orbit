@@ -220,9 +220,13 @@ final appLockClockProvider =
 /// True while App Lock is enabled and actively hiding the app shell.
 final appLockedProvider = StateProvider<bool>((ref) => false);
 
-final backupScannerProvider = Provider<BackupScanner>(
-  (ref) => BackupScanner(ref.watch(databaseProvider)),
-);
+final backupScannerProvider = Provider<BackupScanner>((ref) {
+  final picker = ref.watch(orbitPickerProvider);
+  return BackupScanner(
+    ref.watch(databaseProvider),
+    nativeScan: Platform.isAndroid ? picker.scanDirectory : null,
+  );
+});
 
 final cameraBackupImporterProvider = Provider<CameraBackupImporter>((ref) {
   final scanner = ref.watch(backupScannerProvider);
@@ -233,6 +237,13 @@ final cameraBackupImporterProvider = Provider<CameraBackupImporter>((ref) {
           name: name,
           source: file,
         ),
+    enqueueUri: (uri, name, size) =>
+        ref.read(transferQueueProvider).enqueuePickedUri(
+              parentId: null,
+              name: name,
+              uri: uri,
+              size: size,
+            ),
   );
 });
 
@@ -354,9 +365,42 @@ final transferQueueProvider = Provider<TransferQueue>((ref) {
     uriRelease: picker.release,
   );
   unawaited(queue.start());
+  final vault = ref.watch(vaultServiceProvider);
+  final backupRulesStore = ref.watch(backupRulesStoreProvider);
+  var hadActiveJobs = false;
+  var lastAutoCleanAt = DateTime.fromMillisecondsSinceEpoch(0);
+  final autoCleanSub = queue.watchJobs().listen((jobs) {
+    final active = jobs.any(
+      (job) =>
+          job.state == JobState.queued.index ||
+          job.state == JobState.active.index,
+    );
+    if (active) {
+      hadActiveJobs = true;
+      return;
+    }
+    if (!hadActiveJobs) return;
+    hadActiveJobs = false;
+    final now = DateTime.now();
+    if (!vault.isCloudBacked ||
+        now.difference(lastAutoCleanAt) < const Duration(seconds: 30)) {
+      return;
+    }
+    lastAutoCleanAt = now;
+    unawaited(() async {
+      try {
+        final rules = await backupRulesStore.load();
+        if (!rules.cloudOnlyAutoClean) return;
+        await vault.freeLocalCloudCache();
+      } on Object {
+        // Auto-cleanup is best effort and never interrupts completed uploads.
+      }
+    }());
+  });
   final foregroundService = TransferForegroundService();
   unawaited(foregroundService.start(queue));
   ref.onDispose(() async {
+    unawaited(autoCleanSub.cancel());
     await foregroundService.stop();
     await queue.dispose();
     gate.dispose();
@@ -687,10 +731,13 @@ class _OrbitAppState extends ConsumerState<OrbitApp>
     }
     _lastCameraScan = now;
     try {
-      final path =
-          (await ref.read(backupRulesStoreProvider).load()).cameraFolderPath;
-      if (path == null || path.isEmpty) return;
-      await ref.read(cameraBackupImporterProvider).importNew(path);
+      final rules = await ref.read(backupRulesStoreProvider).load();
+      final folders = rules.allSyncFolders;
+      if (folders.isEmpty) return;
+      await ref.read(cameraBackupImporterProvider).importNewFromFolders(
+            folders,
+            includeDocuments: rules.syncIncludeDocuments,
+          );
     } on Object {
       // Scan failures show nothing and never crash the app.
     }

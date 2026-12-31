@@ -5,6 +5,7 @@ import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -202,6 +203,8 @@ class OrbitMedia3Bridge(
             "seekTo" -> seekTo(call, result)
             "setSpeed" -> setSpeed(call, result)
             "setVolume" -> setVolume(call, result)
+            "getSystemVolume" -> getSystemVolume(result)
+            "setSystemVolume" -> setSystemVolume(call, result)
             "release" -> {
                 stopBackgroundInternal()
                 releasePlayerInternal()
@@ -426,6 +429,76 @@ class OrbitMedia3Bridge(
         exo.volume = volume.toFloat()
         scheduleEmit()
         result.success(true)
+    }
+
+    private fun audioManager(): AudioManager? =
+        appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+
+    private fun systemVolumePayload(audio: AudioManager): Map<String, Any> {
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val muted = current == 0 ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                audio.isStreamMute(AudioManager.STREAM_MUSIC))
+        val level = if (muted || max <= 0) 0.0 else (current.toDouble() / max.toDouble()).coerceIn(0.0, 1.0)
+        return mapOf(
+            "volume" to level,
+            "muted" to muted,
+            "current" to current,
+            "max" to max,
+            "appliedSystem" to true,
+        )
+    }
+
+    private fun getSystemVolume(result: MethodChannel.Result) {
+        val audio = audioManager()
+        if (audio == null) {
+            result.error("no_audio", "Audio manager is unavailable.", null)
+            return
+        }
+        result.success(systemVolumePayload(audio))
+    }
+
+    private fun setSystemVolume(call: MethodCall, result: MethodChannel.Result) {
+        val volume = parseFiniteDouble(call.argument<Any>("volume"))
+        if (volume == null || volume < 0.0 || volume > 1.0) {
+            result.error("bad_args", "Invalid volume.", null)
+            return
+        }
+        val audio = audioManager()
+        val max = audio?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 0
+        if (audio == null || max <= 0 || audio.isVolumeFixed) {
+            player?.volume = volume.toFloat()
+            result.success(
+                mapOf(
+                    "volume" to volume,
+                    "muted" to (volume <= 0.001),
+                    "current" to 0,
+                    "max" to max,
+                    "appliedSystem" to false,
+                ),
+            )
+            return
+        }
+        var target = (volume * max).roundToInt().coerceIn(0, max)
+        if (volume > 0.001 && target == 0) target = 1
+        try {
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                if (target == 0 && !audio.isStreamMute(AudioManager.STREAM_MUSIC)) {
+                    audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
+                } else if (target > 0 && audio.isStreamMute(AudioManager.STREAM_MUSIC)) {
+                    audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
+                }
+            }
+            if (target > 0) {
+                player?.volume = 1.0f
+            }
+        } catch (_: SecurityException) {
+            // Do Not Disturb can block changing the media stream; fall through
+            // and return the actual stream state so the HUD stays honest.
+        }
+        result.success(systemVolumePayload(audio))
     }
 
     private fun getTracks(result: MethodChannel.Result) {

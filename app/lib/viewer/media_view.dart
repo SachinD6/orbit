@@ -28,6 +28,8 @@ enum _MediaStage { loading, ready, error }
 
 enum _VerticalGesture { none, brightness, volume }
 
+enum _PanAxis { none, vertical, horizontal }
+
 enum _VideoOrientation { auto, portrait, landscape }
 
 enum _GestureHudKind {
@@ -235,9 +237,12 @@ class _MediaViewState extends ConsumerState<MediaView>
   Duration? _scrubStartPosition;
   double? _scrubStartX;
   double? _scrubWidth;
-  double _verticalStartValue = 1;
-  double _verticalStartY = 0;
-  double _verticalHeight = 1;
+  var _verticalStartValue = 1.0;
+  var _verticalStartY = 0.0;
+  var _verticalHeight = 1.0;
+  var _panAxis = _PanAxis.none;
+  Offset? _panOrigin;
+  var _volumeRequestSeq = 0;
   final ValueNotifier<double?> _seekDraft = ValueNotifier<double?>(null);
   final GlobalKey _stackKey = GlobalKey();
 
@@ -337,6 +342,28 @@ class _MediaViewState extends ConsumerState<MediaView>
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
       unawaited(_pauseForLifecycle());
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(_syncSystemVolume());
+    }
+  }
+
+  Future<void> _syncSystemVolume() async {
+    final player = _player;
+    if (player == null) return;
+    try {
+      final sys = await player.getSystemVolume();
+      if (!mounted ||
+          sys == null ||
+          _verticalGesture == _VerticalGesture.volume) {
+        return;
+      }
+      _volume = sys.volume;
+      _muted.value = sys.muted;
+      if (!sys.muted && sys.volume > 0.001) {
+        _lastAudibleVolume = sys.volume;
+      }
+    } on Object {
+      // Fall back to in-memory player gain when the platform channel is absent.
     }
   }
 
@@ -356,6 +383,7 @@ class _MediaViewState extends ConsumerState<MediaView>
       player.addListener(_onPlayerChanged);
       _player = player;
       _syncPlayerState(player.state);
+      unawaited(_syncSystemVolume());
       final streamFuture = Future<MediaStreamHandle>.sync(
         () => ref.read(vaultServiceProvider).openMediaStream(widget.nodeId),
       ).then((opened) {
@@ -883,6 +911,21 @@ class _MediaViewState extends ConsumerState<MediaView>
     final target =
         muted ? 0.0 : (_lastAudibleVolume > 0 ? _lastAudibleVolume : 1.0);
     _muted.value = muted;
+    try {
+      final sys = await player.setSystemVolume(target);
+      if (sys != null) {
+        if (!mounted) return;
+        _volume = sys.volume;
+        _muted.value = sys.muted;
+        if (!sys.muted && sys.volume > 0.001) {
+          _lastAudibleVolume = sys.volume;
+        }
+        _pokeControls();
+        return;
+      }
+    } on Object {
+      // Fall through to player gain if system volume isn't supported.
+    }
     final bool ok;
     try {
       ok = await player.setVolume(target);
@@ -1724,7 +1767,28 @@ class _MediaViewState extends ConsumerState<MediaView>
     OrbitMedia3Player player,
     double volume,
   ) async {
+    final seq = ++_volumeRequestSeq;
     try {
+      final sys = await player.setSystemVolume(volume);
+      if (sys != null) {
+        if (!mounted || seq != _volumeRequestSeq) return;
+        _volume = sys.volume;
+        _muted.value = sys.muted;
+        if (!sys.muted && sys.volume > 0.001) {
+          _lastAudibleVolume = sys.volume;
+        }
+        if ((sys.volume - volume).abs() > 0.12 &&
+            _verticalGesture == _VerticalGesture.volume) {
+          _showHud(
+            _GestureHud(
+              kind: _GestureHudKind.volume,
+              label: context.l10n.mediaVolumeHint((sys.volume * 100).round()),
+              level: sys.volume,
+            ),
+          );
+        }
+        return;
+      }
       await player.setVolume(volume);
     } on Object {
       // Volume gestures are best effort if the platform player is gone.
@@ -2178,24 +2242,88 @@ class _MediaViewState extends ConsumerState<MediaView>
     );
   }
 
+  void _onPanDown(Offset position) {
+    _panAxis = _PanAxis.none;
+    _panOrigin = position;
+  }
+
+  void _onPanStart(Offset position, Size size) {
+    _panOrigin ??= position;
+    final origin = _panOrigin!;
+    if (_panAxis == _PanAxis.none) {
+      final dx = (position.dx - origin.dx).abs();
+      final dy = (position.dy - origin.dy).abs();
+      if (dx >= 2 || dy >= 2) {
+        if (dy >= dx) {
+          _panAxis = _PanAxis.vertical;
+          _onVerticalStart(position, size);
+        } else {
+          _panAxis = _PanAxis.horizontal;
+          _onScrubStart(position, size);
+        }
+      }
+    }
+    if (_panAxis == _PanAxis.vertical) {
+      _onVerticalUpdate(position, size);
+    } else if (_panAxis == _PanAxis.horizontal) {
+      _onScrubUpdate(position, size);
+    }
+  }
+
+  void _onPanUpdate(Offset position, Size size) {
+    final origin = _panOrigin ?? position;
+    if (_panAxis == _PanAxis.none) {
+      final dx = (position.dx - origin.dx).abs();
+      final dy = (position.dy - origin.dy).abs();
+      if (dx < 2 && dy < 2) return;
+      if (dy >= dx) {
+        _panAxis = _PanAxis.vertical;
+        _onVerticalStart(position, size);
+      } else {
+        _panAxis = _PanAxis.horizontal;
+        _onScrubStart(position, size);
+      }
+    }
+    if (_panAxis == _PanAxis.vertical) {
+      _onVerticalUpdate(position, size);
+    } else if (_panAxis == _PanAxis.horizontal) {
+      _onScrubUpdate(position, size);
+    }
+  }
+
+  void _onPanEnd() {
+    final axis = _panAxis;
+    _panAxis = _PanAxis.none;
+    _panOrigin = null;
+    if (axis == _PanAxis.vertical) {
+      _onVerticalEnd();
+    } else if (axis == _PanAxis.horizontal) {
+      _onScrubEnd();
+    }
+  }
+
+  void _onPanCancel() {
+    final axis = _panAxis;
+    _panAxis = _PanAxis.none;
+    _panOrigin = null;
+    if (axis == _PanAxis.vertical) {
+      _onVerticalEnd();
+    } else if (axis == _PanAxis.horizontal) {
+      _onScrubCancel();
+    }
+  }
+
   Widget _gestureLayer(Size size) {
     if (_locked) return const SizedBox.expand();
     return GestureDetector(
       key: const ValueKey('media-gestures'),
       behavior: HitTestBehavior.opaque,
       onTapUp: (details) => _handleVideoTap(details.localPosition, size),
-      onHorizontalDragStart: (details) =>
-          _onScrubStart(details.localPosition, size),
-      onHorizontalDragUpdate: (details) =>
-          _onScrubUpdate(details.localPosition, size),
-      onHorizontalDragEnd: (_) => _onScrubEnd(),
-      onHorizontalDragCancel: _onScrubCancel,
-      onVerticalDragStart: (details) =>
-          _onVerticalStart(details.localPosition, size),
-      onVerticalDragUpdate: (details) =>
-          _onVerticalUpdate(details.localPosition, size),
-      onVerticalDragEnd: (_) => _onVerticalEnd(),
-      onVerticalDragCancel: _onVerticalEnd,
+      onPanDown: (details) => _onPanDown(details.localPosition),
+      onPanStart: (details) => _onPanStart(details.localPosition, size),
+      onPanUpdate: (details) => _onPanUpdate(details.localPosition, size),
+      onPanEnd: (_) => _onPanEnd(),
+      onPanCancel: _onPanCancel,
       onLongPressStart: (_) => _onLongPressStart(),
       onLongPressEnd: (_) => _onLongPressEnd(),
       onLongPressCancel: _onLongPressEnd,

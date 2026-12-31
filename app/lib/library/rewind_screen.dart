@@ -468,8 +468,9 @@ class _RewindScreenState extends ConsumerState<RewindScreen> {
     final l10n = context.l10n;
     setState(() => _pending.add(nodeId));
     try {
-      await ref.read(vaultServiceProvider).rename(nodeId, name);
-      OrbitToast.showOn(messenger, l10n.rewindRenamedTo(name));
+      final finalName =
+          await ref.read(vaultServiceProvider).rename(nodeId, name);
+      OrbitToast.showOn(messenger, l10n.rewindRenamedTo(finalName));
     } on VaultServiceException catch (error) {
       OrbitToast.showOn(messenger, error.message);
     } on Object {

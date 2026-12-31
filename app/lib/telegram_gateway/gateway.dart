@@ -32,3 +32,32 @@ abstract class TelegramGateway {
 abstract interface class PartDeletionGateway {
   Future<void> deletePartRefs(Iterable<PartRef> refs);
 }
+
+/// Byte and file counts reported by a cloud gateway's local file cache.
+class GatewayStorageUsage {
+  const GatewayStorageUsage({
+    required this.cachedBytes,
+    required this.fileCount,
+  });
+
+  static const zero = GatewayStorageUsage(cachedBytes: 0, fileCount: 0);
+
+  final int cachedBytes;
+  final int fileCount;
+
+  GatewayStorageUsage operator +(GatewayStorageUsage other) =>
+      GatewayStorageUsage(
+        cachedBytes: cachedBytes + other.cachedBytes,
+        fileCount: fileCount + other.fileCount,
+      );
+}
+
+/// Optional gateway capability for inspecting and evicting locally cached
+/// ciphertext copies without deleting remote cloud backups.
+abstract interface class StorageCacheGateway {
+  Future<GatewayStorageUsage> cachedStorageUsage();
+
+  Future<GatewayStorageUsage> freeCachedStorage({
+    int immunityDelaySeconds = 60,
+  });
+}
