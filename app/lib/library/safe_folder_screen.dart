@@ -53,7 +53,6 @@ class _SafeFolderScreenState extends ConsumerState<SafeFolderScreen>
   var _selectionActionInFlight = false;
   bool get _selecting => _selected.isNotEmpty;
   StateController<int>? _safeSecureCounter;
-  Route<void>? _openViewerRoute;
   final List<({String id, String name})> _folderPath = [];
   bool get _atSafeRoot => _folderPath.isEmpty;
   static const double _heroExtent = 230.0;
@@ -124,12 +123,12 @@ class _SafeFolderScreenState extends ConsumerState<SafeFolderScreen>
       if (_gate == _SafeGateState.unlocked) {
         _nodesSub?.cancel();
         _nodesSub = null;
-        final viewer = _openViewerRoute;
-        _openViewerRoute = null;
-        if (viewer != null && viewer.isActive && mounted) {
-          Navigator.of(context).removeRoute(viewer);
-        }
         if (mounted) {
+          final safeRoute = ModalRoute.of(context);
+          if (safeRoute != null && safeRoute.isActive) {
+            Navigator.of(context)
+                .popUntil((route) => identical(route, safeRoute));
+          }
           setState(() {
             _gate = _SafeGateState.locked;
             _nodes = const [];
@@ -246,19 +245,17 @@ class _SafeFolderScreenState extends ConsumerState<SafeFolderScreen>
           GalleryEntry(nodeId: node.id, name: node.name),
     ];
     final tapped = images.indexWhere((entry) => entry.nodeId == row.id);
-    final route = OrbitPageRoute<void>(
-      builder: (context) => ViewerScreen(
-        nodeId: row.id,
-        name: row.name,
-        gallery: tapped >= 0 && images.length > 1 ? images : null,
-        initialIndex: tapped >= 0 ? tapped : 0,
-        heroTag: tapped >= 0 ? 'safe-folder-${row.id}' : null,
+    Navigator.of(context).push<void>(
+      OrbitPageRoute<void>(
+        builder: (context) => ViewerScreen(
+          nodeId: row.id,
+          name: row.name,
+          gallery: tapped >= 0 && images.length > 1 ? images : null,
+          initialIndex: tapped >= 0 ? tapped : 0,
+          heroTag: tapped >= 0 ? 'safe-folder-${row.id}' : null,
+        ),
       ),
     );
-    _openViewerRoute = route;
-    Navigator.of(context).push<void>(route).whenComplete(() {
-      if (identical(_openViewerRoute, route)) _openViewerRoute = null;
-    });
   }
 
   void _toggleSelected(NodeRow row) {

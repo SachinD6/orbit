@@ -261,13 +261,26 @@ void main() {
     expect(find.byKey(const ValueKey('safe-folder-screen')), findsOneWidget);
     expect(find.byKey(ValueKey('safe-folder-row-$child')), findsOneWidget);
 
-    // Opening viewer and backgrounding closes viewer and locks Safe Folder.
+    // Opening viewer with a modal sheet and backgrounding pops both routes and locks Safe Folder.
     await tester.tap(find.byKey(ValueKey('safe-folder-row-$child')));
     await tester.pumpAndSettle();
+    final viewerContext = tester.element(find.byType(Scaffold).last);
+    showModalBottomSheet<void>(
+      context: viewerContext,
+      builder: (_) => const SizedBox(
+        key: ValueKey('safe-folder-test-sheet'),
+        height: 120,
+        child: Text('note.txt details'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+        find.byKey(const ValueKey('safe-folder-test-sheet')), findsOneWidget);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await tester.pumpAndSettle();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('safe-folder-test-sheet')), findsNothing);
     expect(find.byKey(const ValueKey('safe-folder-locked')), findsOneWidget);
     expect(find.byKey(ValueKey('safe-folder-row-$child')), findsNothing);
 

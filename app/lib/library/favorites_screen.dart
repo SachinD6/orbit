@@ -33,10 +33,17 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
   Set<String> _safeIds = const {};
   List<NodeRow> _allNodes = const [];
   List<NodeRow> _nodes = const [];
-  var _loaded = false;
+  var _favoritesLoaded = false;
+  var _safeLoaded = false;
+  var _safeError = false;
+  bool get _loaded => _favoritesLoaded && _safeLoaded;
   final Set<String> _removing = <String>{};
 
   void _applyFilter() {
+    if (_safeError) {
+      _nodes = const [];
+      return;
+    }
     final filtered = [
       for (final row in _allNodes)
         if (!_safeIds.contains(row.id)) row,
@@ -53,19 +60,31 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
   void initState() {
     super.initState();
     final db = ref.read(databaseProvider);
-    _safeIdsSub = watchSafeFolderTreeIds(db).listen((ids) {
-      if (!mounted) return;
-      setState(() {
-        _safeIds = ids;
-        _applyFilter();
-      });
-    });
+    _safeIdsSub = watchSafeFolderTreeIds(db).listen(
+      (ids) {
+        if (!mounted) return;
+        setState(() {
+          _safeIds = ids;
+          _safeError = false;
+          _safeLoaded = true;
+          _applyFilter();
+        });
+      },
+      onError: (_) {
+        if (!mounted) return;
+        setState(() {
+          _safeError = true;
+          _safeLoaded = true;
+          _applyFilter();
+        });
+      },
+    );
     _favoritesSub = db.watchFavoriteNodes().listen((rows) {
       if (!mounted) return;
       setState(() {
         _allNodes = rows;
+        _favoritesLoaded = true;
         _applyFilter();
-        _loaded = true;
       });
     });
   }
