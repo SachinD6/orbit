@@ -2650,13 +2650,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get safeFolderRemoveFailed => 'Could not remove from Safe folder.';
 
   @override
-  String get storageCloudCacheTitle => 'Telegram cache on this phone';
+  String get storageCloudCacheTitle => 'Local copies on this phone';
 
   @override
-  String get storageCloudCacheSubtitle => 'Cached copies stay here for faster playback. Your Telegram backup stays safe if you clear them.';
+  String get storageCloudCacheSubtitle => 'Encrypted local copies stay here for faster playback. Your Telegram backup stays safe if you remove them.';
 
   @override
-  String get storageCloudCacheEmpty => 'No cached copies to free up right now.';
+  String get storageCloudCacheEmpty => 'No local copies to free up right now.';
 
   @override
   String get storageCloudCacheFreeAction => 'Free up space';
@@ -2666,7 +2666,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String storageCloudCacheConfirmBody(String size) {
-    return 'This removes $size of cached ciphertext copies on this phone. Files stay backed up in Telegram and download on demand.';
+    return 'This removes $size of local encrypted copies from this phone. Files stay backed up in Telegram and download on demand.';
   }
 
   @override
@@ -2675,16 +2675,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get storageCloudCacheFreeFailed => 'Could not clear cached copies.';
+  String get storageCloudCacheFreeFailed => 'Could not remove local copies.';
 
   @override
   String get settingsCloudOnlyTitle => 'Free up space automatically';
 
   @override
-  String get settingsCloudOnlySubtitle => 'Remove local Telegram cache copies after backups finish. Files stream or download on demand.';
+  String get settingsCloudOnlySubtitle => 'Remove local encrypted copies after Telegram backups finish. Files stream or download on demand.';
 
   @override
-  String get settingsCloudOnlySemantics => 'Automatically free up local Telegram cache';
+  String get settingsCloudOnlySemantics => 'Automatically remove local encrypted copies';
 
   @override
   String get settingsSyncFoldersTitle => 'Auto-sync folders';

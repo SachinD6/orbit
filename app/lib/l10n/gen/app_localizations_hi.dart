@@ -2650,13 +2650,13 @@ class AppLocalizationsHi extends AppLocalizations {
   String get safeFolderRemoveFailed => 'सेफ़ फ़ोल्डर से हटाया नहीं जा सका।';
 
   @override
-  String get storageCloudCacheTitle => 'इस फ़ोन पर Telegram कैश';
+  String get storageCloudCacheTitle => 'इस फ़ोन पर लोकल कॉपियाँ';
 
   @override
-  String get storageCloudCacheSubtitle => 'कैश कॉपी तेज़ प्लेबैक में मदद करती हैं। इन्हें हटाने से आपका Telegram बैकअप सुरक्षित रहता है।';
+  String get storageCloudCacheSubtitle => 'एन्क्रिप्टेड लोकल कॉपियाँ तेज़ प्लेबैक में मदद करती हैं। इन्हें हटाने से आपका Telegram बैकअप सुरक्षित रहता है।';
 
   @override
-  String get storageCloudCacheEmpty => 'अभी खाली करने के लिए कोई कैश कॉपी नहीं है।';
+  String get storageCloudCacheEmpty => 'अभी खाली करने के लिए कोई लोकल कॉपी नहीं है।';
 
   @override
   String get storageCloudCacheFreeAction => 'जगह खाली करें';
@@ -2666,7 +2666,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String storageCloudCacheConfirmBody(String size) {
-    return 'इससे इस फ़ोन की $size एन्क्रिप्टेड कैश कॉपी हट जाएँगी। फ़ाइलें Telegram में सुरक्षित रहेंगी और ज़रूरत पर डाउनलोड होंगी।';
+    return 'इससे इस फ़ोन की $size एन्क्रिप्टेड लोकल कॉपियाँ हट जाएँगी। फ़ाइलें Telegram में सुरक्षित रहेंगी और ज़रूरत पर डाउनलोड होंगी।';
   }
 
   @override
@@ -2675,16 +2675,16 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
-  String get storageCloudCacheFreeFailed => 'कैश कॉपी हटाई नहीं जा सकीं।';
+  String get storageCloudCacheFreeFailed => 'लोकल कॉपियाँ हटाई नहीं जा सकीं।';
 
   @override
   String get settingsCloudOnlyTitle => 'अपने आप जगह खाली करें';
 
   @override
-  String get settingsCloudOnlySubtitle => 'बैकअप पूरा होने पर लोकल Telegram कैश कॉपी हटाएँ। फ़ाइलें ज़रूरत पर स्ट्रीम या डाउनलोड होंगी।';
+  String get settingsCloudOnlySubtitle => 'Telegram बैकअप पूरा होने पर लोकल एन्क्रिप्टेड कॉपियाँ हटाएँ। फ़ाइलें ज़रूरत पर स्ट्रीम या डाउनलोड होंगी।';
 
   @override
-  String get settingsCloudOnlySemantics => 'लोकल Telegram कैश अपने आप खाली करें';
+  String get settingsCloudOnlySemantics => 'लोकल एन्क्रिप्टेड कॉपियाँ अपने आप हटाएँ';
 
   @override
   String get settingsSyncFoldersTitle => 'ऑटो-सिंक फ़ोल्डर';

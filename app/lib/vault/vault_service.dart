@@ -1029,13 +1029,14 @@ class VaultService {
     };
     final newName = node.isDeleted ? preserved : _uniqueName(preserved, used);
     if (node.name == newName) return node.name;
+    final oldName = node.name;
     final clock = _clock();
     node.name = newName;
     node.updatedClock = clock;
     await _db.saveNode(node);
     await _appendOp(clock, OpKind.rename, nodeId: nodeId, name: newName);
     await _saveSnapshot();
-    await _deleteThumbnail(nodeId);
+    await _refreshThumbnailAfterRename(node, oldName);
     return newName;
   }
 
@@ -1237,7 +1238,7 @@ class VaultService {
   Future<List<String>> renameMany(Map<String, String> names) async {
     if (names.isEmpty) return const <String>[];
     final result = <String>[];
-    final changedIds = <String>[];
+    final changed = <({OrbitNode node, String oldName})>[];
     final ops = <_PendingOp>[];
     await _db.transaction(() async {
       final targets = <String, OrbitNode>{};
@@ -1272,6 +1273,7 @@ class VaultService {
           result.add(node.name);
           continue;
         }
+        final oldName = node.name;
         final clock = _clock();
         node.name = newName;
         node.updatedClock = clock;
@@ -1279,14 +1281,14 @@ class VaultService {
         ops.add(
             _PendingOp(clock, OpKind.rename, nodeId: node.id, name: newName));
         result.add(newName);
-        changedIds.add(node.id);
+        changed.add((node: node, oldName: oldName));
       }
     });
-    if (changedIds.isNotEmpty) {
+    if (changed.isNotEmpty) {
       await _emitOps(ops);
       await _saveSnapshot();
-      for (final id in changedIds) {
-        await _deleteThumbnail(id);
+      for (final item in changed) {
+        await _refreshThumbnailAfterRename(item.node, item.oldName);
       }
     }
     return result;
@@ -1893,6 +1895,29 @@ class VaultService {
         // Best effort cleanup of an encrypted settings row.
       }
     }
+  }
+
+  String _thumbnailFingerprintForNode(OrbitNode node) =>
+      '${node.kind.index}:${node.name}:${node.updatedClock.physicalMillis}:${node.updatedClock.counter}';
+
+  /// Keeps the cached thumbnail on disk and in RAM when a file is renamed
+  /// with the same extension and no generation is in flight. Extension
+  /// changes and in-flight races still invalidate and regenerate cleanly.
+  Future<void> _refreshThumbnailAfterRename(
+    OrbitNode node,
+    String oldName,
+  ) async {
+    final extChanged = p.extension(oldName).toLowerCase() !=
+        p.extension(node.name).toLowerCase();
+    final inFlight = _thumbnailLoads.containsKey(node.id);
+    if (extChanged || inFlight) {
+      await _deleteThumbnail(node.id);
+      return;
+    }
+    _thumbnailCache?.rekeyFingerprint(
+      node.id,
+      _thumbnailFingerprintForNode(node),
+    );
   }
 
   Future<void> _deleteThumbnail(String nodeId) async {

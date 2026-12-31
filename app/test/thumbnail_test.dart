@@ -659,6 +659,47 @@ void main() {
       expect(fresh.jpegBytes, freshJpeg);
       expect(generator.generatedNames, ['photo.png', 'renamed.png']);
     });
+
+    test('same-extension rename preserves an already cached thumbnail',
+        () async {
+      final harness = await _harness();
+      final cachedJpeg = Uint8List.fromList([0xFF, 0xD8, 1, 2, 3, 0xFF, 0xD9]);
+      final generator = _GatedThumbnailGenerator(
+        staleEntry:
+            ThumbnailEntry(color: const [10, 20, 30], jpegBytes: cachedJpeg),
+        freshEntry:
+            ThumbnailEntry(color: const [10, 20, 30], jpegBytes: cachedJpeg),
+        entered: Completer<void>(),
+        gate: null,
+      );
+      final service = VaultService(
+        db: harness.db,
+        gateway: harness.gateway,
+        metadataGateway: LocalMetadataGateway(harness.dataDirectory),
+        session: harness.session,
+        clockFactory: () => const HybridClock(
+          physicalMillis: 1700000002000,
+          counter: 1,
+          deviceId: 'thumb-keep-test',
+        ),
+        appDirectory: harness.appDirectory,
+        thumbnailGenerator: generator,
+      );
+      final nodeId = await service.importFile(null, 'sunset.jpg', [1, 2, 3, 4]);
+
+      final initial = await service.thumbnailEntryFor(nodeId);
+      expect(initial, isNotNull);
+      expect(generator.generatedNames, ['sunset.jpg']);
+
+      await service.rename(nodeId, 'sunrise.jpg');
+
+      final after = await service.thumbnailEntryFor(nodeId);
+      expect(after, isNotNull);
+      expect(after!.jpegBytes, cachedJpeg);
+      expect(after.color, [10, 20, 30]);
+      // Reused without regenerating or re-downloading.
+      expect(generator.generatedNames, ['sunset.jpg']);
+    });
   });
 }
 

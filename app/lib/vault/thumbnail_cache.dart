@@ -398,6 +398,15 @@ class ThumbnailCache {
     }
   }
 
+  /// Updates the recorded fingerprint for an existing cached entry without
+  /// evicting its bytes (used when a file is renamed with the same extension).
+  void rekeyFingerprint(String nodeId, String fingerprint) {
+    if (!_nodeIdPattern.hasMatch(nodeId)) return;
+    if (_entries.containsKey(nodeId) || _fingerprints.containsKey(nodeId)) {
+      _fingerprints[nodeId] = fingerprint;
+    }
+  }
+
   Future<void> delete(String nodeId) async {
     _validateNodeId(nodeId);
     _removeFromMemory(nodeId);

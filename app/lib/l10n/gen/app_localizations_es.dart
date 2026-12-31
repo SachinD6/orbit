@@ -2650,13 +2650,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get safeFolderRemoveFailed => 'No se pudo quitar de Carpeta segura.';
 
   @override
-  String get storageCloudCacheTitle => 'Caché de Telegram en este teléfono';
+  String get storageCloudCacheTitle => 'Copias locales en este teléfono';
 
   @override
-  String get storageCloudCacheSubtitle => 'Las copias en caché agilizan la reproducción. Tu respaldo en Telegram permanece intacto.';
+  String get storageCloudCacheSubtitle => 'Las copias cifradas locales agilizan la reproducción. Tu respaldo en Telegram permanece intacto si las eliminas.';
 
   @override
-  String get storageCloudCacheEmpty => 'No hay copias en caché para liberar ahora.';
+  String get storageCloudCacheEmpty => 'No hay copias locales para liberar ahora.';
 
   @override
   String get storageCloudCacheFreeAction => 'Liberar espacio';
@@ -2666,7 +2666,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String storageCloudCacheConfirmBody(String size) {
-    return 'Esto elimina $size de copias cifradas en caché en este teléfono. Tus archivos siguen en Telegram y se descargan bajo demanda.';
+    return 'Esto elimina $size de copias cifradas locales en este teléfono. Tus archivos siguen en Telegram y se descargan bajo demanda.';
   }
 
   @override
@@ -2675,16 +2675,16 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get storageCloudCacheFreeFailed => 'No se pudieron borrar las copias en caché.';
+  String get storageCloudCacheFreeFailed => 'No se pudieron eliminar las copias locales.';
 
   @override
   String get settingsCloudOnlyTitle => 'Liberar espacio automáticamente';
 
   @override
-  String get settingsCloudOnlySubtitle => 'Elimina copias locales de caché de Telegram al completar los respaldos. Los archivos se transmiten bajo demanda.';
+  String get settingsCloudOnlySubtitle => 'Elimina las copias cifradas locales al completar los respaldos en Telegram. Los archivos se transmiten bajo demanda.';
 
   @override
-  String get settingsCloudOnlySemantics => 'Liberar caché local de Telegram automáticamente';
+  String get settingsCloudOnlySemantics => 'Eliminar copias cifradas locales automáticamente';
 
   @override
   String get settingsSyncFoldersTitle => 'Carpetas de sincronización automática';

@@ -1584,12 +1584,12 @@
     }
   },
   "safeFolderRemoveFailed": "Could not remove from Safe folder.",
-  "storageCloudCacheTitle": "Telegram cache on this phone",
-  "storageCloudCacheSubtitle": "Cached copies stay here for faster playback. Your Telegram backup stays safe if you clear them.",
-  "storageCloudCacheEmpty": "No cached copies to free up right now.",
+  "storageCloudCacheTitle": "Local copies on this phone",
+  "storageCloudCacheSubtitle": "Encrypted local copies stay here for faster playback. Your Telegram backup stays safe if you remove them.",
+  "storageCloudCacheEmpty": "No local copies to free up right now.",
   "storageCloudCacheFreeAction": "Free up space",
   "storageCloudCacheConfirmTitle": "Free up device storage?",
-  "storageCloudCacheConfirmBody": "This removes {size} of cached ciphertext copies on this phone. Files stay backed up in Telegram and download on demand.",
+  "storageCloudCacheConfirmBody": "This removes {size} of local encrypted copies from this phone. Files stay backed up in Telegram and download on demand.",
   "@storageCloudCacheConfirmBody": {
     "placeholders": {
       "size": {
@@ -1605,10 +1605,10 @@
       }
     }
   },
-  "storageCloudCacheFreeFailed": "Could not clear cached copies.",
+  "storageCloudCacheFreeFailed": "Could not remove local copies.",
   "settingsCloudOnlyTitle": "Free up space automatically",
-  "settingsCloudOnlySubtitle": "Remove local Telegram cache copies after backups finish. Files stream or download on demand.",
-  "settingsCloudOnlySemantics": "Automatically free up local Telegram cache",
+  "settingsCloudOnlySubtitle": "Remove local encrypted copies after Telegram backups finish. Files stream or download on demand.",
+  "settingsCloudOnlySemantics": "Automatically remove local encrypted copies",
   "settingsSyncFoldersTitle": "Auto-sync folders",
   "settingsSyncFoldersEmpty": "Add folders to upload new files automatically when Orbit opens.",
   "settingsSyncAddFolder": "Add folder",

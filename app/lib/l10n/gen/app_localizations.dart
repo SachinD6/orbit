@@ -4858,19 +4858,19 @@ abstract class AppLocalizations {
   /// No description provided for @storageCloudCacheTitle.
   ///
   /// In en, this message translates to:
-  /// **'Telegram cache on this phone'**
+  /// **'Local copies on this phone'**
   String get storageCloudCacheTitle;
 
   /// No description provided for @storageCloudCacheSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Cached copies stay here for faster playback. Your Telegram backup stays safe if you clear them.'**
+  /// **'Encrypted local copies stay here for faster playback. Your Telegram backup stays safe if you remove them.'**
   String get storageCloudCacheSubtitle;
 
   /// No description provided for @storageCloudCacheEmpty.
   ///
   /// In en, this message translates to:
-  /// **'No cached copies to free up right now.'**
+  /// **'No local copies to free up right now.'**
   String get storageCloudCacheEmpty;
 
   /// No description provided for @storageCloudCacheFreeAction.
@@ -4888,7 +4888,7 @@ abstract class AppLocalizations {
   /// No description provided for @storageCloudCacheConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'This removes {size} of cached ciphertext copies on this phone. Files stay backed up in Telegram and download on demand.'**
+  /// **'This removes {size} of local encrypted copies from this phone. Files stay backed up in Telegram and download on demand.'**
   String storageCloudCacheConfirmBody(String size);
 
   /// No description provided for @storageCloudCacheFreed.
@@ -4900,7 +4900,7 @@ abstract class AppLocalizations {
   /// No description provided for @storageCloudCacheFreeFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not clear cached copies.'**
+  /// **'Could not remove local copies.'**
   String get storageCloudCacheFreeFailed;
 
   /// No description provided for @settingsCloudOnlyTitle.
@@ -4912,13 +4912,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsCloudOnlySubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Remove local Telegram cache copies after backups finish. Files stream or download on demand.'**
+  /// **'Remove local encrypted copies after Telegram backups finish. Files stream or download on demand.'**
   String get settingsCloudOnlySubtitle;
 
   /// No description provided for @settingsCloudOnlySemantics.
   ///
   /// In en, this message translates to:
-  /// **'Automatically free up local Telegram cache'**
+  /// **'Automatically remove local encrypted copies'**
   String get settingsCloudOnlySemantics;
 
   /// No description provided for @settingsSyncFoldersTitle.
